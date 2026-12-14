@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useRef } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { AppShell } from "@mamekeynote/ui";
-import { BrowserFallbackStorage } from "./storage/browserFallbackStorage.js";
-import { isTauriRuntime, TauriStorage } from "./storage/tauriStorage.js";
+import { TitleBar } from "./app/TitleBar.js";
+import { BrowserFallbackStorage } from "./platform/browserFallbackStorage.js";
+import { isTauriRuntime, TauriStorage } from "./platform/tauriStorage.js";
+import { registerCloseGuard } from "./platform/windowService.js";
 
 export function App() {
   const storage = useMemo(
@@ -10,51 +11,29 @@ export function App() {
     [],
   );
 
-  const isClosingRef = useRef(false);
+  const flushRef = useRef<(() => Promise<boolean>) | undefined>(undefined);
 
   const handleRegisterBeforeClose = useCallback(
     (flush: () => Promise<boolean>) => {
-      if (!isTauriRuntime()) {
-        return;
-      }
-
-      const appWindow = getCurrentWindow();
-      let disposed = false;
-      let unlisten: (() => void) | null = null;
-
-      void appWindow
-        .onCloseRequested(async (event) => {
-          if (isClosingRef.current) {
-            return;
-          }
-          event.preventDefault();
-          const savedOk = await flush();
-          if (savedOk) {
-            isClosingRef.current = true;
-            await appWindow.destroy();
-          }
-        })
-        .then((fn) => {
-          if (disposed) {
-            fn();
-          } else {
-            unlisten = fn;
-          }
-        });
-
+      flushRef.current = flush;
+      const cleanup = registerCloseGuard(flush);
       return () => {
-        disposed = true;
-        if (unlisten) {
-          unlisten();
-        }
+        flushRef.current = undefined;
+        if (cleanup) cleanup();
       };
     },
     [],
   );
 
+  const handleTitleBarClose = useCallback(async () => {
+    if (!flushRef.current) return true;
+    return flushRef.current();
+  }, []);
+
   return (
     <AppShell
       storage={storage}
+      titleBar={<TitleBar onBeforeClose={handleTitleBarClose} />}
       onRegisterBeforeClose={handleRegisterBeforeClose}
     />
   );

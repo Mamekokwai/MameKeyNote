@@ -87,8 +87,7 @@ for (const dirName of ["packages", "apps"]) {
       // 4. apps/desktop 仅允许 platform/ 层引入 @tauri-apps/*
       if (
         rel.startsWith("apps/desktop/src/") &&
-        !rel.startsWith("apps/desktop/src/platform/") &&
-        !rel.startsWith("apps/desktop/src/storage/")
+        !rel.startsWith("apps/desktop/src/platform/")
       ) {
         if (/from\s+['"]@tauri-apps\//.test(lineText)) {
           addViolation(

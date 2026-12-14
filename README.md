@@ -45,6 +45,9 @@ data/examples/     示例快捷键 JSON 数据
 # 安装全部 workspace 依赖
 pnpm install
 
+# 一键质量门禁（类型检查 + 架构边界 + Quiet Pro 样式债 + 全量测试）
+pnpm run check:all
+
 # 全仓 TypeScript 严格类型检查
 pnpm typecheck
 

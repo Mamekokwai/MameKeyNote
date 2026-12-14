@@ -15,8 +15,9 @@
         "title": "MameKeyNote — 快捷键可视化记录工具",
         "width": 1280,
         "height": 800,
-        "minWidth": 960,
-        "minHeight": 640
+        "minWidth": 860,
+        "minHeight": 600,
+        "decorations": false
       }
     ],
     "security": {
