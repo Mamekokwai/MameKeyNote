@@ -135,14 +135,19 @@ export function SettingsView({
                         className="flex min-w-0 flex-col gap-2 rounded-lg p-2.5 text-left transition-colors"
                         style={{
                           backgroundColor: tokens["--qp-bg-panel"],
-                          border: active
-                            ? `2px solid ${tokens["--qp-accent-default"]}`
-                            : `1px solid ${tokens["--qp-border-subtle"]}`,
+                          border: `1px solid ${
+                            active
+                              ? tokens["--qp-accent-default"]
+                              : tokens["--qp-border-subtle"]
+                          }`,
+                          boxShadow: active
+                            ? `inset 0 0 0 1px ${tokens["--qp-accent-default"]}`
+                            : "none",
                           color: tokens["--qp-text-primary"],
                         }}
                       >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="min-w-0 truncate text-xs font-semibold">
+                        <div className="flex h-4 items-center justify-between gap-1.5">
+                          <span className="min-w-0 truncate text-xs font-semibold leading-4">
                             {SCHEME_LABELS[scheme]}
                           </span>
                           {active ? (
