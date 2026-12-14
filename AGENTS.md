@@ -3,7 +3,7 @@
 ## 1. 原子化提交原则
 
 1. **一提交一意图（One Logical Change Per Commit）**：工程骨架、核心逻辑、UI 组件、桌面外壳、脚本工具与文档规划须拆分为独立原子提交，禁止把跨领域无关改动混包提交。
-2. **工作区干净可验证**：每次提交前必须通过 `git status` 与 `git diff --staged` 核查暂存区，确认未混入编译产物、临时脚本、大体积未压缩原始素材或敏感密钥；对应模块若有类型检查、构建或单元测试，须先验证通过。
+2. **工作区干净可验证**：每次提交前必须通过 `git status` 与 `git diff --staged` 核查暂存区，确认未混入编译产物、临时脚本、大体积未压缩原始素材或敏感密钥；提交前须通过 `pnpm run check:all` 门禁验证。
 3. **联动更新 `TODO.md`**：若仓库存在 `TODO.md`，完成并验收明确任务编号（如 `T1.1`）后，同步勾选对应条目。
 
 ---
@@ -49,8 +49,16 @@
 
 ---
 
-## 5. 架构边界与文本编码规范
+## 5. 架构边界与 Quiet Pro 视觉红线
 
-- `packages/core` 必须保持纯 TypeScript，不依赖 React、Tauri 或任何 DOM API。
-- `packages/ui` 不得 `import` 任何 Tauri API，所有持久化均通过 `Storage` 接口注入；Tailwind CSS v4 关闭 preflight，以便未来嵌入 Obsidian。
-- 所有文档、源码与配置文件统一使用 **UTF-8（无 BOM）** 与 LF 换行保存。
+1. **无头纯 TS 核心层（`packages/core`）**：必须保持 100% 纯 TypeScript，严禁依赖 React、Tauri 或任何 DOM/Browser API（`window`/`document`）。
+2. **UI 零宿主依赖（`packages/ui`）**：严禁 `import` 任何 `@tauri-apps/*` API，所有持久化均通过 `Storage` 接口注入；Tailwind CSS v4 关闭 preflight，以便未来嵌入 Obsidian。
+3. **桌面端单向依赖（`apps/desktop`）**：所有 `@tauri-apps/*` IPC 与窗口调用必须收口在 `apps/desktop/src/platform/`，业务组件不得直接 import `@tauri-apps/*`。
+4. **单一当前实现命名**：禁止出现 `fooV2`、`LegacyXxx`、`newEditor` 等按新旧顺序命名的文件或导出符号。
+5. **Quiet Pro 视觉规范**：
+   - 严禁使用 `backdrop-filter` / `backdrop-blur`（毛玻璃）、鼠标跟随光斑、炫目渐变与强装饰阴影。
+   - 所有颜色、字级、圆角、间距统一消费 `--qp-*` 语义 Token，业务样式表严禁硬编码 `#hex` 色值。
+   - 多列网格卡片子项必须声明 `min-w-0` 并配合 `truncate`，防止长文本撑破布局。
+6. **WebView2 拖拽规范**：凡涉及列表/卡片/元素拖拽排序，一律使用 Pointer Events（`onPointerDown/Move/Up`），禁止依赖 HTML5 Drag & Drop。
+7. **文本编码与卫生**：严禁在仓库中生成 `*.bak` 或临时脚本；所有文档、源码与配置文件统一使用 **UTF-8（无 BOM）** 与 LF 换行保存。
+8. **质量门禁**：提交前运行 `pnpm run check:all`（串行执行类型检查、架构边界扫描、Quiet Pro 样式债扫描与全量单元测试）。
