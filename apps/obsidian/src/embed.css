@@ -369,12 +369,14 @@
   z-index: 7;
 }
 
-/* 键名不得出现省略号，紧凑排布确保 PrtSc / ScrLk / Pause / Home / PgUp / PgDn / Menu 完整可读 */
+/* 键名不得出现省略号，紧凑排布确保 PrtSc / ScrLk / Pause / Home / PgUp / PgDn / Menu 完整可读；支持设备级字体与防溢出自动缩放 */
 .mkn-embed-key-label {
   display: block;
   width: 100%;
+  overflow: hidden;
   white-space: nowrap;
-  font-size: clamp(7px, 0.92vw, 10px);
+  font-family: var(--mkn-font-key-label, var(--font-monospace, ui-monospace, SFMono-Regular, Consolas, monospace));
+  font-size: clamp(7px, min(0.92vw, var(--mkn-size-key-label, 10px)), 13px);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -386,7 +388,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: clamp(8px, 1vw, 11px);
+  font-family: var(--mkn-font-key-action, var(--font-interface, inherit));
+  font-size: clamp(8px, min(1vw, var(--mkn-size-key-action, 11px)), 13px);
   font-weight: 600;
   line-height: 1.15;
 }
@@ -408,7 +411,8 @@
   border: 1px solid var(--qp-border-subtle);
   background-color: var(--qp-bg-panel);
   color: var(--qp-text-primary);
-  font-size: 12px;
+  font-family: var(--mkn-font-list, var(--font-interface, inherit));
+  font-size: var(--mkn-size-list, 12px);
   cursor: pointer;
 }
 

@@ -11,9 +11,17 @@ import type { ThemePreferences } from "../theme/themeController.js";
 import {
   QuietBadge,
   QuietButton,
+  QuietInput,
   QuietSegmented,
   QuietSubpanel,
 } from "../shared/index.js";
+import type {
+  DeviceSettings,
+  ExportImageScale,
+  ExportImageTheme,
+  FontSetting,
+} from "../utils/deviceSettings.js";
+import { queryBrowserSystemFonts } from "../utils/systemFonts.js";
 import {
   APP_SHORTCUT_ACTIONS,
   APP_SHORTCUT_GROUPS,
@@ -33,6 +41,10 @@ export interface SettingsViewProps {
   canResetDataDir: boolean;
   onChooseDataDir: () => void;
   onResetDataDir: () => void;
+  deviceSettings?: DeviceSettings;
+  onChangeDeviceSettings?: (patch: Partial<DeviceSettings>) => void;
+  onResetDeviceSettings?: () => void;
+  listSystemFonts?: () => Promise<string[]>;
 }
 
 export function SettingsView({
@@ -44,11 +56,41 @@ export function SettingsView({
   canResetDataDir,
   onChooseDataDir,
   onResetDataDir,
+  deviceSettings,
+  onChangeDeviceSettings,
+  onResetDeviceSettings,
+  listSystemFonts,
 }: SettingsViewProps) {
   const shortcuts = useShortcuts();
   const [recordingId, setRecordingId] = useState<AppShortcutActionId | null>(
     null,
   );
+  const [systemFonts, setSystemFonts] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loader = listSystemFonts ?? queryBrowserSystemFonts;
+    void loader()
+      .then((fonts) => {
+        if (active) setSystemFonts(fonts);
+      })
+      .catch(() => {
+        if (active) setSystemFonts([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [listSystemFonts]);
+
+  const updateFontField = (
+    key: "keyLabelFont" | "keyActionFont" | "listFont",
+    patch: Partial<FontSetting>,
+  ) => {
+    if (!deviceSettings || !onChangeDeviceSettings) return;
+    onChangeDeviceSettings({
+      [key]: { ...deviceSettings[key], ...patch },
+    });
+  };
 
   useEffect(() => {
     if (!recordingId) return;
@@ -228,6 +270,131 @@ export function SettingsView({
               </div>
             </div>
           </QuietSubpanel>
+
+          {deviceSettings && onChangeDeviceSettings ? (
+            <QuietSubpanel
+              title="字体、显示与导出偏好（本设备）"
+              action={
+                onResetDeviceSettings ? (
+                  <QuietButton
+                    size="sm"
+                    variant="ghost"
+                    icon={<RotateCcw size={13} />}
+                    onClick={onResetDeviceSettings}
+                  >
+                    恢复默认
+                  </QuietButton>
+                ) : null
+              }
+            >
+              <div className="flex flex-col gap-3">
+                <p className="qp-caption m-0">
+                  仅保存在当前设备本地，不写入快捷键数据文件；图片导出同步使用以下字体设置，字体缺失时自动回退默认字体。
+                </p>
+
+                <datalist id="mkn-system-fonts-datalist">
+                  {systemFonts.map((font) => (
+                    <option key={font} value={font} />
+                  ))}
+                </datalist>
+
+                {(
+                  [
+                    ["keyLabelFont", "键帽按键名字体", 8, 18],
+                    ["keyActionFont", "键帽操作描述字体", 8, 18],
+                    ["listFont", "快捷键列表字体", 10, 22],
+                  ] as const
+                ).map(([fieldKey, title, minSize, maxSize]) => {
+                  const fontVal = deviceSettings[fieldKey];
+                  return (
+                    <div
+                      key={fieldKey}
+                      className="qp-subpanel-inset flex flex-wrap items-end gap-2 p-2.5"
+                    >
+                      <div className="min-w-[150px] flex-1">
+                        <label className="qp-label mb-1 block">{title}</label>
+                        <QuietInput
+                          aria-label={title}
+                          list="mkn-system-fonts-datalist"
+                          placeholder={
+                            systemFonts.length > 0
+                              ? "选择系统字体或手动输入"
+                              : "留空使用默认字体，可手动输入"
+                          }
+                          value={fontVal.family}
+                          onChange={(e) =>
+                            updateFontField(fieldKey, {
+                              family: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="w-24">
+                        <label className="qp-label mb-1 block">字号 (px)</label>
+                        <QuietInput
+                          aria-label={`${title}字号`}
+                          type="number"
+                          min={minSize}
+                          max={maxSize}
+                          value={fontVal.sizePx}
+                          onChange={(e) => {
+                            const n = Number(e.target.value);
+                            if (Number.isFinite(n) && n >= minSize && n <= maxSize) {
+                              updateFontField(fieldKey, { sizePx: Math.round(n) });
+                            }
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-xs font-medium">默认导出倍率</span>
+                  <QuietSegmented<string>
+                    ariaLabel="默认导出倍率"
+                    value={String(deviceSettings.exportScale)}
+                    onChange={(v) =>
+                      onChangeDeviceSettings({
+                        exportScale: Number(v) as ExportImageScale,
+                      })
+                    }
+                    options={[
+                      { value: "1", label: "1x" },
+                      { value: "2", label: "2x" },
+                      { value: "3", label: "3x" },
+                    ]}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium">默认导出背景</span>
+                  <QuietSegmented<ExportImageTheme>
+                    ariaLabel="默认导出背景"
+                    value={deviceSettings.exportTheme}
+                    onChange={(v) =>
+                      onChangeDeviceSettings({ exportTheme: v })
+                    }
+                    options={[
+                      { value: "light", label: "浅色" },
+                      { value: "dark", label: "深色" },
+                    ]}
+                  />
+                </div>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={deviceSettings.showNotes}
+                    onChange={(e) =>
+                      onChangeDeviceSettings({ showNotes: e.target.checked })
+                    }
+                  />
+                  <span>导出列表时显示备注内容</span>
+                </label>
+              </div>
+            </QuietSubpanel>
+          ) : null}
         </div>
 
         {/* Right column: Custom App Shortcuts Recorder */}

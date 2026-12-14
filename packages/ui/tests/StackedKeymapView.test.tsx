@@ -258,4 +258,29 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
     expect(screen.getByRole("region", { name: "复制图片选项" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "2x" })).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("renders pure icon settings button with aria-label and applies custom font CSS variables", async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
+    const { container } = render(
+      <StackedKeymapView
+        keymap={MULTI_LAYER_KEYMAP}
+        mode="inline"
+        keyLabelFont={{ family: "Fira Code", sizePx: 11 }}
+        keyActionFont={{ family: "Microsoft YaHei", sizePx: 12 }}
+        listFont={{ family: "Inter", sizePx: 14 }}
+        onOpenSettings={onOpenSettings}
+      />,
+    );
+
+    const settingsBtn = screen.getByRole("button", { name: "打开插件设置" });
+    expect(settingsBtn).toHaveAttribute("title", "打开插件设置");
+    await user.click(settingsBtn);
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+
+    const rootEl = container.querySelector(".mkn-embed-root") as HTMLElement;
+    expect(rootEl.style.getPropertyValue("--mkn-font-key-label")).toBe("Fira Code");
+    expect(rootEl.style.getPropertyValue("--mkn-font-key-action")).toBe("Microsoft YaHei");
+    expect(rootEl.style.getPropertyValue("--mkn-font-list")).toBe("Inter");
+  });
 });

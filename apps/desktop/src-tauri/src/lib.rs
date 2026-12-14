@@ -534,6 +534,70 @@ fn save_custom_layout(app: AppHandle, id: String, content: String) -> Result<(),
     atomic_write(&target, content.as_bytes())
 }
 
+#[tauri::command]
+fn list_system_fonts() -> Vec<String> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(windir) = std::env::var("WINDIR") {
+            dirs.push(PathBuf::from(windir).join("Fonts"));
+        } else {
+            dirs.push(PathBuf::from("C:\\Windows\\Fonts"));
+        }
+        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+            dirs.push(
+                PathBuf::from(local_app)
+                    .join("Microsoft")
+                    .join("Windows")
+                    .join("Fonts"),
+            );
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        dirs.push(PathBuf::from("/System/Library/Fonts"));
+        dirs.push(PathBuf::from("/Library/Fonts"));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        dirs.push(PathBuf::from("/usr/share/fonts"));
+        if let Ok(home) = std::env::var("HOME") {
+            dirs.push(PathBuf::from(home).join(".local/share/fonts"));
+        }
+    }
+
+    let mut names = std::collections::BTreeSet::new();
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let is_font = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| {
+                    e.eq_ignore_ascii_case("ttf")
+                        || e.eq_ignore_ascii_case("otf")
+                        || e.eq_ignore_ascii_case("ttc")
+                });
+            if !is_font {
+                continue;
+            }
+            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                let clean = stem.trim();
+                if !clean.is_empty() {
+                    names.insert(clean.to_string());
+                }
+            }
+        }
+    }
+    names.into_iter().collect()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -553,6 +617,7 @@ pub fn run() {
             save_keymap_to_vault_dir,
             list_custom_layouts,
             save_custom_layout,
+            list_system_fonts,
         ])
         .run(tauri::generate_context!())
         .expect("启动 MameKeyNote 桌面端失败");

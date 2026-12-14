@@ -77,3 +77,31 @@ export async function saveCustomLayoutDesktop(
   map[layout.id] = content;
   writeBrowserLayouts(map);
 }
+
+export async function listSystemFontsDesktop(): Promise<string[]> {
+  const fonts = new Set<string>();
+  if (isTauriRuntime()) {
+    try {
+      const rustFonts = await invoke<string[]>("list_system_fonts");
+      for (const f of rustFonts) {
+        if (f.trim()) fonts.add(f.trim());
+      }
+    } catch {
+      // ignore
+    }
+  }
+  const win = window as unknown as {
+    queryLocalFonts?: () => Promise<Array<{ family?: string }>>;
+  };
+  if (typeof win.queryLocalFonts === "function") {
+    try {
+      const local = await win.queryLocalFonts();
+      for (const item of local) {
+        if (item.family?.trim()) fonts.add(item.family.trim());
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return Array.from(fonts).sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
+}

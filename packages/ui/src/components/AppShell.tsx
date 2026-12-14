@@ -56,7 +56,9 @@ import {
 import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
 import {
   loadDeviceSettings,
+  resetDeviceSettings,
   saveDeviceSettings,
+  type DeviceSettings,
 } from "../utils/deviceSettings.js";
 import {
   blobToUint8Array,
@@ -124,6 +126,8 @@ export interface AppShellProps {
   }>;
   /** 保存自定义 KLE 配列到 layouts/ 子目录 */
   saveCustomLayout?: (layout: KeyboardLayout) => Promise<void>;
+  /** 可选系统字体列表读取函数（桌面端通过 Rust + 浏览器 API 读取） */
+  listSystemFonts?: () => Promise<string[]>;
   /** 可选自定义更新检查器（默认使用 GitHub Releases fetch 检查） */
   onCheckUpdate?: (config: UpdateChannelConfig) => Promise<UpdateCheckResult>;
   /**
@@ -157,6 +161,7 @@ export function AppShell({
   exportSvgToFile,
   loadCustomLayouts,
   saveCustomLayout,
+  listSystemFonts,
   onCheckUpdate,
   onRegisterBeforeClose,
   onRegisterAutoMerged,
@@ -193,6 +198,25 @@ export function AppShell({
   } | null>(null);
   const [exportImageOpen, setExportImageOpen] = useState(false);
   const [exportImageBusy, setExportImageBusy] = useState(false);
+  const [deviceSettings, setDeviceSettings] = useState<DeviceSettings>(() =>
+    loadDeviceSettings("desktop"),
+  );
+
+  const handleUpdateDeviceSettings = useCallback(
+    (patch: Partial<DeviceSettings>) => {
+      setDeviceSettings((prev) => {
+        const next = { ...prev, ...patch };
+        saveDeviceSettings(next, "desktop");
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleResetDeviceSettings = useCallback(() => {
+    const next = resetDeviceSettings("desktop");
+    setDeviceSettings(next);
+  }, []);
   const [kleImportOpen, setKleImportOpen] = useState(false);
   const [kleImportBusy, setKleImportBusy] = useState(false);
   const [customLayouts, setCustomLayouts] = useState<
@@ -1284,6 +1308,10 @@ export function AppShell({
               canResetDataDir={Boolean(storage.resetDataDir)}
               onChooseDataDir={() => void handleChooseDataDir()}
               onResetDataDir={() => void handleResetDataDir()}
+              deviceSettings={deviceSettings}
+              onChangeDeviceSettings={handleUpdateDeviceSettings}
+              onResetDeviceSettings={handleResetDeviceSettings}
+              listSystemFonts={listSystemFonts}
             />
           </div>
         ) : (
@@ -1343,16 +1371,15 @@ export function AppShell({
         <ExportImageModal
           appName={keymap.app}
           currentLayerLabel={formatLayerLabel(activeMods)}
-          initialScale={loadDeviceSettings("desktop").exportScale}
-          initialTheme={loadDeviceSettings("desktop").exportTheme}
+          initialScale={deviceSettings.exportScale}
+          initialTheme={deviceSettings.exportTheme}
           busy={exportImageBusy}
           onClose={() => setExportImageOpen(false)}
           onCopyPng={(params: ExportImageParams) => {
-            const dev = loadDeviceSettings("desktop");
-            saveDeviceSettings(
-              { ...dev, exportScale: params.scale, exportTheme: params.theme },
-              "desktop",
-            );
+            handleUpdateDeviceSettings({
+              exportScale: params.scale,
+              exportTheme: params.theme,
+            });
             setExportImageBusy(true);
             const layers =
               params.scope === "current-only"
@@ -1364,8 +1391,13 @@ export function AppShell({
               layers,
               compactMode: params.compactMode,
               includeList: params.includeList,
-              showNotes: dev.showNotes,
+              showNotes: deviceSettings.showNotes,
               theme: params.theme,
+              fonts: {
+                keyLabel: deviceSettings.keyLabelFont,
+                keyAction: deviceSettings.keyActionFont,
+                list: deviceSettings.listFont,
+              },
               measureTextWidth: getBrowserTextMeasurer(),
             });
             void svgToPngBlob(
@@ -1401,11 +1433,10 @@ export function AppShell({
               .finally(() => setExportImageBusy(false));
           }}
           onExportPng={(params: ExportImageParams) => {
-            const dev = loadDeviceSettings("desktop");
-            saveDeviceSettings(
-              { ...dev, exportScale: params.scale, exportTheme: params.theme },
-              "desktop",
-            );
+            handleUpdateDeviceSettings({
+              exportScale: params.scale,
+              exportTheme: params.theme,
+            });
             setExportImageBusy(true);
             const layers =
               params.scope === "current-only"
@@ -1417,8 +1448,13 @@ export function AppShell({
               layers,
               compactMode: params.compactMode,
               includeList: params.includeList,
-              showNotes: dev.showNotes,
+              showNotes: deviceSettings.showNotes,
               theme: params.theme,
+              fonts: {
+                keyLabel: deviceSettings.keyLabelFont,
+                keyAction: deviceSettings.keyActionFont,
+                list: deviceSettings.listFont,
+              },
               measureTextWidth: getBrowserTextMeasurer(),
             });
             void svgToPngBlob(
@@ -1464,11 +1500,10 @@ export function AppShell({
               .finally(() => setExportImageBusy(false));
           }}
           onExportSvg={(params: ExportImageParams) => {
-            const dev = loadDeviceSettings("desktop");
-            saveDeviceSettings(
-              { ...dev, exportScale: params.scale, exportTheme: params.theme },
-              "desktop",
-            );
+            handleUpdateDeviceSettings({
+              exportScale: params.scale,
+              exportTheme: params.theme,
+            });
             setExportImageBusy(true);
             const layers =
               params.scope === "current-only"
@@ -1480,8 +1515,13 @@ export function AppShell({
               layers,
               compactMode: params.compactMode,
               includeList: params.includeList,
-              showNotes: dev.showNotes,
+              showNotes: deviceSettings.showNotes,
               theme: params.theme,
+              fonts: {
+                keyLabel: deviceSettings.keyLabelFont,
+                keyAction: deviceSettings.keyActionFont,
+                list: deviceSettings.listFont,
+              },
               measureTextWidth: getBrowserTextMeasurer(),
             });
             void (async () => {

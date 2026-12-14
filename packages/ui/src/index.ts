@@ -59,5 +59,6 @@ export * from "./theme/themeController.js";
 export * from "./utils/categoryColor.js";
 export * from "./utils/deviceSettings.js";
 export * from "./utils/imageExport.js";
+export * from "./utils/systemFonts.js";
 export * from "./utils/shortcutStore.js";
 export * from "./utils/updateService.js";

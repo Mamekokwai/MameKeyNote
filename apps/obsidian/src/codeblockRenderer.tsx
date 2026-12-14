@@ -20,9 +20,11 @@ import {
   type StackedKeyClickContext,
 } from "@mamekeynote/ui";
 import {
+  DEVICE_SETTINGS_CHANGED_EVENT,
   getObsidianDeviceSettings,
   updateObsidianDeviceSettings,
 } from "./deviceSettingsStore.js";
+import { DeviceSettingsModal } from "./settingsTab.js";
 import {
   ensureDataDirExists,
   loadVaultCustomLayouts,
@@ -82,6 +84,22 @@ export function ReferenceBlockView({
   const [corruptedLayoutErrors, setCorruptedLayoutErrors] = useState<
     Record<string, string>
   >({});
+  const [deviceSettings, setDeviceSettings] = useState(() =>
+    getObsidianDeviceSettings(app),
+  );
+
+  useEffect(() => {
+    const onSettingsChanged = () => {
+      setDeviceSettings(getObsidianDeviceSettings(app));
+    };
+    window.addEventListener(DEVICE_SETTINGS_CHANGED_EVENT, onSettingsChanged);
+    return () => {
+      window.removeEventListener(
+        DEVICE_SETTINGS_CHANGED_EVENT,
+        onSettingsChanged,
+      );
+    };
+  }, [app]);
 
   const loadFile = useCallback(async () => {
     const { dataDir } = getObsidianDeviceSettings(app);
@@ -192,8 +210,6 @@ export function ReferenceBlockView({
     );
   }
 
-  const deviceSettings = getObsidianDeviceSettings(app);
-
   return (
     <>
       <StackedKeymapView
@@ -212,6 +228,7 @@ export function ReferenceBlockView({
         keyLabelFont={deviceSettings.keyLabelFont}
         keyActionFont={deviceSettings.keyActionFont}
         listFont={deviceSettings.listFont}
+        onOpenSettings={() => new DeviceSettingsModal(app).open()}
         onExportPrefsChange={(prefs) =>
           updateObsidianDeviceSettings(app, prefs)
         }
@@ -333,6 +350,61 @@ export function ReferenceBlockView({
   );
 }
 
+function InlineBlockView({
+  app,
+  keymap,
+  filterLayer,
+  customLayout,
+}: {
+  readonly app: App;
+  readonly keymap: Keymap;
+  readonly filterLayer?: ParsedCodeBlock["layer"];
+  readonly customLayout?: KeyboardLayout;
+}) {
+  const [deviceSettings, setDeviceSettings] = useState(() =>
+    getObsidianDeviceSettings(app),
+  );
+
+  useEffect(() => {
+    const onSettingsChanged = () => {
+      setDeviceSettings(getObsidianDeviceSettings(app));
+    };
+    window.addEventListener(DEVICE_SETTINGS_CHANGED_EVENT, onSettingsChanged);
+    return () => {
+      window.removeEventListener(
+        DEVICE_SETTINGS_CHANGED_EVENT,
+        onSettingsChanged,
+      );
+    };
+  }, [app]);
+
+  const inlineLayouts = customLayout
+    ? { [customLayout.id]: customLayout }
+    : undefined;
+
+  return (
+    <StackedKeymapView
+      keymap={keymap}
+      mode="inline"
+      filterLayer={filterLayer}
+      defaultView={deviceSettings.defaultView}
+      defaultCompactMode={deviceSettings.compactMode}
+      defaultExportScale={deviceSettings.exportScale}
+      defaultExportTheme={deviceSettings.exportTheme}
+      showNotes={deviceSettings.showNotes}
+      customLayouts={inlineLayouts}
+      keyLabelFont={deviceSettings.keyLabelFont}
+      keyActionFont={deviceSettings.keyActionFont}
+      listFont={deviceSettings.listFont}
+      onOpenSettings={() => new DeviceSettingsModal(app).open()}
+      onExportPrefsChange={(prefs) => updateObsidianDeviceSettings(app, prefs)}
+      onSaveImageFallback={(bytes, suggested) =>
+        savePngFallbackToVault(app, bytes, suggested)
+      }
+    />
+  );
+}
+
 export class MameHotkeyRenderChild extends MarkdownRenderChild {
   private root: Root | null = null;
   private readonly app: App;
@@ -364,30 +436,12 @@ export class MameHotkeyRenderChild extends MarkdownRenderChild {
     }
 
     if (parsed.kind === "inline") {
-      const deviceSettings = getObsidianDeviceSettings(this.app);
-      const inlineLayouts = parsed.customLayout
-        ? { [parsed.customLayout.id]: parsed.customLayout }
-        : undefined;
       this.root.render(
-        <StackedKeymapView
+        <InlineBlockView
+          app={this.app}
           keymap={parsed.keymap}
-          mode="inline"
           filterLayer={parsed.layer}
-          defaultView={deviceSettings.defaultView}
-          defaultCompactMode={deviceSettings.compactMode}
-          defaultExportScale={deviceSettings.exportScale}
-          defaultExportTheme={deviceSettings.exportTheme}
-          showNotes={deviceSettings.showNotes}
-          customLayouts={inlineLayouts}
-          keyLabelFont={deviceSettings.keyLabelFont}
-          keyActionFont={deviceSettings.keyActionFont}
-          listFont={deviceSettings.listFont}
-          onExportPrefsChange={(prefs) =>
-            updateObsidianDeviceSettings(this.app, prefs)
-          }
-          onSaveImageFallback={(bytes, suggested) =>
-            savePngFallbackToVault(this.app, bytes, suggested)
-          }
+          customLayout={parsed.customLayout}
         />,
       );
       return;

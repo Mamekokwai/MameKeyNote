@@ -383,7 +383,8 @@ describe("AppShell UI", () => {
     expect(screen.getByText("界面外观与主题色卡")).toBeInTheDocument();
 
     // Switch to Dark mode + Catppuccin scheme
-    await user.click(screen.getByRole("radio", { name: "深色" }));
+    const appearanceGroup = screen.getByRole("radiogroup", { name: "外观模式" });
+    await user.click(within(appearanceGroup).getByRole("radio", { name: "深色" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
 
     const catppuccinBtn = screen.getByRole("button", { name: "Catppuccin" });
