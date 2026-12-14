@@ -9,6 +9,7 @@ import {
 import { Info, Keyboard, Moon, Settings, Sun } from "lucide-react";
 import {
   createEmptyKeymap,
+  duplicateKeymap,
   findBinding,
   findKeyDef,
   generateInlineCodeBlock,
@@ -17,6 +18,7 @@ import {
   getLayoutOrDefault,
   normalizeModifiers,
   removeBinding,
+  resolveUniqueFileName,
   searchBindings,
   StorageConflictError,
   upsertBinding,
@@ -28,6 +30,7 @@ import {
 } from "@mamekeynote/core";
 import { AboutView } from "./AboutView.js";
 import { BindingSidebar } from "./BindingSidebar.js";
+import { CopyFallbackModal } from "./CopyFallbackModal.js";
 import { KeyboardView } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
@@ -60,6 +63,16 @@ export interface AppShellProps {
   titleBar?: ReactNode;
   /** 桌面端专有能力：查找当前文件相对于 Obsidian 仓库根的路径 */
   resolveObsidianPath?: (fileName: string) => Promise<ResolveObsidianPathResult>;
+  /** 桌面端专有能力：弹窗选择仓库内目录并写入当前软件 JSON，返回仓库相对路径 */
+  saveToPickedVaultDir?: (
+    fileName: string,
+    keymap: Keymap,
+  ) => Promise<ResolveObsidianPathResult | null>;
+  /** 桌面端专有能力：导出当前软件 JSON 到任意位置 */
+  exportKeymapToFile?: (
+    fileName: string,
+    keymap: Keymap,
+  ) => Promise<string | null>;
   /** 可选自定义更新检查器（默认使用 GitHub Releases fetch 检查） */
   onCheckUpdate?: (config: UpdateChannelConfig) => Promise<UpdateCheckResult>;
   /**
@@ -87,6 +100,8 @@ export function AppShell({
   autoSaveDelayMs = 400,
   titleBar,
   resolveObsidianPath,
+  saveToPickedVaultDir,
+  exportKeymapToFile,
   onCheckUpdate,
   onRegisterBeforeClose,
   onRegisterAutoMerged,
@@ -114,6 +129,11 @@ export function AppShell({
     tone: "ready" | "warning" | "danger";
     message: string;
     suggestInline?: boolean;
+  } | null>(null);
+  const [copyFallback, setCopyFallback] = useState<{
+    reason: string;
+    currentLayerOnly: boolean;
+    busy: boolean;
   } | null>(null);
 
   const pendingSaveRef = useRef<PendingSave | null>(null);
@@ -537,6 +557,58 @@ export function AppShell({
     [apps, currentAppFile, flushPendingSave, keymap, storage],
   );
 
+  const handleDuplicateApp = useCallback(
+    async (sourceFileName: string): Promise<string | null> => {
+      const flushed = await flushPendingSave();
+      if (!flushed) {
+        setSaveError("当前文件尚未成功保存，请先处理保存错误或冲突后再复制软件");
+        return "保存未完成";
+      }
+
+      let sourceKeymap: Keymap;
+      try {
+        sourceKeymap =
+          sourceFileName === currentAppFile && keymap
+            ? keymap
+            : await storage.load(sourceFileName);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        setSaveError(`读取原软件文件失败，无法复制：${detail}`);
+        return detail;
+      }
+
+      const newFileName = resolveUniqueFileName(sourceFileName, apps);
+      const copied = duplicateKeymap(sourceKeymap, newFileName);
+      try {
+        await storage.save(newFileName, copied);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        setSaveError(`复制软件失败：${detail}`);
+        return detail;
+      }
+
+      const updatedApps = [...apps, newFileName].sort((a, b) =>
+        a.localeCompare(b, "zh-Hans-CN"),
+      );
+      setApps(updatedApps);
+      isCorruptedRef.current = false;
+      setCurrentAppFile(newFileName);
+      setKeymap(copied);
+      setSelectedCode(null);
+      setSearchQuery("");
+      setLoadError(null);
+      setSaveError(null);
+      setConflictMessage(null);
+      setSaveStatus("saved");
+      setCopyNotice({
+        tone: "ready",
+        message: `已复制软件为「${newFileName}」`,
+      });
+      return null;
+    },
+    [apps, currentAppFile, flushPendingSave, keymap, storage],
+  );
+
   const handleDeleteApp = useCallback(
     async (fileName: string): Promise<string | null> => {
       if (!storage.remove) {
@@ -716,10 +788,10 @@ export function AppShell({
 
           const pathRes = await resolveObsidianPath(currentAppFile);
           if (!pathRes.ok) {
-            setCopyNotice({
-              tone: "warning",
-              message: pathRes.reason,
-              suggestInline: true,
+            setCopyFallback({
+              reason: pathRes.reason,
+              currentLayerOnly,
+              busy: false,
             });
             return;
           }
@@ -892,12 +964,14 @@ export function AppShell({
                 searchInputRef={searchInputRef}
                 isCreating={isCreatingApp}
                 canRenameApp={Boolean(storage.rename)}
+                canDuplicateApp={true}
                 canDeleteApp={Boolean(storage.remove)}
                 canCopyCodeBlock={Boolean(keymap)}
                 onToggleCreating={setIsCreatingApp}
                 onSelectApp={(name) => void handleSelectApp(name)}
                 onCreateApp={handleCreateApp}
                 onRenameApp={handleRenameApp}
+                onDuplicateApp={handleDuplicateApp}
                 onDeleteApp={handleDeleteApp}
                 onCopyCodeBlock={handleCopyCodeBlock}
                 onSearchQueryChange={setSearchQuery}
@@ -1064,6 +1138,85 @@ export function AppShell({
           </div>
         )}
       </div>
+
+      {copyFallback && keymap && currentAppFile ? (
+        <CopyFallbackModal
+          reason={copyFallback.reason}
+          busy={copyFallback.busy}
+          canPickVaultDir={Boolean(saveToPickedVaultDir)}
+          canExportFile={Boolean(exportKeymapToFile)}
+          onClose={() => setCopyFallback(null)}
+          onCopyInline={() => {
+            const layerOnly = copyFallback.currentLayerOnly;
+            setCopyFallback(null);
+            void handleCopyCodeBlock("inline", layerOnly);
+          }}
+          onPickVaultDir={() => {
+            if (!saveToPickedVaultDir) return;
+            const layerOnly = copyFallback.currentLayerOnly;
+            setCopyFallback((prev) => (prev ? { ...prev, busy: true } : null));
+            void saveToPickedVaultDir(currentAppFile, keymap)
+              .then(async (res) => {
+                if (!res) {
+                  setCopyFallback((prev) =>
+                    prev ? { ...prev, busy: false } : null,
+                  );
+                  return;
+                }
+                if (!res.ok) {
+                  setCopyFallback({
+                    reason: res.reason,
+                    currentLayerOnly: layerOnly,
+                    busy: false,
+                  });
+                  return;
+                }
+                const block = generateReferenceCodeBlock({
+                  file: res.relativePath,
+                  layer: layerOnly ? activeMods : undefined,
+                });
+                await writeClipboardText(block);
+                setCopyFallback(null);
+                setCopyNotice({
+                  tone: "ready",
+                  message: `已保存至仓库并复制引用代码块（${res.relativePath}）`,
+                });
+              })
+              .catch((error) => {
+                const detail =
+                  error instanceof Error ? error.message : String(error);
+                setCopyFallback(null);
+                setCopyNotice({
+                  tone: "danger",
+                  message: `保存至仓库失败：${detail}`,
+                });
+              });
+          }}
+          onExportFile={() => {
+            if (!exportKeymapToFile) return;
+            setCopyFallback((prev) => (prev ? { ...prev, busy: true } : null));
+            void exportKeymapToFile(currentAppFile, keymap)
+              .then((savedPath) => {
+                setCopyFallback(null);
+                if (savedPath) {
+                  setCopyNotice({
+                    tone: "ready",
+                    message: `已导出快捷键文件至：${savedPath}`,
+                  });
+                }
+              })
+              .catch((error) => {
+                const detail =
+                  error instanceof Error ? error.message : String(error);
+                setCopyFallback(null);
+                setCopyNotice({
+                  tone: "danger",
+                  message: `导出文件失败：${detail}`,
+                });
+              });
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -3,7 +3,11 @@ import type { Keymap } from "@mamekeynote/core";
 import { AppShell } from "@mamekeynote/ui";
 import { TitleBar } from "./app/TitleBar.js";
 import { BrowserFallbackStorage } from "./platform/browserFallbackStorage.js";
-import { resolveObsidianPathDesktop } from "./platform/obsidianPathService.js";
+import {
+  exportKeymapToArbitraryPathDesktop,
+  resolveObsidianPathDesktop,
+  saveToPickedVaultDirDesktop,
+} from "./platform/obsidianPathService.js";
 import { isTauriRuntime, TauriStorage } from "./platform/tauriStorage.js";
 import { registerCloseGuard } from "./platform/windowService.js";
 
@@ -58,6 +62,8 @@ export function App() {
       storage={storage}
       titleBar={<TitleBar onBeforeClose={handleTitleBarClose} />}
       resolveObsidianPath={resolveObsidianPathDesktop}
+      saveToPickedVaultDir={saveToPickedVaultDirDesktop}
+      exportKeymapToFile={exportKeymapToArbitraryPathDesktop}
       onRegisterBeforeClose={handleRegisterBeforeClose}
       onRegisterAutoMerged={handleRegisterAutoMerged}
     />

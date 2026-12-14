@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createEmptyKeymap,
+  duplicateKeymap,
   findBinding,
   getBindingsForLayer,
   removeBinding,
@@ -36,5 +37,10 @@ describe("keymap operations", () => {
 
     const step3 = removeBinding(step2, ["Shift", "Ctrl"], "KeyZ");
     expect(step3.bindings).toHaveLength(0);
+
+    const copy = duplicateKeymap(step2, "Blender 副本");
+    expect(copy.app).toBe("Blender 副本");
+    expect(copy.bindings).toEqual(step2.bindings);
+    expect(copy.bindings[0]).not.toBe(step2.bindings[0]);
   });
 });

@@ -33,7 +33,7 @@ interface ActiveEditState {
   readonly baseBinding: Binding | undefined;
 }
 
-function ReferenceBlockView({
+export function ReferenceBlockView({
   app,
   filePath,
   filterLayer,

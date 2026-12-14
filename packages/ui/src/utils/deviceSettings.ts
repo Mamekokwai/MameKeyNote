@@ -1,0 +1,124 @@
+export type ExportImageScale = 1 | 2 | 3;
+export type ExportImageTheme = "light" | "dark";
+export type DefaultEmbedView = "keyboard-and-list" | "keyboard-only";
+
+export interface FontSetting {
+  readonly family: string;
+  readonly sizePx: number;
+}
+
+/**
+ * 设备级本地设置（按设备持久化在 localStorage，绝不写入随仓库同步的 data.json 或快捷键 JSON）。
+ * 阶段 1 起即采用最终结构，阶段 4 无需迁移。
+ */
+export interface DeviceSettings {
+  readonly dataDir: string;
+  readonly defaultView: DefaultEmbedView;
+  readonly compactMode: boolean;
+  readonly showNotes: boolean;
+  readonly exportScale: ExportImageScale;
+  readonly exportTheme: ExportImageTheme;
+  readonly keyLabelFont: FontSetting;
+  readonly keyActionFont: FontSetting;
+  readonly listFont: FontSetting;
+}
+
+export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
+  dataDir: "MameKeyNote",
+  defaultView: "keyboard-and-list",
+  compactMode: true,
+  showNotes: true,
+  exportScale: 2,
+  exportTheme: "light",
+  keyLabelFont: { family: "", sizePx: 10 },
+  keyActionFont: { family: "", sizePx: 11 },
+  listFont: { family: "", sizePx: 12 },
+};
+
+function buildStorageKey(scopeId: string): string {
+  return `mamekeynote.device-settings.v1:${scopeId || "default"}`;
+}
+
+function normalizeFont(
+  input: Partial<FontSetting> | undefined,
+  fallback: FontSetting,
+): FontSetting {
+  const family =
+    typeof input?.family === "string" ? input.family.trim() : fallback.family;
+  const rawSize = input?.sizePx;
+  const sizePx =
+    typeof rawSize === "number" && Number.isFinite(rawSize) && rawSize >= 8 && rawSize <= 32
+      ? Math.round(rawSize)
+      : fallback.sizePx;
+  return { family, sizePx };
+}
+
+export function loadDeviceSettings(scopeId = "default"): DeviceSettings {
+  if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
+    return { ...DEFAULT_DEVICE_SETTINGS };
+  }
+  try {
+    const raw = window.localStorage.getItem(buildStorageKey(scopeId));
+    if (!raw) return { ...DEFAULT_DEVICE_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<DeviceSettings>;
+    return {
+      dataDir:
+        typeof parsed.dataDir === "string" && parsed.dataDir.trim().length > 0
+          ? parsed.dataDir.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")
+          : DEFAULT_DEVICE_SETTINGS.dataDir,
+      defaultView:
+        parsed.defaultView === "keyboard-only"
+          ? "keyboard-only"
+          : "keyboard-and-list",
+      compactMode:
+        typeof parsed.compactMode === "boolean"
+          ? parsed.compactMode
+          : DEFAULT_DEVICE_SETTINGS.compactMode,
+      showNotes:
+        typeof parsed.showNotes === "boolean"
+          ? parsed.showNotes
+          : DEFAULT_DEVICE_SETTINGS.showNotes,
+      exportScale:
+        parsed.exportScale === 1 ||
+        parsed.exportScale === 2 ||
+        parsed.exportScale === 3
+          ? parsed.exportScale
+          : DEFAULT_DEVICE_SETTINGS.exportScale,
+      exportTheme: parsed.exportTheme === "dark" ? "dark" : "light",
+      keyLabelFont: normalizeFont(
+        parsed.keyLabelFont,
+        DEFAULT_DEVICE_SETTINGS.keyLabelFont,
+      ),
+      keyActionFont: normalizeFont(
+        parsed.keyActionFont,
+        DEFAULT_DEVICE_SETTINGS.keyActionFont,
+      ),
+      listFont: normalizeFont(parsed.listFont, DEFAULT_DEVICE_SETTINGS.listFont),
+    };
+  } catch {
+    return { ...DEFAULT_DEVICE_SETTINGS };
+  }
+}
+
+export function saveDeviceSettings(
+  settings: DeviceSettings,
+  scopeId = "default",
+): void {
+  if (typeof window === "undefined" || typeof window.localStorage === "undefined") {
+    return;
+  }
+  try {
+    window.localStorage.setItem(
+      buildStorageKey(scopeId),
+      JSON.stringify(settings),
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function resetDeviceSettings(scopeId = "default"): DeviceSettings {
+  const defaults = { ...DEFAULT_DEVICE_SETTINGS };
+  saveDeviceSettings(defaults, scopeId);
+  return defaults;
+}

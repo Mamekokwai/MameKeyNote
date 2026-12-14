@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref } from "react";
-import { ChevronDown, Copy, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ChevronDown, Copy, CopyPlus, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { formatShortcut, type SearchMatch } from "@mamekeynote/core";
 import {
   QuietBadge,
@@ -29,12 +29,14 @@ export interface TopBarProps {
   searchInputRef?: Ref<HTMLInputElement>;
   isCreating: boolean;
   canRenameApp?: boolean;
+  canDuplicateApp?: boolean;
   canDeleteApp?: boolean;
   canCopyCodeBlock?: boolean;
   onToggleCreating: (next: boolean) => void;
   onSelectApp: (fileName: string) => void;
   onCreateApp: (rawName: string) => Promise<string | null>;
   onRenameApp?: (oldFileName: string, rawNewName: string) => Promise<string | null>;
+  onDuplicateApp?: (sourceFileName: string) => Promise<string | null>;
   onDeleteApp?: (fileName: string) => Promise<string | null>;
   onCopyCodeBlock?: (
     mode: CopyCodeBlockMode,
@@ -53,12 +55,14 @@ export function TopBar({
   searchInputRef,
   isCreating,
   canRenameApp = false,
+  canDuplicateApp = false,
   canDeleteApp = false,
   canCopyCodeBlock = false,
   onToggleCreating,
   onSelectApp,
   onCreateApp,
   onRenameApp,
+  onDuplicateApp,
   onDeleteApp,
   onCopyCodeBlock,
   onSearchQueryChange,
@@ -169,7 +173,7 @@ export function TopBar({
             if (value) onSelectApp(value);
           }}
           renderOptionActions={
-            canRenameApp || canDeleteApp
+            canRenameApp || canDuplicateApp || canDeleteApp
               ? (opt, closeMenu) => (
                   <>
                     {canRenameApp ? (
@@ -192,11 +196,26 @@ export function TopBar({
                         <Pencil size={12} aria-hidden="true" />
                       </button>
                     ) : null}
+                    {canDuplicateApp && onDuplicateApp ? (
+                      <button
+                        type="button"
+                        aria-label={`复制软件：${opt.label}`}
+                        title="复制软件"
+                        className="qp-select-action-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          closeMenu();
+                          void onDuplicateApp(opt.value);
+                        }}
+                      >
+                        <CopyPlus size={12} aria-hidden="true" />
+                      </button>
+                    ) : null}
                     {canDeleteApp ? (
                       <button
                         type="button"
                         aria-label={`删除软件：${opt.label}`}
-                        title="删除软件"
+                        title="移入回收站"
                         className="qp-select-action-btn qp-select-action-btn-danger"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -425,8 +444,7 @@ export function TopBar({
       {deletingFile ? (
         <div role="alert" className="qp-alert qp-alert-danger">
           <span className="min-w-0 flex-1">
-            确定删除软件「<strong>{deletingFile}</strong>」及其本地 JSON
-            快捷键文件？此操作不可撤销。
+            确定将软件「<strong>{deletingFile}</strong>」的快捷键文件移入系统回收站？
             {deleteError ? `（${deleteError}）` : ""}
           </span>
           <div className="flex shrink-0 items-center gap-2">

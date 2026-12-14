@@ -252,3 +252,132 @@ export function generateInlineCodeBlock(
   };
   return wrapCodeFence(JSON.stringify(payload, null, 2));
 }
+
+export interface NoteDocumentInput {
+  readonly path: string;
+  readonly content: string;
+}
+
+interface CodeBlockRange {
+  readonly openLineIdx: number;
+  readonly closeLineIdx: number;
+  readonly bodyLines: readonly string[];
+}
+
+function findMameHotkeyBlocks(lines: readonly string[]): CodeBlockRange[] {
+  const ranges: CodeBlockRange[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    const openMatch = line.match(/^(\s*)(`{3,})\s*mamehotkey\s*$/i);
+    if (openMatch) {
+      const fenceLen = openMatch[2]!.length;
+      let j = i + 1;
+      while (j < lines.length) {
+        const closeLine = lines[j] ?? "";
+        const closeMatch = closeLine.match(/^\s*(`{3,})\s*$/);
+        if (closeMatch && closeMatch[1]!.length >= fenceLen) {
+          ranges.push({
+            openLineIdx: i,
+            closeLineIdx: j,
+            bodyLines: lines.slice(i + 1, j),
+          });
+          i = j;
+          break;
+        }
+        j += 1;
+      }
+    }
+    i += 1;
+  }
+  return ranges;
+}
+
+function isSameVaultPath(a: string, b: string): boolean {
+  return a.replace(/\\/g, "/").toLowerCase() === b.replace(/\\/g, "/").toLowerCase();
+}
+
+/**
+ * 扫描笔记内容，返回所有在 mamehotkey 引用块中引用了 targetFilePath 的笔记路径列表。
+ */
+export function findReferencingNotes(
+  targetFilePath: string,
+  notes: readonly NoteDocumentInput[],
+): string[] {
+  const normalizedTarget = normalizeVaultRelativePath(targetFilePath);
+  const matchedPaths: string[] = [];
+
+  for (const note of notes) {
+    const lines = note.content.split(/\r?\n/);
+    const blocks = findMameHotkeyBlocks(lines);
+    let referenced = false;
+
+    for (const block of blocks) {
+      try {
+        const parsed = parseCodeBlockContent(block.bodyLines.join("\n"));
+        if (
+          parsed.kind === "reference" &&
+          isSameVaultPath(parsed.file, normalizedTarget)
+        ) {
+          referenced = true;
+          break;
+        }
+      } catch {
+        // 忽略损坏块，不干扰扫描
+      }
+    }
+
+    if (referenced) {
+      matchedPaths.push(note.path);
+    }
+  }
+
+  return matchedPaths;
+}
+
+/**
+ * 仅替换 Markdown 中引用 oldFilePath 的 mamehotkey 代码块的 `file:` 行，
+ * 完整保留笔记其余内容、layer 行、注释与原有换行风格。
+ */
+export function rewriteCodeBlockFileReferences(
+  markdown: string,
+  oldFilePath: string,
+  newFilePath: string,
+): { readonly content: string; readonly replacedCount: number } {
+  const normalizedOld = normalizeVaultRelativePath(oldFilePath);
+  const normalizedNew = normalizeVaultRelativePath(newFilePath);
+  const lineEnding = markdown.includes("\r\n") ? "\r\n" : "\n";
+  const lines = markdown.split(/\r?\n/);
+  const blocks = findMameHotkeyBlocks(lines);
+  let replacedCount = 0;
+
+  for (const block of blocks) {
+    let parsed: ParsedCodeBlock;
+    try {
+      parsed = parseCodeBlockContent(block.bodyLines.join("\n"));
+    } catch {
+      continue;
+    }
+    if (
+      parsed.kind !== "reference" ||
+      !isSameVaultPath(parsed.file, normalizedOld)
+    ) {
+      continue;
+    }
+
+    for (let idx = block.openLineIdx + 1; idx < block.closeLineIdx; idx += 1) {
+      const current = lines[idx] ?? "";
+      const fileLineMatch = current.match(/^(\s*file\s*:\s*)(.*)$/i);
+      if (fileLineMatch) {
+        lines[idx] = `${fileLineMatch[1]}${normalizedNew}`;
+        replacedCount += 1;
+        break;
+      }
+    }
+  }
+
+  return {
+    content: replacedCount > 0 ? lines.join(lineEnding) : markdown,
+    replacedCount,
+  };
+}

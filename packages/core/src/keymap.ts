@@ -14,6 +14,18 @@ export function createEmptyKeymap(
   };
 }
 
+export function duplicateKeymap(source: Keymap, newAppName: string): Keymap {
+  return {
+    version: 1,
+    app: newAppName.trim(),
+    layout: source.layout,
+    bindings: source.bindings.map((binding) => ({
+      ...binding,
+      mods: normalizeModifiers(binding.mods),
+    })),
+  };
+}
+
 export function findBinding(
   keymap: Keymap,
   mods: readonly Modifier[],

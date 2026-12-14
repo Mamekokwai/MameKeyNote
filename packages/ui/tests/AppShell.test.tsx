@@ -24,7 +24,10 @@ import {
   contrastRatio,
   deriveThemeTokens,
   getCategoryColorVars,
+  loadDeviceSettings,
   resetAllShortcuts,
+  resetDeviceSettings,
+  saveDeviceSettings,
 } from "../src/index.js";
 
 beforeEach(() => {
@@ -546,17 +549,145 @@ describe("AppShell UI", () => {
       );
     });
 
-    // Second click when .obsidian not found -> shows guidance + quick inline button
+    // Second click when .obsidian not found -> opens 3-choice CopyFallbackModal
     await user.click(screen.getByRole("button", { name: "复制引用" }));
-    const notice = await screen.findByRole("status");
-    expect(notice).toHaveTextContent("未找到 .obsidian 文件夹");
+    const dialog = await screen.findByRole("dialog", {
+      name: "未找到 Obsidian 仓库目录",
+    });
+    expect(dialog).toHaveTextContent("未找到 .obsidian 文件夹");
 
-    // Click "改用复制内嵌" -> copies latest in-memory JSON fenced block
-    await user.click(screen.getByRole("button", { name: "改用复制内嵌" }));
+    // Click "改为复制内嵌" -> copies latest in-memory JSON fenced block
+    await user.click(within(dialog).getByRole("button", { name: /改为复制内嵌/ }));
     await waitFor(() => {
       const lastCopied = String(writeTextSpy.mock.calls.at(-1)?.[0] ?? "");
       expect(lastCopied).toContain("```mamehotkey\n{");
       expect(lastCopied).toContain("整屏显示Pro");
     });
+  });
+
+  it("supports duplicating software from the software dropdown and CopyFallbackModal vault/export actions", async () => {
+    const user = userEvent.setup();
+    const writeTextSpy = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextSpy },
+      configurable: true,
+    });
+
+    const { storage, saveSpy } = createMemoryStorage({
+      SolidWorks: SOLIDWORKS_KEYMAP,
+    });
+    const saveToVaultSpy = vi.fn(async () => ({
+      ok: true as const,
+      relativePath: "快捷键/SolidWorks.json",
+    }));
+    const exportSpy = vi.fn(async () => "D:\\Backup\\SolidWorks.json");
+
+    render(
+      <AppShell
+        storage={storage}
+        autoSaveDelayMs={20}
+        resolveObsidianPath={async () => ({
+          ok: false,
+          reason: "不在仓库内",
+        })}
+        saveToPickedVaultDir={saveToVaultSpy}
+        exportKeymapToFile={exportSpy}
+      />,
+    );
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    // Duplicate SolidWorks from dropdown
+    await user.click(screen.getByRole("combobox", { name: "选择软件" }));
+    await user.click(screen.getByRole("button", { name: "复制软件：SolidWorks" }));
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith(
+        "SolidWorks (2)",
+        expect.objectContaining({ app: "SolidWorks (2)" }),
+      );
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent(
+        "SolidWorks (2)",
+      );
+    });
+
+    // Open CopyFallbackModal and test vault dir pick + export file
+    await user.click(screen.getByRole("button", { name: "复制引用" }));
+    const dialog1 = await screen.findByRole("dialog", {
+      name: "未找到 Obsidian 仓库目录",
+    });
+    await user.click(
+      within(dialog1).getByRole("button", { name: /指定其他保存目录/ }),
+    );
+    await waitFor(() => {
+      expect(saveToVaultSpy).toHaveBeenCalled();
+      expect(writeTextSpy).toHaveBeenCalledWith(
+        "```mamehotkey\nfile: 快捷键/SolidWorks.json\n```",
+      );
+    });
+
+    await user.click(screen.getByRole("button", { name: "复制引用" }));
+    const dialog2 = await screen.findByRole("dialog", {
+      name: "未找到 Obsidian 仓库目录",
+    });
+    await user.click(
+      within(dialog2).getByRole("button", { name: /导出文件到任意位置/ }),
+    );
+    await waitFor(() => {
+      expect(exportSpy).toHaveBeenCalled();
+    });
+  });
+
+  it("persists device-local settings per scope in localStorage", () => {
+    const store = new Map<string, string>();
+    const originalStorage = Object.getOwnPropertyDescriptor(
+      window,
+      "localStorage",
+    );
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, v);
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+        clear: () => {
+          store.clear();
+        },
+      },
+    });
+    try {
+      const scope = "obsidian:TestVault";
+      const initial = loadDeviceSettings(scope);
+      expect(initial.dataDir).toBe("MameKeyNote");
+      expect(initial.compactMode).toBe(true);
+
+      saveDeviceSettings(
+        {
+          ...initial,
+          dataDir: "_数据库",
+          exportScale: 3,
+          showNotes: false,
+        },
+        scope,
+      );
+      const reloaded = loadDeviceSettings(scope);
+      expect(reloaded.dataDir).toBe("_数据库");
+      expect(reloaded.exportScale).toBe(3);
+      expect(reloaded.showNotes).toBe(false);
+
+      // Different scope remains isolated
+      expect(loadDeviceSettings("obsidian:OtherVault").dataDir).toBe(
+        "MameKeyNote",
+      );
+
+      resetDeviceSettings(scope);
+      expect(loadDeviceSettings(scope).dataDir).toBe("MameKeyNote");
+    } finally {
+      if (originalStorage) {
+        Object.defineProperty(window, "localStorage", originalStorage);
+      }
+    }
   });
 });

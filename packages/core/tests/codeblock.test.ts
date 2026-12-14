@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   CodeBlockParseError,
+  findReferencingNotes,
   generateInlineCodeBlock,
   generateReferenceCodeBlock,
   parseCodeBlockContent,
+  rewriteCodeBlockFileReferences,
   wrapCodeFence,
   type Keymap,
 } from "../src/index.js";
@@ -108,5 +110,40 @@ describe("codeblock parse & generate", () => {
     }
 
     expect(wrapCodeFence("plain")).toBe("```mamehotkey\nplain\n```");
+  });
+
+  it("finds referencing notes and rewrites only matching file: lines", () => {
+    const noteA = [
+      "# SolidWorks 笔记",
+      "```mamehotkey",
+      "file: 快捷键/SolidCraft.json",
+      "layer: Ctrl",
+      "```",
+      "正文里的 file: 快捷键/SolidCraft.json 不应被修改。",
+    ].join("\n");
+
+    const noteB = [
+      "# 其他笔记",
+      "```mamehotkey",
+      "file: 快捷键/VSCode.json",
+      "```",
+    ].join("\n");
+
+    const refs = findReferencingNotes("快捷键/SolidCraft.json", [
+      { path: "建模/SolidWorks.md", content: noteA },
+      { path: "开发/VSCode.md", content: noteB },
+    ]);
+    expect(refs).toEqual(["建模/SolidWorks.md"]);
+
+    const rewritten = rewriteCodeBlockFileReferences(
+      noteA,
+      "快捷键/SolidCraft.json",
+      "快捷键/SolidWorks.json",
+    );
+    expect(rewritten.replacedCount).toBe(1);
+    expect(rewritten.content).toContain("file: 快捷键/SolidWorks.json\nlayer: Ctrl");
+    expect(rewritten.content).toContain(
+      "正文里的 file: 快捷键/SolidCraft.json 不应被修改。",
+    );
   });
 });

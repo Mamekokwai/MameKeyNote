@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { serializeKeymap, type Keymap } from "@mamekeynote/core";
 import type { ResolveObsidianPathResult } from "@mamekeynote/ui";
 import { isTauriRuntime } from "./tauriStorage.js";
 
@@ -18,7 +20,7 @@ export async function resolveObsidianPathDesktop(
     return {
       ok: false,
       reason:
-        "当前运行在浏览器预览模式，无法访问本地 .obsidian 仓库目录；请使用「复制内嵌」或在桌面端运行。",
+        "当前运行在浏览器预览模式，无法访问本地 .obsidian 仓库目录；请选择「改为复制内嵌」或在桌面端运行。",
     };
   }
   const payload = await invoke<ObsidianPathPayload>(
@@ -32,6 +34,73 @@ export async function resolveObsidianPathDesktop(
     ok: false,
     reason:
       payload.reason ??
-      "未找到包含 .obsidian 的仓库根目录，请改用「复制内嵌」或将数据目录设到仓库内。",
+      "未找到包含 .obsidian 的仓库根目录。",
   };
+}
+
+/**
+ * 弹窗让用户选择一个位于 Obsidian 仓库内的目录，将当前软件 JSON 写入该目录并返回仓库相对路径。
+ */
+export async function saveToPickedVaultDirDesktop(
+  fileName: string,
+  keymap: Keymap,
+): Promise<ResolveObsidianPathResult | null> {
+  if (!isTauriRuntime()) {
+    return {
+      ok: false,
+      reason: "浏览器预览模式不支持选择本地目录",
+    };
+  }
+  const chosen = await open({
+    directory: true,
+    multiple: false,
+    title: "选择 Obsidian 仓库内的保存目录",
+  });
+  if (typeof chosen !== "string" || chosen.trim().length === 0) {
+    return null;
+  }
+  const content = serializeKeymap(keymap);
+  const payload = await invoke<ObsidianPathPayload>("save_keymap_to_vault_dir", {
+    dirPath: chosen,
+    name: fileName,
+    content,
+  });
+  if (payload.ok && payload.relativePath) {
+    return { ok: true, relativePath: payload.relativePath };
+  }
+  return {
+    ok: false,
+    reason: payload.reason ?? "所选目录不在 Obsidian 仓库内",
+  };
+}
+
+/**
+ * 弹出原生保存对话框，将当前软件 JSON 导出到任意位置。
+ */
+export async function exportKeymapToArbitraryPathDesktop(
+  fileName: string,
+  keymap: Keymap,
+): Promise<string | null> {
+  const content = serializeKeymap(keymap);
+  if (!isTauriRuntime()) {
+    const blob = new Blob([content], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${fileName}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return `${fileName}.json`;
+  }
+
+  const target = await save({
+    title: "导出快捷键 JSON 文件",
+    defaultPath: `${fileName}.json`,
+    filters: [{ name: "MameKeyNote JSON", extensions: ["json"] }],
+  });
+  if (typeof target !== "string" || target.trim().length === 0) {
+    return null;
+  }
+  await invoke<void>("export_keymap_to_path", { targetPath: target, content });
+  return target;
 }

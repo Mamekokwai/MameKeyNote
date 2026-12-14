@@ -274,7 +274,7 @@ fn delete_keymap(app: AppHandle, name: String) -> Result<(), String> {
     let (dir, _) = resolve_data_dir(&app)?;
     let path = keymap_file_path(&dir, &name)?;
     if path.exists() {
-        fs::remove_file(&path).map_err(|e| format!("删除文件失败：{e}"))?;
+        trash::delete(&path).map_err(|e| format!("移入回收站失败：{e}"))?;
     }
     Ok(())
 }
@@ -340,7 +340,57 @@ fn resolve_obsidian_relative_path(
         ok: false,
         relative_path: None,
         reason: Some(format!(
-            "当前数据目录（{}）及其上级目录中未找到 .obsidian 文件夹。请前往「设置」将数据目录设为 Obsidian 仓库内文件夹，或改用「复制内嵌」。",
+            "当前数据目录（{}）及其上级目录中未找到 .obsidian 文件夹。",
+            dir.display()
+        )),
+    })
+}
+
+#[tauri::command]
+fn export_keymap_to_path(target_path: String, content: String) -> Result<(), String> {
+    let trimmed = target_path.trim();
+    if trimmed.is_empty() {
+        return Err("导出路径不能为空".to_string());
+    }
+    atomic_write(Path::new(trimmed), content.as_bytes())
+}
+
+#[tauri::command]
+fn save_keymap_to_vault_dir(
+    dir_path: String,
+    name: String,
+    content: String,
+) -> Result<ObsidianPathPayload, String> {
+    let dir = PathBuf::from(dir_path.trim());
+    fs::create_dir_all(&dir).map_err(|e| format!("无法访问所选目录：{e}"))?;
+    let target = keymap_file_path(&dir, &name)?;
+
+    let mut current: Option<&Path> = Some(dir.as_path());
+    while let Some(ancestor) = current {
+        if ancestor.join(".obsidian").is_dir() {
+            atomic_write(&target, content.as_bytes())?;
+            let rel = target
+                .strip_prefix(ancestor)
+                .map_err(|e| format!("计算仓库相对路径失败：{e}"))?;
+            let posix = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            return Ok(ObsidianPathPayload {
+                ok: true,
+                relative_path: Some(posix),
+                reason: None,
+            });
+        }
+        current = ancestor.parent();
+    }
+
+    Ok(ObsidianPathPayload {
+        ok: false,
+        relative_path: None,
+        reason: Some(format!(
+            "所选目录（{}）及其上级目录中不包含 .obsidian 文件夹，请重新选择 Obsidian 仓库内的文件夹。",
             dir.display()
         )),
     })
@@ -360,6 +410,8 @@ pub fn run() {
             delete_keymap,
             rename_keymap,
             resolve_obsidian_relative_path,
+            export_keymap_to_path,
+            save_keymap_to_vault_dir,
         ])
         .run(tauri::generate_context!())
         .expect("启动 MameKeyNote 桌面端失败");
