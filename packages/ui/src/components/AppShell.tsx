@@ -17,15 +17,17 @@ import {
   generateInlineCodeBlock,
   generateReferenceCodeBlock,
   getBindingsForLayer,
-  getLayoutOrDefault,
+  listLayouts,
   normalizeModifiers,
   removeBinding,
   renderKeymapSvg,
+  resolveKeymapLayout,
   resolveUniqueFileName,
   searchBindings,
   StorageConflictError,
   upsertBinding,
   validateNewAppName,
+  type KeyboardLayout,
   type Keymap,
   type Modifier,
   type SearchMatch,
@@ -39,6 +41,7 @@ import {
   type ExportImageParams,
 } from "./ExportImageModal.js";
 import { KeyboardView } from "./KeyboardView.js";
+import { KleImportModal } from "./KleImportModal.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
 import { SettingsView } from "./SettingsView.js";
@@ -114,6 +117,13 @@ export interface AppShellProps {
     fileName: string,
     svgText: string,
   ) => Promise<string | null>;
+  /** 读取数据目录 layouts/ 子目录下的自定义配列 */
+  loadCustomLayouts?: () => Promise<{
+    readonly layouts: Record<string, KeyboardLayout>;
+    readonly errors: Record<string, string>;
+  }>;
+  /** 保存自定义 KLE 配列到 layouts/ 子目录 */
+  saveCustomLayout?: (layout: KeyboardLayout) => Promise<void>;
   /** 可选自定义更新检查器（默认使用 GitHub Releases fetch 检查） */
   onCheckUpdate?: (config: UpdateChannelConfig) => Promise<UpdateCheckResult>;
   /**
@@ -145,6 +155,8 @@ export function AppShell({
   exportKeymapToFile,
   exportPngToFile,
   exportSvgToFile,
+  loadCustomLayouts,
+  saveCustomLayout,
   onCheckUpdate,
   onRegisterBeforeClose,
   onRegisterAutoMerged,
@@ -181,6 +193,29 @@ export function AppShell({
   } | null>(null);
   const [exportImageOpen, setExportImageOpen] = useState(false);
   const [exportImageBusy, setExportImageBusy] = useState(false);
+  const [kleImportOpen, setKleImportOpen] = useState(false);
+  const [kleImportBusy, setKleImportBusy] = useState(false);
+  const [customLayouts, setCustomLayouts] = useState<
+    Record<string, KeyboardLayout>
+  >({});
+  const [corruptedLayoutErrors, setCorruptedLayoutErrors] = useState<
+    Record<string, string>
+  >({});
+
+  const refreshCustomLayouts = useCallback(async () => {
+    if (!loadCustomLayouts) return;
+    try {
+      const loaded = await loadCustomLayouts();
+      setCustomLayouts(loaded.layouts);
+      setCorruptedLayoutErrors(loaded.errors);
+    } catch {
+      // 忽略读取异常，保持现有状态
+    }
+  }, [loadCustomLayouts]);
+
+  useEffect(() => {
+    void refreshCustomLayouts();
+  }, [refreshCustomLayouts, dataDir]);
 
   const pendingSaveRef = useRef<PendingSave | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -856,9 +891,14 @@ export function AppShell({
           return;
         }
 
-        // 内嵌写法直接使用界面最新数据
+        // 内嵌写法直接使用界面最新数据（若使用自定义配列则一并带上）
+        const activeCustomLayout =
+          keymap.layout !== "ansi-87"
+            ? customLayouts[keymap.layout]
+            : undefined;
         const codeBlock = generateInlineCodeBlock(keymap, {
           layer: currentLayerOnly ? activeMods : undefined,
+          customLayout: activeCustomLayout,
         });
         await writeClipboardText(codeBlock);
         setCopyNotice({
@@ -885,9 +925,33 @@ export function AppShell({
     ],
   );
 
-  const layout = useMemo(
-    () => getLayoutOrDefault(keymap?.layout ?? "ansi-87"),
-    [keymap?.layout],
+  const resolvedLayout = useMemo(
+    () =>
+      resolveKeymapLayout(
+        keymap?.layout ?? "ansi-87",
+        customLayouts,
+        corruptedLayoutErrors,
+      ),
+    [corruptedLayoutErrors, customLayouts, keymap?.layout],
+  );
+  const layout = resolvedLayout.layout;
+  const availableLayouts = useMemo(
+    () => listLayouts(customLayouts),
+    [customLayouts],
+  );
+
+  const handleSwitchLayout = useCallback(
+    (nextLayoutId: string) => {
+      if (!keymap || !currentAppFile || isCorruptedRef.current) return;
+      if (keymap.layout === nextLayoutId) return;
+      const nextKeymap: Keymap = {
+        ...keymap,
+        layout: nextLayoutId,
+      };
+      setKeymap(nextKeymap);
+      scheduleAutoSave(currentAppFile, nextKeymap);
+    },
+    [currentAppFile, keymap, scheduleAutoSave],
   );
 
   const layerBindings = useMemo(
@@ -1117,14 +1181,57 @@ export function AppShell({
                 </div>
               ) : null}
 
-              <ModifierBar
-                activeMods={activeMods}
-                allBindings={keymap?.bindings ?? []}
-                onToggleMod={handleToggleMod}
-                onSelectLayer={(mods) => setActiveMods(normalizeModifiers(mods))}
-                onClearMods={() => setActiveMods([])}
-                disabled={isInteractionDisabled}
-              />
+              {resolvedLayout.fallbackWarning ? (
+                <div role="alert" className="qp-alert qp-alert-warning">
+                  <span className="min-w-0 flex-1">
+                    {resolvedLayout.fallbackWarning}
+                  </span>
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <ModifierBar
+                    activeMods={activeMods}
+                    allBindings={keymap?.bindings ?? []}
+                    onToggleMod={handleToggleMod}
+                    onSelectLayer={(mods) =>
+                      setActiveMods(normalizeModifiers(mods))
+                    }
+                    onClearMods={() => setActiveMods([])}
+                    disabled={isInteractionDisabled}
+                  />
+                </div>
+                {keymap ? (
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <select
+                      aria-label="切换键盘配列"
+                      disabled={isInteractionDisabled}
+                      value={
+                        availableLayouts.some((l) => l.id === keymap.layout)
+                          ? keymap.layout
+                          : "ansi-87"
+                      }
+                      onChange={(e) => handleSwitchLayout(e.target.value)}
+                      className="qp-input h-7 py-0 pr-6 pl-2 text-xs"
+                    >
+                      {availableLayouts.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.name}
+                        </option>
+                      ))}
+                    </select>
+                    <QuietButton
+                      size="sm"
+                      variant="ghost"
+                      disabled={isInteractionDisabled}
+                      onClick={() => setKleImportOpen(true)}
+                    >
+                      导入 KLE
+                    </QuietButton>
+                  </div>
+                ) : null}
+              </div>
 
               {keymap ? (
                 <>
@@ -1185,6 +1292,52 @@ export function AppShell({
           </div>
         )}
       </div>
+
+      {kleImportOpen ? (
+        <KleImportModal
+          busy={kleImportBusy}
+          onClose={() => setKleImportOpen(false)}
+          onSaveLayout={async (importedLayout, applyToCurrent) => {
+            setKleImportBusy(true);
+            try {
+              if (saveCustomLayout) {
+                await saveCustomLayout(importedLayout);
+              }
+              setCustomLayouts((prev) => ({
+                ...prev,
+                [importedLayout.id]: importedLayout,
+              }));
+              setCorruptedLayoutErrors((prev) => {
+                const next = { ...prev };
+                delete next[importedLayout.id];
+                return next;
+              });
+              if (applyToCurrent && keymap && currentAppFile) {
+                const nextKeymap: Keymap = {
+                  ...keymap,
+                  layout: importedLayout.id,
+                };
+                setKeymap(nextKeymap);
+                scheduleAutoSave(currentAppFile, nextKeymap);
+              }
+              setKleImportOpen(false);
+              setCopyNotice({
+                tone: "ready",
+                message: `已保存自定义配列「${importedLayout.name}」至 layouts 目录`,
+              });
+            } catch (error) {
+              const detail =
+                error instanceof Error ? error.message : String(error);
+              setCopyNotice({
+                tone: "danger",
+                message: `保存 KLE 配列失败：${detail}`,
+              });
+            } finally {
+              setKleImportBusy(false);
+            }
+          }}
+        />
+      ) : null}
 
       {exportImageOpen && keymap && currentAppFile ? (
         <ExportImageModal

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -7,6 +7,7 @@ import {
   Maximize2,
   Minimize2,
   Search,
+  Settings,
   X,
 } from "lucide-react";
 import {
@@ -16,12 +17,13 @@ import {
   formatShortcut,
   getBindingsForLayer,
   getLayerKey,
-  getLayoutOrDefault,
   normalizeModifiers,
   renderKeymapSvg,
+  resolveKeymapLayout,
   searchBindings,
   sortLayers,
   type Binding,
+  type KeyboardLayout,
   type KeyDef,
   type Keymap,
   type Modifier,
@@ -30,6 +32,7 @@ import type {
   DefaultEmbedView,
   ExportImageScale,
   ExportImageTheme,
+  FontSetting,
 } from "../utils/deviceSettings.js";
 import {
   blobToUint8Array,
@@ -66,6 +69,16 @@ export interface StackedKeymapViewProps {
   readonly defaultExportTheme?: ExportImageTheme;
   /** 导出列表是否附带备注 */
   readonly showNotes?: boolean;
+  /** 自定义配列映射（含内嵌自带 customLayout 与 layouts/ 目录加载结果） */
+  readonly customLayouts?: Readonly<Record<string, KeyboardLayout>>;
+  /** 自定义配列损坏错误信息映射 */
+  readonly corruptedLayoutErrors?: Readonly<Record<string, string>>;
+  /** 三处字体与字号设置（阶段 4） */
+  readonly keyLabelFont?: FontSetting;
+  readonly keyActionFont?: FontSetting;
+  readonly listFont?: FontSetting;
+  /** 右上角纯图标设置按钮回调（阶段 4） */
+  readonly onOpenSettings?: () => void;
   /** 剪贴板写入 PNG 不可用时的降级保存回调（如 Obsidian 写入仓库文件） */
   readonly onSaveImageFallback?: (
     pngBytes: Uint8Array,
@@ -160,6 +173,12 @@ export function StackedKeymapView({
   defaultExportScale = 2,
   defaultExportTheme = "light",
   showNotes = true,
+  customLayouts,
+  corruptedLayoutErrors,
+  keyLabelFont,
+  keyActionFont,
+  listFont,
+  onOpenSettings,
   onSaveImageFallback,
   onExportPrefsChange,
 }: StackedKeymapViewProps) {
@@ -186,10 +205,12 @@ export function StackedKeymapView({
     binding?: Binding;
   } | null>(null);
 
-  const layout = useMemo(
-    () => getLayoutOrDefault(keymap.layout),
-    [keymap.layout],
+  const resolvedLayout = useMemo(
+    () =>
+      resolveKeymapLayout(keymap.layout, customLayouts, corruptedLayoutErrors),
+    [corruptedLayoutErrors, customLayouts, keymap.layout],
   );
+  const layout = resolvedLayout.layout;
 
   const allLayers = useMemo(() => {
     if (filterLayer !== undefined) {
@@ -267,6 +288,11 @@ export function StackedKeymapView({
         includeList: showList,
         showNotes,
         theme: exportTheme,
+        fonts: {
+          keyLabel: keyLabelFont,
+          keyAction: keyActionFont,
+          list: listFont,
+        },
         measureTextWidth: getBrowserTextMeasurer(),
       });
       const pngBlob = await svgToPngBlob(
@@ -309,9 +335,33 @@ export function StackedKeymapView({
     }
   };
 
+  const embedFontVars = useMemo(() => {
+    const vars: Record<string, string> = {};
+    if (keyLabelFont?.family) {
+      vars["--mkn-font-key-label"] = keyLabelFont.family;
+    }
+    if (keyLabelFont?.sizePx) {
+      vars["--mkn-size-key-label"] = `${Math.min(keyLabelFont.sizePx, 13)}px`;
+    }
+    if (keyActionFont?.family) {
+      vars["--mkn-font-key-action"] = keyActionFont.family;
+    }
+    if (keyActionFont?.sizePx) {
+      vars["--mkn-size-key-action"] = `${Math.min(keyActionFont.sizePx, 13)}px`;
+    }
+    if (listFont?.family) {
+      vars["--mkn-font-list"] = listFont.family;
+    }
+    if (listFont?.sizePx) {
+      vars["--mkn-size-list"] = `${listFont.sizePx}px`;
+    }
+    return vars as CSSProperties;
+  }, [keyActionFont, keyLabelFont, listFont]);
+
   return (
     <div
       className="mkn-embed-root"
+      style={embedFontVars}
       onMouseDown={(e) => {
         // 阻止点击可视化内部时把 Obsidian 实时预览切回源码模式
         e.stopPropagation();
@@ -410,8 +460,30 @@ export function StackedKeymapView({
               内嵌
             </span>
           ) : null}
+
+          {onOpenSettings ? (
+            <button
+              type="button"
+              className="mkn-embed-icon-btn"
+              aria-label="打开插件设置"
+              title="打开插件设置"
+              onClick={onOpenSettings}
+            >
+              <Settings size={14} aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
       </div>
+
+      {resolvedLayout.fallbackWarning ? (
+        <div
+          className="mkn-embed-error"
+          role="alert"
+          style={{ marginBottom: 8 }}
+        >
+          {resolvedLayout.fallbackWarning}
+        </div>
+      ) : null}
 
       {exportOpen ? (
         <div
@@ -640,17 +712,50 @@ export function StackedKeymapView({
                                 }`
                               : `${formatShortcut(layer, keyDef.label)}（未绑定）`;
 
+                          const isDecal = keyDef.d === true;
+                          const hasRot =
+                            typeof keyDef.r === "number" && keyDef.r !== 0;
+                          const originX =
+                            hasRot && keyDef.rx !== undefined
+                              ? `${((keyDef.rx - keyDef.x) / keyDef.w) * 100}%`
+                              : "0%";
+                          const originY =
+                            hasRot && keyDef.ry !== undefined
+                              ? `${((keyDef.ry - keyDef.y) / keyDef.h) * 100}%`
+                              : "0%";
+
                           return (
                             <div
-                              key={keyDef.code}
+                              key={`${keyDef.code}-${keyDef.x}-${keyDef.y}`}
                               className="mkn-embed-key-slot"
                               style={{
                                 left: `${(keyDef.x / geom.width) * 100}%`,
                                 top: `${((keyDef.y - geom.yOffset) / geom.height) * 100}%`,
                                 width: `${(keyDef.w / geom.width) * 100}%`,
                                 height: `${(keyDef.h / geom.height) * 100}%`,
+                                transform: hasRot
+                                  ? `rotate(${keyDef.r}deg)`
+                                  : undefined,
+                                transformOrigin: hasRot
+                                  ? `${originX} ${originY}`
+                                  : undefined,
                               }}
                             >
+                              {isDecal ? (
+                                <div
+                                  className="mkn-embed-key"
+                                  aria-hidden="true"
+                                  style={{
+                                    borderStyle: "dashed",
+                                    opacity: 0.55,
+                                    pointerEvents: "none",
+                                  }}
+                                >
+                                  <span className="mkn-embed-key-label">
+                                    {keyDef.label}
+                                  </span>
+                                </div>
+                              ) : (
                               <button
                                 type="button"
                                 disabled={isHeldMod}
@@ -696,6 +801,7 @@ export function StackedKeymapView({
                                   </span>
                                 ) : null}
                               </button>
+                              )}
                             </div>
                           );
                         })}
@@ -711,6 +817,7 @@ export function StackedKeymapView({
                       >
                         {layerBindings.map((binding) => {
                           const keyDef = findKeyDef(layout, binding.code);
+                          const isOrphan = !keyDef;
                           const keyLabel = keyDef?.label ?? binding.code;
                           const shortcutText = formatShortcut(layer, keyLabel);
                           const isItemActive =
@@ -735,7 +842,15 @@ export function StackedKeymapView({
                               </kbd>
                               <span className="mkn-embed-list-action">
                                 {binding.action || "（未命名操作）"}
+                                {showNotes && binding.note.trim()
+                                  ? ` · ${binding.note.trim()}`
+                                  : ""}
                               </span>
+                              {isOrphan ? (
+                                <span className="mkn-embed-badge">
+                                  当前配列无此键
+                                </span>
+                              ) : null}
                             </button>
                           );
                         })}

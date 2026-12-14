@@ -46,6 +46,7 @@ export function LayerOverviewPanel({
           <div className="grid grid-cols-1 gap-x-5 sm:grid-cols-2 xl:grid-cols-3">
             {layerBindings.map((binding) => {
               const keyDef = findKeyDef(layout, binding.code);
+              const isOrphan = !keyDef;
               const keyLabel = keyDef?.label ?? binding.code;
               const shortcutText = formatShortcut(binding.mods, keyLabel);
               const catColors = getCategoryColorVars(binding.category);
@@ -58,8 +59,8 @@ export function LayerOverviewPanel({
                   type="button"
                   onClick={() => onSelectKey(binding.code)}
                   title={`${actionText} — ${shortcutText}${
-                    binding.category ? ` [${binding.category}]` : ""
-                  }`}
+                    isOrphan ? " [当前配列无此键]" : ""
+                  }${binding.category ? ` [${binding.category}]` : ""}`}
                   className={`qp-overview-row min-w-0 ${
                     isSelected ? "qp-overview-row-selected" : ""
                   }`}
@@ -73,6 +74,17 @@ export function LayerOverviewPanel({
                     <span className="min-w-0 truncate text-xs font-medium">
                       {actionText}
                     </span>
+                    {isOrphan ? (
+                      <span
+                        className="shrink-0 rounded px-1 py-0.5 text-[10px]"
+                        style={{
+                          backgroundColor: "var(--qp-status-warning-bg)",
+                          color: "var(--qp-status-warning-fg)",
+                        }}
+                      >
+                        当前配列无此键
+                      </span>
+                    ) : null}
                   </span>
                   <span className="qp-caption qp-mono shrink-0">
                     {shortcutText}

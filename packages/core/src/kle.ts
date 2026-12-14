@@ -1,0 +1,746 @@
+import { sanitizeAppFileName } from "./filename.js";
+import { MODIFIER_ORDER, type KeyboardLayout, type KeyDef, type Modifier } from "./types.js";
+
+export type KleMatchStatus = "matched" | "unmatched" | "duplicate" | "decal";
+
+export interface KleParsedKey {
+  readonly index: number;
+  readonly keyDef: KeyDef;
+  readonly rawLegend: string;
+  readonly matchStatus: KleMatchStatus;
+}
+
+export interface KleImportDraft {
+  readonly layout: KeyboardLayout;
+  readonly keys: readonly KleParsedKey[];
+  readonly unmatchedIndices: readonly number[];
+  readonly duplicateCodes: Readonly<Record<string, readonly number[]>>;
+}
+
+export class KleParseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "KleParseError";
+  }
+}
+
+interface KleModifierMatch {
+  readonly leftCode: string;
+  readonly rightCode: string;
+  readonly modifier: Modifier;
+  readonly label: string;
+}
+
+const MODIFIER_LEGEND_MAP: ReadonlyArray<{
+  readonly aliases: readonly string[];
+  readonly match: KleModifierMatch;
+}> = [
+  {
+    aliases: ["ctrl", "control", "lctrl", "rctrl", "ctl"],
+    match: {
+      leftCode: "ControlLeft",
+      rightCode: "ControlRight",
+      modifier: "Ctrl",
+      label: "Ctrl",
+    },
+  },
+  {
+    aliases: ["shift", "lshift", "rshift", "shft"],
+    match: {
+      leftCode: "ShiftLeft",
+      rightCode: "ShiftRight",
+      modifier: "Shift",
+      label: "Shift",
+    },
+  },
+  {
+    aliases: ["alt", "option", "opt", "lalt", "ralt", "altgr"],
+    match: {
+      leftCode: "AltLeft",
+      rightCode: "AltRight",
+      modifier: "Alt",
+      label: "Alt",
+    },
+  },
+  {
+    aliases: ["win", "windows", "meta", "super", "cmd", "command", "gui", "os", "lwin", "rwin"],
+    match: {
+      leftCode: "MetaLeft",
+      rightCode: "MetaRight",
+      modifier: "Meta",
+      label: "Meta",
+    },
+  },
+];
+
+const LEGEND_TO_CODE: Record<string, { code: string; label: string }> = {
+  esc: { code: "Escape", label: "Esc" },
+  escape: { code: "Escape", label: "Esc" },
+  f1: { code: "F1", label: "F1" },
+  f2: { code: "F2", label: "F2" },
+  f3: { code: "F3", label: "F3" },
+  f4: { code: "F4", label: "F4" },
+  f5: { code: "F5", label: "F5" },
+  f6: { code: "F6", label: "F6" },
+  f7: { code: "F7", label: "F7" },
+  f8: { code: "F8", label: "F8" },
+  f9: { code: "F9", label: "F9" },
+  f10: { code: "F10", label: "F10" },
+  f11: { code: "F11", label: "F11" },
+  f12: { code: "F12", label: "F12" },
+  f13: { code: "F13", label: "F13" },
+  f14: { code: "F14", label: "F14" },
+  f15: { code: "F15", label: "F15" },
+  f16: { code: "F16", label: "F16" },
+  prtsc: { code: "PrintScreen", label: "PrtSc" },
+  prtscr: { code: "PrintScreen", label: "PrtSc" },
+  "print screen": { code: "PrintScreen", label: "PrtSc" },
+  printscreen: { code: "PrintScreen", label: "PrtSc" },
+  scrlk: { code: "ScrollLock", label: "ScrLk" },
+  "scroll lock": { code: "ScrollLock", label: "ScrLk" },
+  scrolllock: { code: "ScrollLock", label: "ScrLk" },
+  pause: { code: "Pause", label: "Pause" },
+  break: { code: "Pause", label: "Pause" },
+  "pause break": { code: "Pause", label: "Pause" },
+  "`": { code: "Backquote", label: "`" },
+  "~": { code: "Backquote", label: "`" },
+  "1": { code: "Digit1", label: "1" },
+  "2": { code: "Digit2", label: "2" },
+  "3": { code: "Digit3", label: "3" },
+  "4": { code: "Digit4", label: "4" },
+  "5": { code: "Digit5", label: "5" },
+  "6": { code: "Digit6", label: "6" },
+  "7": { code: "Digit7", label: "7" },
+  "8": { code: "Digit8", label: "8" },
+  "9": { code: "Digit9", label: "9" },
+  "0": { code: "Digit0", label: "0" },
+  "-": { code: "Minus", label: "-" },
+  "_": { code: "Minus", label: "-" },
+  "=": { code: "Equal", label: "=" },
+  "+": { code: "Equal", label: "=" },
+  backspace: { code: "Backspace", label: "Backspace" },
+  bksp: { code: "Backspace", label: "Backspace" },
+  bs: { code: "Backspace", label: "Backspace" },
+  "⌫": { code: "Backspace", label: "Backspace" },
+  tab: { code: "Tab", label: "Tab" },
+  "⇥": { code: "Tab", label: "Tab" },
+  "[": { code: "BracketLeft", label: "[" },
+  "{": { code: "BracketLeft", label: "[" },
+  "]": { code: "BracketRight", label: "]" },
+  "}": { code: "BracketRight", label: "]" },
+  "\\": { code: "Backslash", label: "\\" },
+  "|": { code: "Backslash", label: "\\" },
+  capslock: { code: "CapsLock", label: "Caps" },
+  "caps lock": { code: "CapsLock", label: "Caps" },
+  caps: { code: "CapsLock", label: "Caps" },
+  ";": { code: "Semicolon", label: ";" },
+  ":": { code: "Semicolon", label: ";" },
+  "'": { code: "Quote", label: "'" },
+  '"': { code: "Quote", label: "'" },
+  enter: { code: "Enter", label: "Enter" },
+  return: { code: "Enter", label: "Enter" },
+  ret: { code: "Enter", label: "Enter" },
+  "↵": { code: "Enter", label: "Enter" },
+  "⏎": { code: "Enter", label: "Enter" },
+  ",": { code: "Comma", label: "," },
+  "<": { code: "Comma", label: "," },
+  ".": { code: "Period", label: "." },
+  ">": { code: "Period", label: "." },
+  "/": { code: "Slash", label: "/" },
+  "?": { code: "Slash", label: "/" },
+  space: { code: "Space", label: "Space" },
+  spacebar: { code: "Space", label: "Space" },
+  menu: { code: "ContextMenu", label: "Menu" },
+  app: { code: "ContextMenu", label: "Menu" },
+  contextmenu: { code: "ContextMenu", label: "Menu" },
+  ins: { code: "Insert", label: "Ins" },
+  insert: { code: "Insert", label: "Ins" },
+  del: { code: "Delete", label: "Del" },
+  delete: { code: "Delete", label: "Del" },
+  home: { code: "Home", label: "Home" },
+  end: { code: "End", label: "End" },
+  pgup: { code: "PageUp", label: "PgUp" },
+  "page up": { code: "PageUp", label: "PgUp" },
+  pageup: { code: "PageUp", label: "PgUp" },
+  pgdn: { code: "PageDown", label: "PgDn" },
+  "page down": { code: "PageDown", label: "PgDn" },
+  pagedown: { code: "PageDown", label: "PgDn" },
+  "↑": { code: "ArrowUp", label: "↑" },
+  up: { code: "ArrowUp", label: "↑" },
+  "↓": { code: "ArrowDown", label: "↓" },
+  down: { code: "ArrowDown", label: "↓" },
+  "←": { code: "ArrowLeft", label: "←" },
+  left: { code: "ArrowLeft", label: "←" },
+  "→": { code: "ArrowRight", label: "→" },
+  right: { code: "ArrowRight", label: "→" },
+  numlock: { code: "NumLock", label: "Num" },
+  "num lock": { code: "NumLock", label: "Num" },
+  num: { code: "NumLock", label: "Num" },
+};
+
+function cleanLegendToken(raw: string): string {
+  return raw
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractLegendParts(rawLegend: string): {
+  readonly primary: string;
+  readonly secondary?: string;
+  readonly candidates: readonly string[];
+} {
+  const lines = rawLegend
+    .split("\n")
+    .map(cleanLegendToken)
+    .filter((s) => s.length > 0);
+  if (lines.length === 0) {
+    return { primary: "", candidates: [] };
+  }
+  if (lines.length === 1) {
+    return { primary: lines[0]!, candidates: [lines[0]!] };
+  }
+  // KLE 中双行键帽（如 "!\n1"、"~\n`"）通常是上行副符号、下行主字符
+  const top = lines[0]!;
+  const bottom = lines[1]!;
+  return {
+    primary: bottom,
+    secondary: top,
+    candidates: [bottom, top, `${top} ${bottom}`],
+  };
+}
+
+function matchKeyCodeFromLegend(
+  rawLegend: string,
+  width: number,
+  seenModifiers: Map<Modifier, number>,
+): {
+  readonly code: string;
+  readonly label: string;
+  readonly subLabel?: string;
+  readonly modifier?: Modifier;
+  readonly matched: boolean;
+} {
+  const { primary, secondary, candidates } = extractLegendParts(rawLegend);
+
+  // 空字符且宽度 >= 3u 默认识别为空格键
+  if (candidates.length === 0) {
+    if (width >= 3) {
+      return { code: "Space", label: "Space", matched: true };
+    }
+    return { code: "", label: "?", matched: false };
+  }
+
+  // 先匹配修饰键（区分左右）
+  for (const cand of candidates) {
+    const lower = cand.toLowerCase();
+    for (const entry of MODIFIER_LEGEND_MAP) {
+      if (entry.aliases.includes(lower)) {
+        const count = seenModifiers.get(entry.match.modifier) ?? 0;
+        seenModifiers.set(entry.match.modifier, count + 1);
+        const isExplicitRight = lower.startsWith("r") || lower === "altgr";
+        const code =
+          isExplicitRight || count >= 1
+            ? entry.match.rightCode
+            : entry.match.leftCode;
+        return {
+          code,
+          label: entry.match.label,
+          modifier: entry.match.modifier,
+          matched: true,
+        };
+      }
+    }
+  }
+
+  // 单字母 A-Z
+  for (const cand of candidates) {
+    if (/^[a-zA-Z]$/.test(cand)) {
+      const upper = cand.toUpperCase();
+      return {
+        code: `Key${upper}`,
+        label: upper,
+        subLabel: secondary && secondary !== upper ? secondary : undefined,
+        matched: true,
+      };
+    }
+  }
+
+  // 标准按键映射表
+  for (const cand of candidates) {
+    const mapped = LEGEND_TO_CODE[cand.toLowerCase()];
+    if (mapped) {
+      return {
+        code: mapped.code,
+        label: mapped.label,
+        subLabel: secondary && secondary !== mapped.label ? secondary : undefined,
+        matched: true,
+      };
+    }
+  }
+
+  return {
+    code: "",
+    label: primary || "?",
+    subLabel: secondary,
+    matched: false,
+  };
+}
+
+function rotatePoint(
+  px: number,
+  py: number,
+  rx: number,
+  ry: number,
+  deg: number,
+): [number, number] {
+  if (!deg) return [px, py];
+  const rad = (deg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = px - rx;
+  const dy = py - ry;
+  return [rx + dx * cos - dy * sin, ry + dx * sin + dy * cos];
+}
+
+function computeLayoutBounds(keys: readonly KeyDef[]): {
+  width: number;
+  height: number;
+  offsetX: number;
+  offsetY: number;
+} {
+  if (keys.length === 0) {
+    return { width: 1, height: 1, offsetX: 0, offsetY: 0 };
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  const includeRect = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r = 0,
+    rx = 0,
+    ry = 0,
+  ) => {
+    const corners: [number, number][] = [
+      [x, y],
+      [x + w, y],
+      [x, y + h],
+      [x + w, y + h],
+    ];
+    for (const [cx, cy] of corners) {
+      const [tx, ty] = rotatePoint(cx, cy, rx, ry, r);
+      if (tx < minX) minX = tx;
+      if (ty < minY) minY = ty;
+      if (tx > maxX) maxX = tx;
+      if (ty > maxY) maxY = ty;
+    }
+  };
+
+  for (const k of keys) {
+    includeRect(k.x, k.y, k.w, k.h, k.r, k.rx, k.ry);
+    if (k.w2 !== undefined || k.h2 !== undefined || k.x2 !== undefined || k.y2 !== undefined) {
+      includeRect(
+        k.x + (k.x2 ?? 0),
+        k.y + (k.y2 ?? 0),
+        k.w2 ?? k.w,
+        k.h2 ?? k.h,
+        k.r,
+        k.rx,
+        k.ry,
+      );
+    }
+  }
+
+  const offsetX = minX < 0 ? -minX : 0;
+  const offsetY = minY < 0 ? -minY : 0;
+  return {
+    width: Math.max(1, Number((maxX + offsetX).toFixed(3))),
+    height: Math.max(1, Number((maxY + offsetY).toFixed(3))),
+    offsetX,
+    offsetY,
+  };
+}
+
+/**
+ * 依据当前 keys 重新计算未识别键、重复 code 键与整体包围盒（供导入预览交互编辑时复用）。
+ */
+export function buildKleImportDraft(
+  id: string,
+  name: string,
+  rawEntries: ReadonlyArray<{ readonly keyDef: KeyDef; readonly rawLegend: string }>,
+): KleImportDraft {
+  const codeIndices = new Map<string, number[]>();
+  rawEntries.forEach((entry, idx) => {
+    if (entry.keyDef.d) return;
+    const code = entry.keyDef.code.trim();
+    if (!code) return;
+    const list = codeIndices.get(code) ?? [];
+    list.push(idx);
+    codeIndices.set(code, list);
+  });
+
+  const duplicateCodes: Record<string, number[]> = {};
+  for (const [code, indices] of codeIndices.entries()) {
+    if (indices.length > 1) {
+      duplicateCodes[code] = indices;
+    }
+  }
+
+  const unmatchedIndices: number[] = [];
+  const parsedKeys: KleParsedKey[] = rawEntries.map((entry, index) => {
+    if (entry.keyDef.d) {
+      return {
+        index,
+        keyDef: entry.keyDef,
+        rawLegend: entry.rawLegend,
+        matchStatus: "decal",
+      };
+    }
+    const code = entry.keyDef.code.trim();
+    if (!code) {
+      unmatchedIndices.push(index);
+      return {
+        index,
+        keyDef: entry.keyDef,
+        rawLegend: entry.rawLegend,
+        matchStatus: "unmatched",
+      };
+    }
+    if (duplicateCodes[code]) {
+      return {
+        index,
+        keyDef: entry.keyDef,
+        rawLegend: entry.rawLegend,
+        matchStatus: "duplicate",
+      };
+    }
+    return {
+      index,
+      keyDef: entry.keyDef,
+      rawLegend: entry.rawLegend,
+      matchStatus: "matched",
+    };
+  });
+
+  const allKeyDefs = parsedKeys.map((k) => k.keyDef);
+  const bounds = computeLayoutBounds(allKeyDefs);
+
+  const shiftedKeys =
+    bounds.offsetX > 0 || bounds.offsetY > 0
+      ? allKeyDefs.map((k) => ({
+          ...k,
+          x: Number((k.x + bounds.offsetX).toFixed(4)),
+          y: Number((k.y + bounds.offsetY).toFixed(4)),
+          rx:
+            k.rx !== undefined
+              ? Number((k.rx + bounds.offsetX).toFixed(4))
+              : undefined,
+          ry:
+            k.ry !== undefined
+              ? Number((k.ry + bounds.offsetY).toFixed(4))
+              : undefined,
+        }))
+      : allKeyDefs;
+
+  return {
+    layout: {
+      id,
+      name,
+      width: bounds.width,
+      height: bounds.height,
+      keys: shiftedKeys,
+      source: "kle",
+    },
+    keys: parsedKeys.map((pk, idx) => ({
+      ...pk,
+      keyDef: shiftedKeys[idx]!,
+    })),
+    unmatchedIndices,
+    duplicateCodes,
+  };
+}
+
+/**
+ * 解析 keyboard-layout-editor.com 下载的 JSON（严格忽略颜色、字体、字号等外观属性）。
+ */
+export function parseKleJson(
+  rawJson: string,
+  fallbackName = "自定义 KLE 配列",
+): KleImportDraft {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new KleParseError(`KLE JSON 解析失败：${detail}`);
+  }
+
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    throw new KleParseError("KLE 文件格式无效：顶层必须是非空数组");
+  }
+
+  let layoutName = fallbackName.trim() || "自定义 KLE 配列";
+  let startIndex = 0;
+
+  // 第一项若为元数据对象（如 { name: "...", author: "..." }）
+  const first = parsed[0];
+  if (first && typeof first === "object" && !Array.isArray(first)) {
+    const meta = first as Record<string, unknown>;
+    if (typeof meta["name"] === "string" && meta["name"].trim().length > 0) {
+      layoutName = meta["name"].trim();
+    }
+    startIndex = 1;
+  }
+
+  // 持久旋转状态（跨行保留）
+  let rotationAngle = 0;
+  let rotationX = 0;
+  let rotationY = 0;
+  let currentY = 0;
+
+  const seenModifiers = new Map<Modifier, number>();
+  const rawEntries: Array<{ keyDef: KeyDef; rawLegend: string }> = [];
+
+  for (let rowIdx = startIndex; rowIdx < parsed.length; rowIdx += 1) {
+    const row = parsed[rowIdx];
+    if (!Array.isArray(row)) {
+      throw new KleParseError(`KLE 第 ${rowIdx + 1} 项不是有效的按键行数组`);
+    }
+
+    let currentX = rotationX;
+    // 单键属性（每个按键后重置）
+    let w = 1;
+    let h = 1;
+    let x2: number | undefined;
+    let y2: number | undefined;
+    let w2: number | undefined;
+    let h2: number | undefined;
+    let decal = false;
+
+    for (const item of row) {
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        const props = item as Record<string, unknown>;
+        // 旋转控制：r / rx / ry（在 KLE 中设置 rx/ry 会重置对应坐标原点）
+        if (typeof props["r"] === "number" && Number.isFinite(props["r"])) {
+          rotationAngle = props["r"];
+        }
+        if (typeof props["rx"] === "number" && Number.isFinite(props["rx"])) {
+          rotationX = props["rx"];
+          currentX = rotationX;
+          currentY = rotationY;
+        }
+        if (typeof props["ry"] === "number" && Number.isFinite(props["ry"])) {
+          rotationY = props["ry"];
+          currentY = rotationY;
+        }
+        if (typeof props["x"] === "number" && Number.isFinite(props["x"])) {
+          currentX += props["x"];
+        }
+        if (typeof props["y"] === "number" && Number.isFinite(props["y"])) {
+          currentY += props["y"];
+        }
+        if (typeof props["w"] === "number" && Number.isFinite(props["w"]) && props["w"] > 0) {
+          w = props["w"];
+        }
+        if (typeof props["h"] === "number" && Number.isFinite(props["h"]) && props["h"] > 0) {
+          h = props["h"];
+        }
+        if (typeof props["x2"] === "number" && Number.isFinite(props["x2"])) {
+          x2 = props["x2"];
+        }
+        if (typeof props["y2"] === "number" && Number.isFinite(props["y2"])) {
+          y2 = props["y2"];
+        }
+        if (typeof props["w2"] === "number" && Number.isFinite(props["w2"]) && props["w2"] > 0) {
+          w2 = props["w2"];
+        }
+        if (typeof props["h2"] === "number" && Number.isFinite(props["h2"]) && props["h2"] > 0) {
+          h2 = props["h2"];
+        }
+        if (typeof props["d"] === "boolean") {
+          decal = props["d"];
+        }
+        // 忽略所有外观属性（c/t/f/fa/a/p/g/sm/sb/st）
+        continue;
+      }
+
+      if (typeof item === "string") {
+        const matched = decal
+          ? {
+              code: `Decal_${rawEntries.length + 1}`,
+              label: cleanLegendToken(item.split("\n")[0] ?? ""),
+              subLabel: undefined,
+              modifier: undefined,
+              matched: true,
+            }
+          : matchKeyCodeFromLegend(item, w, seenModifiers);
+
+        const keyDef: KeyDef = {
+          code: matched.code,
+          label: matched.label,
+          ...(matched.subLabel ? { subLabel: matched.subLabel } : {}),
+          x: Number(currentX.toFixed(4)),
+          y: Number(currentY.toFixed(4)),
+          w: Number(w.toFixed(4)),
+          h: Number(h.toFixed(4)),
+          ...(x2 !== undefined ? { x2: Number(x2.toFixed(4)) } : {}),
+          ...(y2 !== undefined ? { y2: Number(y2.toFixed(4)) } : {}),
+          ...(w2 !== undefined ? { w2: Number(w2.toFixed(4)) } : {}),
+          ...(h2 !== undefined ? { h2: Number(h2.toFixed(4)) } : {}),
+          ...(rotationAngle !== 0
+            ? {
+                r: Number(rotationAngle.toFixed(4)),
+                rx: Number(rotationX.toFixed(4)),
+                ry: Number(rotationY.toFixed(4)),
+              }
+            : {}),
+          ...(decal ? { d: true } : {}),
+          ...(matched.modifier
+            ? { isModifier: true, modifier: matched.modifier }
+            : {}),
+        };
+
+        rawEntries.push({ keyDef, rawLegend: item });
+
+        currentX += w;
+        // 重置单键属性
+        w = 1;
+        h = 1;
+        x2 = undefined;
+        y2 = undefined;
+        w2 = undefined;
+        h2 = undefined;
+        decal = false;
+      }
+    }
+
+    currentY += 1;
+  }
+
+  if (rawEntries.length === 0) {
+    throw new KleParseError("KLE 文件中未解析到任何按键");
+  }
+
+  const safeId =
+    sanitizeAppFileName(layoutName)
+      .toLowerCase()
+      .replace(/\s+/g, "-") || "custom-layout";
+
+  return buildKleImportDraft(safeId, layoutName, rawEntries);
+}
+
+export function inferModifierFromCode(code: string): Modifier | undefined {
+  if (code === "ControlLeft" || code === "ControlRight") return "Ctrl";
+  if (code === "ShiftLeft" || code === "ShiftRight") return "Shift";
+  if (code === "AltLeft" || code === "AltRight") return "Alt";
+  if (code === "MetaLeft" || code === "MetaRight") return "Meta";
+  return undefined;
+}
+
+export function serializeCustomLayout(layout: KeyboardLayout): string {
+  return JSON.stringify(
+    {
+      version: 1,
+      id: layout.id,
+      name: layout.name,
+      width: layout.width,
+      height: layout.height,
+      source: layout.source ?? "kle",
+      keys: layout.keys,
+    },
+    null,
+    2,
+  );
+}
+
+export function parseCustomLayoutJson(raw: string): KeyboardLayout {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new KleParseError(`自定义配列 JSON 解析失败：${detail}`);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new KleParseError("自定义配列文件内容必须是 JSON 对象");
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (typeof obj["id"] !== "string" || !obj["id"].trim()) {
+    throw new KleParseError("自定义配列缺少有效的 id 字段");
+  }
+  if (typeof obj["name"] !== "string" || !obj["name"].trim()) {
+    throw new KleParseError("自定义配列缺少有效的 name 字段");
+  }
+  if (
+    typeof obj["width"] !== "number" ||
+    !Number.isFinite(obj["width"]) ||
+    obj["width"] <= 0
+  ) {
+    throw new KleParseError("自定义配列缺少有效的 width 字段");
+  }
+  if (
+    typeof obj["height"] !== "number" ||
+    !Number.isFinite(obj["height"]) ||
+    obj["height"] <= 0
+  ) {
+    throw new KleParseError("自定义配列缺少有效的 height 字段");
+  }
+  if (!Array.isArray(obj["keys"]) || obj["keys"].length === 0) {
+    throw new KleParseError("自定义配列 keys 必须是非空数组");
+  }
+
+  const keys: KeyDef[] = obj["keys"].map((item, idx) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new KleParseError(`自定义配列第 ${idx + 1} 个按键格式无效`);
+    }
+    const k = item as Record<string, unknown>;
+    if (
+      typeof k["code"] !== "string" ||
+      typeof k["label"] !== "string" ||
+      typeof k["x"] !== "number" ||
+      typeof k["y"] !== "number" ||
+      typeof k["w"] !== "number" ||
+      typeof k["h"] !== "number"
+    ) {
+      throw new KleParseError(`自定义配列第 ${idx + 1} 个按键缺少必填几何或 code 字段`);
+    }
+    const mod =
+      typeof k["modifier"] === "string" &&
+      (MODIFIER_ORDER as readonly string[]).includes(k["modifier"])
+        ? (k["modifier"] as Modifier)
+        : inferModifierFromCode(k["code"]);
+
+    return {
+      code: k["code"],
+      label: k["label"],
+      ...(typeof k["subLabel"] === "string" ? { subLabel: k["subLabel"] } : {}),
+      x: k["x"],
+      y: k["y"],
+      w: k["w"],
+      h: k["h"],
+      ...(typeof k["x2"] === "number" ? { x2: k["x2"] } : {}),
+      ...(typeof k["y2"] === "number" ? { y2: k["y2"] } : {}),
+      ...(typeof k["w2"] === "number" ? { w2: k["w2"] } : {}),
+      ...(typeof k["h2"] === "number" ? { h2: k["h2"] } : {}),
+      ...(typeof k["r"] === "number" ? { r: k["r"] } : {}),
+      ...(typeof k["rx"] === "number" ? { rx: k["rx"] } : {}),
+      ...(typeof k["ry"] === "number" ? { ry: k["ry"] } : {}),
+      ...(k["d"] === true ? { d: true } : {}),
+      ...(mod ? { isModifier: true, modifier: mod } : {}),
+    };
+  });
+
+  return {
+    id: obj["id"].trim(),
+    name: obj["name"].trim(),
+    width: obj["width"],
+    height: obj["height"],
+    keys,
+    source: obj["source"] === "builtin" ? "builtin" : "kle",
+  };
+}

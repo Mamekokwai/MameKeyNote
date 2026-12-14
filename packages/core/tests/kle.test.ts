@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import {
+  findOrphanBindings,
+  generateInlineCodeBlock,
+  parseCodeBlockContent,
+  parseCustomLayoutJson,
+  parseKleJson,
+  renderKeymapSvg,
+  resolveKeymapLayout,
+  serializeCustomLayout,
+  type Keymap,
+} from "../src/index.js";
+
+describe("KLE parser, custom layouts, fallback, and inline customLayout", () => {
+  it("parses KLE JSON with x/y/w/h, ISO Enter (x2/y2/w2/h2), rotation (r/rx/ry), and decal (d) while ignoring colors/fonts", () => {
+    const kleSample = JSON.stringify([
+      { name: "ISO Split Mini", author: "tester" },
+      [
+        { c: "#ff0000", t: "#00ff00", f: 5 },
+        "Esc",
+        "!\n1",
+        "Q",
+        { x: 0.25, w: 1.25, h: 2, w2: 1.5, h2: 1, x2: -0.25 },
+        "Enter",
+      ],
+      [
+        { d: true },
+        "LOGO",
+        { w: 1.25 },
+        "Ctrl",
+        { w: 6.25 },
+        "",
+        { w: 1.25 },
+        "Ctrl",
+      ],
+      [
+        { r: 15, rx: 4, ry: 3, x: 0, y: 0 },
+        "A",
+        "未知宏键",
+      ],
+    ]);
+
+    const draft = parseKleJson(kleSample);
+    expect(draft.layout.name).toBe("ISO Split Mini");
+    expect(draft.layout.source).toBe("kle");
+
+    // Esc, 1, Q, ISO Enter, LOGO(decal), CtrlL, Space, CtrlR, A(rotated), 未知宏键(unmatched)
+    expect(draft.keys).toHaveLength(10);
+
+    const isoEnter = draft.keys[3]!;
+    expect(isoEnter.keyDef.code).toBe("Enter");
+    expect(isoEnter.keyDef.w).toBe(1.25);
+    expect(isoEnter.keyDef.h).toBe(2);
+    expect(isoEnter.keyDef.x2).toBe(-0.25);
+    expect(isoEnter.keyDef.w2).toBe(1.5);
+    expect(isoEnter.keyDef.h2).toBe(1);
+
+    const decal = draft.keys[4]!;
+    expect(decal.keyDef.d).toBe(true);
+    expect(decal.matchStatus).toBe("decal");
+
+    const ctrlL = draft.keys[5]!;
+    const space = draft.keys[6]!;
+    const ctrlR = draft.keys[7]!;
+    expect(ctrlL.keyDef.code).toBe("ControlLeft");
+    expect(space.keyDef.code).toBe("Space");
+    expect(ctrlR.keyDef.code).toBe("ControlRight");
+
+    const rotA = draft.keys[8]!;
+    expect(rotA.keyDef.code).toBe("KeyA");
+    expect(rotA.keyDef.r).toBe(15);
+
+    const unknownKey = draft.keys[9]!;
+    expect(unknownKey.matchStatus).toBe("unmatched");
+    expect(draft.unmatchedIndices).toEqual([9]);
+
+    // Round-trip serialize/parse custom layout JSON
+    const serialized = serializeCustomLayout(draft.layout);
+    const reparsed = parseCustomLayoutJson(serialized);
+    expect(reparsed.id).toBe(draft.layout.id);
+    expect(reparsed.keys).toHaveLength(10);
+
+    // SVG export renders rotated keys and ISO secondary rects cleanly
+    const svgRes = renderKeymapSvg({
+      keymap: {
+        version: 1,
+        app: "Demo",
+        layout: reparsed.id,
+        bindings: [{ mods: [], code: "KeyA", action: "选择", note: "", category: "" }],
+      },
+      layout: reparsed,
+    });
+    expect(svgRes.svg).toContain('transform="rotate(15');
+    expect(svgRes.svg).toContain('stroke-dasharray="3 2"');
+  });
+
+  it("detects duplicate matched KeyboardEvent.code entries", () => {
+    const kleDup = JSON.stringify([["A", "A", "B"]]);
+    const draft = parseKleJson(kleDup, "DupTest");
+    expect(draft.duplicateCodes["KeyA"]).toEqual([0, 1]);
+    expect(draft.keys[0]?.matchStatus).toBe("duplicate");
+    expect(draft.keys[1]?.matchStatus).toBe("duplicate");
+    expect(draft.keys[2]?.matchStatus).toBe("matched");
+  });
+
+  it("falls back to ANSI-87 with explicit warning when custom layout is missing or corrupted without mutating data", () => {
+    const missing = resolveKeymapLayout("my-split-60", {});
+    expect(missing.isFallback).toBe(true);
+    expect(missing.layout.id).toBe("ansi-87");
+    expect(missing.fallbackWarning).toContain("找不到自定义配列");
+
+    const corrupted = resolveKeymapLayout(
+      "my-split-60",
+      {},
+      { "my-split-60": "JSON 语法错误" },
+    );
+    expect(corrupted.isFallback).toBe(true);
+    expect(corrupted.fallbackWarning).toContain("JSON 语法错误");
+  });
+
+  it("identifies orphan bindings after switching to a smaller custom layout and round-trips inline customLayout", () => {
+    const miniDraft = parseKleJson(JSON.stringify([["A", "S"]]), "TwoKey");
+    const km: Keymap = {
+      version: 1,
+      app: "CAD",
+      layout: miniDraft.layout.id,
+      bindings: [
+        { mods: [], code: "KeyA", action: "全选", note: "", category: "" },
+        { mods: ["Ctrl"], code: "F12", action: "调试", note: "", category: "" },
+      ],
+    };
+
+    const orphans = findOrphanBindings(km, miniDraft.layout);
+    expect(orphans).toHaveLength(1);
+    expect(orphans[0]?.code).toBe("F12");
+
+    const block = generateInlineCodeBlock(km, {
+      customLayout: miniDraft.layout,
+    });
+    const inner = block.replace(/^`+mamehotkey\n/, "").replace(/\n`+$/, "");
+    const parsed = parseCodeBlockContent(inner);
+    expect(parsed.kind).toBe("inline");
+    if (parsed.kind === "inline") {
+      expect(parsed.customLayout?.id).toBe(miniDraft.layout.id);
+      expect(parsed.customLayout?.keys).toHaveLength(2);
+    }
+  });
+});

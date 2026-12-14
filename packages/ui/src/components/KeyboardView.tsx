@@ -97,17 +97,39 @@ export function KeyboardView({
               }${binding.note ? `\n${binding.note}` : ""}`
             : `${keyDef.label} (${keyDef.code})`;
 
+          const isDecal = keyDef.d === true;
+          const hasRot = typeof keyDef.r === "number" && keyDef.r !== 0;
+          const originX =
+            hasRot && keyDef.rx !== undefined
+              ? `${((keyDef.rx - keyDef.x) / keyDef.w) * 100}%`
+              : "0%";
+          const originY =
+            hasRot && keyDef.ry !== undefined
+              ? `${((keyDef.ry - keyDef.y) / keyDef.h) * 100}%`
+              : "0%";
+
           return (
             <div
-              key={keyDef.code}
+              key={`${keyDef.code}-${keyDef.x}-${keyDef.y}`}
               className="absolute p-[2px]"
               style={{
                 left: `${(keyDef.x / layout.width) * 100}%`,
                 top: `${(keyDef.y / layout.height) * 100}%`,
                 width: `${(keyDef.w / layout.width) * 100}%`,
                 height: `${(keyDef.h / layout.height) * 100}%`,
+                transform: hasRot ? `rotate(${keyDef.r}deg)` : undefined,
+                transformOrigin: hasRot ? `${originX} ${originY}` : undefined,
               }}
             >
+              {isDecal ? (
+                <div
+                  aria-hidden="true"
+                  className="flex h-full w-full items-center justify-center rounded border border-dashed text-[10px] opacity-60"
+                  style={{ borderColor: "var(--qp-border-default)" }}
+                >
+                  <span className="truncate">{keyDef.label}</span>
+                </div>
+              ) : (
               <button
                 type="button"
                 disabled={disabled}
@@ -157,6 +179,7 @@ export function KeyboardView({
                   </span>
                 )}
               </button>
+              )}
             </div>
           );
         })}

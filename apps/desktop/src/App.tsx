@@ -4,6 +4,10 @@ import { AppShell } from "@mamekeynote/ui";
 import { TitleBar } from "./app/TitleBar.js";
 import { BrowserFallbackStorage } from "./platform/browserFallbackStorage.js";
 import {
+  loadCustomLayoutsDesktop,
+  saveCustomLayoutDesktop,
+} from "./platform/layoutService.js";
+import {
   exportKeymapToArbitraryPathDesktop,
   exportPngFileDesktop,
   exportSvgFileDesktop,
@@ -68,6 +72,8 @@ export function App() {
       exportKeymapToFile={exportKeymapToArbitraryPathDesktop}
       exportPngToFile={exportPngFileDesktop}
       exportSvgToFile={exportSvgFileDesktop}
+      loadCustomLayouts={loadCustomLayoutsDesktop}
+      saveCustomLayout={saveCustomLayoutDesktop}
       onRegisterBeforeClose={handleRegisterBeforeClose}
       onRegisterAutoMerged={handleRegisterAutoMerged}
     />

@@ -6,15 +6,19 @@ import {
   MODIFIER_ORDER,
   normalizeModifiers,
   parseKeymapJson,
+  serializeKeymap,
   type Modifier,
 } from "@mamekeynote/core";
+import { KleImportModal } from "@mamekeynote/ui";
 import { ReferenceBlockView } from "./codeblockRenderer.js";
 import { getObsidianDeviceSettings } from "./deviceSettingsStore.js";
 import {
   createSoftwareFile,
   duplicateSoftwareFile,
   listSoftwareFiles,
+  loadVaultCustomLayouts,
   renameSoftwareFile,
+  saveVaultCustomLayout,
   scanReferencingNotesInVault,
   trashSoftwareFile,
   type SoftwareFileEntry,
@@ -174,7 +178,15 @@ export class InsertCodeBlockModal extends Modal {
         } else {
           const raw = await this.app.vault.read(target.file);
           const keymap = parseKeymapJson(raw);
-          blockText = generateInlineCodeBlock(keymap, { layer: layerOption });
+          const loadedLayouts = await loadVaultCustomLayouts(this.app, dataDir);
+          const customLayout =
+            keymap.layout !== "ansi-87"
+              ? loadedLayouts.layouts[keymap.layout]
+              : undefined;
+          blockText = generateInlineCodeBlock(keymap, {
+            layer: layerOption,
+            customLayout,
+          });
         }
 
         const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
@@ -589,6 +601,17 @@ export class SoftwareManagerModal extends Modal {
         }).open();
       });
 
+    actions
+      .createEl("button", { text: "导入 KLE" })
+      .addEventListener("click", () => {
+        new KleImportObsidianModal(
+          this.app,
+          dataDir,
+          activeEntry,
+          () => this.renderManager(),
+        ).open();
+      });
+
     if (activeEntry) {
       actions
         .createEl("button", { text: "重命名" })
@@ -657,5 +680,67 @@ export class SoftwareManagerModal extends Modal {
     this.editorRoot.render(
       <ReferenceBlockView app={this.app} filePath={activeEntry.path} />,
     );
+  }
+}
+
+class KleImportObsidianModal extends Modal {
+  private readonly dataDir: string;
+  private readonly activeEntry: SoftwareFileEntry | null;
+  private readonly onDone: () => void;
+  private root: Root | null = null;
+
+  constructor(
+    app: App,
+    dataDir: string,
+    activeEntry: SoftwareFileEntry | null,
+    onDone: () => void,
+  ) {
+    super(app);
+    this.dataDir = dataDir;
+    this.activeEntry = activeEntry;
+    this.onDone = onDone;
+  }
+
+  override onOpen(): void {
+    this.modalEl.style.width = "min(920px, 94vw)";
+    this.modalEl.style.maxWidth = "94vw";
+    this.contentEl.empty();
+    this.root = createRoot(this.contentEl);
+    this.root.render(
+      <KleImportModal
+        showApplyCheckbox={Boolean(this.activeEntry)}
+        onClose={() => this.close()}
+        onSaveLayout={async (layout, applyToCurrent) => {
+          try {
+            const savedPath = await saveVaultCustomLayout(
+              this.app,
+              this.dataDir,
+              layout,
+            );
+            if (applyToCurrent && this.activeEntry) {
+              await this.app.vault.process(this.activeEntry.file, (raw) => {
+                const parsed = parseKeymapJson(raw);
+                return serializeKeymap({ ...parsed, layout: layout.id });
+              });
+            }
+            new Notice(`已保存自定义配列：${savedPath}`);
+            this.onDone();
+            this.close();
+          } catch (error) {
+            const detail =
+              error instanceof Error ? error.message : String(error);
+            new Notice(`保存 KLE 配列失败：${detail}`);
+          }
+        }}
+      />,
+    );
+  }
+
+  override onClose(): void {
+    if (this.root) {
+      this.root.unmount();
+      this.root = null;
+    }
+    this.contentEl.empty();
   }
 }

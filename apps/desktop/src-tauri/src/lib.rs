@@ -30,6 +30,13 @@ struct ObsidianPathPayload {
     conflict: bool,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RawLayoutEntry {
+    id: String,
+    raw: String,
+}
+
 fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
     let config_dir = app
         .path()
@@ -483,6 +490,50 @@ fn save_keymap_to_vault_dir(
     })
 }
 
+#[tauri::command]
+fn list_custom_layouts(app: AppHandle) -> Result<Vec<RawLayoutEntry>, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let layouts_dir = dir.join("layouts");
+    if !layouts_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut result = Vec::new();
+    let entries = fs::read_dir(&layouts_dir)
+        .map_err(|e| format!("无法读取 layouts 目录：{e}"))?;
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let is_json = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+        if !is_json {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if let Ok(raw) = fs::read_to_string(&path) {
+            result.push(RawLayoutEntry {
+                id: stem.to_string(),
+                raw,
+            });
+        }
+    }
+    result.sort_by(|a, b| a.id.to_lowercase().cmp(&b.id.to_lowercase()));
+    Ok(result)
+}
+
+#[tauri::command]
+fn save_custom_layout(app: AppHandle, id: String, content: String) -> Result<(), String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let stem = validate_safe_stem(&id)?;
+    let target = dir.join("layouts").join(format!("{stem}.json"));
+    atomic_write(&target, content.as_bytes())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -500,6 +551,8 @@ pub fn run() {
             export_keymap_to_path,
             export_binary_to_path,
             save_keymap_to_vault_dir,
+            list_custom_layouts,
+            save_custom_layout,
         ])
         .run(tauri::generate_context!())
         .expect("启动 MameKeyNote 桌面端失败");

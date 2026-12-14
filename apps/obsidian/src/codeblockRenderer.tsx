@@ -8,6 +8,7 @@ import {
   parseCodeBlockContent,
   parseKeymapJson,
   type Binding,
+  type KeyboardLayout,
   type KeyDef,
   type Keymap,
   type Modifier,
@@ -22,7 +23,10 @@ import {
   getObsidianDeviceSettings,
   updateObsidianDeviceSettings,
 } from "./deviceSettingsStore.js";
-import { ensureDataDirExists } from "./vaultManager.js";
+import {
+  ensureDataDirExists,
+  loadVaultCustomLayouts,
+} from "./vaultManager.js";
 import { mutateVaultBinding } from "./vaultStore.js";
 
 async function savePngFallbackToVault(
@@ -72,8 +76,22 @@ export function ReferenceBlockView({
   const [addingCombo, setAddingCombo] = useState(false);
   const [comboDraft, setComboDraft] = useState<Modifier[]>([]);
   const [activeEdit, setActiveEdit] = useState<ActiveEditState | null>(null);
+  const [customLayouts, setCustomLayouts] = useState<
+    Record<string, KeyboardLayout>
+  >({});
+  const [corruptedLayoutErrors, setCorruptedLayoutErrors] = useState<
+    Record<string, string>
+  >({});
 
   const loadFile = useCallback(async () => {
+    const { dataDir } = getObsidianDeviceSettings(app);
+    try {
+      const loadedLayouts = await loadVaultCustomLayouts(app, dataDir);
+      setCustomLayouts(loadedLayouts.layouts);
+      setCorruptedLayoutErrors(loadedLayouts.errors);
+    } catch {
+      // ignore layout scan failure
+    }
     const abstractFile = app.vault.getAbstractFileByPath(filePath);
     if (!(abstractFile instanceof TFile)) {
       setKeymap(null);
@@ -189,6 +207,11 @@ export function ReferenceBlockView({
         defaultExportScale={deviceSettings.exportScale}
         defaultExportTheme={deviceSettings.exportTheme}
         showNotes={deviceSettings.showNotes}
+        customLayouts={customLayouts}
+        corruptedLayoutErrors={corruptedLayoutErrors}
+        keyLabelFont={deviceSettings.keyLabelFont}
+        keyActionFont={deviceSettings.keyActionFont}
+        listFont={deviceSettings.listFont}
         onExportPrefsChange={(prefs) =>
           updateObsidianDeviceSettings(app, prefs)
         }
@@ -342,6 +365,9 @@ export class MameHotkeyRenderChild extends MarkdownRenderChild {
 
     if (parsed.kind === "inline") {
       const deviceSettings = getObsidianDeviceSettings(this.app);
+      const inlineLayouts = parsed.customLayout
+        ? { [parsed.customLayout.id]: parsed.customLayout }
+        : undefined;
       this.root.render(
         <StackedKeymapView
           keymap={parsed.keymap}
@@ -352,6 +378,10 @@ export class MameHotkeyRenderChild extends MarkdownRenderChild {
           defaultExportScale={deviceSettings.exportScale}
           defaultExportTheme={deviceSettings.exportTheme}
           showNotes={deviceSettings.showNotes}
+          customLayouts={inlineLayouts}
+          keyLabelFont={deviceSettings.keyLabelFont}
+          keyActionFont={deviceSettings.keyActionFont}
+          listFont={deviceSettings.listFont}
           onExportPrefsChange={(prefs) =>
             updateObsidianDeviceSettings(this.app, prefs)
           }

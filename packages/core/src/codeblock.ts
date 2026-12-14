@@ -1,5 +1,11 @@
+import { parseCustomLayoutJson } from "./kle.js";
 import { isModifier, normalizeModifiers } from "./modifiers.js";
-import { KeymapValidationError, type Keymap, type Modifier } from "./types.js";
+import {
+  KeymapValidationError,
+  type KeyboardLayout,
+  type Keymap,
+  type Modifier,
+} from "./types.js";
 import { serializeKeymap, validateKeymap } from "./validation.js";
 
 export const CODEBLOCK_LANGUAGE = "mamehotkey";
@@ -15,6 +21,7 @@ export interface InlineCodeBlock {
   readonly kind: "inline";
   readonly keymap: Keymap;
   readonly layer?: Modifier[];
+  readonly customLayout?: KeyboardLayout;
 }
 
 export type ParsedCodeBlock = ReferenceCodeBlock | InlineCodeBlock;
@@ -152,10 +159,22 @@ export function parseCodeBlockContent(rawContent: string): ParsedCodeBlock {
       }
     }
 
+    let customLayout: KeyboardLayout | undefined;
+    if ("customLayout" in record && record["customLayout"] !== undefined) {
+      try {
+        customLayout = parseCustomLayoutJson(
+          JSON.stringify(record["customLayout"]),
+        );
+      } catch {
+        // 自定义配列损坏时忽略，交由上层自动回退 ANSI 87 并提示
+      }
+    }
+
     return {
       kind: "inline",
       keymap,
       layer,
+      customLayout,
     };
   }
 
@@ -238,18 +257,37 @@ export function generateReferenceCodeBlock(options: {
 
 export function generateInlineCodeBlock(
   keymap: Keymap,
-  options: { layer?: readonly Modifier[] } = {},
+  options: {
+    layer?: readonly Modifier[];
+    customLayout?: KeyboardLayout;
+  } = {},
 ): string {
   const validated = validateKeymap(keymap);
-  if (options.layer === undefined) {
+  const needsCustomLayout =
+    options.customLayout !== undefined &&
+    options.customLayout.id === validated.layout &&
+    options.customLayout.id !== "ansi-87";
+
+  if (options.layer === undefined && !needsCustomLayout) {
     return wrapCodeFence(serializeKeymap(validated));
   }
-  const payload = {
-    ...validated,
-    view: {
+  const payload: Record<string, unknown> = { ...validated };
+  if (options.layer !== undefined) {
+    payload["view"] = {
       layer: normalizeModifiers(options.layer),
-    },
-  };
+    };
+  }
+  if (needsCustomLayout && options.customLayout) {
+    payload["customLayout"] = {
+      version: 1,
+      id: options.customLayout.id,
+      name: options.customLayout.name,
+      width: options.customLayout.width,
+      height: options.customLayout.height,
+      source: options.customLayout.source ?? "kle",
+      keys: options.customLayout.keys,
+    };
+  }
   return wrapCodeFence(JSON.stringify(payload, null, 2));
 }
 

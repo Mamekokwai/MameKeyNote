@@ -44,6 +44,10 @@ export {
   type ExportImageParams,
   type ExportLayerScope,
 } from "./components/ExportImageModal.js";
+export {
+  KleImportModal,
+  type KleImportModalProps,
+} from "./components/KleImportModal.js";
 export { SettingsView, type SettingsViewProps } from "./components/SettingsView.js";
 export { AboutView, type AboutViewProps } from "./components/AboutView.js";
 

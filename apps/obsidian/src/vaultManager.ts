@@ -3,11 +3,14 @@ import {
   createEmptyKeymap,
   duplicateKeymap,
   findReferencingNotes,
+  parseCustomLayoutJson,
   parseKeymapJson,
   resolveUniqueFileName,
   rewriteCodeBlockFileReferences,
+  serializeCustomLayout,
   serializeKeymap,
   validateNewAppName,
+  type KeyboardLayout,
   type Keymap,
 } from "@mamekeynote/core";
 
@@ -240,4 +243,59 @@ export async function trashSoftwareFile(
   } catch {
     await app.vault.trash(file, false);
   }
+}
+
+export interface LoadedVaultLayouts {
+  readonly layouts: Record<string, KeyboardLayout>;
+  readonly errors: Record<string, string>;
+}
+
+/**
+ * 读取数据目录 layouts/ 子目录下的自定义配列文件（不影响软件列表）。
+ */
+export async function loadVaultCustomLayouts(
+  app: App,
+  rawDir: string,
+): Promise<LoadedVaultLayouts> {
+  const layouts: Record<string, KeyboardLayout> = {};
+  const errors: Record<string, string> = {};
+  const dirPath = normalizeDataDir(rawDir);
+  const layoutsDirPath = normalizePath(`${dirPath}/layouts`);
+  const folder = app.vault.getAbstractFileByPath(layoutsDirPath);
+  if (!(folder instanceof TFolder)) {
+    return { layouts, errors };
+  }
+
+  for (const child of folder.children) {
+    if (!(child instanceof TFile)) continue;
+    if (child.extension.toLowerCase() !== "json") continue;
+    try {
+      const raw = await app.vault.read(child);
+      const parsed = parseCustomLayoutJson(raw);
+      layouts[parsed.id] = parsed;
+    } catch (error) {
+      errors[child.basename] =
+        error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  return { layouts, errors };
+}
+
+export async function saveVaultCustomLayout(
+  app: App,
+  rawDir: string,
+  layout: KeyboardLayout,
+): Promise<string> {
+  const dirPath = normalizeDataDir(rawDir);
+  const layoutsDir = await ensureDataDirExists(app, `${dirPath}/layouts`);
+  const targetPath = normalizePath(`${layoutsDir}/${layout.id}.json`);
+  const content = serializeCustomLayout(layout);
+  const existing = app.vault.getAbstractFileByPath(targetPath);
+  if (existing instanceof TFile) {
+    await app.vault.modify(existing, content);
+  } else {
+    await app.vault.create(targetPath, content);
+  }
+  return targetPath;
 }

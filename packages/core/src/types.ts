@@ -19,7 +19,8 @@ export interface Keymap {
 
 /**
  * 单个按键的几何与标识定义。
- * 保留 x / y / w / h（单位 u），为后续 KLE 配列导入预留扩展空间。
+ * 支持标准矩形（x / y / w / h，单位 u）以及 KLE 异形键（x2 / y2 / w2 / h2）、
+ * 旋转（r / rx / ry）与装饰键（d）。
  */
 export interface KeyDef {
   code: string;
@@ -29,6 +30,14 @@ export interface KeyDef {
   y: number;
   w: number;
   h: number;
+  x2?: number;
+  y2?: number;
+  w2?: number;
+  h2?: number;
+  r?: number;
+  rx?: number;
+  ry?: number;
+  d?: boolean;
   isModifier?: boolean;
   modifier?: Modifier;
 }
@@ -39,6 +48,7 @@ export interface KeyboardLayout {
   width: number;
   height: number;
   keys: readonly KeyDef[];
+  source?: "builtin" | "kle";
 }
 
 export type SearchMatchField =

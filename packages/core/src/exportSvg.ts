@@ -394,8 +394,8 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     const kbOriginY = cursorY;
 
     const scaleRatio = unitPx / 52;
-    const labelSize = Math.max(8, Math.min(14, Math.round(baseKeyLabelSize * scaleRatio)));
-    const actionSize = Math.max(8, Math.min(14, Math.round(baseKeyActionSize * scaleRatio)));
+    const rawLabelSize = Math.round(baseKeyLabelSize * scaleRatio);
+    const rawActionSize = Math.round(baseKeyActionSize * scaleRatio);
 
     for (const key of geom.visibleKeys) {
       const x = kbOriginX + key.x * unitPx + KEY_GAP / 2;
@@ -403,13 +403,24 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       const w = Math.max(12, key.w * unitPx - KEY_GAP);
       const h = Math.max(12, key.h * unitPx - KEY_GAP);
 
-      const isHeldMod = Boolean(key.modifier && activeModSet.has(key.modifier));
-      const binding = isHeldMod ? undefined : bindingByCode.get(key.code);
+      // 过大字号时按单个键帽高度自动缩放，保证文字不溢出键帽边界
+      const labelSize = Math.max(7, Math.min(rawLabelSize, Math.floor(h * 0.28)));
+      const actionSize = Math.max(7, Math.min(rawActionSize, Math.floor(h * 0.32)));
+
+      const isDecal = key.d === true;
+      const isHeldMod =
+        !isDecal && Boolean(key.modifier && activeModSet.has(key.modifier));
+      const binding =
+        isDecal || isHeldMod ? undefined : bindingByCode.get(key.code);
 
       let fill = palette.keyBg;
       let stroke = palette.keyBorder;
       let labelFill = palette.keyText;
-      if (binding) {
+      if (isDecal) {
+        fill = "none";
+        stroke = palette.keyBorder;
+        labelFill = palette.subtitle;
+      } else if (binding) {
         fill = palette.boundBg;
         stroke = palette.boundBorder;
         labelFill = palette.boundLabel;
@@ -428,8 +439,32 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         measureTextWidth,
       );
 
+      const hasRotation = typeof key.r === "number" && key.r !== 0;
+      const rotCx = kbOriginX + (key.rx ?? 0) * unitPx;
+      const rotCy = kbOriginY + ((key.ry ?? 0) - geom.yOffsetUnits) * unitPx;
+      if (hasRotation) {
+        elements.push(
+          `<g transform="rotate(${key.r} ${rotCx.toFixed(1)} ${rotCy.toFixed(1)})">`,
+        );
+      }
+
+      const hasSecondary =
+        key.x2 !== undefined ||
+        key.y2 !== undefined ||
+        key.w2 !== undefined ||
+        key.h2 !== undefined;
+      if (hasSecondary) {
+        const x2 = x + (key.x2 ?? 0) * unitPx;
+        const y2 = y + (key.y2 ?? 0) * unitPx;
+        const w2 = Math.max(12, (key.w2 ?? key.w) * unitPx - KEY_GAP);
+        const h2 = Math.max(12, (key.h2 ?? key.h) * unitPx - KEY_GAP);
+        elements.push(
+          `<rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${w2.toFixed(1)}" height="${h2.toFixed(1)}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isHeldMod ? "1.5" : "1"}"/>`,
+        );
+      }
+
       elements.push(
-        `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isHeldMod ? "1.5" : "1"}"/>`,
+        `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isHeldMod ? "1.5" : "1"}"${isDecal ? ' stroke-dasharray="3 2"' : ""}/>`,
       );
 
       if (binding) {
@@ -447,11 +482,15 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         elements.push(
           `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7).toFixed(1)}" text-anchor="middle" fill="${palette.boundText}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(fittedAction)}</text>`,
         );
-      } else {
-        // 未绑定键 / 修饰键：居中显示键帽名
+      } else if (fittedLabel) {
+        // 未绑定键 / 修饰键 / 装饰键：居中显示键帽名
         elements.push(
           `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 + labelSize * 0.36).toFixed(1)}" text-anchor="middle" fill="${labelFill}" font-family="${escapeXml(keyLabelFamily)}" font-size="${labelSize}" font-weight="${isHeldMod ? "700" : "500"}">${escapeXml(fittedLabel)}</text>`,
         );
+      }
+
+      if (hasRotation) {
+        elements.push(`</g>`);
       }
     }
 
