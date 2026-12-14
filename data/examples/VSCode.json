@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "app": "VSCode",
+  "layout": "ansi-87",
+  "bindings": [
+    {
+      "mods": ["Ctrl"],
+      "code": "KeyS",
+      "action": "保存文件",
+      "note": "",
+      "category": "文件"
+    },
+    {
+      "mods": ["Ctrl"],
+      "code": "KeyP",
+      "action": "快速打开文件",
+      "note": "按文件名模糊跳转",
+      "category": "导航"
+    },
+    {
+      "mods": ["Ctrl", "Shift"],
+      "code": "KeyP",
+      "action": "命令面板",
+      "note": "执行任意编辑器或扩展命令",
+      "category": "导航"
+    },
+    {
+      "mods": ["Ctrl", "Shift"],
+      "code": "KeyF",
+      "action": "全局搜索",
+      "note": "在当前工作区跨文件查找文本",
+      "category": "搜索"
+    },
+    {
+      "mods": ["Ctrl"],
+      "code": "KeyD",
+      "action": "选中下一个匹配项",
+      "note": "多光标编辑常用快捷键",
+      "category": "编辑"
+    },
+    {
+      "mods": ["Alt"],
+      "code": "ArrowUp",
+      "action": "向上移动行",
+      "note": "",
+      "category": "编辑"
+    },
+    {
+      "mods": ["Alt"],
+      "code": "ArrowDown",
+      "action": "向下移动行",
+      "note": "",
+      "category": "编辑"
+    },
+    {
+      "mods": ["Ctrl"],
+      "code": "Backquote",
+      "action": "切换集成终端",
+      "note": "",
+      "category": "终端"
+    },
+    {
+      "mods": [],
+      "code": "F2",
+      "action": "重命名符号",
+      "note": "跨文件安全重构变量或函数名",
+      "category": "重构"
+    }
+  ]
+}

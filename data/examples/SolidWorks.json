@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "app": "SolidWorks",
+  "layout": "ansi-87",
+  "bindings": [
+    {
+      "mods": ["Ctrl"],
+      "code": "KeyS",
+      "action": "保存",
+      "note": "保存当前零件、装配体或工程图",
+      "category": "文件"
+    },
+    {
+      "mods": ["Ctrl"],
+      "code": "KeyN",
+      "action": "新建文档",
+      "note": "",
+      "category": "文件"
+    },
+    {
+      "mods": ["Ctrl"],
+      "code": "KeyB",
+      "action": "重建模型",
+      "note": "快速重建特征树",
+      "category": "建模"
+    },
+    {
+      "mods": ["Ctrl"],
+      "code": "KeyQ",
+      "action": "强制重建",
+      "note": "彻底重建所有特征与参考关系",
+      "category": "建模"
+    },
+    {
+      "mods": ["Ctrl"],
+      "code": "Digit1",
+      "action": "前视基准面",
+      "note": "",
+      "category": "视图"
+    },
+    {
+      "mods": ["Ctrl"],
+      "code": "Digit7",
+      "action": "等轴测视图",
+      "note": "",
+      "category": "视图"
+    },
+    {
+      "mods": ["Ctrl"],
+      "code": "Digit8",
+      "action": "正视于",
+      "note": "垂直于当前选中平面或草图",
+      "category": "视图"
+    },
+    {
+      "mods": [],
+      "code": "KeyF",
+      "action": "整屏显示全图",
+      "note": "缩放至适配视口",
+      "category": "视图"
+    },
+    {
+      "mods": [],
+      "code": "KeyS",
+      "action": "快捷方式栏",
+      "note": "在光标附近呼出常用命令浮窗",
+      "category": "常用"
+    },
+    {
+      "mods": [],
+      "code": "KeyL",
+      "action": "绘制直线",
+      "note": "草图模式下启用直线工具",
+      "category": "草图"
+    }
+  ]
+}
