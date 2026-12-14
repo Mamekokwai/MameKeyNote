@@ -14,7 +14,8 @@
     "dev:desktop": "pnpm --filter @mamekeynote/desktop tauri dev",
     "dev:web": "pnpm --filter @mamekeynote/desktop dev",
     "build:desktop": "pnpm --filter @mamekeynote/desktop tauri build",
-    "build:web": "pnpm --filter @mamekeynote/desktop build"
+    "build:web": "pnpm --filter @mamekeynote/desktop build",
+    "build:obsidian": "pnpm --filter @mamekeynote/obsidian build"
   },
   "devDependencies": {
     "typescript": "^5.8.3",

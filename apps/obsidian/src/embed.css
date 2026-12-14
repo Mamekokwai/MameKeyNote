@@ -1,0 +1,326 @@
+/*
+ * Obsidian 嵌入键盘块样式（全部严格限定在 .mkn-embed-root 内，零硬编码色值，零毛玻璃）。
+ */
+.mkn-embed-root,
+.mkn-embed-root *,
+.mkn-embed-root *::before,
+.mkn-embed-root *::after {
+  box-sizing: border-box;
+}
+
+.mkn-embed-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-app);
+  color: var(--qp-text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* 顶部留出右上角空间，避免遮挡 Obsidian 自带的悬浮“编辑代码块”按钮 */
+.mkn-embed-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 30px;
+}
+
+.mkn-embed-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mkn-embed-app-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--qp-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mkn-embed-count {
+  font-size: 12px;
+  color: var(--qp-text-secondary);
+  white-space: nowrap;
+}
+
+.mkn-embed-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mkn-embed-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.mkn-embed-search-icon {
+  position: absolute;
+  left: 8px;
+  pointer-events: none;
+  color: var(--qp-text-tertiary);
+}
+
+.mkn-embed-search-input {
+  height: 28px;
+  width: 170px;
+  padding: 0 24px 0 26px;
+  border-radius: 8px;
+  border: 1px solid var(--qp-border-strong);
+  background-color: var(--qp-bg-control);
+  color: var(--qp-text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.mkn-embed-search-input:focus {
+  border-color: var(--qp-accent-default);
+}
+
+.mkn-embed-search-clear {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--qp-text-tertiary);
+  cursor: pointer;
+}
+
+.mkn-embed-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background-color: var(--qp-accent-muted);
+  color: var(--qp-accent-default);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mkn-embed-detail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-panel);
+  font-size: 12px;
+}
+
+.mkn-embed-detail-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mkn-embed-detail-shortcut {
+  color: var(--qp-accent-default);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.mkn-embed-detail-action {
+  font-weight: 600;
+  color: var(--qp-text-primary);
+}
+
+.mkn-embed-detail-note {
+  color: var(--qp-text-secondary);
+}
+
+.mkn-embed-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--qp-text-secondary);
+  cursor: pointer;
+}
+
+.mkn-embed-icon-btn:hover {
+  background-color: var(--qp-bg-control-hover);
+}
+
+.mkn-embed-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mkn-embed-layer-card {
+  border-radius: 10px;
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-panel);
+  overflow: hidden;
+}
+
+.mkn-embed-layer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background-color: transparent;
+  color: var(--qp-text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mkn-embed-layer-header:hover {
+  background-color: var(--qp-bg-control-hover);
+}
+
+.mkn-embed-layer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mkn-embed-match-count {
+  font-size: 11px;
+  color: var(--qp-status-warning);
+}
+
+.mkn-embed-stage {
+  padding: 10px;
+  background-color: var(--qp-stage-bg);
+  border-top: 1px solid var(--qp-border-subtle);
+}
+
+.mkn-embed-canvas {
+  position: relative;
+  width: 100%;
+  user-select: none;
+}
+
+.mkn-embed-key-slot {
+  position: absolute;
+  padding: 2px;
+}
+
+.mkn-embed-key {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid var(--qp-border-strong);
+  background-color: var(--qp-bg-panel);
+  color: var(--qp-text-primary);
+  padding: 2px 4px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mkn-embed-key:hover:not(:disabled) {
+  border-color: var(--qp-accent-default);
+}
+
+.mkn-embed-key-held {
+  border-color: var(--qp-accent-default);
+  background-color: var(--qp-accent-muted);
+  color: var(--qp-accent-default);
+  cursor: default;
+}
+
+.mkn-embed-key-selected {
+  border-color: var(--qp-accent-default);
+  box-shadow: inset 0 0 0 1px var(--qp-accent-default);
+  z-index: 5;
+}
+
+.mkn-embed-key-match {
+  border-color: var(--qp-status-warning);
+  box-shadow: inset 0 0 0 1px var(--qp-status-warning);
+  z-index: 6;
+}
+
+.mkn-embed-key-label {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(8px, 1.1vw, 10px);
+  font-weight: 600;
+  line-height: 1.1;
+  opacity: 0.85;
+}
+
+.mkn-embed-key-action {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(8px, 1.15vw, 11px);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.mkn-embed-key-held-tag {
+  font-size: clamp(7px, 0.95vw, 9px);
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.mkn-embed-key-sub {
+  font-size: 8px;
+  color: var(--qp-text-tertiary);
+  line-height: 1;
+}
+
+.mkn-embed-empty {
+  padding: 16px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--qp-text-secondary);
+}
+
+.mkn-embed-error {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--qp-status-danger);
+  background-color: var(--qp-status-danger-bg);
+  color: var(--qp-status-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mkn-embed-error-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+}

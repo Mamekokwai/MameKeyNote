@@ -21,6 +21,11 @@ export {
   LayerOverviewPanel,
   type LayerOverviewPanelProps,
 } from "./components/LayerOverviewPanel.js";
+export {
+  StackedKeymapView,
+  type StackedKeymapViewProps,
+  type StackedKeyClickContext,
+} from "./components/StackedKeymapView.js";
 export { SettingsView, type SettingsViewProps } from "./components/SettingsView.js";
 export { AboutView, type AboutViewProps } from "./components/AboutView.js";
 

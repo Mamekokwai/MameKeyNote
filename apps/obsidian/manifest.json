@@ -1,0 +1,9 @@
+{
+  "id": "mamekeynote",
+  "name": "MameKeyNote",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "在 Obsidian 笔记中可视化渲染并编辑 MameKeyNote 快捷键键盘图（支持引用文件与内嵌 JSON）",
+  "author": "MameKeyNote",
+  "isDesktopOnly": false
+}

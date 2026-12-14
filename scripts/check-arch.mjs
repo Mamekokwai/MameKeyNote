@@ -99,6 +99,26 @@ for (const dirName of ["packages", "apps"]) {
         }
       }
 
+      // 5. apps/obsidian 严禁依赖 Tauri 或 Node 专有模块（确保移动端兼容）
+      if (rel.startsWith("apps/obsidian/src/")) {
+        if (/from\s+['"]@tauri-apps\//.test(lineText)) {
+          addViolation(
+            rel,
+            line,
+            "obsidian-no-tauri",
+            "apps/obsidian 严禁引入 @tauri-apps/* API",
+          );
+        }
+        if (/from\s+['"](?:node:|fs|path|os|child_process)['"]/.test(lineText)) {
+          addViolation(
+            rel,
+            line,
+            "obsidian-no-node",
+            "apps/obsidian 严禁引入 Node 专有模块，以支持 Obsidian 移动端",
+          );
+        }
+      }
+
       // 5. 禁止导出 V2 / Legacy 符号
       if (/export\s+(?:function|const|class|type|interface)\s+\w*(?:V2|Legacy)\b/.test(lineText)) {
         addViolation(

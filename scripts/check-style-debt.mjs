@@ -27,7 +27,7 @@ function walkStyleFiles(dir, out = []) {
 
 const violations = [];
 
-for (const dirName of ["packages/ui/src", "apps/desktop/src"]) {
+for (const dirName of ["packages/ui/src", "apps/desktop/src", "apps/obsidian/src"]) {
   for (const full of walkStyleFiles(path.join(ROOT, dirName))) {
     const rel = path.relative(ROOT, full).replace(/\\/g, "/");
     if (rel.endsWith("/tokens.css")) {

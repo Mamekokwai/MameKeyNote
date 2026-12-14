@@ -6,6 +6,8 @@ node_modules/
 dist/
 build/
 *.tsbuildinfo
+apps/obsidian/main.js
+apps/obsidian/styles.css
 
 # Rust / Tauri
 apps/desktop/src-tauri/target/
