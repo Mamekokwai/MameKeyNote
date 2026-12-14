@@ -19,6 +19,7 @@ import {
   QuietSegmented,
   QuietSubpanel,
 } from "../shared/index.js";
+import { pickText, useLocale } from "../i18n/index.js";
 import {
   APP_BRAND_NAME,
   APP_SUBTITLE,
@@ -46,6 +47,8 @@ export interface AboutViewProps {
 }
 
 export function AboutView({ onCheckUpdate }: AboutViewProps) {
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
   const [config, setConfig] = useState<UpdateChannelConfig>(() =>
     loadUpdateConfig(),
   );
@@ -103,10 +106,15 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
     <div className="flex flex-col gap-4">
       <header className="qp-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex items-center gap-2.5">
-          <h1 className="qp-page-title m-0">关于与更新</h1>
+          <h1 className="qp-page-title m-0">{t("关于与更新", "About & Updates")}</h1>
           <QuietBadge tone="ready">v{APP_VERSION}</QuietBadge>
         </div>
-        <span className="qp-caption">本地优先 · 零数据库 · 可复用架构</span>
+        <span className="qp-caption">
+          {t(
+            "本地优先 · 零数据库 · 可复用架构",
+            "Local-first · Zero database · Reusable architecture",
+          )}
+        </span>
       </header>
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
@@ -194,7 +202,7 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
                 className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
               >
                 <MessageSquare size={13} aria-hidden="true" />
-                <span>问题反馈</span>
+                <span>{t("问题反馈", "Feedback")}</span>
               </a>
               <QuietButton
                 size="sm"
@@ -202,7 +210,7 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
                 icon={<HeartHandshake size={13} />}
                 onClick={() => setSupportDialogOpen(true)}
               >
-                赞助项目
+                {t("赞助项目", "Sponsor")}
               </QuietButton>
             </div>
           </QuietSubpanel>

@@ -1,3 +1,5 @@
+import type { AppLocale } from "@mamekeynote/core";
+
 export type ExportImageScale = 1 | 2 | 3;
 export type ExportImageTheme = "light" | "dark";
 export type DefaultEmbedView = "keyboard-and-list" | "keyboard-only";
@@ -12,6 +14,7 @@ export interface FontSetting {
  * 阶段 1 起即采用最终结构，阶段 4 无需迁移。
  */
 export interface DeviceSettings {
+  readonly locale: AppLocale;
   readonly dataDir: string;
   readonly defaultView: DefaultEmbedView;
   readonly compactMode: boolean;
@@ -26,6 +29,7 @@ export interface DeviceSettings {
 }
 
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
+  locale: "auto",
   dataDir: "MameKeyNote",
   defaultView: "keyboard-and-list",
   compactMode: true,
@@ -65,6 +69,10 @@ export function loadDeviceSettings(scopeId = "default"): DeviceSettings {
     if (!raw) return { ...DEFAULT_DEVICE_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<DeviceSettings>;
     return {
+      locale:
+        parsed.locale === "zh" || parsed.locale === "en" || parsed.locale === "auto"
+          ? parsed.locale
+          : DEFAULT_DEVICE_SETTINGS.locale,
       dataDir:
         typeof parsed.dataDir === "string" && parsed.dataDir.trim().length > 0
           ? parsed.dataDir.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")

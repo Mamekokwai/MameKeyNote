@@ -283,4 +283,21 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
     expect(rootEl.style.getPropertyValue("--mkn-font-key-action")).toBe("Microsoft YaHei");
     expect(rootEl.style.getPropertyValue("--mkn-font-list")).toBe("Inter");
   });
+
+  it("renders English UI when locale is set to en", () => {
+    render(
+      <StackedKeymapView
+        keymap={MULTI_LAYER_KEYMAP}
+        mode="inline"
+        locale="en"
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Copy image" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide list" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Full keyboard" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open plugin settings" })).toBeInTheDocument();
+    expect(screen.getByTestId("inline-badge")).toHaveTextContent("Inline");
+  });
 });

@@ -7,8 +7,11 @@ import {
   type App,
   type Plugin,
 } from "obsidian";
+import type { AppLocale } from "@mamekeynote/core";
 import {
   DEFAULT_DEVICE_SETTINGS,
+  getResolvedLocale,
+  pickText,
   queryBrowserSystemFonts,
   type DefaultEmbedView,
   type ExportImageScale,
@@ -47,12 +50,38 @@ export function renderDeviceSettingsPanel(
   containerEl.empty();
 
   const settings = getObsidianDeviceSettings(app);
+  const locale = getResolvedLocale(settings.locale);
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
 
-  containerEl.createEl("h2", { text: "MameKeyNote 设置（本设备）" });
+  containerEl.createEl("h2", {
+    text: t("MameKeyNote 设置（本设备）", "MameKeyNote Settings (This Device)"),
+  });
   containerEl.createEl("p", {
-    text: "以下设置按当前设备本地保存，不会写入随仓库同步的 data.json 或快捷键数据文件；图片导出同步生效。",
+    text: t(
+      "以下设置按当前设备本地保存，不会写入随仓库同步的 data.json 或快捷键数据文件；图片导出同步生效。",
+      "Stored locally on this device (never written to synced data.json or keymap files). Exported images use the same settings.",
+    ),
     cls: "setting-item-description",
   });
+
+  new Setting(containerEl)
+    .setName(t("语言 / Language", "Language / 语言"))
+    .setDesc(
+      t(
+        "自动跟随 Obsidian 语言，或手动切换简体中文 / English。",
+        "Follow Obsidian language automatically, or switch between English and Chinese.",
+      ),
+    )
+    .addDropdown((dd) => {
+      dd.addOption("auto", t("跟随系统 / Auto", "Auto (Follow Obsidian)"))
+        .addOption("zh", "简体中文")
+        .addOption("en", "English")
+        .setValue(settings.locale)
+        .onChange((v) => {
+          updateObsidianDeviceSettings(app, { locale: v as AppLocale });
+          options.onRerender();
+        });
+    });
 
   // 异步探测系统字体（移动端或读取失败时自动允许手动输入）
   let systemFonts: string[] = [];
@@ -63,9 +92,12 @@ export function renderDeviceSettingsPanel(
   });
 
   new Setting(containerEl)
-    .setName("快捷键数据目录")
+    .setName(t("快捷键数据目录", "Keymap data directory"))
     .setDesc(
-      "相对于当前 Obsidian 仓库根目录的文件夹路径（清空时自动回退默认 MameKeyNote）。layouts 子目录仅用于存放自定义配列。",
+      t(
+        "相对于当前 Obsidian 仓库根目录的文件夹路径（清空时自动回退默认 MameKeyNote）。layouts 子目录仅用于存放自定义配列。",
+        "Folder path relative to your vault root (defaults to MameKeyNote when empty). The layouts/ subfolder stores custom KLE layouts.",
+      ),
     )
     .addText((text) => {
       text
@@ -96,14 +128,21 @@ export function renderDeviceSettingsPanel(
       });
     });
 
-  containerEl.createEl("h3", { text: "显示与默认视图" });
+  containerEl.createEl("h3", {
+    text: t("显示与默认视图", "Display & Default View"),
+  });
 
   new Setting(containerEl)
-    .setName("默认视图")
-    .setDesc("控制代码块默认是否显示键盘下方的快捷键列表（图片导出同步跟随当前视图）。")
+    .setName(t("默认视图", "Default view"))
+    .setDesc(
+      t(
+        "控制代码块默认是否显示键盘下方的快捷键列表（图片导出同步跟随当前视图）。",
+        "Show or hide the shortcut list below each keyboard by default (image export follows current view).",
+      ),
+    )
     .addDropdown((dd) => {
-      dd.addOption("keyboard-and-list", "键盘 + 快捷键列表")
-        .addOption("keyboard-only", "仅键盘")
+      dd.addOption("keyboard-and-list", t("键盘 + 快捷键列表", "Keyboard + List"))
+        .addOption("keyboard-only", t("仅键盘", "Keyboard only"))
         .setValue(settings.defaultView)
         .onChange((v) => {
           updateObsidianDeviceSettings(app, {
@@ -113,8 +152,13 @@ export function renderDeviceSettingsPanel(
     });
 
   new Setting(containerEl)
-    .setName("默认紧凑模式")
-    .setDesc("开启时按区块隐藏无绑定的 F 区、导航区与方向键区。")
+    .setName(t("默认紧凑模式", "Compact mode by default"))
+    .setDesc(
+      t(
+        "开启时按区块隐藏无绑定的 F 区、导航区与方向键区。",
+        "Hide unused F-row, navigation, and arrow clusters automatically.",
+      ),
+    )
     .addToggle((toggle) => {
       toggle.setValue(settings.compactMode).onChange((checked) => {
         updateObsidianDeviceSettings(app, { compactMode: checked });
@@ -122,8 +166,13 @@ export function renderDeviceSettingsPanel(
     });
 
   new Setting(containerEl)
-    .setName("显示备注")
-    .setDesc("在快捷键列表与导出图片列表中附带显示备注内容。")
+    .setName(t("显示备注", "Show notes"))
+    .setDesc(
+      t(
+        "在快捷键列表与导出图片列表中附带显示备注内容。",
+        "Display shortcut notes in the list and exported images.",
+      ),
+    )
     .addToggle((toggle) => {
       toggle.setValue(settings.showNotes).onChange((checked) => {
         updateObsidianDeviceSettings(app, { showNotes: checked });
@@ -131,9 +180,12 @@ export function renderDeviceSettingsPanel(
     });
 
   new Setting(containerEl)
-    .setName("四字描述")
+    .setName(t("四字描述", "4-char keycap mode"))
     .setDesc(
-      "开启后键帽仅展示前 4 字（4 字上 2 下 2、3 字上 2 下 1、1-2 字底部对齐），仍允许录入超过 4 字并在列表展示全文；关闭则恢复原单行显示。",
+      t(
+        "开启后键帽仅展示前 4 字（4 字上 2 下 2、3 字上 2 下 1、1-2 字底部对齐），仍允许录入超过 4 字并在列表展示全文；关闭则恢复原单行显示。",
+        "Show up to 4 characters in 2 rows on keycaps (2+2 or 2+1; 1–2 chars bottom-aligned). Longer actions stay intact in data and list.",
+      ),
     )
     .addToggle((toggle) => {
       toggle.setValue(settings.fourCharMode).onChange((checked) => {
@@ -141,11 +193,18 @@ export function renderDeviceSettingsPanel(
       });
     });
 
-  containerEl.createEl("h3", { text: "默认图片导出" });
+  containerEl.createEl("h3", {
+    text: t("默认图片导出", "Default Image Export"),
+  });
 
   new Setting(containerEl)
-    .setName("默认导出倍率")
-    .setDesc("复制 PNG 图片时的默认清晰度倍率。")
+    .setName(t("默认导出倍率", "Default export scale"))
+    .setDesc(
+      t(
+        "复制 PNG 图片时的默认清晰度倍率。",
+        "Default pixel scale when copying PNG images.",
+      ),
+    )
     .addDropdown((dd) => {
       dd.addOption("1", "1x")
         .addOption("2", "2x")
@@ -159,11 +218,16 @@ export function renderDeviceSettingsPanel(
     });
 
   new Setting(containerEl)
-    .setName("默认导出背景")
-    .setDesc("复制或导出图片时的默认背景配色。")
+    .setName(t("默认导出背景", "Default export background"))
+    .setDesc(
+      t(
+        "复制或导出图片时的默认背景配色。",
+        "Default light or dark theme for exported images.",
+      ),
+    )
     .addDropdown((dd) => {
-      dd.addOption("light", "浅色")
-        .addOption("dark", "深色")
+      dd.addOption("light", t("浅色", "Light"))
+        .addOption("dark", t("深色", "Dark"))
         .setValue(settings.exportTheme)
         .onChange((v) => {
           updateObsidianDeviceSettings(app, {
@@ -172,7 +236,12 @@ export function renderDeviceSettingsPanel(
         });
     });
 
-  containerEl.createEl("h3", { text: "字体与字号（留空回退默认字体，过大字号自动缩放防溢出）" });
+  containerEl.createEl("h3", {
+    text: t(
+      "字体与字号（留空回退默认字体，过大字号自动缩放防溢出）",
+      "Fonts & Sizes (falls back to default when empty; auto-scales to prevent overflow)",
+    ),
+  });
 
   const addFontSetting = (
     key: "keyLabelFont" | "keyActionFont" | "listFont",
@@ -301,33 +370,47 @@ export function renderDeviceSettingsPanel(
 
   addFontSetting(
     "keyLabelFont",
-    "键帽按键名",
-    "控制键帽上 Ctrl / Shift / A 等键名文字的字体与字号（px）。",
+    t("键帽按键名", "Keycap label font"),
+    t(
+      "控制键帽上 Ctrl / Shift / A 等键名文字的字体与字号（px）。",
+      "Font family and size (px) for keycap labels such as Ctrl / Shift / A.",
+    ),
     8,
     18,
   );
   addFontSetting(
     "keyActionFont",
-    "键帽操作描述",
-    "控制已绑定键帽上操作名称的字体与字号（px）。",
+    t("键帽操作描述", "Keycap action font"),
+    t(
+      "控制已绑定键帽上操作名称的字体与字号（px）。",
+      "Font family and size (px) for action names on bound keys.",
+    ),
     8,
     18,
   );
   addFontSetting(
     "listFont",
-    "快捷键列表",
-    "控制键盘下方快捷键列表的字体与字号（px）。",
+    t("快捷键列表", "Shortcut list font"),
+    t(
+      "控制键盘下方快捷键列表的字体与字号（px）。",
+      "Font family and size (px) for the shortcut list below each keyboard.",
+    ),
     10,
     22,
   );
 
   if (options.onOpenManager) {
     new Setting(containerEl)
-      .setName("软件文件管理")
-      .setDesc("在 Obsidian 内独立新建、重命名、复制、删除软件及编辑全部快捷键。")
+      .setName(t("软件文件管理", "Software file manager"))
+      .setDesc(
+        t(
+          "在 Obsidian 内独立新建、重命名、复制、删除软件及编辑全部快捷键。",
+          "Create, rename, duplicate, trash software files and edit all shortcuts.",
+        ),
+      )
       .addButton((btn) => {
         btn
-          .setButtonText("打开快捷键管理器")
+          .setButtonText(t("打开快捷键管理器", "Open Keymap Manager"))
           .setCta()
           .onClick(() => {
             options.onOpenManager?.();
@@ -336,12 +419,17 @@ export function renderDeviceSettingsPanel(
   }
 
   new Setting(containerEl)
-    .setName("恢复默认设置")
-    .setDesc("将本设备的 MameKeyNote 插件设置恢复为初始默认值。")
+    .setName(t("恢复默认设置", "Reset device settings"))
+    .setDesc(
+      t(
+        "将本设备的 MameKeyNote 插件设置恢复为初始默认值。",
+        "Restore all local MameKeyNote settings on this device to defaults.",
+      ),
+    )
     .addButton((btn) => {
-      btn.setButtonText("恢复默认").onClick(() => {
+      btn.setButtonText(t("恢复默认", "Reset defaults")).onClick(() => {
         resetObsidianDeviceSettings(app);
-        new Notice("已恢复本设备默认设置");
+        new Notice(t("已恢复本设备默认设置", "Device settings restored to defaults"));
         options.onRerender();
       });
     });

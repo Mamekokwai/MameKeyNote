@@ -31,6 +31,10 @@ import {
 } from "../src/index.js";
 
 beforeEach(() => {
+  Object.defineProperty(navigator, "language", {
+    value: "zh-CN",
+    configurable: true,
+  });
   if (typeof window.localStorage?.clear === "function") {
     window.localStorage.clear();
   }

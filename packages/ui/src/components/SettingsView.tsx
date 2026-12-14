@@ -21,6 +21,8 @@ import type {
   ExportImageTheme,
   FontSetting,
 } from "../utils/deviceSettings.js";
+import type { AppLocale } from "@mamekeynote/core";
+import { pickText, useLocale } from "../i18n/index.js";
 import { FontPickerInput } from "./FontPickerInput.js";
 import { queryBrowserSystemFonts } from "../utils/systemFonts.js";
 import {
@@ -62,6 +64,8 @@ export function SettingsView({
   onResetDeviceSettings,
   listSystemFonts,
 }: SettingsViewProps) {
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
   const shortcuts = useShortcuts();
   const [recordingId, setRecordingId] = useState<AppShortcutActionId | null>(
     null,
@@ -127,19 +131,50 @@ export function SettingsView({
     <div className="flex flex-col gap-4">
       <header className="qp-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex items-center gap-2.5">
-          <h1 className="qp-page-title m-0">设置与外观</h1>
-          <QuietBadge tone="neutral">Quiet Pro 主题引擎</QuietBadge>
+          <h1 className="qp-page-title m-0">{t("设置与外观", "Settings & Appearance")}</h1>
+          <QuietBadge tone="neutral">Quiet Pro</QuietBadge>
         </div>
         <span className="qp-caption">
-          所有主题与快捷键偏好均自动持久化到本地
+          {t(
+            "所有主题、语言、字体与快捷键偏好均自动持久化到本地",
+            "Theme, language, fonts, and shortcuts are saved locally per device.",
+          )}
         </span>
       </header>
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         {/* Left column: Appearance + Data directory */}
         <div className="flex min-w-0 flex-col gap-4">
-          <QuietSubpanel title="界面外观与主题色卡">
+          <QuietSubpanel title={t("界面外观与主题色卡", "Appearance & Themes")}>
             <div className="flex flex-col gap-4">
+              {deviceSettings && onChangeDeviceSettings ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-col">
+                    <span className="qp-body font-medium">
+                      {t("界面语言 / Language", "Language / 界面语言")}
+                    </span>
+                    <span className="qp-caption">
+                      {t(
+                        "支持自动跟随系统、简体中文与 English 实时切换",
+                        "Follow system language or switch between Chinese and English.",
+                      )}
+                    </span>
+                  </div>
+                  <QuietSegmented<AppLocale>
+                    ariaLabel={t("界面语言", "Interface language")}
+                    value={deviceSettings.locale}
+                    onChange={(nextLocale) =>
+                      onChangeDeviceSettings({ locale: nextLocale })
+                    }
+                    options={[
+                      { value: "auto", label: t("自动", "Auto") },
+                      { value: "zh", label: "中文" },
+                      { value: "en", label: "English" },
+                    ]}
+                  />
+                </div>
+              ) : null}
+
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-col">
                   <span className="qp-body font-medium">外观模式</span>

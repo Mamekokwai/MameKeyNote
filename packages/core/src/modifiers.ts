@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from "./i18n.js";
 import { MODIFIER_ORDER, type Modifier } from "./types.js";
 
 const MODIFIER_SET = new Set<string>(MODIFIER_ORDER);
@@ -22,9 +23,15 @@ export function getBindingId(mods: readonly Modifier[], code: string): string {
   return `${getLayerKey(mods)}::${code}`;
 }
 
-export function formatLayerLabel(mods: readonly Modifier[]): string {
+export function formatLayerLabel(
+  mods: readonly Modifier[],
+  locale: ResolvedLocale = "zh",
+): string {
   const normalized = normalizeModifiers(mods);
-  return normalized.length === 0 ? "默认层" : normalized.join(" + ");
+  if (normalized.length === 0) {
+    return locale === "en" ? "Base" : "默认层";
+  }
+  return normalized.join(" + ");
 }
 
 export function formatShortcut(

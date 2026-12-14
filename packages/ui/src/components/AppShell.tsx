@@ -54,6 +54,7 @@ import {
   type ThemePreferences,
 } from "../theme/themeController.js";
 import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
+import { getResolvedLocale, LocaleContext, pickText } from "../i18n/index.js";
 import {
   loadDeviceSettings,
   resetDeviceSettings,
@@ -1001,9 +1002,16 @@ export function AppShell({
     [activeMods, keymap, selectedCode],
   );
 
+  const resolvedLocale = useMemo(
+    () => getResolvedLocale(deviceSettings.locale),
+    [deviceSettings.locale],
+  );
+  const t = (zh: string, en: string) => pickText(resolvedLocale, zh, en);
+
   const isInteractionDisabled = !keymap || Boolean(loadError);
 
   return (
+    <LocaleContext.Provider value={resolvedLocale}>
     <div
       className="mkn-root flex h-screen min-h-[600px] flex-col overflow-hidden"
       data-theme={themePrefs.variant}
@@ -1023,11 +1031,11 @@ export function AppShell({
               }`}
             >
               <Keyboard size={18} aria-hidden="true" />
-              <span>工作台</span>
+              <span>{t("工作台", "Workbench")}</span>
             </button>
           </QuietTooltip>
 
-          <QuietTooltip label="设置与主题" actionId="app.openSettings">
+          <QuietTooltip label={t("设置与主题", "Settings & Theme")} actionId="app.openSettings">
             <button
               type="button"
               aria-current={activeTab === "settings" ? "page" : undefined}
@@ -1037,11 +1045,11 @@ export function AppShell({
               }`}
             >
               <Settings size={18} aria-hidden="true" />
-              <span>设置</span>
+              <span>{t("设置", "Settings")}</span>
             </button>
           </QuietTooltip>
 
-          <QuietTooltip label="关于与更新">
+          <QuietTooltip label={t("关于与更新", "About & Updates")}>
             <button
               type="button"
               aria-current={activeTab === "about" ? "page" : undefined}
@@ -1051,7 +1059,7 @@ export function AppShell({
               }`}
             >
               <Info size={18} aria-hidden="true" />
-              <span>关于</span>
+              <span>{t("关于", "About")}</span>
             </button>
           </QuietTooltip>
 
@@ -1394,6 +1402,7 @@ export function AppShell({
               includeList: params.includeList,
               showNotes: deviceSettings.showNotes,
               fourCharMode: deviceSettings.fourCharMode,
+              locale: resolvedLocale,
               theme: params.theme,
               fonts: {
                 keyLabel: deviceSettings.keyLabelFont,
@@ -1452,6 +1461,7 @@ export function AppShell({
               includeList: params.includeList,
               showNotes: deviceSettings.showNotes,
               fourCharMode: deviceSettings.fourCharMode,
+              locale: resolvedLocale,
               theme: params.theme,
               fonts: {
                 keyLabel: deviceSettings.keyLabelFont,
@@ -1520,6 +1530,7 @@ export function AppShell({
               includeList: params.includeList,
               showNotes: deviceSettings.showNotes,
               fourCharMode: deviceSettings.fourCharMode,
+              locale: resolvedLocale,
               theme: params.theme,
               fonts: {
                 keyLabel: deviceSettings.keyLabelFont,
@@ -1707,5 +1718,6 @@ export function AppShell({
         />
       ) : null}
     </div>
+    </LocaleContext.Provider>
   );
 }

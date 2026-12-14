@@ -1,3 +1,4 @@
+import type { ResolvedLocale } from "./i18n.js";
 import { getBindingsForLayer } from "./keymap.js";
 import { collectSortedLayers } from "./layers.js";
 import { findKeyDef, getLayoutOrDefault } from "./layouts/index.js";
@@ -46,6 +47,8 @@ export interface ExportSvgOptions {
   readonly showNotes?: boolean;
   /** 四字描述模式：键帽仅展示前 4 字（4字上2下2，3字上2下1，1-2字底部对齐）；关闭则单行省略 */
   readonly fourCharMode?: boolean;
+  /** 导出文案语言（zh / en） */
+  readonly locale?: ResolvedLocale;
   /** 背景与配色主题 */
   readonly theme?: ExportSvgTheme;
   /** 字体与字号配置（预留给阶段 4 同步生效） */
@@ -341,6 +344,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     includeList = true,
     showNotes = true,
     fourCharMode = false,
+    locale = "zh",
     theme = "light",
     fonts,
     measureTextWidth,
@@ -398,8 +402,14 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
   elements.push(
     `<text x="${PADDING_X}" y="${cursorY + 18}" fill="${palette.title}" font-family="${escapeXml(keyActionFamily)}" font-size="18" font-weight="700">${escapeXml(appTitleText)}</text>`,
   );
+  const summaryText =
+    locale === "en"
+      ? `${visibleBindingTotal} shortcuts · ${layers.length} ${
+          layers.length === 1 ? "layer" : "layers"
+        }`
+      : `共 ${visibleBindingTotal} 条快捷键 · ${layers.length} 层`;
   elements.push(
-    `<text x="${CANVAS_WIDTH - PADDING_X}" y="${cursorY + 17}" text-anchor="end" fill="${palette.subtitle}" font-family="${escapeXml(listFamily)}" font-size="12">${escapeXml(`共 ${visibleBindingTotal} 条快捷键 · ${layers.length} 层`)}</text>`,
+    `<text x="${CANVAS_WIDTH - PADDING_X}" y="${cursorY + 17}" text-anchor="end" fill="${palette.subtitle}" font-family="${escapeXml(listFamily)}" font-size="12">${escapeXml(summaryText)}</text>`,
   );
   cursorY += HEADER_HEIGHT + 8;
 
@@ -414,7 +424,10 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     const activeModSet = new Set(mods);
 
     // 轻量层标题（无折叠箭头）
-    const layerTitle = `${formatLayerLabel(mods)} · ${layerBindings.length} 条`;
+    const layerTitle =
+      locale === "en"
+        ? `${formatLayerLabel(mods, locale)} · ${layerBindings.length}`
+        : `${formatLayerLabel(mods, locale)} · ${layerBindings.length} 条`;
     elements.push(
       `<text x="${PADDING_X}" y="${cursorY + 15}" fill="${palette.sectionTitle}" font-family="${escapeXml(listFamily)}" font-size="13" font-weight="600">${escapeXml(layerTitle)}</text>`,
     );

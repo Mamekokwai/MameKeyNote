@@ -28,7 +28,9 @@ import {
   type KeyDef,
   type Keymap,
   type Modifier,
+  type ResolvedLocale,
 } from "@mamekeynote/core";
+import { pickText, useLocale } from "../i18n/index.js";
 import type {
   DefaultEmbedView,
   ExportImageScale,
@@ -72,6 +74,8 @@ export interface StackedKeymapViewProps {
   readonly showNotes?: boolean;
   /** 四字描述模式：键帽仅展示前 4 字（上2下2 / 上2下1 / 底部对齐） */
   readonly fourCharMode?: boolean;
+  /** 可选显示语言（默认继承上下文，Obsidian 端随设备设置） */
+  readonly locale?: ResolvedLocale;
   /** 自定义配列映射（含内嵌自带 customLayout 与 layouts/ 目录加载结果） */
   readonly customLayouts?: Readonly<Record<string, KeyboardLayout>>;
   /** 自定义配列损坏错误信息映射 */
@@ -177,6 +181,7 @@ export function StackedKeymapView({
   defaultExportTheme = "light",
   showNotes = true,
   fourCharMode = false,
+  locale: localeProp,
   customLayouts,
   corruptedLayoutErrors,
   keyLabelFont,
@@ -186,6 +191,10 @@ export function StackedKeymapView({
   onSaveImageFallback,
   onExportPrefsChange,
 }: StackedKeymapViewProps) {
+  const contextLocale = useLocale();
+  const locale = localeProp ?? contextLocale;
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
+
   const [compactMode, setCompactMode] = useState(defaultCompactMode);
   const [showList, setShowList] = useState(defaultView !== "keyboard-only");
   const [searchQuery, setSearchQuery] = useState("");
@@ -275,7 +284,12 @@ export function StackedKeymapView({
       (layer) => !collapsedLayers.has(getLayerKey(layer)),
     );
     if (expandedLayers.length === 0) {
-      setExportStatus("当前没有展开的修饰键层，请至少展开一个层后再复制图片");
+      setExportStatus(
+        t(
+          "当前没有展开的修饰键层，请至少展开一个层后再复制图片",
+          "No expanded modifier layers. Expand at least one layer before copying.",
+        ),
+      );
       return;
     }
 
@@ -292,6 +306,7 @@ export function StackedKeymapView({
         includeList: showList,
         showNotes,
         fourCharMode,
+        locale,
         theme: exportTheme,
         fonts: {
           keyLabel: keyLabelFont,
@@ -309,9 +324,11 @@ export function StackedKeymapView({
       const copied = await copyPngBlobToClipboard(pngBlob);
       if (copied) {
         setExportStatus(
-          `已复制图片到剪贴板（${rendered.layerCount} 层 · ${exportScale}x · ${
-            exportTheme === "dark" ? "深色" : "浅色"
-          }）`,
+          locale === "en"
+            ? `Copied image to clipboard (${rendered.layerCount} layers · ${exportScale}x · ${exportTheme})`
+            : `已复制图片到剪贴板（${rendered.layerCount} 层 · ${exportScale}x · ${
+                exportTheme === "dark" ? "深色" : "浅色"
+              }）`,
         );
         setExportOpen(false);
         return;
@@ -325,16 +342,29 @@ export function StackedKeymapView({
           `${safeApp}-${exportScale}x.png`,
         );
         if (savedPath) {
-          setExportStatus(`当前环境不支持剪贴板图片，已保存到仓库：${savedPath}`);
+          setExportStatus(
+            locale === "en"
+              ? `Clipboard image unavailable; saved to vault: ${savedPath}`
+              : `当前环境不支持剪贴板图片，已保存到仓库：${savedPath}`,
+          );
           setExportOpen(false);
           return;
         }
       }
 
-      setExportStatus("当前环境不支持剪贴板图片写入，也未配置仓库保存回退");
+      setExportStatus(
+        t(
+          "当前环境不支持剪贴板图片写入，也未配置仓库保存回退",
+          "Clipboard image copy is not supported in this environment.",
+        ),
+      );
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      setExportStatus(`生成图片失败：${detail}`);
+      setExportStatus(
+        locale === "en"
+          ? `Failed to render image: ${detail}`
+          : `生成图片失败：${detail}`,
+      );
     } finally {
       setExportBusy(false);
     }
@@ -380,7 +410,9 @@ export function StackedKeymapView({
         <div className="mkn-embed-title-group">
           <span className="mkn-embed-app-name">{keymap.app}</span>
           <span className="mkn-embed-count">
-            共 {keymap.bindings.length} 条
+            {locale === "en"
+              ? `${keymap.bindings.length} shortcuts`
+              : `共 ${keymap.bindings.length} 条`}
           </span>
         </div>
 
@@ -396,14 +428,14 @@ export function StackedKeymapView({
               role="searchbox"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜索快捷键..."
-              aria-label="搜索嵌入键盘快捷键"
+              placeholder={t("搜索快捷键...", "Search shortcuts...")}
+              aria-label={t("搜索嵌入键盘快捷键", "Search embedded shortcuts")}
               className="mkn-embed-search-input"
             />
             {hasQuery ? (
               <button
                 type="button"
-                aria-label="清空嵌入搜索"
+                aria-label={t("清空嵌入搜索", "Clear search")}
                 onClick={() => setSearchQuery("")}
                 className="mkn-embed-search-clear"
               >
@@ -419,19 +451,25 @@ export function StackedKeymapView({
             onClick={() => setCompactMode((prev) => !prev)}
             title={
               compactMode
-                ? "当前为紧凑模式（已隐藏无绑定的功能/导航/方向区），点击切换完整键盘"
-                : "当前为完整 ANSI-87 键盘，点击切换紧凑模式"
+                ? t(
+                    "当前为紧凑模式（已隐藏无绑定的功能/导航/方向区），点击切换完整键盘",
+                    "Compact mode (unused F/nav/arrow zones hidden). Click for full keyboard.",
+                  )
+                : t(
+                    "当前为完整 ANSI-87 键盘，点击切换紧凑模式",
+                    "Full keyboard. Click for compact mode.",
+                  )
             }
           >
             {compactMode ? (
               <>
                 <Maximize2 size={12} aria-hidden="true" />
-                <span>完整键盘</span>
+                <span>{t("完整键盘", "Full keyboard")}</span>
               </>
             ) : (
               <>
                 <Minimize2 size={12} aria-hidden="true" />
-                <span>紧凑模式</span>
+                <span>{t("紧凑模式", "Compact")}</span>
               </>
             )}
           </button>
@@ -441,10 +479,24 @@ export function StackedKeymapView({
             className="mkn-embed-btn"
             aria-pressed={showList}
             onClick={() => setShowList((prev) => !prev)}
-            title={showList ? "当前显示键盘下方列表，点击切换仅键盘" : "当前仅显示键盘，点击显示下方列表"}
+            title={
+              showList
+                ? t(
+                    "当前显示键盘下方列表，点击切换仅键盘",
+                    "Showing list below keyboard. Click to hide list.",
+                  )
+                : t(
+                    "当前仅显示键盘，点击显示下方列表",
+                    "Keyboard only. Click to show list.",
+                  )
+            }
           >
             <List size={12} aria-hidden="true" />
-            <span>{showList ? "隐藏列表" : "显示列表"}</span>
+            <span>
+              {showList
+                ? t("隐藏列表", "Hide list")
+                : t("显示列表", "Show list")}
+            </span>
           </button>
 
           <button
@@ -452,17 +504,20 @@ export function StackedKeymapView({
             className="mkn-embed-btn"
             aria-expanded={exportOpen}
             onClick={() => setExportOpen((prev) => !prev)}
-            title="复制当前展开层为 PNG 图片（不支持剪贴板时自动保存到仓库）"
+            title={t(
+              "复制当前展开层为 PNG 图片（不支持剪贴板时自动保存到仓库）",
+              "Copy expanded layers as PNG image (falls back to saving in vault).",
+            )}
           >
             <ImageIcon size={12} aria-hidden="true" />
-            <span>复制图片</span>
+            <span>{t("复制图片", "Copy image")}</span>
           </button>
 
           {headerActions}
 
           {mode === "inline" ? (
             <span className="mkn-embed-badge" data-testid="inline-badge">
-              内嵌
+              {t("内嵌", "Inline")}
             </span>
           ) : null}
 
@@ -470,8 +525,8 @@ export function StackedKeymapView({
             <button
               type="button"
               className="mkn-embed-icon-btn"
-              aria-label="打开插件设置"
-              title="打开插件设置"
+              aria-label={t("打开插件设置", "Open plugin settings")}
+              title={t("打开插件设置", "Open plugin settings")}
               onClick={onOpenSettings}
             >
               <Settings size={14} aria-hidden="true" />
@@ -494,10 +549,10 @@ export function StackedKeymapView({
         <div
           className="mkn-embed-add-layer-bar"
           role="region"
-          aria-label="复制图片选项"
+          aria-label={t("复制图片选项", "Copy image options")}
           style={{ marginBottom: 8 }}
         >
-          <span>倍率：</span>
+          <span>{t("倍率：", "Scale:")}</span>
           {([1, 2, 3] as const).map((s) => (
             <button
               key={s}
@@ -511,20 +566,20 @@ export function StackedKeymapView({
               {s}x
             </button>
           ))}
-          <span style={{ marginLeft: 4 }}>背景：</span>
+          <span style={{ marginLeft: 4 }}>{t("背景：", "Theme:")}</span>
           {(
             [
-              ["light", "浅色"],
-              ["dark", "深色"],
+              ["light", t("浅色", "Light")],
+              ["dark", t("深色", "Dark")],
             ] as const
-          ).map(([t, label]) => (
+          ).map(([th, label]) => (
             <button
-              key={t}
+              key={th}
               type="button"
-              aria-pressed={exportTheme === t}
-              onClick={() => setExportTheme(t)}
+              aria-pressed={exportTheme === th}
+              onClick={() => setExportTheme(th)}
               className={`mkn-embed-mod-chip ${
-                exportTheme === t ? "mkn-embed-mod-chip-active" : ""
+                exportTheme === th ? "mkn-embed-mod-chip-active" : ""
               }`}
             >
               {label}
@@ -536,7 +591,7 @@ export function StackedKeymapView({
             className="mkn-embed-btn mkn-embed-btn-primary"
             onClick={() => void handleCopyImage()}
           >
-            {exportBusy ? "生成中..." : "立即复制"}
+            {exportBusy ? t("生成中...", "Rendering...") : t("立即复制", "Copy PNG")}
           </button>
           <button
             type="button"
@@ -544,7 +599,7 @@ export function StackedKeymapView({
             className="mkn-embed-btn"
             onClick={() => setExportOpen(false)}
           >
-            取消
+            {t("取消", "Cancel")}
           </button>
         </div>
       ) : null}
@@ -616,7 +671,7 @@ export function StackedKeymapView({
         <div className="mkn-embed-stack">
           {visibleLayers.map((layer) => {
             const layerKey = getLayerKey(layer);
-            const layerLabel = formatLayerLabel(layer);
+            const layerLabel = formatLayerLabel(layer, locale);
             const layerBindings = getBindingsForLayer(keymap, layer);
             const isCollapsed = collapsedLayers.has(layerKey);
             const heldModSet = new Set<Modifier>(layer);
@@ -870,7 +925,7 @@ export function StackedKeymapView({
                               </span>
                               {isOrphan ? (
                                 <span className="mkn-embed-badge">
-                                  当前配列无此键
+                                  {t("当前配列无此键", "Not in layout")}
                                 </span>
                               ) : null}
                             </button>

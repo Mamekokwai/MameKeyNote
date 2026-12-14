@@ -15,7 +15,9 @@ import {
   type ParsedCodeBlock,
 } from "@mamekeynote/core";
 import {
+  getResolvedLocale,
   KeyBindingPopover,
+  pickText,
   StackedKeymapView,
   type StackedKeyClickContext,
 } from "@mamekeynote/ui";
@@ -210,6 +212,9 @@ export function ReferenceBlockView({
     );
   }
 
+  const resolvedLocale = getResolvedLocale(deviceSettings.locale);
+  const t = (zh: string, en: string) => pickText(resolvedLocale, zh, en);
+
   return (
     <>
       <StackedKeymapView
@@ -224,6 +229,7 @@ export function ReferenceBlockView({
         defaultExportTheme={deviceSettings.exportTheme}
         showNotes={deviceSettings.showNotes}
         fourCharMode={deviceSettings.fourCharMode}
+        locale={resolvedLocale}
         customLayouts={customLayouts}
         corruptedLayoutErrors={corruptedLayoutErrors}
         keyLabelFont={deviceSettings.keyLabelFont}
@@ -244,7 +250,7 @@ export function ReferenceBlockView({
               onClick={() => setAddingCombo((prev) => !prev)}
             >
               <Plus size={12} aria-hidden="true" />
-              添加组合
+              {t("添加组合", "Add layer")}
             </button>
           ) : null
         }
@@ -382,6 +388,7 @@ function InlineBlockView({
   const inlineLayouts = customLayout
     ? { [customLayout.id]: customLayout }
     : undefined;
+  const resolvedLocale = getResolvedLocale(deviceSettings.locale);
 
   return (
     <StackedKeymapView
@@ -394,6 +401,7 @@ function InlineBlockView({
       defaultExportTheme={deviceSettings.exportTheme}
       showNotes={deviceSettings.showNotes}
       fourCharMode={deviceSettings.fourCharMode}
+      locale={resolvedLocale}
       customLayouts={inlineLayouts}
       keyLabelFont={deviceSettings.keyLabelFont}
       keyActionFont={deviceSettings.keyActionFont}
