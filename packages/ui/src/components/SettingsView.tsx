@@ -21,6 +21,7 @@ import type {
   ExportImageTheme,
   FontSetting,
 } from "../utils/deviceSettings.js";
+import { FontPickerInput } from "./FontPickerInput.js";
 import { queryBrowserSystemFonts } from "../utils/systemFonts.js";
 import {
   APP_SHORTCUT_ACTIONS,
@@ -292,12 +293,6 @@ export function SettingsView({
                   仅保存在当前设备本地，不写入快捷键数据文件；图片导出同步使用以下字体设置，字体缺失时自动回退默认字体。
                 </p>
 
-                <datalist id="mkn-system-fonts-datalist">
-                  {systemFonts.map((font) => (
-                    <option key={font} value={font} />
-                  ))}
-                </datalist>
-
                 {(
                   [
                     ["keyLabelFont", "键帽按键名字体", 8, 18],
@@ -313,19 +308,17 @@ export function SettingsView({
                     >
                       <div className="min-w-[150px] flex-1">
                         <label className="qp-label mb-1 block">{title}</label>
-                        <QuietInput
-                          aria-label={title}
-                          list="mkn-system-fonts-datalist"
+                        <FontPickerInput
+                          ariaLabel={title}
+                          fonts={systemFonts}
                           placeholder={
                             systemFonts.length > 0
-                              ? "选择系统字体或手动输入"
+                              ? "搜索选择系统字体或手动输入"
                               : "留空使用默认字体，可手动输入"
                           }
                           value={fontVal.family}
-                          onChange={(e) =>
-                            updateFontField(fieldKey, {
-                              family: e.target.value,
-                            })
+                          onChange={(nextFamily) =>
+                            updateFontField(fieldKey, { family: nextFamily })
                           }
                         />
                       </div>
@@ -348,6 +341,21 @@ export function SettingsView({
                     </div>
                   );
                 })}
+
+                <label className="inline-flex cursor-pointer items-center gap-2 pt-1 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={deviceSettings.fourCharMode}
+                    onChange={(e) =>
+                      onChangeDeviceSettings({
+                        fourCharMode: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>
+                    四字描述（键帽最多显示前 4 字：4 字上 2 下 2、3 字上 2 下 1、2 字底部对齐；允许录入超过 4 字）
+                  </span>
+                </label>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className="text-xs font-medium">默认导出倍率</span>

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   escapeXml,
   estimateTextWidth,
+  formatKeycapActionLines,
   renderKeymapSvg,
   truncateTextToWidth,
   type Keymap,
@@ -109,5 +110,35 @@ describe("exportSvg (pure core SVG renderer)", () => {
     expect(withoutList.svg).not.toContain("Ctrl + S");
     expect(withList.svg).toContain('fill="#ffffff"');
     expect(withoutList.svg).toContain('fill="#1b1e24"');
+  });
+
+  it("formats fourCharMode keycap lines (4->2+2, 3->2+1, 2->bottom single, >4->first 4 only)", () => {
+    expect(formatKeycapActionLines("线条", true)).toEqual({
+      lines: ["线条"],
+      twoLine: false,
+    });
+    expect(formatKeycapActionLines("命令板", true)).toEqual({
+      lines: ["命令", "板"],
+      twoLine: true,
+    });
+    expect(formatKeycapActionLines("重复上次操作", true)).toEqual({
+      lines: ["重复", "上次"],
+      twoLine: true,
+    });
+    expect(formatKeycapActionLines("重复上次操作", false)).toEqual({
+      lines: ["重复上次操作"],
+      twoLine: false,
+    });
+
+    const svgFour = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [[]],
+      fourCharMode: true,
+      includeList: true,
+    });
+    // 键帽上拆成「整屏」「显示」两行，下方列表仍保留完整操作名
+    expect(svgFour.svg).toContain(">整屏</text>");
+    expect(svgFour.svg).toContain(">显示</text>");
+    expect(svgFour.svg).toContain("整屏显示全部实体模型并自适应居中");
   });
 });

@@ -13,6 +13,7 @@ import {
 import {
   collectSortedLayers,
   findKeyDef,
+  formatKeycapActionLines,
   formatLayerLabel,
   formatShortcut,
   getBindingsForLayer,
@@ -69,6 +70,8 @@ export interface StackedKeymapViewProps {
   readonly defaultExportTheme?: ExportImageTheme;
   /** 导出列表是否附带备注 */
   readonly showNotes?: boolean;
+  /** 四字描述模式：键帽仅展示前 4 字（上2下2 / 上2下1 / 底部对齐） */
+  readonly fourCharMode?: boolean;
   /** 自定义配列映射（含内嵌自带 customLayout 与 layouts/ 目录加载结果） */
   readonly customLayouts?: Readonly<Record<string, KeyboardLayout>>;
   /** 自定义配列损坏错误信息映射 */
@@ -173,6 +176,7 @@ export function StackedKeymapView({
   defaultExportScale = 2,
   defaultExportTheme = "light",
   showNotes = true,
+  fourCharMode = false,
   customLayouts,
   corruptedLayoutErrors,
   keyLabelFont,
@@ -287,6 +291,7 @@ export function StackedKeymapView({
         compactMode,
         includeList: showList,
         showNotes,
+        fourCharMode,
         theme: exportTheme,
         fonts: {
           keyLabel: keyLabelFont,
@@ -795,11 +800,28 @@ export function StackedKeymapView({
                                 <span className="mkn-embed-key-label">
                                   {keyDef.label}
                                 </span>
-                                {binding ? (
-                                  <span className="mkn-embed-key-action">
-                                    {binding.action || "（未命名）"}
-                                  </span>
-                                ) : null}
+                                {binding ? (() => {
+                                  const actionLayout = formatKeycapActionLines(
+                                    binding.action || "（未命名）",
+                                    fourCharMode,
+                                  );
+                                  if (
+                                    actionLayout.twoLine &&
+                                    actionLayout.lines.length >= 2
+                                  ) {
+                                    return (
+                                      <span className="mkn-embed-key-action mkn-embed-key-action-two-line">
+                                        <span>{actionLayout.lines[0]}</span>
+                                        <span>{actionLayout.lines[1]}</span>
+                                      </span>
+                                    );
+                                  }
+                                  return (
+                                    <span className="mkn-embed-key-action">
+                                      {actionLayout.lines[0] ?? "（未命名）"}
+                                    </span>
+                                  );
+                                })() : null}
                               </button>
                               )}
                             </div>

@@ -223,6 +223,7 @@ export function ReferenceBlockView({
         defaultExportScale={deviceSettings.exportScale}
         defaultExportTheme={deviceSettings.exportTheme}
         showNotes={deviceSettings.showNotes}
+        fourCharMode={deviceSettings.fourCharMode}
         customLayouts={customLayouts}
         corruptedLayoutErrors={corruptedLayoutErrors}
         keyLabelFont={deviceSettings.keyLabelFont}
@@ -392,6 +393,7 @@ function InlineBlockView({
       defaultExportScale={deviceSettings.exportScale}
       defaultExportTheme={deviceSettings.exportTheme}
       showNotes={deviceSettings.showNotes}
+      fourCharMode={deviceSettings.fourCharMode}
       customLayouts={inlineLayouts}
       keyLabelFont={deviceSettings.keyLabelFont}
       keyActionFont={deviceSettings.keyActionFont}

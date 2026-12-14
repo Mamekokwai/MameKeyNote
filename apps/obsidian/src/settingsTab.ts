@@ -54,14 +54,12 @@ export function renderDeviceSettingsPanel(
     cls: "setting-item-description",
   });
 
-  // 异步探测系统字体并填充 datalist（移动端或读取失败时自动允许手动输入）
-  const datalistId = `mkn-obsidian-fonts-${Math.random().toString(36).slice(2, 8)}`;
-  const datalist = containerEl.createEl("datalist");
-  datalist.id = datalistId;
+  // 异步探测系统字体（移动端或读取失败时自动允许手动输入）
+  let systemFonts: string[] = [];
+  const refreshDropdowns: Array<() => void> = [];
   void queryBrowserSystemFonts().then((fonts) => {
-    for (const font of fonts) {
-      datalist.createEl("option", { attr: { value: font } });
-    }
+    systemFonts = fonts;
+    for (const fn of refreshDropdowns) fn();
   });
 
   new Setting(containerEl)
@@ -132,6 +130,17 @@ export function renderDeviceSettingsPanel(
       });
     });
 
+  new Setting(containerEl)
+    .setName("四字描述")
+    .setDesc(
+      "开启后键帽仅展示前 4 字（4 字上 2 下 2、3 字上 2 下 1、1-2 字底部对齐），仍允许录入超过 4 字并在列表展示全文；关闭则恢复原单行显示。",
+    )
+    .addToggle((toggle) => {
+      toggle.setValue(settings.fourCharMode).onChange((checked) => {
+        updateObsidianDeviceSettings(app, { fourCharMode: checked });
+      });
+    });
+
   containerEl.createEl("h3", { text: "默认图片导出" });
 
   new Setting(containerEl)
@@ -173,39 +182,121 @@ export function renderDeviceSettingsPanel(
     maxSize: number,
   ) => {
     const currentFont: FontSetting = settings[key];
-    new Setting(containerEl)
-      .setName(title)
-      .setDesc(desc)
-      .addText((text) => {
-        text
-          .setPlaceholder("留空使用默认字体，可选或手动输入")
-          .setValue(currentFont.family)
-          .onChange((val) => {
+    const setting = new Setting(containerEl).setName(title).setDesc(desc);
+
+    let inputEl: HTMLInputElement | null = null;
+    let menuEl: HTMLDivElement | null = null;
+
+    const closeMenu = () => {
+      if (menuEl) menuEl.style.display = "none";
+    };
+
+    const renderOptions = () => {
+      if (!menuEl || !inputEl) return;
+      menuEl.empty();
+      const q = inputEl.value.trim().toLowerCase();
+      const matches = q
+        ? systemFonts.filter((f) => f.toLowerCase().includes(q))
+        : systemFonts;
+
+      const defaultItem = menuEl.createEl("button", {
+        text: "默认字体（自动回退）",
+        cls: "mkn-font-picker-item",
+        attr: { type: "button" },
+      });
+      defaultItem.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        if (inputEl) inputEl.value = "";
+        const latest = getObsidianDeviceSettings(app)[key];
+        updateObsidianDeviceSettings(app, {
+          [key]: { ...latest, family: "" },
+        });
+        closeMenu();
+      });
+
+      if (matches.length === 0) {
+        menuEl.createEl("div", {
+          text:
+            systemFonts.length === 0
+              ? "未读取到系统字体，可直接手动输入字体名"
+              : "无匹配字体，可直接保留手动输入",
+          cls: "mkn-font-picker-empty",
+        });
+        return;
+      }
+
+      for (const font of matches) {
+        const item = menuEl.createEl("button", {
+          text: font,
+          cls: "mkn-font-picker-item",
+          attr: { type: "button" },
+        });
+        item.style.fontFamily = `"${font}", sans-serif`;
+        item.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          if (inputEl) inputEl.value = font;
+          const latest = getObsidianDeviceSettings(app)[key];
+          updateObsidianDeviceSettings(app, {
+            [key]: { ...latest, family: font },
+          });
+          closeMenu();
+        });
+      }
+    };
+
+    refreshDropdowns.push(renderOptions);
+
+    setting.addText((text) => {
+      text
+        .setPlaceholder("搜索选择系统字体或手动输入")
+        .setValue(currentFont.family)
+        .onChange((val) => {
+          const latest = getObsidianDeviceSettings(app)[key];
+          updateObsidianDeviceSettings(app, {
+            [key]: { ...latest, family: val.trim() },
+          });
+          if (menuEl && menuEl.style.display !== "none") {
+            renderOptions();
+          }
+        });
+
+      inputEl = text.inputEl;
+      const parent = inputEl.parentElement;
+      if (parent) {
+        const wrap = parent.createDiv({ cls: "mkn-font-picker-wrap" });
+        parent.insertBefore(wrap, inputEl);
+        wrap.appendChild(inputEl);
+        menuEl = wrap.createDiv({ cls: "mkn-font-picker-menu" });
+        menuEl.style.display = "none";
+
+        inputEl.addEventListener("focus", () => {
+          renderOptions();
+          if (menuEl) menuEl.style.display = "block";
+        });
+        inputEl.addEventListener("blur", () => {
+          window.setTimeout(closeMenu, 140);
+        });
+      }
+    });
+
+    setting.addText((sizeInput) => {
+      sizeInput
+        .setPlaceholder(`${currentFont.sizePx}`)
+        .setValue(String(currentFont.sizePx))
+        .onChange((val) => {
+          const n = Number(val);
+          if (Number.isFinite(n) && n >= minSize && n <= maxSize) {
             const latest = getObsidianDeviceSettings(app)[key];
             updateObsidianDeviceSettings(app, {
-              [key]: { ...latest, family: val.trim() },
+              [key]: { ...latest, sizePx: Math.round(n) },
             });
-          });
-        text.inputEl.setAttribute("list", datalistId);
-      })
-      .addText((sizeInput) => {
-        sizeInput
-          .setPlaceholder(`${currentFont.sizePx}`)
-          .setValue(String(currentFont.sizePx))
-          .onChange((val) => {
-            const n = Number(val);
-            if (Number.isFinite(n) && n >= minSize && n <= maxSize) {
-              const latest = getObsidianDeviceSettings(app)[key];
-              updateObsidianDeviceSettings(app, {
-                [key]: { ...latest, sizePx: Math.round(n) },
-              });
-            }
-          });
-        sizeInput.inputEl.type = "number";
-        sizeInput.inputEl.min = String(minSize);
-        sizeInput.inputEl.max = String(maxSize);
-        sizeInput.inputEl.style.width = "64px";
-      });
+          }
+        });
+      sizeInput.inputEl.type = "number";
+      sizeInput.inputEl.min = String(minSize);
+      sizeInput.inputEl.max = String(maxSize);
+      sizeInput.inputEl.style.width = "64px";
+    });
   };
 
   addFontSetting(

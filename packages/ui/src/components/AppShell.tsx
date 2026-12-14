@@ -1267,6 +1267,7 @@ export function AppShell({
                     searchMatches={searchMatches}
                     onSelectKey={setSelectedCode}
                     disabled={isInteractionDisabled}
+                    fourCharMode={deviceSettings.fourCharMode}
                   />
 
                   <LayerOverviewPanel
@@ -1392,6 +1393,7 @@ export function AppShell({
               compactMode: params.compactMode,
               includeList: params.includeList,
               showNotes: deviceSettings.showNotes,
+              fourCharMode: deviceSettings.fourCharMode,
               theme: params.theme,
               fonts: {
                 keyLabel: deviceSettings.keyLabelFont,
@@ -1449,6 +1451,7 @@ export function AppShell({
               compactMode: params.compactMode,
               includeList: params.includeList,
               showNotes: deviceSettings.showNotes,
+              fourCharMode: deviceSettings.fourCharMode,
               theme: params.theme,
               fonts: {
                 keyLabel: deviceSettings.keyLabelFont,
@@ -1516,6 +1519,7 @@ export function AppShell({
               compactMode: params.compactMode,
               includeList: params.includeList,
               showNotes: deviceSettings.showNotes,
+              fourCharMode: deviceSettings.fourCharMode,
               theme: params.theme,
               fonts: {
                 keyLabel: deviceSettings.keyLabelFont,

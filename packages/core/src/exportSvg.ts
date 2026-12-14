@@ -44,6 +44,8 @@ export interface ExportSvgOptions {
   readonly includeList?: boolean;
   /** 列表中是否附带备注 */
   readonly showNotes?: boolean;
+  /** 四字描述模式：键帽仅展示前 4 字（4字上2下2，3字上2下1，1-2字底部对齐）；关闭则单行省略 */
+  readonly fourCharMode?: boolean;
   /** 背景与配色主题 */
   readonly theme?: ExportSvgTheme;
   /** 字体与字号配置（预留给阶段 4 同步生效） */
@@ -300,12 +302,45 @@ function formatFontFamily(custom: string | undefined, fallback: string): string 
  * - 仅包含传入的 layers（当前展开且未被筛选掉的层），按顺序紧密拼接
  * - 不包含任何按钮、搜索框、折叠箭头等交互元素
  */
+export interface KeycapActionLayout {
+  readonly lines: readonly string[];
+  readonly twoLine: boolean;
+}
+
+/**
+ * 计算键帽上操作描述的展示行：
+ * - fourCharMode = false：保持原单行展示
+ * - fourCharMode = true：允许底层数据超过 4 字，仅截取前 4 字；
+ *   4 字 -> 上 2 下 2；3 字 -> 上 2 下 1；1-2 字 -> 单行底部对齐。
+ */
+export function formatKeycapActionLines(
+  action: string,
+  fourCharMode: boolean,
+): KeycapActionLayout {
+  const trimmed = action.trim();
+  if (!trimmed) {
+    return { lines: [], twoLine: false };
+  }
+  if (!fourCharMode) {
+    return { lines: [trimmed], twoLine: false };
+  }
+  const chars = Array.from(trimmed).slice(0, 4);
+  if (chars.length <= 2) {
+    return { lines: [chars.join("")], twoLine: false };
+  }
+  return {
+    lines: [chars.slice(0, 2).join(""), chars.slice(2).join("")],
+    twoLine: true,
+  };
+}
+
 export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
   const {
     keymap,
     compactMode = true,
     includeList = true,
     showNotes = true,
+    fourCharMode = false,
     theme = "light",
     fonts,
     measureTextWidth,
@@ -468,20 +503,55 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       );
 
       if (binding) {
-        // 已绑定键：左上角显示键帽名，下半区显示操作名
+        // 已绑定键：左上角显示键帽名，中下半区显示操作名（支持四字双排模式）
         elements.push(
           `<text x="${(x + 5).toFixed(1)}" y="${(y + labelSize + 4).toFixed(1)}" fill="${labelFill}" font-family="${escapeXml(keyLabelFamily)}" font-size="${labelSize}" font-weight="500">${escapeXml(fittedLabel)}</text>`,
         );
-        const fittedAction = truncateTextToWidth(
+        const actionLayout = formatKeycapActionLines(
           binding.action,
-          w - 8,
-          actionSize,
-          keyActionFamily,
-          measureTextWidth,
+          fourCharMode,
         );
-        elements.push(
-          `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7).toFixed(1)}" text-anchor="middle" fill="${palette.boundText}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(fittedAction)}</text>`,
-        );
+        if (actionLayout.twoLine && actionLayout.lines.length >= 2) {
+          const twoLineSize = Math.max(
+            7,
+            Math.min(actionSize, Math.floor((h - labelSize - 10) / 2.2)),
+          );
+          const line1 = truncateTextToWidth(
+            actionLayout.lines[0]!,
+            w - 6,
+            twoLineSize,
+            keyActionFamily,
+            measureTextWidth,
+          );
+          const line2 = truncateTextToWidth(
+            actionLayout.lines[1]!,
+            w - 6,
+            twoLineSize,
+            keyActionFamily,
+            measureTextWidth,
+          );
+          const lineGap = Math.max(twoLineSize + 2, 10);
+          const line2Y = y + h - 5;
+          const line1Y = line2Y - lineGap;
+          elements.push(
+            `<text x="${(x + w / 2).toFixed(1)}" y="${line1Y.toFixed(1)}" text-anchor="middle" fill="${palette.boundText}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(line1)}</text>`,
+          );
+          elements.push(
+            `<text x="${(x + w / 2).toFixed(1)}" y="${line2Y.toFixed(1)}" text-anchor="middle" fill="${palette.boundText}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(line2)}</text>`,
+          );
+        } else {
+          const singleText = actionLayout.lines[0] ?? binding.action;
+          const fittedAction = truncateTextToWidth(
+            singleText,
+            w - 8,
+            actionSize,
+            keyActionFamily,
+            measureTextWidth,
+          );
+          elements.push(
+            `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7).toFixed(1)}" text-anchor="middle" fill="${palette.boundText}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(fittedAction)}</text>`,
+          );
+        }
       } else if (fittedLabel) {
         // 未绑定键 / 修饰键 / 装饰键：居中显示键帽名
         elements.push(

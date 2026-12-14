@@ -394,6 +394,77 @@
   line-height: 1.15;
 }
 
+.mkn-embed-key-action-two-line {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  text-align: center;
+  white-space: normal;
+  font-size: clamp(7px, min(0.92vw, var(--mkn-size-key-action, 10px)), 12px);
+  line-height: 1.1;
+}
+
+.mkn-embed-key-action-two-line > span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 可滚动字体选择下拉菜单（替代不可滚动的原生 datalist） */
+.mkn-font-picker-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.mkn-font-picker-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 210px;
+  max-height: 220px;
+  overflow-y: auto;
+  z-index: 1000;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+}
+
+button.mkn-font-picker-item {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background-color: transparent;
+  color: var(--text-normal);
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+button.mkn-font-picker-item:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.mkn-font-picker-empty {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 /* 本层快捷键列表：展示完整按键 + 完整操作名，点击高亮对应键 */
 .mkn-embed-layer-list {
   display: flex;

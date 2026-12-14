@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import {
+  formatKeycapActionLines,
   getLayerKey,
   type Binding,
   type KeyboardLayout,
@@ -16,6 +17,7 @@ export interface KeyboardViewProps {
   searchMatches: readonly SearchMatch[];
   onSelectKey: (code: string) => void;
   disabled?: boolean;
+  fourCharMode?: boolean;
 }
 
 export function KeyboardView({
@@ -26,6 +28,7 @@ export function KeyboardView({
   searchMatches,
   onSelectKey,
   disabled = false,
+  fourCharMode = false,
 }: KeyboardViewProps) {
   const activeLayerKey = getLayerKey(activeMods);
   const activeModSet = new Set(activeMods);
@@ -166,11 +169,29 @@ export function KeyboardView({
                   ) : null}
                 </div>
 
-                {binding ? (
-                  <span className="w-full truncate text-[11px] font-semibold leading-tight">
-                    {binding.action || "（未命名）"}
-                  </span>
-                ) : (
+                {binding ? (() => {
+                  const actionLayout = formatKeycapActionLines(
+                    binding.action || "（未命名）",
+                    fourCharMode,
+                  );
+                  if (actionLayout.twoLine && actionLayout.lines.length >= 2) {
+                    return (
+                      <span className="flex w-full flex-col items-center justify-end text-center text-[10px] font-semibold leading-[1.15]">
+                        <span className="max-w-full truncate">
+                          {actionLayout.lines[0]}
+                        </span>
+                        <span className="max-w-full truncate">
+                          {actionLayout.lines[1]}
+                        </span>
+                      </span>
+                    );
+                  }
+                  return (
+                    <span className="w-full truncate text-[11px] font-semibold leading-tight">
+                      {actionLayout.lines[0] ?? "（未命名）"}
+                    </span>
+                  );
+                })() : (
                   <span
                     className="truncate text-[9px] leading-none"
                     style={{ color: "var(--qp-text-tertiary)" }}

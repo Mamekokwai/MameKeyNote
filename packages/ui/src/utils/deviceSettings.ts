@@ -16,6 +16,8 @@ export interface DeviceSettings {
   readonly defaultView: DefaultEmbedView;
   readonly compactMode: boolean;
   readonly showNotes: boolean;
+  /** 四字描述：键帽仅展示前 4 字（4字上2下2，3字上2下1，1-2字底部对齐）；关闭则保持原单行 */
+  readonly fourCharMode: boolean;
   readonly exportScale: ExportImageScale;
   readonly exportTheme: ExportImageTheme;
   readonly keyLabelFont: FontSetting;
@@ -28,6 +30,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   defaultView: "keyboard-and-list",
   compactMode: true,
   showNotes: true,
+  fourCharMode: false,
   exportScale: 2,
   exportTheme: "light",
   keyLabelFont: { family: "", sizePx: 10 },
@@ -78,6 +81,10 @@ export function loadDeviceSettings(scopeId = "default"): DeviceSettings {
         typeof parsed.showNotes === "boolean"
           ? parsed.showNotes
           : DEFAULT_DEVICE_SETTINGS.showNotes,
+      fourCharMode:
+        typeof parsed.fourCharMode === "boolean"
+          ? parsed.fourCharMode
+          : DEFAULT_DEVICE_SETTINGS.fourCharMode,
       exportScale:
         parsed.exportScale === 1 ||
         parsed.exportScale === 2 ||
