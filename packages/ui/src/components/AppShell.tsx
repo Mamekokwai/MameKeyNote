@@ -8,16 +8,19 @@ import {
 } from "react";
 import { Info, Keyboard, Moon, Settings, Sun } from "lucide-react";
 import {
+  collectSortedLayers,
   createEmptyKeymap,
   duplicateKeymap,
   findBinding,
   findKeyDef,
+  formatLayerLabel,
   generateInlineCodeBlock,
   generateReferenceCodeBlock,
   getBindingsForLayer,
   getLayoutOrDefault,
   normalizeModifiers,
   removeBinding,
+  renderKeymapSvg,
   resolveUniqueFileName,
   searchBindings,
   StorageConflictError,
@@ -31,6 +34,10 @@ import {
 import { AboutView } from "./AboutView.js";
 import { BindingSidebar } from "./BindingSidebar.js";
 import { CopyFallbackModal } from "./CopyFallbackModal.js";
+import {
+  ExportImageModal,
+  type ExportImageParams,
+} from "./ExportImageModal.js";
 import { KeyboardView } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
@@ -44,6 +51,16 @@ import {
   type ThemePreferences,
 } from "../theme/themeController.js";
 import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
+import {
+  loadDeviceSettings,
+  saveDeviceSettings,
+} from "../utils/deviceSettings.js";
+import {
+  blobToUint8Array,
+  copyPngBlobToClipboard,
+  getBrowserTextMeasurer,
+  svgToPngBlob,
+} from "../utils/imageExport.js";
 import { matchesShortcut, useShortcuts } from "../utils/shortcutStore.js";
 import type {
   UpdateChannelConfig,
@@ -87,6 +104,16 @@ export interface AppShellProps {
     fileName: string,
     keymap: Keymap,
   ) => Promise<string | null>;
+  /** 桌面端专有能力：导出 PNG 文件到任意位置 */
+  exportPngToFile?: (
+    fileName: string,
+    pngBytes: Uint8Array,
+  ) => Promise<string | null>;
+  /** 桌面端专有能力：导出 SVG 文件到任意位置 */
+  exportSvgToFile?: (
+    fileName: string,
+    svgText: string,
+  ) => Promise<string | null>;
   /** 可选自定义更新检查器（默认使用 GitHub Releases fetch 检查） */
   onCheckUpdate?: (config: UpdateChannelConfig) => Promise<UpdateCheckResult>;
   /**
@@ -116,6 +143,8 @@ export function AppShell({
   resolveObsidianPath,
   saveToPickedVaultDir,
   exportKeymapToFile,
+  exportPngToFile,
+  exportSvgToFile,
   onCheckUpdate,
   onRegisterBeforeClose,
   onRegisterAutoMerged,
@@ -150,6 +179,8 @@ export function AppShell({
     busy: boolean;
     conflictDir?: string | null;
   } | null>(null);
+  const [exportImageOpen, setExportImageOpen] = useState(false);
+  const [exportImageBusy, setExportImageBusy] = useState(false);
 
   const pendingSaveRef = useRef<PendingSave | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -989,6 +1020,7 @@ export function AppShell({
                 onDuplicateApp={handleDuplicateApp}
                 onDeleteApp={handleDeleteApp}
                 onCopyCodeBlock={handleCopyCodeBlock}
+                onOpenExportImage={() => setExportImageOpen(true)}
                 onSearchQueryChange={setSearchQuery}
                 onSelectSearchMatch={handleSelectSearchMatch}
               />
@@ -1153,6 +1185,194 @@ export function AppShell({
           </div>
         )}
       </div>
+
+      {exportImageOpen && keymap && currentAppFile ? (
+        <ExportImageModal
+          appName={keymap.app}
+          currentLayerLabel={formatLayerLabel(activeMods)}
+          initialScale={loadDeviceSettings("desktop").exportScale}
+          initialTheme={loadDeviceSettings("desktop").exportTheme}
+          busy={exportImageBusy}
+          onClose={() => setExportImageOpen(false)}
+          onCopyPng={(params: ExportImageParams) => {
+            const dev = loadDeviceSettings("desktop");
+            saveDeviceSettings(
+              { ...dev, exportScale: params.scale, exportTheme: params.theme },
+              "desktop",
+            );
+            setExportImageBusy(true);
+            const layers =
+              params.scope === "current-only"
+                ? [activeMods]
+                : collectSortedLayers(keymap);
+            const rendered = renderKeymapSvg({
+              keymap,
+              layout,
+              layers,
+              compactMode: params.compactMode,
+              includeList: params.includeList,
+              showNotes: dev.showNotes,
+              theme: params.theme,
+              measureTextWidth: getBrowserTextMeasurer(),
+            });
+            void svgToPngBlob(
+              rendered.svg,
+              rendered.width,
+              rendered.height,
+              params.scale,
+            )
+              .then(async (blob) => {
+                const ok = await copyPngBlobToClipboard(blob);
+                setExportImageOpen(false);
+                if (ok) {
+                  setCopyNotice({
+                    tone: "ready",
+                    message: `已复制图片到剪贴板（${rendered.layerCount} 层 · ${params.scale}x）`,
+                  });
+                } else {
+                  setCopyNotice({
+                    tone: "warning",
+                    message:
+                      "当前环境不支持剪贴板图片写入，请点击「导出图片 → 导出 PNG」保存文件。",
+                  });
+                }
+              })
+              .catch((error) => {
+                const detail =
+                  error instanceof Error ? error.message : String(error);
+                setCopyNotice({
+                  tone: "danger",
+                  message: `复制图片失败：${detail}`,
+                });
+              })
+              .finally(() => setExportImageBusy(false));
+          }}
+          onExportPng={(params: ExportImageParams) => {
+            const dev = loadDeviceSettings("desktop");
+            saveDeviceSettings(
+              { ...dev, exportScale: params.scale, exportTheme: params.theme },
+              "desktop",
+            );
+            setExportImageBusy(true);
+            const layers =
+              params.scope === "current-only"
+                ? [activeMods]
+                : collectSortedLayers(keymap);
+            const rendered = renderKeymapSvg({
+              keymap,
+              layout,
+              layers,
+              compactMode: params.compactMode,
+              includeList: params.includeList,
+              showNotes: dev.showNotes,
+              theme: params.theme,
+              measureTextWidth: getBrowserTextMeasurer(),
+            });
+            void svgToPngBlob(
+              rendered.svg,
+              rendered.width,
+              rendered.height,
+              params.scale,
+            )
+              .then(async (blob) => {
+                const bytes = await blobToUint8Array(blob);
+                const fileStem = `${currentAppFile}-${params.scale}x`;
+                if (exportPngToFile) {
+                  const savedPath = await exportPngToFile(fileStem, bytes);
+                  if (savedPath) {
+                    setExportImageOpen(false);
+                    setCopyNotice({
+                      tone: "ready",
+                      message: `已导出 PNG 图片至：${savedPath}`,
+                    });
+                  }
+                  return;
+                }
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `${fileStem}.png`;
+                a.click();
+                URL.revokeObjectURL(url);
+                setExportImageOpen(false);
+                setCopyNotice({
+                  tone: "ready",
+                  message: `已触发下载 ${fileStem}.png`,
+                });
+              })
+              .catch((error) => {
+                const detail =
+                  error instanceof Error ? error.message : String(error);
+                setCopyNotice({
+                  tone: "danger",
+                  message: `导出 PNG 失败：${detail}`,
+                });
+              })
+              .finally(() => setExportImageBusy(false));
+          }}
+          onExportSvg={(params: ExportImageParams) => {
+            const dev = loadDeviceSettings("desktop");
+            saveDeviceSettings(
+              { ...dev, exportScale: params.scale, exportTheme: params.theme },
+              "desktop",
+            );
+            setExportImageBusy(true);
+            const layers =
+              params.scope === "current-only"
+                ? [activeMods]
+                : collectSortedLayers(keymap);
+            const rendered = renderKeymapSvg({
+              keymap,
+              layout,
+              layers,
+              compactMode: params.compactMode,
+              includeList: params.includeList,
+              showNotes: dev.showNotes,
+              theme: params.theme,
+              measureTextWidth: getBrowserTextMeasurer(),
+            });
+            void (async () => {
+              if (exportSvgToFile) {
+                const savedPath = await exportSvgToFile(
+                  currentAppFile,
+                  rendered.svg,
+                );
+                if (savedPath) {
+                  setExportImageOpen(false);
+                  setCopyNotice({
+                    tone: "ready",
+                    message: `已导出 SVG 矢量图至：${savedPath}`,
+                  });
+                }
+                return;
+              }
+              const blob = new Blob([rendered.svg], {
+                type: "image/svg+xml;charset=utf-8",
+              });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `${currentAppFile}.svg`;
+              a.click();
+              URL.revokeObjectURL(url);
+              setExportImageOpen(false);
+              setCopyNotice({
+                tone: "ready",
+                message: `已触发下载 ${currentAppFile}.svg`,
+              });
+            })()
+              .catch((error) => {
+                const detail =
+                  error instanceof Error ? error.message : String(error);
+                setCopyNotice({
+                  tone: "danger",
+                  message: `导出 SVG 失败：${detail}`,
+                });
+              })
+              .finally(() => setExportImageBusy(false));
+          }}
+        />
+      ) : null}
 
       {copyFallback && keymap && currentAppFile ? (
         <CopyFallbackModal

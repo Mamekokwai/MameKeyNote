@@ -1,0 +1,113 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  escapeXml,
+  estimateTextWidth,
+  renderKeymapSvg,
+  truncateTextToWidth,
+  type Keymap,
+} from "../src/index.js";
+
+const SAMPLE_KEYMAP: Keymap = {
+  version: 1,
+  app: "SolidWorks <2026> & CAD",
+  layout: "ansi-87",
+  bindings: [
+    {
+      mods: [],
+      code: "KeyF",
+      action: "整屏显示全部实体模型并自适应居中",
+      note: "视图缩放",
+      category: "视图",
+    },
+    {
+      mods: ["Ctrl"],
+      code: "KeyS",
+      action: "保存 & 导出",
+      note: "",
+      category: "文件",
+    },
+    {
+      mods: ["Ctrl", "Shift"],
+      code: "KeyE",
+      action: "拉伸切除",
+      note: "特征操作",
+      category: "特征",
+    },
+  ],
+};
+
+describe("exportSvg (pure core SVG renderer)", () => {
+  it("escapes XML special characters safely", () => {
+    expect(escapeXml(`A & B <C> "D" 'E'`)).toBe(
+      "A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&apos;",
+    );
+  });
+
+  it("handles CJK width estimation and custom injected text measurer for truncation", () => {
+    const cnW = estimateTextWidth("整屏显示", 12);
+    const enW = estimateTextWidth("View", 12);
+    expect(cnW).toBeGreaterThan(enW);
+
+    const customMeasure = vi.fn((text: string, size: number) => text.length * size);
+    const truncated = truncateTextToWidth(
+      "这是一段非常非常长的中文操作名称",
+      60,
+      12,
+      "sans-serif",
+      customMeasure,
+    );
+    expect(customMeasure).toHaveBeenCalled();
+    expect(truncated.endsWith("…")).toBe(true);
+    expect(truncated.length).toBeLessThan("这是一段非常非常长的中文操作名称".length);
+  });
+
+  it("stiches only expanded/visible layers tightly (omits collapsed middle layer)", () => {
+    const full = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [[], ["Ctrl"], ["Ctrl", "Shift"]],
+      includeList: true,
+      theme: "light",
+    });
+
+    // 模拟 b 层（Ctrl）收起，只输出 a（默认层）和 c（Ctrl+Shift）
+    const stitched = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [[], ["Ctrl", "Shift"]],
+      includeList: true,
+      theme: "light",
+    });
+
+    expect(stitched.layerCount).toBe(2);
+    expect(stitched.height).toBeLessThan(full.height);
+    expect(stitched.svg).toContain("默认层 · 1 条");
+    expect(stitched.svg).toContain("Ctrl + Shift · 1 条");
+    expect(stitched.svg).not.toContain("Ctrl · 1 条");
+    expect(stitched.svg).not.toContain("保存 &amp; 导出");
+    // XML 转义正确
+    expect(stitched.svg).toContain("SolidWorks &lt;2026&gt; &amp; CAD");
+    // 不包含按钮/搜索框/折叠箭头等交互标签
+    expect(stitched.svg).not.toContain("<button");
+    expect(stitched.svg).not.toContain("<input");
+  });
+
+  it("toggles per-layer binding list and light/dark themes", () => {
+    const withList = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [["Ctrl"]],
+      includeList: true,
+      theme: "light",
+    });
+    const withoutList = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [["Ctrl"]],
+      includeList: false,
+      theme: "dark",
+    });
+
+    expect(withList.height).toBeGreaterThan(withoutList.height);
+    expect(withList.svg).toContain("Ctrl + S");
+    expect(withoutList.svg).not.toContain("Ctrl + S");
+    expect(withList.svg).toContain('fill="#ffffff"');
+    expect(withoutList.svg).toContain('fill="#1b1e24"');
+  });
+});

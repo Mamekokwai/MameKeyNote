@@ -124,3 +124,71 @@ export async function exportKeymapToArbitraryPathDesktop(
   await invoke<void>("export_keymap_to_path", { targetPath: target, content });
   return target;
 }
+
+/**
+ * 弹出原生保存对话框，将 PNG 二进制导出到任意位置。
+ */
+export async function exportPngFileDesktop(
+  fileStem: string,
+  pngBytes: Uint8Array,
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    const copy = new Uint8Array(pngBytes.byteLength);
+    copy.set(pngBytes);
+    const blob = new Blob([copy], { type: "image/png" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${fileStem}.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return `${fileStem}.png`;
+  }
+
+  const target = await save({
+    title: "导出快捷键 PNG 图片",
+    defaultPath: `${fileStem}.png`,
+    filters: [{ name: "PNG 图片", extensions: ["png"] }],
+  });
+  if (typeof target !== "string" || target.trim().length === 0) {
+    return null;
+  }
+  await invoke<void>("export_binary_to_path", {
+    targetPath: target,
+    bytes: Array.from(pngBytes),
+  });
+  return target;
+}
+
+/**
+ * 弹出原生保存对话框，将 SVG 矢量图导出到任意位置。
+ */
+export async function exportSvgFileDesktop(
+  fileStem: string,
+  svgText: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${fileStem}.svg`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return `${fileStem}.svg`;
+  }
+
+  const target = await save({
+    title: "导出快捷键 SVG 矢量图",
+    defaultPath: `${fileStem}.svg`,
+    filters: [{ name: "SVG 矢量图", extensions: ["svg"] }],
+  });
+  if (typeof target !== "string" || target.trim().length === 0) {
+    return null;
+  }
+  await invoke<void>("export_keymap_to_path", {
+    targetPath: target,
+    content: svgText,
+  });
+  return target;
+}

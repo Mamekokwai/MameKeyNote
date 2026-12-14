@@ -383,6 +383,15 @@ fn export_keymap_to_path(target_path: String, content: String) -> Result<(), Str
     atomic_write(Path::new(trimmed), content.as_bytes())
 }
 
+#[tauri::command]
+fn export_binary_to_path(target_path: String, bytes: Vec<u8>) -> Result<(), String> {
+    let trimmed = target_path.trim();
+    if trimmed.is_empty() {
+        return Err("导出路径不能为空".to_string());
+    }
+    atomic_write(Path::new(trimmed), &bytes)
+}
+
 fn resolve_non_conflicting_json_path(dir: &Path, stem: &str) -> PathBuf {
     let base = dir.join(format!("{stem}.json"));
     if !base.exists() {
@@ -489,6 +498,7 @@ pub fn run() {
             rename_keymap,
             resolve_obsidian_relative_path,
             export_keymap_to_path,
+            export_binary_to_path,
             save_keymap_to_vault_dir,
         ])
         .run(tauri::generate_context!())

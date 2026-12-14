@@ -245,4 +245,17 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
+
+  it("toggles per-layer list view and opens image copy options bar", async () => {
+    const user = userEvent.setup();
+    render(<StackedKeymapView keymap={MULTI_LAYER_KEYMAP} mode="inline" />);
+
+    expect(screen.getByRole("list", { name: "默认层快捷键列表" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "隐藏列表" }));
+    expect(screen.queryByRole("list", { name: "默认层快捷键列表" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "复制图片" }));
+    expect(screen.getByRole("region", { name: "复制图片选项" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2x" })).toHaveAttribute("aria-pressed", "true");
+  });
 });

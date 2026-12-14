@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Plus } from "lucide-react";
-import { MarkdownRenderChild, Platform, TFile, type App } from "obsidian";
+import { MarkdownRenderChild, normalizePath, Platform, TFile, type App } from "obsidian";
 import {
   MODIFIER_ORDER,
   normalizeModifiers,
@@ -18,7 +18,34 @@ import {
   StackedKeymapView,
   type StackedKeyClickContext,
 } from "@mamekeynote/ui";
+import {
+  getObsidianDeviceSettings,
+  updateObsidianDeviceSettings,
+} from "./deviceSettingsStore.js";
+import { ensureDataDirExists } from "./vaultManager.js";
 import { mutateVaultBinding } from "./vaultStore.js";
+
+async function savePngFallbackToVault(
+  app: App,
+  pngBytes: Uint8Array,
+  suggestedFileName: string,
+): Promise<string> {
+  const { dataDir } = getObsidianDeviceSettings(app);
+  const exportsDir = await ensureDataDirExists(app, `${dataDir}/exports`);
+  const baseName = suggestedFileName.replace(/\.png$/i, "");
+  let targetPath = normalizePath(`${exportsDir}/${baseName}.png`);
+  let idx = 2;
+  while (app.vault.getAbstractFileByPath(targetPath)) {
+    targetPath = normalizePath(`${exportsDir}/${baseName} (${idx}).png`);
+    idx += 1;
+  }
+  const buffer = pngBytes.buffer.slice(
+    pngBytes.byteOffset,
+    pngBytes.byteOffset + pngBytes.byteLength,
+  ) as ArrayBuffer;
+  await app.vault.createBinary(targetPath, buffer);
+  return targetPath;
+}
 
 interface ReferenceBlockViewProps {
   readonly app: App;
@@ -147,6 +174,8 @@ export function ReferenceBlockView({
     );
   }
 
+  const deviceSettings = getObsidianDeviceSettings(app);
+
   return (
     <>
       <StackedKeymapView
@@ -155,6 +184,17 @@ export function ReferenceBlockView({
         filterLayer={filterLayer}
         extraLayers={extraLayers}
         onKeyClick={handleKeyClick}
+        defaultView={deviceSettings.defaultView}
+        defaultCompactMode={deviceSettings.compactMode}
+        defaultExportScale={deviceSettings.exportScale}
+        defaultExportTheme={deviceSettings.exportTheme}
+        showNotes={deviceSettings.showNotes}
+        onExportPrefsChange={(prefs) =>
+          updateObsidianDeviceSettings(app, prefs)
+        }
+        onSaveImageFallback={(bytes, suggested) =>
+          savePngFallbackToVault(app, bytes, suggested)
+        }
         headerActions={
           filterLayer === undefined ? (
             <button
@@ -301,11 +341,23 @@ export class MameHotkeyRenderChild extends MarkdownRenderChild {
     }
 
     if (parsed.kind === "inline") {
+      const deviceSettings = getObsidianDeviceSettings(this.app);
       this.root.render(
         <StackedKeymapView
           keymap={parsed.keymap}
           mode="inline"
           filterLayer={parsed.layer}
+          defaultView={deviceSettings.defaultView}
+          defaultCompactMode={deviceSettings.compactMode}
+          defaultExportScale={deviceSettings.exportScale}
+          defaultExportTheme={deviceSettings.exportTheme}
+          showNotes={deviceSettings.showNotes}
+          onExportPrefsChange={(prefs) =>
+            updateObsidianDeviceSettings(this.app, prefs)
+          }
+          onSaveImageFallback={(bytes, suggested) =>
+            savePngFallbackToVault(this.app, bytes, suggested)
+          }
         />,
       );
       return;

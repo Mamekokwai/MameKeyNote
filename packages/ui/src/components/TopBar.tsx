@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type Ref } from "react";
-import { ChevronDown, Copy, CopyPlus, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import {
+  ChevronDown,
+  Copy,
+  CopyPlus,
+  Image as ImageIcon,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 import { formatShortcut, type SearchMatch } from "@mamekeynote/core";
 import {
   QuietBadge,
@@ -42,6 +52,7 @@ export interface TopBarProps {
     mode: CopyCodeBlockMode,
     currentLayerOnly: boolean,
   ) => Promise<void>;
+  onOpenExportImage?: () => void;
   onSearchQueryChange: (nextQuery: string) => void;
   onSelectSearchMatch: (match: SearchMatch) => void;
 }
@@ -65,6 +76,7 @@ export function TopBar({
   onDuplicateApp,
   onDeleteApp,
   onCopyCodeBlock,
+  onOpenExportImage,
   onSearchQueryChange,
   onSelectSearchMatch,
 }: TopBarProps) {
@@ -343,6 +355,19 @@ export function TopBar({
               </div>
             ) : null}
           </div>
+        ) : null}
+
+        {canCopyCodeBlock && onOpenExportImage ? (
+          <QuietButton
+            variant="secondary"
+            size="md"
+            icon={<ImageIcon size={14} />}
+            disabled={searchDisabled}
+            onClick={onOpenExportImage}
+            className="shrink-0"
+          >
+            导出图片
+          </QuietButton>
         ) : null}
 
         <QuietTooltip

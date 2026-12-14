@@ -5,6 +5,8 @@ import { TitleBar } from "./app/TitleBar.js";
 import { BrowserFallbackStorage } from "./platform/browserFallbackStorage.js";
 import {
   exportKeymapToArbitraryPathDesktop,
+  exportPngFileDesktop,
+  exportSvgFileDesktop,
   resolveObsidianPathDesktop,
   saveToPickedVaultDirDesktop,
 } from "./platform/obsidianPathService.js";
@@ -64,6 +66,8 @@ export function App() {
       resolveObsidianPath={resolveObsidianPathDesktop}
       saveToPickedVaultDir={saveToPickedVaultDirDesktop}
       exportKeymapToFile={exportKeymapToArbitraryPathDesktop}
+      exportPngToFile={exportPngFileDesktop}
+      exportSvgToFile={exportSvgFileDesktop}
       onRegisterBeforeClose={handleRegisterBeforeClose}
       onRegisterAutoMerged={handleRegisterAutoMerged}
     />

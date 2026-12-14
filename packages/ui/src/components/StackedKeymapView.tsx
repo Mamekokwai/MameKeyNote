@@ -1,5 +1,14 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Maximize2, Minimize2, Search, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Image as ImageIcon,
+  List,
+  Maximize2,
+  Minimize2,
+  Search,
+  X,
+} from "lucide-react";
 import {
   collectSortedLayers,
   findKeyDef,
@@ -9,6 +18,7 @@ import {
   getLayerKey,
   getLayoutOrDefault,
   normalizeModifiers,
+  renderKeymapSvg,
   searchBindings,
   sortLayers,
   type Binding,
@@ -16,6 +26,17 @@ import {
   type Keymap,
   type Modifier,
 } from "@mamekeynote/core";
+import type {
+  DefaultEmbedView,
+  ExportImageScale,
+  ExportImageTheme,
+} from "../utils/deviceSettings.js";
+import {
+  blobToUint8Array,
+  copyPngBlobToClipboard,
+  getBrowserTextMeasurer,
+  svgToPngBlob,
+} from "../utils/imageExport.js";
 
 export interface StackedKeyClickContext {
   readonly layer: readonly Modifier[];
@@ -35,6 +56,26 @@ export interface StackedKeymapViewProps {
   readonly onKeyClick?: (ctx: StackedKeyClickContext) => void;
   /** 可选顶栏右侧附加操作区（如“添加组合”按钮） */
   readonly headerActions?: React.ReactNode;
+  /** 默认视图模式（跟随设备设置） */
+  readonly defaultView?: DefaultEmbedView;
+  /** 默认紧凑模式（跟随设备设置） */
+  readonly defaultCompactMode?: boolean;
+  /** 默认导出倍率 */
+  readonly defaultExportScale?: ExportImageScale;
+  /** 默认导出背景 */
+  readonly defaultExportTheme?: ExportImageTheme;
+  /** 导出列表是否附带备注 */
+  readonly showNotes?: boolean;
+  /** 剪贴板写入 PNG 不可用时的降级保存回调（如 Obsidian 写入仓库文件） */
+  readonly onSaveImageFallback?: (
+    pngBytes: Uint8Array,
+    suggestedFileName: string,
+  ) => Promise<string | null>;
+  /** 可选导出偏好变更回调（持久化到设备设置） */
+  readonly onExportPrefsChange?: (prefs: {
+    exportScale: ExportImageScale;
+    exportTheme: ExportImageTheme;
+  }) => void;
 }
 
 interface ComputedLayerGeometry {
@@ -114,12 +155,27 @@ export function StackedKeymapView({
   extraLayers = [],
   onKeyClick,
   headerActions,
+  defaultView = "keyboard-and-list",
+  defaultCompactMode = true,
+  defaultExportScale = 2,
+  defaultExportTheme = "light",
+  showNotes = true,
+  onSaveImageFallback,
+  onExportPrefsChange,
 }: StackedKeymapViewProps) {
-  const [compactMode, setCompactMode] = useState(true);
+  const [compactMode, setCompactMode] = useState(defaultCompactMode);
+  const [showList, setShowList] = useState(defaultView !== "keyboard-only");
   const [searchQuery, setSearchQuery] = useState("");
   const [collapsedLayers, setCollapsedLayers] = useState<Set<string>>(
     () => new Set(),
   );
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportScale, setExportScale] =
+    useState<ExportImageScale>(defaultExportScale);
+  const [exportTheme, setExportTheme] =
+    useState<ExportImageTheme>(defaultExportTheme);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<{
     layerKey: string;
     code: string;
@@ -186,6 +242,71 @@ export function StackedKeymapView({
       }
       return next;
     });
+  };
+
+  const handleCopyImage = async () => {
+    if (exportBusy) return;
+    const expandedLayers = visibleLayers.filter(
+      (layer) => !collapsedLayers.has(getLayerKey(layer)),
+    );
+    if (expandedLayers.length === 0) {
+      setExportStatus("当前没有展开的修饰键层，请至少展开一个层后再复制图片");
+      return;
+    }
+
+    setExportBusy(true);
+    setExportStatus(null);
+    onExportPrefsChange?.({ exportScale, exportTheme });
+
+    try {
+      const rendered = renderKeymapSvg({
+        keymap,
+        layout,
+        layers: expandedLayers,
+        compactMode,
+        includeList: showList,
+        showNotes,
+        theme: exportTheme,
+        measureTextWidth: getBrowserTextMeasurer(),
+      });
+      const pngBlob = await svgToPngBlob(
+        rendered.svg,
+        rendered.width,
+        rendered.height,
+        exportScale,
+      );
+      const copied = await copyPngBlobToClipboard(pngBlob);
+      if (copied) {
+        setExportStatus(
+          `已复制图片到剪贴板（${rendered.layerCount} 层 · ${exportScale}x · ${
+            exportTheme === "dark" ? "深色" : "浅色"
+          }）`,
+        );
+        setExportOpen(false);
+        return;
+      }
+
+      if (onSaveImageFallback) {
+        const bytes = await blobToUint8Array(pngBlob);
+        const safeApp = keymap.app.replace(/[\\/:*?"<>|]/g, "_").trim() || "keymap";
+        const savedPath = await onSaveImageFallback(
+          bytes,
+          `${safeApp}-${exportScale}x.png`,
+        );
+        if (savedPath) {
+          setExportStatus(`当前环境不支持剪贴板图片，已保存到仓库：${savedPath}`);
+          setExportOpen(false);
+          return;
+        }
+      }
+
+      setExportStatus("当前环境不支持剪贴板图片写入，也未配置仓库保存回退");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      setExportStatus(`生成图片失败：${detail}`);
+    } finally {
+      setExportBusy(false);
+    }
   };
 
   return (
@@ -260,6 +381,28 @@ export function StackedKeymapView({
             )}
           </button>
 
+          <button
+            type="button"
+            className="mkn-embed-btn"
+            aria-pressed={showList}
+            onClick={() => setShowList((prev) => !prev)}
+            title={showList ? "当前显示键盘下方列表，点击切换仅键盘" : "当前仅显示键盘，点击显示下方列表"}
+          >
+            <List size={12} aria-hidden="true" />
+            <span>{showList ? "隐藏列表" : "显示列表"}</span>
+          </button>
+
+          <button
+            type="button"
+            className="mkn-embed-btn"
+            aria-expanded={exportOpen}
+            onClick={() => setExportOpen((prev) => !prev)}
+            title="复制当前展开层为 PNG 图片（不支持剪贴板时自动保存到仓库）"
+          >
+            <ImageIcon size={12} aria-hidden="true" />
+            <span>复制图片</span>
+          </button>
+
           {headerActions}
 
           {mode === "inline" ? (
@@ -269,6 +412,85 @@ export function StackedKeymapView({
           ) : null}
         </div>
       </div>
+
+      {exportOpen ? (
+        <div
+          className="mkn-embed-add-layer-bar"
+          role="region"
+          aria-label="复制图片选项"
+          style={{ marginBottom: 8 }}
+        >
+          <span>倍率：</span>
+          {([1, 2, 3] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={exportScale === s}
+              onClick={() => setExportScale(s)}
+              className={`mkn-embed-mod-chip ${
+                exportScale === s ? "mkn-embed-mod-chip-active" : ""
+              }`}
+            >
+              {s}x
+            </button>
+          ))}
+          <span style={{ marginLeft: 4 }}>背景：</span>
+          {(
+            [
+              ["light", "浅色"],
+              ["dark", "深色"],
+            ] as const
+          ).map(([t, label]) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={exportTheme === t}
+              onClick={() => setExportTheme(t)}
+              className={`mkn-embed-mod-chip ${
+                exportTheme === t ? "mkn-embed-mod-chip-active" : ""
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled={exportBusy}
+            className="mkn-embed-btn mkn-embed-btn-primary"
+            onClick={() => void handleCopyImage()}
+          >
+            {exportBusy ? "生成中..." : "立即复制"}
+          </button>
+          <button
+            type="button"
+            disabled={exportBusy}
+            className="mkn-embed-btn"
+            onClick={() => setExportOpen(false)}
+          >
+            取消
+          </button>
+        </div>
+      ) : null}
+
+      {exportStatus ? (
+        <div
+          className="mkn-embed-detail"
+          role="status"
+          style={{ marginBottom: 8 }}
+        >
+          <div className="mkn-embed-detail-main">
+            <span className="mkn-embed-detail-action">{exportStatus}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="关闭图片提示"
+            onClick={() => setExportStatus(null)}
+            className="mkn-embed-icon-btn"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
 
       {/* Inline-only compact detail strip when user clicks a key */}
       {!onKeyClick && inspected ? (
@@ -481,7 +703,7 @@ export function StackedKeymapView({
                     </div>
 
                     {/* Per-layer full shortcut list below keyboard: click to highlight key */}
-                    {layerBindings.length > 0 ? (
+                    {showList && layerBindings.length > 0 ? (
                       <div
                         className="mkn-embed-layer-list"
                         role="list"

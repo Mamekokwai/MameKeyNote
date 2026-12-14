@@ -690,4 +690,38 @@ describe("AppShell UI", () => {
       }
     }
   });
+
+  it("opens ExportImageModal and exports standalone SVG with selected theme and scope", async () => {
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({
+      SolidWorks: SOLIDWORKS_KEYMAP,
+    });
+    const exportSvgSpy = vi.fn(
+      async (_fileName: string, _svgText: string) => "D:\\Exports\\SolidWorks.svg",
+    );
+
+    render(
+      <AppShell
+        storage={storage}
+        autoSaveDelayMs={20}
+        exportSvgToFile={exportSvgSpy}
+      />,
+    );
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    await user.click(screen.getByRole("button", { name: "导出图片" }));
+    const dialog = await screen.findByRole("dialog", { name: "复制与导出图片" });
+    await user.click(within(dialog).getByRole("radio", { name: "深色" }));
+    await user.click(within(dialog).getByRole("button", { name: "导出 SVG" }));
+
+    await waitFor(() => {
+      expect(exportSvgSpy).toHaveBeenCalledWith(
+        "SolidWorks",
+        expect.stringContaining('<svg xmlns="http://www.w3.org/2000/svg"'),
+      );
+      const svgArg = String(exportSvgSpy.mock.calls[0]?.[1] ?? "");
+      expect(svgArg).toContain('fill="#1b1e24"');
+      expect(svgArg).toContain("整屏显示");
+    });
+  });
 });
