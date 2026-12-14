@@ -1,4 +1,7 @@
+import type { Ref } from "react";
+import { Search, X } from "lucide-react";
 import { formatShortcut, type SearchMatch } from "@mamekeynote/core";
+import { QuietBadge, QuietButton } from "../shared/index.js";
 
 export interface SearchPanelProps {
   query: string;
@@ -6,6 +9,7 @@ export interface SearchPanelProps {
   onQueryChange: (nextQuery: string) => void;
   onSelectMatch: (match: SearchMatch) => void;
   disabled?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 export function SearchPanel({
@@ -14,71 +18,81 @@ export function SearchPanel({
   onQueryChange,
   onSelectMatch,
   disabled = false,
+  inputRef,
 }: SearchPanelProps) {
   const hasQuery = query.trim().length > 0;
 
   return (
     <section
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+      className="qp-panel px-4 py-3"
       aria-label="软件内快捷键搜索"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          disabled={disabled}
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="搜索当前软件快捷键（操作名 / 备注 / 分类 / 按键）..."
-          aria-label="搜索快捷键"
-          className="min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-slate-50/60 px-3 py-1.5 text-sm outline-none focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-50"
-        />
+        <div className="relative min-w-[220px] flex-1">
+          <Search
+            size={14}
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 opacity-60"
+            aria-hidden="true"
+          />
+          <input
+            ref={inputRef}
+            type="search"
+            disabled={disabled}
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="搜索当前软件快捷键（操作名 / 备注 / 分类 / 按键）..."
+            aria-label="搜索快捷键"
+            className="qp-input pl-8"
+          />
+        </div>
         {hasQuery ? (
-          <button
-            type="button"
+          <QuietButton
+            size="sm"
+            variant="ghost"
+            icon={<X size={13} />}
             onClick={() => onQueryChange("")}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
           >
             清空
-          </button>
+          </QuietButton>
         ) : null}
       </div>
 
       {hasQuery ? (
         <div className="mt-3">
-          <div className="mb-2 text-xs text-slate-500">
-            找到 <span className="font-semibold text-slate-800">{matches.length}</span>{" "}
+          <div className="qp-caption mb-2">
+            找到 <strong className="qp-mono">{matches.length}</strong>{" "}
             个匹配项（点击可跳转到对应修饰键层）
           </div>
           {matches.length === 0 ? (
-            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-400">
+            <div className="qp-subpanel-inset qp-caption">
               当前软件内没有匹配的快捷键
             </div>
           ) : (
-            <ul className="grid max-h-40 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="m-0 grid max-h-40 list-none grid-cols-1 gap-1.5 overflow-y-auto p-0 sm:grid-cols-2 lg:grid-cols-3">
               {matches.map((match) => (
                 <li
                   key={`${match.layerKey}::${match.binding.code}`}
-                  className="list-none"
+                  className="min-w-0"
                 >
                   <button
                     type="button"
                     onClick={() => onSelectMatch(match)}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-left text-xs transition-colors hover:border-indigo-400 hover:bg-indigo-50/60"
+                    className="qp-subpanel-inset flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors"
                   >
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-slate-800">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-semibold">
                         {match.binding.action || "（未命名操作）"}
                       </div>
-                      <div className="truncate text-[11px] text-slate-500">
+                      <div className="qp-caption truncate">
                         {formatShortcut(match.binding.mods, match.keyLabel)}
                         {match.binding.category
                           ? ` · ${match.binding.category}`
                           : ""}
                       </div>
                     </div>
-                    <span className="shrink-0 rounded-md bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                    <QuietBadge tone="busy" className="shrink-0">
                       {match.layerLabel}
-                    </span>
+                    </QuietBadge>
                   </button>
                 </li>
               ))}

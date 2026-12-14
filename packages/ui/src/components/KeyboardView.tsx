@@ -48,7 +48,7 @@ export function KeyboardView({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-100/90 p-4 shadow-inner">
+    <div className="qp-keyboard-stage">
       <div
         className="relative w-full select-none"
         style={{
@@ -70,23 +70,17 @@ export function KeyboardView({
             keyDef.modifier && activeModSet.has(keyDef.modifier),
           );
 
-          let toneClass =
-            "border-slate-300 bg-white text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/40";
+          const stateClasses: string[] = ["qp-keycap"];
           if (isSelected) {
-            toneClass =
-              "border-indigo-600 bg-indigo-50 text-indigo-950 ring-2 ring-indigo-500/40 z-10";
+            stateClasses.push("qp-keycap-selected");
           } else if (isCurrentMatch) {
-            toneClass =
-              "border-amber-500 bg-amber-50 text-amber-950 ring-2 ring-amber-400/60 z-10";
+            stateClasses.push("qp-keycap-match-current");
           } else if (isOtherMatch) {
-            toneClass =
-              "border-emerald-500 bg-emerald-50/80 text-emerald-950 ring-1 ring-emerald-400/70";
+            stateClasses.push("qp-keycap-match-other");
           } else if (isActiveModKey) {
-            toneClass =
-              "border-indigo-400 bg-indigo-100/80 text-indigo-900 font-semibold";
+            stateClasses.push("qp-keycap-mod-active");
           } else if (binding) {
-            toneClass =
-              "border-sky-300 bg-sky-50/90 text-slate-900 hover:border-sky-500";
+            stateClasses.push("qp-keycap-bound");
           }
 
           return (
@@ -119,7 +113,7 @@ export function KeyboardView({
                     : `${keyDef.label} (${keyDef.code})`
                 }
                 onClick={() => onSelectKey(keyDef.code)}
-                className={`flex h-full w-full flex-col justify-between overflow-hidden rounded-lg border px-1.5 py-1 text-left shadow-xs transition-all ${toneClass}`}
+                className={stateClasses.join(" ")}
               >
                 <div className="flex w-full items-start justify-between gap-1">
                   <span className="truncate text-[11px] font-semibold leading-none">
@@ -127,7 +121,11 @@ export function KeyboardView({
                   </span>
                   {isOtherMatch && otherMatchLayers ? (
                     <span
-                      className="max-w-[70%] truncate rounded bg-emerald-600 px-1 py-[1px] text-[9px] font-medium leading-none text-white"
+                      className="max-w-[70%] truncate rounded px-1 py-[1px] text-[9px] font-medium leading-none"
+                      style={{
+                        backgroundColor: "var(--qp-status-ready)",
+                        color: "var(--qp-text-on-accent)",
+                      }}
                       title={`其他层匹配：${otherMatchLayers.join(" / ")}`}
                     >
                       {otherMatchLayers[0]}
@@ -136,11 +134,17 @@ export function KeyboardView({
                 </div>
 
                 {binding ? (
-                  <span className="line-clamp-2 w-full break-all text-[10px] font-medium leading-tight text-sky-900">
+                  <span
+                    className="line-clamp-2 w-full break-all text-[10px] font-medium leading-tight"
+                    style={{ color: "var(--qp-accent-default)" }}
+                  >
                     {binding.action || "（未命名操作）"}
                   </span>
                 ) : (
-                  <span className="text-[9px] leading-none text-slate-400">
+                  <span
+                    className="text-[9px] leading-none"
+                    style={{ color: "var(--qp-text-tertiary)" }}
+                  >
                     {keyDef.subLabel ?? ""}
                   </span>
                 )}

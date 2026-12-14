@@ -3,6 +3,8 @@ import {
   MODIFIER_ORDER,
   type Modifier,
 } from "@mamekeynote/core";
+import { QuietBadge, QuietButton, QuietTooltip } from "../shared/index.js";
+import type { AppShortcutActionId } from "../utils/shortcutStore.js";
 
 export interface ModifierBarProps {
   activeMods: readonly Modifier[];
@@ -10,6 +12,13 @@ export interface ModifierBarProps {
   onClearMods: () => void;
   disabled?: boolean;
 }
+
+const MOD_ACTION_IDS: Record<Modifier, AppShortcutActionId> = {
+  Ctrl: "app.toggleCtrl",
+  Shift: "app.toggleShift",
+  Alt: "app.toggleAlt",
+  Meta: "app.toggleMeta",
+};
 
 export function ModifierBar({
   activeMods,
@@ -21,55 +30,51 @@ export function ModifierBar({
 
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-xs"
+      className="qp-panel flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
       role="region"
       aria-label="修饰键层切换"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-slate-500">修饰键层：</span>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={onClearMods}
-          aria-pressed={activeMods.length === 0}
-          className={`rounded-lg border px-3 py-1 text-xs font-medium transition-colors ${
-            activeMods.length === 0
-              ? "border-indigo-600 bg-indigo-600 text-white"
-              : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-          }`}
-        >
-          默认层
-        </button>
+        <span className="qp-caption">修饰键层</span>
+        <QuietTooltip label="切回默认层" actionId="app.clearLayer">
+          <QuietButton
+            size="sm"
+            variant={activeMods.length === 0 ? "primary" : "secondary"}
+            disabled={disabled}
+            onClick={onClearMods}
+            aria-pressed={activeMods.length === 0}
+          >
+            默认层
+          </QuietButton>
+        </QuietTooltip>
 
         {MODIFIER_ORDER.map((mod) => {
           const isActive = activeSet.has(mod);
           return (
-            <button
+            <QuietTooltip
               key={mod}
-              type="button"
-              disabled={disabled}
-              onClick={() => onToggleMod(mod)}
-              aria-pressed={isActive}
-              className={`rounded-lg border px-3 py-1 text-xs font-semibold transition-colors ${
-                isActive
-                  ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
-                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-              }`}
+              label={`切换 ${mod} 层`}
+              actionId={MOD_ACTION_IDS[mod]}
             >
-              {mod}
-            </button>
+              <QuietButton
+                size="sm"
+                variant={isActive ? "primary" : "secondary"}
+                disabled={disabled}
+                onClick={() => onToggleMod(mod)}
+                aria-pressed={isActive}
+              >
+                {mod}
+              </QuietButton>
+            </QuietTooltip>
           );
         })}
       </div>
 
-      <div className="text-xs text-slate-500">
-        当前层：
-        <span
-          data-testid="active-layer-label"
-          className="ml-1 inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700"
-        >
+      <div className="flex items-center gap-1.5">
+        <span className="qp-caption">当前层</span>
+        <QuietBadge data-testid="active-layer-label" tone="busy">
           {formatLayerLabel(activeMods)}
-        </span>
+        </QuietBadge>
       </div>
     </div>
   );

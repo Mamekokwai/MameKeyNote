@@ -1,15 +1,35 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   KeymapValidationError,
   StorageConflictError,
   type Keymap,
   type Storage,
 } from "@mamekeynote/core";
-import { AppShell } from "../src/index.js";
+import {
+  AppShell,
+  COLOR_SCHEMES,
+  contrastRatio,
+  deriveThemeTokens,
+  resetAllShortcuts,
+} from "../src/index.js";
+
+beforeEach(() => {
+  if (typeof window.localStorage?.clear === "function") {
+    window.localStorage.clear();
+  }
+  resetAllShortcuts();
+});
 
 afterEach(() => {
   cleanup();
@@ -97,6 +117,21 @@ const VSCODE_KEYMAP: Keymap = {
   ],
 };
 
+describe("Quiet Pro Design Tokens", () => {
+  it("guarantees WCAG AA (>= 4.5:1) contrast on primary buttons across all 11 schemes in light and dark modes", () => {
+    for (const variant of ["light", "dark"] as const) {
+      for (const scheme of COLOR_SCHEMES) {
+        const tokens = deriveThemeTokens(variant, scheme);
+        const ratio = contrastRatio(
+          tokens["--qp-button-primary-bg"],
+          tokens["--qp-text-on-accent"],
+        );
+        expect(ratio).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});
+
 describe("AppShell UI", () => {
   it("renders ANSI-87 keys, switches modifier layers, and edits/deletes bindings with autosave", async () => {
     const user = userEvent.setup();
@@ -106,17 +141,14 @@ describe("AppShell UI", () => {
 
     render(<AppShell storage={storage} autoSaveDelayMs={20} />);
 
-    // Base layer shows KeyF action "整屏显示"
     expect(await screen.findByText("整屏显示")).toBeInTheDocument();
     expect(screen.queryByText("保存")).not.toBeInTheDocument();
 
-    // Switch to Ctrl layer -> shows KeyS action "保存"
     const modRegion = screen.getByRole("region", { name: "修饰键层切换" });
     await user.click(within(modRegion).getByRole("button", { name: "Ctrl" }));
     expect(screen.getByTestId("active-layer-label")).toHaveTextContent("Ctrl");
     expect(screen.getByText("保存")).toBeInTheDocument();
 
-    // Click KeyS and edit action
     const keyS = document.querySelector('button[data-key-code="KeyS"]');
     expect(keyS).not.toBeNull();
     await user.click(keyS!);
@@ -135,7 +167,6 @@ describe("AppShell UI", () => {
         ?.action,
     ).toBe("快速保存");
 
-    // Delete binding
     await user.click(screen.getByRole("button", { name: "删除绑定" }));
     await waitFor(() => {
       const latest = saveSpy.mock.calls.at(-1)?.[1];
@@ -154,15 +185,13 @@ describe("AppShell UI", () => {
     render(<AppShell storage={storage} autoSaveDelayMs={20} />);
     await screen.findByText("整屏显示");
 
-    await user.click(screen.getByRole("button", { name: "+ 新建软件" }));
+    await user.click(screen.getByRole("button", { name: "新建软件" }));
     const nameInput = screen.getByLabelText("新软件名称");
 
-    // Duplicate (case-insensitive)
     await user.type(nameInput, "solidworks");
     await user.click(screen.getByRole("button", { name: "确认创建" }));
     expect(screen.getByRole("alert")).toHaveTextContent("已存在同名");
 
-    // Chinese name succeeds
     await user.clear(nameInput);
     await user.type(nameInput, "剪映专业版");
     await user.click(screen.getByRole("button", { name: "确认创建" }));
@@ -183,13 +212,14 @@ describe("AppShell UI", () => {
 
     render(<AppShell storage={storage} autoSaveDelayMs={20} />);
     await waitFor(() => {
-      expect(screen.getByLabelText("选择软件")).toHaveValue("VSCode");
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent(
+        "VSCode",
+      );
     });
 
     const searchInput = screen.getByLabelText("搜索快捷键");
     await user.type(searchInput, "命令面板");
 
-    // Match appears with Ctrl + Shift layer indicator
     const matchBtn = await screen.findByRole("button", {
       name: /命令面板.*Ctrl \+ Shift/,
     });
@@ -202,14 +232,13 @@ describe("AppShell UI", () => {
     expect(screen.getByLabelText("操作名 (action)")).toHaveValue("命令面板");
   });
 
-  it("flushes pending debounced save before switching apps or data directory", async () => {
+  it("flushes pending debounced save before switching apps via QuietSelect or data directory", async () => {
     const user = userEvent.setup();
     const { storage, saveSpy } = createMemoryStorage({
       SolidWorks: SOLIDWORKS_KEYMAP,
       VSCode: VSCODE_KEYMAP,
     });
 
-    // Long debounce delay to ensure normal timer hasn't fired yet
     render(<AppShell storage={storage} autoSaveDelayMs={60_000} />);
     await screen.findByText("整屏显示");
 
@@ -219,8 +248,10 @@ describe("AppShell UI", () => {
     await user.type(actionInput, "2");
     expect(saveSpy).not.toHaveBeenCalled();
 
-    // Switching app flushes pending save first
-    await user.selectOptions(screen.getByLabelText("选择软件"), "VSCode");
+    // Open QuietSelect dropdown and pick VSCode
+    await user.click(screen.getByRole("combobox", { name: "选择软件" }));
+    await user.click(screen.getByRole("option", { name: "VSCode" }));
+
     await waitFor(() => {
       expect(saveSpy).toHaveBeenCalledWith(
         "SolidWorks",
@@ -232,7 +263,6 @@ describe("AppShell UI", () => {
       );
     });
 
-    // Edit VSCode and switch data directory -> flushes pending save first
     const keyA = document.querySelector('button[data-key-code="KeyA"]');
     await user.click(keyA!);
     await user.type(screen.getByLabelText("操作名 (action)"), "全选测试");
@@ -275,12 +305,10 @@ describe("AppShell UI", () => {
     await user.click(keyF!);
     await user.type(screen.getByLabelText("操作名 (action)"), "修改");
 
-    // Conflict alert appears with Reload and Overwrite choices
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("已被外部程序修改");
     expect(forceSaveSpy).not.toHaveBeenCalled();
 
-    // User chooses Overwrite -> calls forceSave
     await user.click(screen.getByRole("button", { name: "覆盖保存" }));
     await waitFor(() => {
       expect(forceSaveSpy).toHaveBeenCalledWith(
@@ -292,5 +320,50 @@ describe("AppShell UI", () => {
         }),
       );
     });
+  });
+
+  it("switches themes and records custom shortcuts in SettingsView synced with QuietTooltip", async () => {
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({
+      SolidWorks: SOLIDWORKS_KEYMAP,
+    });
+
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await screen.findByText("整屏显示");
+
+    // Navigate to Settings
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    expect(screen.getByText("界面外观与主题色卡")).toBeInTheDocument();
+
+    // Switch to Dark mode + Catppuccin scheme
+    await user.click(screen.getByRole("radio", { name: "深色" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+
+    const catppuccinBtn = screen.getByRole("button", { name: "Catppuccin" });
+    await user.click(catppuccinBtn);
+    expect(catppuccinBtn).toHaveAttribute("aria-pressed", "true");
+
+    // Record custom shortcut for app.newSoftware -> Ctrl+Shift+N
+    const recordBtn = screen.getByRole("button", {
+      name: "录制快捷键：新建软件档案",
+    });
+    await user.click(recordBtn);
+    expect(recordBtn).toHaveTextContent("请按键...");
+
+    fireEvent.keyDown(window, {
+      key: "n",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+    expect(recordBtn).toHaveTextContent("Ctrl+Shift+N");
+
+    // Return to workbench and hover "新建软件" -> QuietTooltip displays Ctrl+Shift+N
+    await user.click(screen.getByRole("button", { name: "工作台" }));
+    const newAppBtn = screen.getByRole("button", { name: "新建软件" });
+    await user.hover(newAppBtn);
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip).toHaveTextContent("新建软件档案");
+    expect(tooltip).toHaveTextContent("Ctrl+Shift+N");
   });
 });

@@ -4,7 +4,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
+import { Info, Keyboard, Moon, Settings, Sun } from "lucide-react";
 import {
   createEmptyKeymap,
   findBinding,
@@ -22,15 +24,30 @@ import {
   type SearchMatch,
   type Storage,
 } from "@mamekeynote/core";
+import { AboutView } from "./AboutView.js";
 import { BindingSidebar } from "./BindingSidebar.js";
 import { KeyboardView } from "./KeyboardView.js";
 import { ModifierBar } from "./ModifierBar.js";
 import { SearchPanel } from "./SearchPanel.js";
+import { SettingsView } from "./SettingsView.js";
 import { TopBar, type SaveStatus } from "./TopBar.js";
+import { QuietButton, QuietTooltip } from "../shared/index.js";
+import {
+  applyThemePreferences,
+  loadThemePreferences,
+  saveThemePreferences,
+  type ThemePreferences,
+} from "../theme/themeController.js";
+import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
+import { matchesShortcut, useShortcuts } from "../utils/shortcutStore.js";
+
+export type AppViewTab = "workbench" | "settings" | "about";
 
 export interface AppShellProps {
   storage: Storage;
   autoSaveDelayMs?: number;
+  /** 可选顶部标题栏插槽（桌面端用于无边框自定义标题栏，Obsidian 插件可留空） */
+  titleBar?: ReactNode;
   /**
    * 供宿主壳（如 Tauri 桌面端）注册窗口关闭前的落盘钩子。
    * 返回 true 表示可安全关闭，返回 false 表示保存失败或冲突需阻止关闭。
@@ -48,8 +65,15 @@ interface PendingSave {
 export function AppShell({
   storage,
   autoSaveDelayMs = 400,
+  titleBar,
   onRegisterBeforeClose,
 }: AppShellProps) {
+  const [activeTab, setActiveTab] = useState<AppViewTab>("workbench");
+  const [themePrefs, setThemePrefs] = useState<ThemePreferences>(() =>
+    loadThemePreferences(),
+  );
+  const shortcuts = useShortcuts();
+
   const [apps, setApps] = useState<string[]>([]);
   const [currentAppFile, setCurrentAppFile] = useState<string | null>(null);
   const [keymap, setKeymap] = useState<Keymap | null>(null);
@@ -57,6 +81,7 @@ export function AppShell({
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [dataDir, setDataDir] = useState<string | null>(null);
+  const [isCreatingApp, setIsCreatingApp] = useState(false);
 
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -67,6 +92,20 @@ export function AppShell({
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightSaveRef = useRef<Promise<boolean> | null>(null);
   const isCorruptedRef = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    applyThemePreferences(themePrefs);
+    saveThemePreferences(themePrefs);
+  }, [themePrefs]);
+
+  const handleChangeVariant = useCallback((variant: ThemeVariant) => {
+    setThemePrefs((prev) => ({ ...prev, variant }));
+  }, []);
+
+  const handleChangeScheme = useCallback((scheme: ColorScheme) => {
+    setThemePrefs((prev) => ({ ...prev, scheme }));
+  }, []);
 
   const clearDebounceTimer = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -255,6 +294,95 @@ export function AppShell({
     };
   }, [flushPendingSave]);
 
+  const handleToggleMod = useCallback((mod: Modifier) => {
+    setActiveMods((prev) =>
+      prev.includes(mod)
+        ? prev.filter((item) => item !== mod)
+        : normalizeModifiers([...prev, mod]),
+    );
+  }, []);
+
+  const handleDeleteBinding = useCallback(() => {
+    if (!keymap || !currentAppFile || !selectedCode || isCorruptedRef.current) {
+      return;
+    }
+    const nextKeymap = removeBinding(keymap, activeMods, selectedCode);
+    setKeymap(nextKeymap);
+    scheduleAutoSave(currentAppFile, nextKeymap);
+  }, [activeMods, currentAppFile, keymap, scheduleAutoSave, selectedCode]);
+
+  // Global app shortcut handler synced with shortcutStore
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable = Boolean(
+        target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.isContentEditable),
+      );
+
+      if (matchesShortcut(e, shortcuts["app.saveNow"])) {
+        e.preventDefault();
+        void flushPendingSave();
+        return;
+      }
+      if (matchesShortcut(e, shortcuts["app.search"])) {
+        e.preventDefault();
+        setActiveTab("workbench");
+        window.setTimeout(() => searchInputRef.current?.focus(), 0);
+        return;
+      }
+      if (matchesShortcut(e, shortcuts["app.openWorkbench"])) {
+        e.preventDefault();
+        setActiveTab("workbench");
+        return;
+      }
+      if (matchesShortcut(e, shortcuts["app.openSettings"])) {
+        e.preventDefault();
+        setActiveTab("settings");
+        return;
+      }
+      if (matchesShortcut(e, shortcuts["app.toggleTheme"])) {
+        e.preventDefault();
+        setThemePrefs((prev) => ({
+          ...prev,
+          variant: prev.variant === "light" ? "dark" : "light",
+        }));
+        return;
+      }
+
+      if (isEditable) return;
+
+      if (matchesShortcut(e, shortcuts["app.newSoftware"])) {
+        e.preventDefault();
+        setActiveTab("workbench");
+        setIsCreatingApp(true);
+      } else if (matchesShortcut(e, shortcuts["app.clearLayer"])) {
+        e.preventDefault();
+        setActiveMods([]);
+      } else if (matchesShortcut(e, shortcuts["app.toggleCtrl"])) {
+        e.preventDefault();
+        handleToggleMod("Ctrl");
+      } else if (matchesShortcut(e, shortcuts["app.toggleShift"])) {
+        e.preventDefault();
+        handleToggleMod("Shift");
+      } else if (matchesShortcut(e, shortcuts["app.toggleAlt"])) {
+        e.preventDefault();
+        handleToggleMod("Alt");
+      } else if (matchesShortcut(e, shortcuts["app.toggleMeta"])) {
+        e.preventDefault();
+        handleToggleMod("Meta");
+      } else if (matchesShortcut(e, shortcuts["app.deleteBinding"])) {
+        e.preventDefault();
+        handleDeleteBinding();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [flushPendingSave, handleDeleteBinding, handleToggleMod, shortcuts]);
+
   const handleSelectApp = useCallback(
     async (nextFileName: string) => {
       if (nextFileName === currentAppFile) {
@@ -346,14 +474,6 @@ export function AppShell({
     }
   }, [flushPendingSave, refreshDirectoryAndApps, storage]);
 
-  const handleToggleMod = useCallback((mod: Modifier) => {
-    setActiveMods((prev) =>
-      prev.includes(mod)
-        ? prev.filter((item) => item !== mod)
-        : normalizeModifiers([...prev, mod]),
-    );
-  }, []);
-
   const handleChangeBinding = useCallback(
     (next: { action: string; category: string; note: string }) => {
       if (!keymap || !currentAppFile || !selectedCode || isCorruptedRef.current) {
@@ -371,15 +491,6 @@ export function AppShell({
     },
     [activeMods, currentAppFile, keymap, scheduleAutoSave, selectedCode],
   );
-
-  const handleDeleteBinding = useCallback(() => {
-    if (!keymap || !currentAppFile || !selectedCode || isCorruptedRef.current) {
-      return;
-    }
-    const nextKeymap = removeBinding(keymap, activeMods, selectedCode);
-    setKeymap(nextKeymap);
-    scheduleAutoSave(currentAppFile, nextKeymap);
-  }, [activeMods, currentAppFile, keymap, scheduleAutoSave, selectedCode]);
 
   const handleSelectSearchMatch = useCallback((match: SearchMatch) => {
     setActiveMods(normalizeModifiers(match.binding.mods));
@@ -441,134 +552,230 @@ export function AppShell({
   const isInteractionDisabled = !keymap || Boolean(loadError);
 
   return (
-    <div className="mkn-root flex min-h-screen flex-col gap-3 bg-slate-50 p-4 text-slate-900">
-      <TopBar
-        apps={apps}
-        currentAppFile={currentAppFile}
-        saveStatus={saveStatus}
-        dataDir={dataDir}
-        canChooseDataDir={Boolean(storage.chooseDataDir)}
-        canResetDataDir={Boolean(storage.resetDataDir)}
-        onSelectApp={(name) => void handleSelectApp(name)}
-        onCreateApp={handleCreateApp}
-        onChooseDataDir={() => void handleChooseDataDir()}
-        onResetDataDir={() => void handleResetDataDir()}
-      />
+    <div
+      className="mkn-root flex h-screen min-h-[600px] flex-col overflow-hidden"
+      data-theme={themePrefs.variant}
+    >
+      {titleBar}
 
-      {loadError ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900"
-        >
-          <span>{loadError}</span>
-          {currentAppFile ? (
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Compact Quiet Pro Left Navigation Rail */}
+        <nav className="qp-nav-rail" aria-label="主导航">
+          <QuietTooltip label="键盘工作台" actionId="app.openWorkbench">
             <button
               type="button"
-              onClick={() => void loadAppFile(currentAppFile)}
-              className="rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+              aria-current={activeTab === "workbench" ? "page" : undefined}
+              onClick={() => setActiveTab("workbench")}
+              className={`qp-nav-btn ${
+                activeTab === "workbench" ? "qp-nav-btn-active" : ""
+              }`}
             >
-              重新读取
+              <Keyboard size={18} aria-hidden="true" />
+              <span>工作台</span>
             </button>
-          ) : null}
-        </div>
-      ) : null}
+          </QuietTooltip>
 
-      {conflictMessage ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950"
-        >
-          <span>{conflictMessage}</span>
-          <div className="flex items-center gap-2">
+          <QuietTooltip label="设置与主题" actionId="app.openSettings">
             <button
               type="button"
-              onClick={() => void handleResolveConflictReload()}
-              className="rounded-lg border border-amber-400 bg-white px-3 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              aria-current={activeTab === "settings" ? "page" : undefined}
+              onClick={() => setActiveTab("settings")}
+              className={`qp-nav-btn ${
+                activeTab === "settings" ? "qp-nav-btn-active" : ""
+              }`}
             >
-              重新载入
+              <Settings size={18} aria-hidden="true" />
+              <span>设置</span>
             </button>
+          </QuietTooltip>
+
+          <QuietTooltip label="关于 MameKeyNote">
             <button
               type="button"
-              onClick={() => void handleResolveConflictOverwrite()}
-              className="rounded-lg bg-amber-600 px-3 py-1 text-xs font-semibold text-white hover:bg-amber-700"
+              aria-current={activeTab === "about" ? "page" : undefined}
+              onClick={() => setActiveTab("about")}
+              className={`qp-nav-btn ${
+                activeTab === "about" ? "qp-nav-btn-active" : ""
+              }`}
             >
-              覆盖保存
+              <Info size={18} aria-hidden="true" />
+              <span>关于</span>
             </button>
+          </QuietTooltip>
+
+          <div className="mt-auto">
+            <QuietTooltip
+              label={
+                themePrefs.variant === "light" ? "切换到深色模式" : "切换到浅色模式"
+              }
+              actionId="app.toggleTheme"
+            >
+              <button
+                type="button"
+                aria-label="切换浅色或深色外观"
+                onClick={() =>
+                  handleChangeVariant(
+                    themePrefs.variant === "light" ? "dark" : "light",
+                  )
+                }
+                className="qp-nav-btn"
+              >
+                {themePrefs.variant === "light" ? (
+                  <Moon size={16} aria-hidden="true" />
+                ) : (
+                  <Sun size={16} aria-hidden="true" />
+                )}
+                <span>{themePrefs.variant === "light" ? "深色" : "浅色"}</span>
+              </button>
+            </QuietTooltip>
           </div>
-        </div>
-      ) : null}
+        </nav>
 
-      {saveError ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900"
-        >
-          <span>{saveError}</span>
-          <button
-            type="button"
-            onClick={() => void handleRetrySave()}
-            className="rounded-lg bg-rose-600 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-700"
-          >
-            重试保存
-          </button>
-        </div>
-      ) : null}
-
-      <SearchPanel
-        query={searchQuery}
-        matches={searchMatches}
-        onQueryChange={setSearchQuery}
-        onSelectMatch={handleSelectSearchMatch}
-        disabled={isInteractionDisabled}
-      />
-
-      <ModifierBar
-        activeMods={activeMods}
-        onToggleMod={handleToggleMod}
-        onClearMods={() => setActiveMods([])}
-        disabled={isInteractionDisabled}
-      />
-
-      <main className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="flex flex-col gap-2">
-          {keymap ? (
+        {/* Main Content Viewport */}
+        <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+          {activeTab === "workbench" ? (
             <>
-              <div className="flex items-center justify-between px-1 text-xs text-slate-500">
-                <span>
-                  软件：<strong className="text-slate-800">{keymap.app}</strong>
-                </span>
-                <span>
-                  配列：{layout.name} · 共 {keymap.bindings.length} 条绑定
-                </span>
-              </div>
-              <KeyboardView
-                layout={layout}
+              <TopBar
+                apps={apps}
+                currentAppFile={currentAppFile}
+                saveStatus={saveStatus}
+                dataDir={dataDir}
+                canChooseDataDir={Boolean(storage.chooseDataDir)}
+                canResetDataDir={Boolean(storage.resetDataDir)}
+                isCreating={isCreatingApp}
+                onToggleCreating={setIsCreatingApp}
+                onSelectApp={(name) => void handleSelectApp(name)}
+                onCreateApp={handleCreateApp}
+                onChooseDataDir={() => void handleChooseDataDir()}
+                onResetDataDir={() => void handleResetDataDir()}
+              />
+
+              {loadError ? (
+                <div role="alert" className="qp-alert qp-alert-danger">
+                  <span className="min-w-0 flex-1">{loadError}</span>
+                  {currentAppFile ? (
+                    <QuietButton
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void loadAppFile(currentAppFile)}
+                    >
+                      重新读取
+                    </QuietButton>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {conflictMessage ? (
+                <div role="alert" className="qp-alert qp-alert-warning">
+                  <span className="min-w-0 flex-1">{conflictMessage}</span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <QuietButton
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void handleResolveConflictReload()}
+                    >
+                      重新载入
+                    </QuietButton>
+                    <QuietButton
+                      size="sm"
+                      variant="primary"
+                      onClick={() => void handleResolveConflictOverwrite()}
+                    >
+                      覆盖保存
+                    </QuietButton>
+                  </div>
+                </div>
+              ) : null}
+
+              {saveError ? (
+                <div role="alert" className="qp-alert qp-alert-danger">
+                  <span className="min-w-0 flex-1">{saveError}</span>
+                  <QuietButton
+                    size="sm"
+                    variant="danger"
+                    onClick={() => void handleRetrySave()}
+                  >
+                    重试保存
+                  </QuietButton>
+                </div>
+              ) : null}
+
+              <SearchPanel
+                query={searchQuery}
+                matches={searchMatches}
+                onQueryChange={setSearchQuery}
+                onSelectMatch={handleSelectSearchMatch}
+                disabled={isInteractionDisabled}
+                inputRef={searchInputRef}
+              />
+
+              <ModifierBar
                 activeMods={activeMods}
-                layerBindings={layerBindings}
-                selectedCode={selectedCode}
-                searchMatches={searchMatches}
-                onSelectKey={setSelectedCode}
+                onToggleMod={handleToggleMod}
+                onClearMods={() => setActiveMods([])}
                 disabled={isInteractionDisabled}
               />
-            </>
-          ) : (
-            <div className="flex min-h-[260px] items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-sm text-slate-500">
-              {loadError
-                ? "当前文件已损坏，请修复文件或切换到其他软件"
-                : "暂无可显示的软件，点击上方「+ 新建软件」开始记录快捷键"}
-            </div>
-          )}
-        </section>
 
-        <BindingSidebar
-          selectedKey={selectedKey}
-          activeMods={activeMods}
-          binding={selectedBinding}
-          disabled={isInteractionDisabled}
-          onChangeBinding={handleChangeBinding}
-          onDeleteBinding={handleDeleteBinding}
-        />
-      </main>
+              <main className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_310px]">
+                <section className="flex min-w-0 flex-col gap-2">
+                  {keymap ? (
+                    <>
+                      <div className="qp-caption flex items-center justify-between px-1">
+                        <span>
+                          软件：
+                          <strong style={{ color: "var(--qp-text-primary)" }}>
+                            {keymap.app}
+                          </strong>
+                        </span>
+                        <span className="qp-mono">
+                          {layout.name} · 共 {keymap.bindings.length} 条绑定
+                        </span>
+                      </div>
+                      <KeyboardView
+                        layout={layout}
+                        activeMods={activeMods}
+                        layerBindings={layerBindings}
+                        selectedCode={selectedCode}
+                        searchMatches={searchMatches}
+                        onSelectKey={setSelectedCode}
+                        disabled={isInteractionDisabled}
+                      />
+                    </>
+                  ) : (
+                    <div className="qp-panel qp-caption flex min-h-[260px] items-center justify-center p-8">
+                      {loadError
+                        ? "当前文件已损坏，请修复文件或切换到其他软件"
+                        : "暂无可显示的软件，点击上方「新建软件」开始记录快捷键"}
+                    </div>
+                  )}
+                </section>
+
+                <BindingSidebar
+                  selectedKey={selectedKey}
+                  activeMods={activeMods}
+                  binding={selectedBinding}
+                  disabled={isInteractionDisabled}
+                  onChangeBinding={handleChangeBinding}
+                  onDeleteBinding={handleDeleteBinding}
+                />
+              </main>
+            </>
+          ) : activeTab === "settings" ? (
+            <SettingsView
+              themePrefs={themePrefs}
+              onChangeVariant={handleChangeVariant}
+              onChangeScheme={handleChangeScheme}
+              dataDir={dataDir}
+              canChooseDataDir={Boolean(storage.chooseDataDir)}
+              canResetDataDir={Boolean(storage.resetDataDir)}
+              onChooseDataDir={() => void handleChooseDataDir()}
+              onResetDataDir={() => void handleResetDataDir()}
+            />
+          ) : (
+            <AboutView />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

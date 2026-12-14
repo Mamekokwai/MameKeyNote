@@ -6,6 +6,11 @@ export default defineConfig({
       "packages/core/tests/**/*.test.ts",
       "packages/ui/tests/**/*.test.tsx",
     ],
+    environmentOptions: {
+      jsdom: {
+        url: "http://localhost/",
+      },
+    },
     passWithNoTests: true,
   },
 });

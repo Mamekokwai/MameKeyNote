@@ -1,4 +1,4 @@
-export { AppShell, type AppShellProps } from "./components/AppShell.js";
+export { AppShell, type AppShellProps, type AppViewTab } from "./components/AppShell.js";
 export { TopBar, type TopBarProps, type SaveStatus } from "./components/TopBar.js";
 export { ModifierBar, type ModifierBarProps } from "./components/ModifierBar.js";
 export { KeyboardView, type KeyboardViewProps } from "./components/KeyboardView.js";
@@ -7,3 +7,12 @@ export {
   type BindingSidebarProps,
 } from "./components/BindingSidebar.js";
 export { SearchPanel, type SearchPanelProps } from "./components/SearchPanel.js";
+export { SettingsView, type SettingsViewProps } from "./components/SettingsView.js";
+export { AboutView } from "./components/AboutView.js";
+
+export * from "./shared/index.js";
+export * from "./theme/presets.js";
+export * from "./theme/typography.js";
+export * from "./theme/derive.js";
+export * from "./theme/themeController.js";
+export * from "./utils/shortcutStore.js";

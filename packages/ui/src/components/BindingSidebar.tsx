@@ -1,3 +1,4 @@
+import { Trash2 } from "lucide-react";
 import {
   formatLayerLabel,
   formatShortcut,
@@ -5,6 +6,13 @@ import {
   type KeyDef,
   type Modifier,
 } from "@mamekeynote/core";
+import {
+  QuietBadge,
+  QuietButton,
+  QuietInput,
+  QuietSubpanel,
+  QuietTooltip,
+} from "../shared/index.js";
 
 export interface BindingSidebarProps {
   selectedKey: KeyDef | null;
@@ -29,14 +37,13 @@ export function BindingSidebar({
 }: BindingSidebarProps) {
   if (!selectedKey) {
     return (
-      <aside
-        className="flex h-full flex-col justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center text-sm text-slate-500"
-        aria-label="快捷键编辑侧栏"
-      >
-        <p className="font-medium text-slate-700">点击左侧键盘上的任意按键</p>
-        <p className="mt-1 text-xs text-slate-400">
-          即可为「{formatLayerLabel(activeMods)}」编辑或删除快捷键说明
-        </p>
+      <aside aria-label="快捷键编辑侧栏" className="min-w-0">
+        <QuietSubpanel className="flex h-full min-h-[260px] flex-col items-center justify-center text-center">
+          <p className="qp-group-title m-0">点击左侧键盘上的任意按键</p>
+          <p className="qp-caption mt-1.5 mb-0">
+            为「{formatLayerLabel(activeMods)}」编辑或删除快捷键说明
+          </p>
+        </QuietSubpanel>
       </aside>
     );
   }
@@ -46,30 +53,27 @@ export function BindingSidebar({
   const note = binding?.note ?? "";
 
   return (
-    <aside
-      className="flex h-full flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-      aria-label="快捷键编辑侧栏"
-    >
-      <div className="border-b border-slate-100 pb-3">
-        <div className="text-xs font-medium text-slate-400">当前选中快捷键</div>
-        <div className="mt-1 text-lg font-bold text-slate-900">
-          {formatShortcut(activeMods, selectedKey.label)}
+    <aside aria-label="快捷键编辑侧栏" className="min-w-0">
+      <QuietSubpanel className="flex h-full flex-col gap-4">
+        <div
+          className="pb-3"
+          style={{ borderBottom: "1px solid var(--qp-border-subtle)" }}
+        >
+          <div className="qp-caption">当前选中快捷键</div>
+          <div className="qp-page-title mt-1">
+            {formatShortcut(activeMods, selectedKey.label)}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="qp-kbd">{selectedKey.code}</span>
+            <QuietBadge tone="neutral">
+              层：{formatLayerLabel(activeMods)}
+            </QuietBadge>
+          </div>
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px]">
-            {selectedKey.code}
-          </span>
-          <span>层：{formatLayerLabel(activeMods)}</span>
-        </div>
-      </div>
 
-      <div className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-semibold text-slate-700">
-            操作名 (action)
-          </span>
-          <input
-            type="text"
+        <div className="flex flex-col gap-3">
+          <QuietInput
+            label="操作名 (action)"
             disabled={disabled}
             value={action}
             placeholder="例如：保存、重建模型、命令面板"
@@ -80,16 +84,10 @@ export function BindingSidebar({
                 note,
               })
             }
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
           />
-        </label>
 
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-semibold text-slate-700">
-            分类 (category)
-          </span>
-          <input
-            type="text"
+          <QuietInput
+            label="分类 (category)"
             disabled={disabled}
             value={category}
             placeholder="例如：文件、视图、草图、编辑"
@@ -100,46 +98,52 @@ export function BindingSidebar({
                 note,
               })
             }
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
           />
-        </label>
 
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-semibold text-slate-700">
-            备注 (note)
-          </span>
-          <textarea
-            rows={4}
-            disabled={disabled}
-            value={note}
-            placeholder="补充触发条件、模式限制或使用技巧"
-            onChange={(e) =>
-              onChangeBinding({
-                action,
-                category,
-                note: e.target.value,
-              })
-            }
-            className="resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100"
-          />
-        </label>
-      </div>
+          <div className="qp-field">
+            <label htmlFor="mkn-binding-note" className="qp-field-label">
+              备注 (note)
+            </label>
+            <textarea
+              id="mkn-binding-note"
+              rows={4}
+              disabled={disabled}
+              value={note}
+              placeholder="补充触发条件、模式限制或使用技巧"
+              onChange={(e) =>
+                onChangeBinding({
+                  action,
+                  category,
+                  note: e.target.value,
+                })
+              }
+              className="qp-textarea resize-y"
+            />
+          </div>
+        </div>
 
-      <div className="mt-auto flex items-center justify-between border-t border-slate-100 pt-3">
-        <span className="text-xs text-slate-400">修改后自动保存</span>
-        {binding ? (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={onDeleteBinding}
-            className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50"
-          >
-            删除绑定
-          </button>
-        ) : (
-          <span className="text-xs text-slate-400">尚未绑定</span>
-        )}
-      </div>
+        <div
+          className="mt-auto flex items-center justify-between pt-3"
+          style={{ borderTop: "1px solid var(--qp-border-subtle)" }}
+        >
+          <span className="qp-caption">修改后自动保存</span>
+          {binding ? (
+            <QuietTooltip label="删除该快捷键绑定" actionId="app.deleteBinding">
+              <QuietButton
+                size="sm"
+                variant="danger"
+                icon={<Trash2 size={13} />}
+                disabled={disabled}
+                onClick={onDeleteBinding}
+              >
+                删除绑定
+              </QuietButton>
+            </QuietTooltip>
+          ) : (
+            <span className="qp-caption">尚未绑定</span>
+          )}
+        </div>
+      </QuietSubpanel>
     </aside>
   );
 }

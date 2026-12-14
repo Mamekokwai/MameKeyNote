@@ -1,0 +1,93 @@
+/*
+ * Quiet Pro 默认浅色 / 深色语义 Token 基线。
+ * 运行时 themeController 会根据所选的 11 套配色实时覆盖这些变量。
+ */
+:root,
+.mkn-root {
+  --qp-font-sans: "IBM Plex Sans", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --qp-font-mono: "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  --qp-font-weight-regular: 400;
+  --qp-font-weight-medium: 500;
+  --qp-font-weight-emphasis: 600;
+  --qp-font-size-page-title: 1.125rem;
+  --qp-line-height-page-title: 1.5rem;
+  --qp-font-size-section-title: 1rem;
+  --qp-line-height-section-title: 1.375rem;
+  --qp-font-size-group-title: 0.9375rem;
+  --qp-line-height-group-title: 1.25rem;
+  --qp-font-size-body: 0.875rem;
+  --qp-line-height-body: 1.25rem;
+  --qp-font-size-caption: 0.75rem;
+  --qp-line-height-caption: 1.125rem;
+  --qp-font-size-compact: 0.625rem;
+  --qp-line-height-compact: 0.875rem;
+
+  --qp-radius-panel: 14px;
+  --qp-radius-control: 10px;
+  --qp-radius-button: 8px;
+  --qp-radius-chip: 8px;
+  --qp-titlebar-height: 36px;
+  --qp-motion-fast: 120ms;
+  --qp-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --qp-bg-app: #f2f2f2;
+  --qp-bg-canvas: #fbfbfb;
+  --qp-bg-panel: #fcfcfc;
+  --qp-bg-subpanel: #f1f1f1;
+  --qp-bg-elevated: #f6f6f6;
+  --qp-bg-control: #f5f5f5;
+  --qp-bg-control-hover: #ececec;
+  --qp-stage-bg: #ededed;
+  --qp-border-subtle: #dddddd;
+  --qp-border-strong: #c5c5c5;
+  --qp-text-primary: #171717;
+  --qp-text-secondary: #4e4e4e;
+  --qp-text-tertiary: #7b7b7b;
+  --qp-text-disabled: #a5a5a5;
+  --qp-text-on-accent: #ffffff;
+  --qp-accent-default: #315f9f;
+  --qp-accent-muted: #e3eaf4;
+  --qp-button-primary-bg: #315f9f;
+  --qp-status-ready: #2f7d49;
+  --qp-status-ready-bg: #e3f0e7;
+  --qp-status-busy: #315f9f;
+  --qp-status-busy-bg: #e3eaf4;
+  --qp-status-warning: #9a6700;
+  --qp-status-warning-bg: #f4ece0;
+  --qp-status-danger: #b53a3a;
+  --qp-status-danger-bg: #f6e5e5;
+  --qp-badge-subtle: #efefef;
+  --qp-shadow-overlay: 0 10px 24px rgba(17, 24, 39, 0.08);
+}
+
+:root[data-theme="dark"],
+.mkn-root[data-theme="dark"] {
+  --qp-bg-app: #202020;
+  --qp-bg-canvas: #262626;
+  --qp-bg-panel: #2d2d2d;
+  --qp-bg-subpanel: #272727;
+  --qp-bg-elevated: #282828;
+  --qp-bg-control: #383838;
+  --qp-bg-control-hover: #424242;
+  --qp-stage-bg: #1d1d1d;
+  --qp-border-subtle: #404040;
+  --qp-border-strong: #5f5f5f;
+  --qp-text-primary: #d1d5dc;
+  --qp-text-secondary: #adb0b6;
+  --qp-text-tertiary: #86888c;
+  --qp-text-disabled: #606265;
+  --qp-text-on-accent: #ffffff;
+  --qp-accent-default: #8ba1c0;
+  --qp-accent-muted: #383e46;
+  --qp-button-primary-bg: #4f6789;
+  --qp-status-ready: #82ad8b;
+  --qp-status-ready-bg: #363f38;
+  --qp-status-busy: #8ba1c0;
+  --qp-status-busy-bg: #383e46;
+  --qp-status-warning: #c19b5c;
+  --qp-status-warning-bg: #443d30;
+  --qp-status-danger: #c98383;
+  --qp-status-danger-bg: #463838;
+  --qp-badge-subtle: #3d3e3f;
+  --qp-shadow-overlay: 0 10px 24px rgba(0, 0, 0, 0.30);
+}

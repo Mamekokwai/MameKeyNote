@@ -1,0 +1,219 @@
+import {
+  getThemePreset,
+  type ColorScheme,
+  type ThemeVariant,
+} from "./presets.js";
+import {
+  FONT_FAMILIES,
+  FONT_WEIGHTS,
+  TYPOGRAPHY_ROLES,
+  type TypographyRole,
+} from "./typography.js";
+
+export type RGB = readonly [number, number, number];
+
+const WHITE: RGB = [255, 255, 255];
+const BLACK: RGB = [0, 0, 0];
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+export function parseHex(hex: string): RGB {
+  const clean = hex.trim().replace(/^#/, "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
+    throw new Error(`Invalid 6-digit hex color: "${hex}"`);
+  }
+  return [
+    Number.parseInt(clean.slice(0, 2), 16),
+    Number.parseInt(clean.slice(2, 4), 16),
+    Number.parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+export function formatHex(rgb: RGB): string {
+  return `#${rgb
+    .map((c) => Math.min(255, Math.max(0, Math.round(c))).toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+export function mixRgb(from: RGB, to: RGB, amount: number): RGB {
+  const t = clamp01(amount);
+  return [
+    Math.round(from[0] + (to[0] - from[0]) * t),
+    Math.round(from[1] + (to[1] - from[1]) * t),
+    Math.round(from[2] + (to[2] - from[2]) * t),
+  ];
+}
+
+export function relativeLuminance(rgb: RGB): number {
+  const linear = rgb.map((channel) => {
+    const s = channel / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return (
+    0.2126 * (linear[0] ?? 0) +
+    0.7152 * (linear[1] ?? 0) +
+    0.0722 * (linear[2] ?? 0)
+  );
+}
+
+export function contrastRatio(a: RGB | string, b: RGB | string): number {
+  const lumA = relativeLuminance(typeof a === "string" ? parseHex(a) : a);
+  const lumB = relativeLuminance(typeof b === "string" ? parseHex(b) : b);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * 基于 WCAG AA (>= 4.5:1) 自动派生主按钮背景色，确保白色前景字高可读。
+ */
+export function derivePrimaryButtonBg(accentHex: string): string {
+  const rgb = parseHex(accentHex);
+  if (contrastRatio(rgb, WHITE) >= 4.5) return formatHex(rgb);
+
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 24; step += 1) {
+    const mid = (low + high) / 2;
+    if (contrastRatio(mixRgb(rgb, BLACK, mid), WHITE) >= 4.5001) {
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+  return formatHex(mixRgb(rgb, BLACK, high));
+}
+
+function shapeContrast(value: number, dark: boolean): number {
+  const baseline = dark ? 60 : 45;
+  const shaped = value / 100 + ((value - baseline) / 60) * 0.7;
+  return value <= baseline
+    ? shaped
+    : baseline / 100 + (shaped - baseline / 100) * 2;
+}
+
+export interface SemanticColorTokens {
+  readonly "--qp-bg-app": string;
+  readonly "--qp-bg-canvas": string;
+  readonly "--qp-bg-panel": string;
+  readonly "--qp-bg-subpanel": string;
+  readonly "--qp-bg-elevated": string;
+  readonly "--qp-bg-control": string;
+  readonly "--qp-bg-control-hover": string;
+  readonly "--qp-stage-bg": string;
+  readonly "--qp-border-subtle": string;
+  readonly "--qp-border-strong": string;
+  readonly "--qp-text-primary": string;
+  readonly "--qp-text-secondary": string;
+  readonly "--qp-text-tertiary": string;
+  readonly "--qp-text-disabled": string;
+  readonly "--qp-text-on-accent": string;
+  readonly "--qp-accent-default": string;
+  readonly "--qp-accent-muted": string;
+  readonly "--qp-button-primary-bg": string;
+  readonly "--qp-status-ready": string;
+  readonly "--qp-status-ready-bg": string;
+  readonly "--qp-status-busy": string;
+  readonly "--qp-status-busy-bg": string;
+  readonly "--qp-status-warning": string;
+  readonly "--qp-status-warning-bg": string;
+  readonly "--qp-status-danger": string;
+  readonly "--qp-status-danger-bg": string;
+  readonly "--qp-badge-subtle": string;
+  readonly "--qp-shadow-overlay": string;
+}
+
+export function deriveThemeTokens(
+  variant: ThemeVariant,
+  scheme: ColorScheme = "default",
+): SemanticColorTokens {
+  const preset = getThemePreset(variant, scheme);
+  const dark = variant === "dark";
+  const contrast = preset.contrast;
+  const shaped = shapeContrast(contrast, dark);
+
+  const surface = parseHex(preset.surface);
+  const ink = parseHex(preset.ink);
+  const accent = parseHex(preset.accent);
+  const ready = parseHex(preset.semanticColors.ready);
+  const busy = parseHex(preset.semanticColors.busy);
+  const warning = parseHex(preset.semanticColors.warning);
+  const danger = parseHex(preset.semanticColors.danger);
+
+  const bgAppRgb = mixRgb(
+    surface,
+    dark ? BLACK : ink,
+    dark ? 0.16 + (contrast - 60) * 0.0015 : 0.04 + (contrast - 45) * 0.0012,
+  );
+  const bgPanelRgb = mixRgb(
+    surface,
+    dark ? ink : WHITE,
+    dark ? 0.03 + shaped * 0.03 : 0.18 + shaped * 0.008,
+  );
+  const bgSubpanelRgb = mixRgb(
+    bgPanelRgb,
+    dark ? BLACK : ink,
+    dark ? 0.14 : 0.045,
+  );
+  const bgElevatedRgb = mixRgb(
+    dark ? surface : bgAppRgb,
+    bgPanelRgb,
+    dark ? 0.35 : 0.45,
+  );
+  const bgControlRgb = mixRgb(bgPanelRgb, ink, dark ? 0.07 : 0.03);
+  const bgControlHoverRgb = mixRgb(bgPanelRgb, ink, dark ? 0.13 : 0.07);
+  const stageBgRgb = mixRgb(surface, dark ? BLACK : ink, dark ? 0.24 : 0.065);
+
+  const tintMix = dark ? 0.2 : 0.12;
+
+  return {
+    "--qp-bg-app": formatHex(bgAppRgb),
+    "--qp-bg-canvas": preset.surface,
+    "--qp-bg-panel": formatHex(bgPanelRgb),
+    "--qp-bg-subpanel": formatHex(bgSubpanelRgb),
+    "--qp-bg-elevated": formatHex(bgElevatedRgb),
+    "--qp-bg-control": formatHex(bgControlRgb),
+    "--qp-bg-control-hover": formatHex(bgControlHoverRgb),
+    "--qp-stage-bg": formatHex(stageBgRgb),
+    "--qp-border-subtle": preset.borderSubtle,
+    "--qp-border-strong": preset.borderStrong,
+    "--qp-text-primary": preset.ink,
+    "--qp-text-secondary": formatHex(mixRgb(ink, surface, dark ? 0.22 : 0.24)),
+    "--qp-text-tertiary": formatHex(mixRgb(ink, surface, 0.44)),
+    "--qp-text-disabled": formatHex(mixRgb(ink, surface, dark ? 0.66 : 0.62)),
+    "--qp-text-on-accent": "#ffffff",
+    "--qp-accent-default": preset.accent,
+    "--qp-accent-muted": formatHex(mixRgb(surface, accent, dark ? 0.22 : 0.12)),
+    "--qp-button-primary-bg": derivePrimaryButtonBg(preset.accent),
+    "--qp-status-ready": preset.semanticColors.ready,
+    "--qp-status-ready-bg": formatHex(mixRgb(surface, ready, tintMix)),
+    "--qp-status-busy": preset.semanticColors.busy,
+    "--qp-status-busy-bg": formatHex(mixRgb(surface, busy, tintMix)),
+    "--qp-status-warning": preset.semanticColors.warning,
+    "--qp-status-warning-bg": formatHex(mixRgb(surface, warning, tintMix)),
+    "--qp-status-danger": preset.semanticColors.danger,
+    "--qp-status-danger-bg": formatHex(mixRgb(surface, danger, tintMix)),
+    "--qp-badge-subtle": formatHex(mixRgb(surface, ink, dark ? 0.14 : 0.05)),
+    "--qp-shadow-overlay": dark
+      ? "0 10px 24px rgba(0, 0, 0, 0.30)"
+      : "0 10px 24px rgba(17, 24, 39, 0.08)",
+  };
+}
+
+export function getTypographyCssVariables(): Record<string, string> {
+  const vars: Record<string, string> = {
+    "--qp-font-sans": FONT_FAMILIES.sans,
+    "--qp-font-mono": FONT_FAMILIES.mono,
+    "--qp-font-weight-regular": String(FONT_WEIGHTS.regular),
+    "--qp-font-weight-medium": String(FONT_WEIGHTS.medium),
+    "--qp-font-weight-emphasis": String(FONT_WEIGHTS.emphasis),
+  };
+  for (const role of Object.keys(TYPOGRAPHY_ROLES) as TypographyRole[]) {
+    const spec = TYPOGRAPHY_ROLES[role];
+    vars[`--qp-font-size-${role}`] = spec.fontSizeRem;
+    vars[`--qp-line-height-${role}`] = spec.lineHeightRem;
+  }
+  return vars;
+}

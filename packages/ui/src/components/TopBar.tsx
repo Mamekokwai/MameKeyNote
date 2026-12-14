@@ -1,4 +1,13 @@
 import { useState, type FormEvent } from "react";
+import { FolderOpen, Plus, RotateCcw, X } from "lucide-react";
+import {
+  QuietBadge,
+  QuietButton,
+  QuietInput,
+  QuietSelect,
+  QuietTooltip,
+  type QuietBadgeTone,
+} from "../shared/index.js";
 
 export type SaveStatus =
   | "idle"
@@ -16,28 +25,33 @@ export interface TopBarProps {
   dataDir: string | null;
   canChooseDataDir: boolean;
   canResetDataDir: boolean;
+  isCreating: boolean;
+  onToggleCreating: (next: boolean) => void;
   onSelectApp: (fileName: string) => void;
   onCreateApp: (rawName: string) => Promise<string | null>;
   onChooseDataDir: () => void;
   onResetDataDir: () => void;
 }
 
-function getStatusBadge(status: SaveStatus): { text: string; className: string } {
+function getStatusBadge(status: SaveStatus): {
+  text: string;
+  tone: QuietBadgeTone;
+} {
   switch (status) {
     case "dirty":
-      return { text: "待保存...", className: "bg-amber-100 text-amber-800" };
+      return { text: "待保存...", tone: "warning" };
     case "saving":
-      return { text: "保存中...", className: "bg-sky-100 text-sky-800" };
+      return { text: "保存中...", tone: "busy" };
     case "saved":
-      return { text: "已保存", className: "bg-emerald-100 text-emerald-800" };
+      return { text: "已保存", tone: "ready" };
     case "error":
-      return { text: "写入失败", className: "bg-rose-100 text-rose-800" };
+      return { text: "写入失败", tone: "danger" };
     case "conflict":
-      return { text: "检测到外部修改", className: "bg-amber-200 text-amber-950" };
+      return { text: "检测到外部修改", tone: "warning" };
     case "corrupted":
-      return { text: "文件损坏（只读保护）", className: "bg-rose-200 text-rose-950" };
+      return { text: "文件损坏（只读保护）", tone: "danger" };
     default:
-      return { text: "就绪", className: "bg-slate-100 text-slate-600" };
+      return { text: "就绪", tone: "neutral" };
   }
 }
 
@@ -48,17 +62,19 @@ export function TopBar({
   dataDir,
   canChooseDataDir,
   canResetDataDir,
+  isCreating,
+  onToggleCreating,
   onSelectApp,
   onCreateApp,
   onChooseDataDir,
   onResetDataDir,
 }: TopBarProps) {
-  const [isCreating, setIsCreating] = useState(false);
   const [newAppName, setNewAppName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const badge = getStatusBadge(saveStatus);
+  const appOptions = apps.map((appFile) => ({ value: appFile, label: appFile }));
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -70,7 +86,7 @@ export function TopBar({
         setCreateError(error);
       } else {
         setNewAppName("");
-        setIsCreating(false);
+        onToggleCreating(false);
       }
     } finally {
       setIsSubmitting(false);
@@ -78,69 +94,54 @@ export function TopBar({
   }
 
   return (
-    <header className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+    <header className="qp-panel flex flex-col gap-2.5 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="m-0 text-base font-bold tracking-tight text-slate-900">
-            MameKeyNote
-          </h1>
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <span className="qp-caption shrink-0">当前软件</span>
+          <QuietSelect
+            ariaLabel="选择软件"
+            value={currentAppFile ?? ""}
+            options={appOptions}
+            placeholder="暂无软件"
+            searchable
+            searchPlaceholder="筛选软件..."
+            onChange={(value) => {
+              if (value) onSelectApp(value);
+            }}
+            className="w-48"
+          />
 
-          <div className="flex items-center gap-2">
-            <label htmlFor="mkn-app-select" className="text-xs text-slate-500">
-              软件：
-            </label>
-            <select
-              id="mkn-app-select"
-              aria-label="选择软件"
-              value={currentAppFile ?? ""}
-              onChange={(e) => {
-                if (e.target.value) {
-                  onSelectApp(e.target.value);
-                }
-              }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 outline-none focus:border-indigo-500"
-            >
-              {apps.length === 0 ? (
-                <option value="">暂无软件</option>
-              ) : (
-                apps.map((appFile) => (
-                  <option key={appFile} value={appFile}>
-                    {appFile}
-                  </option>
-                ))
-              )}
-            </select>
-
-            <button
-              type="button"
+          <QuietTooltip
+            label={isCreating ? "关闭新建表单" : "新建软件档案"}
+            actionId="app.newSoftware"
+          >
+            <QuietButton
+              variant={isCreating ? "secondary" : "primary"}
+              size="md"
+              icon={isCreating ? <X size={14} /> : <Plus size={14} />}
               onClick={() => {
-                setIsCreating((prev) => !prev);
+                onToggleCreating(!isCreating);
                 setCreateError(null);
               }}
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-700"
             >
-              {isCreating ? "取消" : "+ 新建软件"}
-            </button>
-          </div>
+              {isCreating ? "取消" : "新建软件"}
+            </QuietButton>
+          </QuietTooltip>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            data-testid="save-status"
-            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge.className}`}
-          >
+          <QuietBadge data-testid="save-status" tone={badge.tone}>
             {badge.text}
-          </span>
+          </QuietBadge>
         </div>
       </div>
 
       {isCreating ? (
         <form
           onSubmit={handleSubmit}
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-2.5"
+          className="qp-subpanel-inset flex flex-wrap items-end gap-2"
         >
-          <input
-            type="text"
+          <QuietInput
             autoFocus
             value={newAppName}
             onChange={(e) => {
@@ -149,19 +150,16 @@ export function TopBar({
             }}
             placeholder="输入软件名称（支持中文，如：剪映专业版）"
             aria-label="新软件名称"
-            className="min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-500"
+            className="min-w-[220px] flex-1"
           />
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-          >
+          <QuietButton type="submit" variant="primary" loading={isSubmitting}>
             确认创建
-          </button>
+          </QuietButton>
           {createError ? (
             <div
               role="alert"
-              className="w-full text-xs font-medium text-rose-600"
+              className="w-full text-xs font-medium"
+              style={{ color: "var(--qp-status-danger)" }}
             >
               {createError}
             </div>
@@ -170,34 +168,36 @@ export function TopBar({
       ) : null}
 
       {dataDir !== null || canChooseDataDir ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs text-slate-500">
-          <div className="min-w-0 truncate" title={dataDir ?? ""}>
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs"
+          style={{ borderTop: "1px solid var(--qp-border-subtle)" }}
+        >
+          <div className="qp-caption min-w-0 truncate" title={dataDir ?? ""}>
             数据目录：
-            <span
-              data-testid="data-dir-path"
-              className="font-mono text-[11px] text-slate-700"
-            >
+            <span data-testid="data-dir-path" className="qp-mono">
               {dataDir ?? "默认应用数据目录"}
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             {canChooseDataDir ? (
-              <button
-                type="button"
+              <QuietButton
+                size="sm"
+                variant="secondary"
+                icon={<FolderOpen size={13} />}
                 onClick={onChooseDataDir}
-                className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
               >
                 选择数据目录
-              </button>
+              </QuietButton>
             ) : null}
             {canResetDataDir ? (
-              <button
-                type="button"
+              <QuietButton
+                size="sm"
+                variant="ghost"
+                icon={<RotateCcw size={13} />}
                 onClick={onResetDataDir}
-                className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
               >
                 恢复默认目录
-              </button>
+              </QuietButton>
             ) : null}
           </div>
         </div>
