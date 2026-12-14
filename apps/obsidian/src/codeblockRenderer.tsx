@@ -415,6 +415,42 @@ function InlineBlockView({
   );
 }
 
+export function renderMameHotkeyTree(app: App, source: string) {
+  let parsed: ParsedCodeBlock;
+  try {
+    parsed = parseCodeBlockContent(source);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return (
+      <div className="mkn-embed-root">
+        <div className="mkn-embed-error" role="alert">
+          <div className="mkn-embed-error-title">mamehotkey 代码块解析失败</div>
+          <div>{detail}</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (parsed.kind === "inline") {
+    return (
+      <InlineBlockView
+        app={app}
+        keymap={parsed.keymap}
+        filterLayer={parsed.layer}
+        customLayout={parsed.customLayout}
+      />
+    );
+  }
+
+  return (
+    <ReferenceBlockView
+      app={app}
+      filePath={parsed.file}
+      filterLayer={parsed.layer}
+    />
+  );
+}
+
 export class MameHotkeyRenderChild extends MarkdownRenderChild {
   private root: Root | null = null;
   private readonly app: App;
@@ -428,42 +464,7 @@ export class MameHotkeyRenderChild extends MarkdownRenderChild {
 
   override onload(): void {
     this.root = createRoot(this.containerEl);
-
-    let parsed: ParsedCodeBlock;
-    try {
-      parsed = parseCodeBlockContent(this.source);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      this.root.render(
-        <div className="mkn-embed-root">
-          <div className="mkn-embed-error" role="alert">
-            <div className="mkn-embed-error-title">mamehotkey 代码块解析失败</div>
-            <div>{detail}</div>
-          </div>
-        </div>,
-      );
-      return;
-    }
-
-    if (parsed.kind === "inline") {
-      this.root.render(
-        <InlineBlockView
-          app={this.app}
-          keymap={parsed.keymap}
-          filterLayer={parsed.layer}
-          customLayout={parsed.customLayout}
-        />,
-      );
-      return;
-    }
-
-    this.root.render(
-      <ReferenceBlockView
-        app={this.app}
-        filePath={parsed.file}
-        filterLayer={parsed.layer}
-      />,
-    );
+    this.root.render(renderMameHotkeyTree(this.app, this.source));
   }
 
   override onunload(): void {

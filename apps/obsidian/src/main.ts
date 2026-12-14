@@ -3,6 +3,7 @@ import { CODEBLOCK_LANGUAGE } from "@mamekeynote/core";
 import { getResolvedLocale, pickText } from "@mamekeynote/ui";
 import { MameHotkeyRenderChild } from "./codeblockRenderer.js";
 import { getObsidianDeviceSettings } from "./deviceSettingsStore.js";
+import { createMameHotkeyLivePreviewExtension } from "./livePreviewExtension.js";
 import { InsertCodeBlockModal, SoftwareManagerModal } from "./modals.js";
 import { MameKeyNoteSettingTab } from "./settingsTab.js";
 
@@ -19,6 +20,11 @@ export default class MameKeyNotePlugin extends Plugin {
         const child = new MameHotkeyRenderChild(el, this.app, source);
         ctx.addChild(child);
       },
+    );
+
+    // 实时预览下保持面板稳定渲染，光标移入或点击左侧留白不切回源码，仅悬停点击右上角 </> 才编辑源码
+    this.registerEditorExtension(
+      createMameHotkeyLivePreviewExtension(this.app),
     );
 
     this.addSettingTab(

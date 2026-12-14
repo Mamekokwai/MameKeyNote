@@ -465,6 +465,49 @@ button.mkn-font-picker-item:hover {
   color: var(--text-muted);
 }
 
+/* 实时预览稳定渲染容器：仅鼠标移入面板内部时于右上角显现 </> 源码编辑按钮 */
+.mkn-live-widget-host {
+  position: relative;
+  margin: 6px 0;
+}
+
+.mkn-live-widget-host button.mkn-live-source-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 7px;
+  margin: 0;
+  border-radius: 6px;
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-panel);
+  color: var(--qp-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease, color 0.12s ease, border-color 0.12s ease;
+  box-shadow: none;
+}
+
+.mkn-live-widget-host:hover button.mkn-live-source-btn,
+.mkn-live-widget-host:focus-within button.mkn-live-source-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mkn-live-widget-host button.mkn-live-source-btn:hover {
+  border-color: var(--mkn-accent);
+  color: var(--mkn-accent);
+}
+
 /* 本层快捷键列表：展示完整按键 + 完整操作名，点击高亮对应键 */
 .mkn-embed-layer-list {
   display: flex;
