@@ -1,0 +1,278 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Manager};
+
+const EXAMPLE_SOLIDWORKS: &str = include_str!("../../../../data/examples/SolidWorks.json");
+const EXAMPLE_VSCODE: &str = include_str!("../../../../data/examples/VSCode.json");
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AppSettings {
+    data_dir: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LoadedKeymapPayload {
+    raw: String,
+    fingerprint: String,
+}
+
+fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("无法获取应用配置目录：{e}"))?;
+    fs::create_dir_all(&config_dir).map_err(|e| format!("无法创建应用配置目录：{e}"))?;
+    Ok(config_dir.join("settings.json"))
+}
+
+fn default_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("无法获取应用数据目录：{e}"))?;
+    Ok(base.join("keymaps"))
+}
+
+fn read_settings(app: &AppHandle) -> AppSettings {
+    let Ok(path) = settings_file_path(app) else {
+        return AppSettings::default();
+    };
+    let Ok(raw) = fs::read_to_string(path) else {
+        return AppSettings::default();
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+fn write_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {
+    let path = settings_file_path(app)?;
+    let content =
+        serde_json::to_string_pretty(settings).map_err(|e| format!("序列化配置失败：{e}"))?;
+    atomic_write(&path, content.as_bytes())
+}
+
+fn resolve_data_dir(app: &AppHandle) -> Result<(PathBuf, bool), String> {
+    let settings = read_settings(app);
+    if let Some(custom) = settings.data_dir {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() {
+            let dir = PathBuf::from(trimmed);
+            fs::create_dir_all(&dir).map_err(|e| format!("无法访问自定义数据目录：{e}"))?;
+            return Ok((dir, false));
+        }
+    }
+
+    let dir = default_data_dir(app)?;
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建默认数据目录：{e}"))?;
+    Ok((dir, true))
+}
+
+fn seed_examples_if_empty(dir: &Path) -> Result<(), String> {
+    let has_json = fs::read_dir(dir)
+        .map_err(|e| format!("无法读取数据目录：{e}"))?
+        .filter_map(Result::ok)
+        .any(|entry| {
+            entry
+                .path()
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+        });
+
+    if !has_json {
+        atomic_write(&dir.join("SolidWorks.json"), EXAMPLE_SOLIDWORKS.as_bytes())?;
+        atomic_write(&dir.join("VSCode.json"), EXAMPLE_VSCODE.as_bytes())?;
+    }
+    Ok(())
+}
+
+fn validate_safe_stem(name: &str) -> Result<String, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err("文件名不能为空".to_string());
+    }
+    if trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+        || trimmed.contains('\0')
+    {
+        return Err(format!("非法的文件名：{trimmed}"));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn keymap_file_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let stem = validate_safe_stem(name)?;
+    Ok(dir.join(format!("{stem}.json")))
+}
+
+/// 基于文件内容字节生成确定性指纹（双 64-bit 哈希 + 字节长度），避免依赖文件系统 mtime 精度。
+fn compute_fingerprint(bytes: &[u8]) -> String {
+    let mut h1: u64 = 0xcbf29ce484222325;
+    let mut h2: u64 = 0x100000001b3;
+    for &b in bytes {
+        h1 ^= u64::from(b);
+        h1 = h1.wrapping_mul(0x100000001b3);
+        h2 = h2.wrapping_mul(31).wrapping_add(u64::from(b)).wrapping_add(1);
+    }
+    format!("{:016x}{:016x}-{}", h1, h2, bytes.len())
+}
+
+/// 原子写入：先写入同目录临时文件并刷盘，再替换为目标文件，防止半写入损坏原文件。
+fn atomic_write(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| "无法确定目标文件父目录".to_string())?;
+    fs::create_dir_all(parent).map_err(|e| format!("无法创建目录：{e}"))?;
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("keymap.json");
+    let tmp_path = parent.join(format!(".{file_name}.tmp.{}.{nanos}", std::process::id()));
+
+    let write_result = (|| -> Result<(), String> {
+        let mut file =
+            fs::File::create(&tmp_path).map_err(|e| format!("创建临时文件失败：{e}"))?;
+        file.write_all(bytes)
+            .map_err(|e| format!("写入临时文件失败：{e}"))?;
+        file.sync_all()
+            .map_err(|e| format!("刷新临时文件失败：{e}"))?;
+        drop(file);
+        fs::rename(&tmp_path, target).map_err(|e| format!("原子替换目标文件失败：{e}"))?;
+        Ok(())
+    })();
+
+    if write_result.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+
+    write_result
+}
+
+#[tauri::command]
+fn get_data_dir(app: AppHandle) -> Result<String, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn set_data_dir(app: AppHandle, path: String) -> Result<String, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("目录路径不能为空".to_string());
+    }
+    let dir = PathBuf::from(trimmed);
+    fs::create_dir_all(&dir).map_err(|e| format!("无法创建或访问所选目录：{e}"))?;
+
+    let mut settings = read_settings(&app);
+    settings.data_dir = Some(dir.to_string_lossy().to_string());
+    write_settings(&app, &settings)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn reset_data_dir(app: AppHandle) -> Result<String, String> {
+    let mut settings = read_settings(&app);
+    settings.data_dir = None;
+    write_settings(&app, &settings)?;
+    let (dir, _) = resolve_data_dir(&app)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn list_keymaps(app: AppHandle) -> Result<Vec<String>, String> {
+    let (dir, is_default) = resolve_data_dir(&app)?;
+    if is_default {
+        seed_examples_if_empty(&dir)?;
+    }
+
+    let mut names: Vec<String> = fs::read_dir(&dir)
+        .map_err(|e| format!("无法读取数据目录：{e}"))?
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !path.is_file() {
+                return None;
+            }
+            let is_json = path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+            if !is_json {
+                return None;
+            }
+            path.file_stem()
+                .and_then(|stem| stem.to_str())
+                .map(|s| s.to_string())
+        })
+        .collect();
+
+    names.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
+    Ok(names)
+}
+
+#[tauri::command]
+fn load_keymap(app: AppHandle, name: String) -> Result<LoadedKeymapPayload, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let path = keymap_file_path(&dir, &name)?;
+    let bytes = fs::read(&path).map_err(|e| format!("无法读取文件 {}：{e}", path.display()))?;
+    let fingerprint = compute_fingerprint(&bytes);
+    let raw = String::from_utf8(bytes)
+        .map_err(|e| format!("文件不是有效的 UTF-8 文本：{e}"))?;
+    Ok(LoadedKeymapPayload { raw, fingerprint })
+}
+
+#[tauri::command]
+fn save_keymap(
+    app: AppHandle,
+    name: String,
+    content: String,
+    expected_fingerprint: Option<String>,
+    force: bool,
+) -> Result<String, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let path = keymap_file_path(&dir, &name)?;
+
+    if !force && path.exists() {
+        let current_bytes =
+            fs::read(&path).map_err(|e| format!("保存前校验原文件失败：{e}"))?;
+        let current_fp = compute_fingerprint(&current_bytes);
+        let matches = expected_fingerprint
+            .as_deref()
+            .is_some_and(|expected| expected == current_fp);
+        if !matches {
+            return Err(format!(
+                "CONFLICT:文件「{name}.json」已被外部程序修改，请选择重新载入或覆盖保存"
+            ));
+        }
+    }
+
+    let bytes = content.as_bytes();
+    atomic_write(&path, bytes)?;
+    Ok(compute_fingerprint(bytes))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            get_data_dir,
+            set_data_dir,
+            reset_data_dir,
+            list_keymaps,
+            load_keymap,
+            save_keymap,
+        ])
+        .run(tauri::generate_context!())
+        .expect("启动 MameKeyNote 桌面端失败");
+}
