@@ -190,13 +190,12 @@ describe("AppShell UI", () => {
     await user.type(actionInput, "快速保存");
 
     await waitFor(() => {
-      expect(saveSpy).toHaveBeenCalled();
+      const lastSaved = saveSpy.mock.calls.at(-1)?.[1];
+      expect(
+        lastSaved?.bindings.find((b) => b.code === "KeyS" && b.mods[0] === "Ctrl")
+          ?.action,
+      ).toBe("快速保存");
     });
-    const lastSaved = saveSpy.mock.calls.at(-1)?.[1];
-    expect(
-      lastSaved?.bindings.find((b) => b.code === "KeyS" && b.mods[0] === "Ctrl")
-        ?.action,
-    ).toBe("快速保存");
 
     await user.click(screen.getByRole("button", { name: "删除绑定" }));
     await waitFor(() => {

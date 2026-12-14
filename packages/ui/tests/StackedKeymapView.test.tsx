@@ -52,7 +52,7 @@ describe("StackedKeymapView (Obsidian embed renderer)", () => {
       "Ctrl+Shift",
     ]);
 
-    // In Ctrl layer, both ControlLeft and ControlRight are held & disabled
+    // In Ctrl layer, both ControlLeft and ControlRight are held & disabled without "按住" text
     const ctrlSection = sections[1]!;
     const leftCtrl = ctrlSection.querySelector(
       'button[data-key-code="ControlLeft"]',
@@ -62,8 +62,32 @@ describe("StackedKeymapView (Obsidian embed renderer)", () => {
     );
     expect(leftCtrl).toHaveAttribute("data-held-modifier", "true");
     expect(leftCtrl).toBeDisabled();
+    expect(leftCtrl).not.toHaveTextContent("按住");
     expect(rightCtrl).toHaveAttribute("data-held-modifier", "true");
     expect(rightCtrl).toBeDisabled();
+
+    // Default compact mode hides unbound F-row / Nav / Arrow zones (61 keys in main block)
+    expect(ctrlSection.querySelector('button[data-key-code="F1"]')).toBeNull();
+    expect(ctrlSection.querySelector('button[data-key-code="Home"]')).toBeNull();
+    expect(ctrlSection.querySelector('button[data-key-code="ArrowUp"]')).toBeNull();
+  });
+
+  it("toggles between compact mode and full keyboard, and highlights key when clicking layer list item", async () => {
+    const user = userEvent.setup();
+    render(<StackedKeymapView keymap={MULTI_LAYER_KEYMAP} mode="inline" />);
+
+    // Toggle to full keyboard -> F1, Home, ArrowUp appear
+    await user.click(screen.getByRole("button", { name: "完整键盘" }));
+    const ctrlSection = screen.getByRole("region", { name: "Ctrl键盘" });
+    expect(ctrlSection.querySelector('button[data-key-code="F1"]')).not.toBeNull();
+    expect(ctrlSection.querySelector('button[data-key-code="Home"]')).not.toBeNull();
+    expect(ctrlSection.querySelector('button[data-key-code="ArrowUp"]')).not.toBeNull();
+
+    // Click item in per-layer shortcut list -> highlights KeyS on Ctrl keyboard
+    const list = screen.getByRole("list", { name: "Ctrl快捷键列表" });
+    await user.click(within(list).getByRole("button", { name: /保存/ }));
+    const keyS = ctrlSection.querySelector('button[data-key-code="KeyS"]');
+    expect(keyS).toHaveAttribute("data-highlighted", "true");
   });
 
   it("supports collapsing individual layers, searching with hiding non-matching layers, and inspecting key details", async () => {

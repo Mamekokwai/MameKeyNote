@@ -1,5 +1,5 @@
-import { useMemo, useState, type CSSProperties } from "react";
-import { ChevronDown, ChevronRight, Search, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, Maximize2, Minimize2, Search, X } from "lucide-react";
 import {
   collectSortedLayers,
   findKeyDef,
@@ -16,7 +16,6 @@ import {
   type Keymap,
   type Modifier,
 } from "@mamekeynote/core";
-import { getCategoryColorVars } from "../utils/categoryColor.js";
 
 export interface StackedKeyClickContext {
   readonly layer: readonly Modifier[];
@@ -30,12 +29,82 @@ export interface StackedKeymapViewProps {
   readonly mode: "reference" | "inline";
   /** 可选过滤层：传入时仅显示该层，未传入时堆叠显示全部有绑定的层 */
   readonly filterLayer?: readonly Modifier[];
-  /** 可选额外空层（第 4 步“添加组合”功能使用） */
+  /** 可选额外空层（“添加组合”功能使用） */
   readonly extraLayers?: readonly (readonly Modifier[])[];
-  /** 可选点击按键回调（若未提供，默认展示只读详情条） */
+  /** 可选点击按键回调（引用模式用于直接弹出编辑窗；内嵌模式留空显示简短提示） */
   readonly onKeyClick?: (ctx: StackedKeyClickContext) => void;
-  /** 可选顶栏右侧附加操作区（如第 4 步“添加组合”按钮） */
+  /** 可选顶栏右侧附加操作区（如“添加组合”按钮） */
   readonly headerActions?: React.ReactNode;
+}
+
+interface ComputedLayerGeometry {
+  readonly visibleKeys: readonly KeyDef[];
+  readonly width: number;
+  readonly height: number;
+  readonly yOffset: number;
+  readonly isTrimmed: boolean;
+}
+
+function isFuncRowKey(key: KeyDef): boolean {
+  return key.y < 1;
+}
+
+function isNavZoneKey(key: KeyDef): boolean {
+  return key.x >= 15.25 && key.y <= 2.25;
+}
+
+function isArrowZoneKey(key: KeyDef): boolean {
+  return key.x >= 15.25 && key.y >= 4.25;
+}
+
+/**
+ * 紧凑模式按区块裁剪无绑定的 F 区、导航区与方向键区，并重新计算包围盒以便按可用宽度等比放大。
+ */
+function computeLayerGeometry(
+  allKeys: readonly KeyDef[],
+  fullWidth: number,
+  fullHeight: number,
+  boundCodes: ReadonlySet<string>,
+  compact: boolean,
+): ComputedLayerGeometry {
+  if (!compact) {
+    return {
+      visibleKeys: allKeys,
+      width: fullWidth,
+      height: fullHeight,
+      yOffset: 0,
+      isTrimmed: false,
+    };
+  }
+
+  const hasFuncBinding = allKeys.some(
+    (k) => isFuncRowKey(k) && boundCodes.has(k.code),
+  );
+  const hasNavBinding = allKeys.some(
+    (k) => isNavZoneKey(k) && boundCodes.has(k.code),
+  );
+  const hasArrowBinding = allKeys.some(
+    (k) => isArrowZoneKey(k) && boundCodes.has(k.code),
+  );
+  const showRightBlock = hasNavBinding || hasArrowBinding;
+
+  const visibleKeys = allKeys.filter((k) => {
+    if (isFuncRowKey(k)) {
+      if (!hasFuncBinding) return false;
+      if (k.x >= 15.25 && !hasNavBinding) return false;
+      return true;
+    }
+    if (isNavZoneKey(k)) return hasNavBinding;
+    if (isArrowZoneKey(k)) return hasArrowBinding;
+    return true;
+  });
+
+  const yOffset = hasFuncBinding ? 0 : 1.25;
+  const width = showRightBlock ? fullWidth : 15;
+  const height = fullHeight - yOffset;
+  const isTrimmed = !hasFuncBinding || !hasNavBinding || !hasArrowBinding;
+
+  return { visibleKeys, width, height, yOffset, isTrimmed };
 }
 
 export function StackedKeymapView({
@@ -46,10 +115,15 @@ export function StackedKeymapView({
   onKeyClick,
   headerActions,
 }: StackedKeymapViewProps) {
+  const [compactMode, setCompactMode] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [collapsedLayers, setCollapsedLayers] = useState<Set<string>>(
     () => new Set(),
   );
+  const [highlighted, setHighlighted] = useState<{
+    layerKey: string;
+    code: string;
+  } | null>(null);
   const [inspected, setInspected] = useState<{
     layer: Modifier[];
     keyDef: KeyDef;
@@ -125,7 +199,7 @@ export function StackedKeymapView({
         e.stopPropagation();
       }}
     >
-      {/* Embed Header: App title, Search, optional actions, Inline badge */}
+      {/* Embed Header: App title, Search (flex, zero overlap), Compact/Full toggle, Actions, Inline badge */}
       <div className="mkn-embed-header">
         <div className="mkn-embed-title-group">
           <span className="mkn-embed-app-name">{keymap.app}</span>
@@ -136,9 +210,14 @@ export function StackedKeymapView({
 
         <div className="mkn-embed-controls">
           <div className="mkn-embed-search-wrap">
-            <Search size={13} className="mkn-embed-search-icon" aria-hidden="true" />
+            <Search
+              size={13}
+              className="mkn-embed-search-icon"
+              aria-hidden="true"
+            />
             <input
-              type="search"
+              type="text"
+              role="searchbox"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="搜索快捷键..."
@@ -152,10 +231,34 @@ export function StackedKeymapView({
                 onClick={() => setSearchQuery("")}
                 className="mkn-embed-search-clear"
               >
-                <X size={12} />
+                <X size={12} aria-hidden="true" />
               </button>
             ) : null}
           </div>
+
+          <button
+            type="button"
+            className="mkn-embed-btn"
+            aria-pressed={!compactMode}
+            onClick={() => setCompactMode((prev) => !prev)}
+            title={
+              compactMode
+                ? "当前为紧凑模式（已隐藏无绑定的功能/导航/方向区），点击切换完整键盘"
+                : "当前为完整 ANSI-87 键盘，点击切换紧凑模式"
+            }
+          >
+            {compactMode ? (
+              <>
+                <Maximize2 size={12} aria-hidden="true" />
+                <span>完整键盘</span>
+              </>
+            ) : (
+              <>
+                <Minimize2 size={12} aria-hidden="true" />
+                <span>紧凑模式</span>
+              </>
+            )}
+          </button>
 
           {headerActions}
 
@@ -167,7 +270,7 @@ export function StackedKeymapView({
         </div>
       </div>
 
-      {/* Read-only detail strip when user clicks a key without custom edit handler */}
+      {/* Inline-only compact detail strip when user clicks a key */}
       {!onKeyClick && inspected ? (
         <div className="mkn-embed-detail" role="region" aria-label="按键详情">
           <div className="mkn-embed-detail-main">
@@ -191,7 +294,7 @@ export function StackedKeymapView({
                 ) : null}
               </>
             ) : (
-              <span className="mkn-embed-detail-note">该按键在当前层未绑定</span>
+              <span className="mkn-embed-detail-note">未绑定</span>
             )}
           </div>
           <button
@@ -200,7 +303,7 @@ export function StackedKeymapView({
             onClick={() => setInspected(null)}
             className="mkn-embed-icon-btn"
           >
-            <X size={13} />
+            <X size={14} aria-hidden="true" />
           </button>
         </div>
       ) : null}
@@ -221,28 +324,39 @@ export function StackedKeymapView({
             const matchedCodes = matchedCodesByLayer.get(layerKey);
 
             const bindingByCode = new Map<string, Binding>();
+            const boundCodeSet = new Set<string>();
             for (const b of layerBindings) {
               bindingByCode.set(b.code, b);
+              boundCodeSet.add(b.code);
             }
+
+            const geom = computeLayerGeometry(
+              layout.keys,
+              layout.width,
+              layout.height,
+              boundCodeSet,
+              compactMode,
+            );
 
             return (
               <section
                 key={layerKey || "__default__"}
-                className="mkn-embed-layer-card"
+                className="mkn-embed-layer-section"
                 data-layer-key={layerKey || "default"}
+                data-compact={compactMode ? "true" : "false"}
                 aria-label={`${layerLabel}键盘`}
               >
                 <button
                   type="button"
-                  className="mkn-embed-layer-header"
+                  className="mkn-embed-layer-heading"
                   aria-expanded={!isCollapsed}
                   onClick={() => toggleCollapse(layerKey)}
                 >
                   <span className="mkn-embed-layer-title">
                     {isCollapsed ? (
-                      <ChevronRight size={14} aria-hidden="true" />
+                      <ChevronRight size={13} aria-hidden="true" />
                     ) : (
-                      <ChevronDown size={14} aria-hidden="true" />
+                      <ChevronDown size={13} aria-hidden="true" />
                     )}
                     <span>
                       {layerLabel} · {layerBindings.length} 条
@@ -256,117 +370,156 @@ export function StackedKeymapView({
                 </button>
 
                 {!isCollapsed ? (
-                  <div className="mkn-embed-stage">
-                    <div
-                      className="mkn-embed-canvas"
-                      style={{
-                        aspectRatio: `${layout.width} / ${layout.height}`,
-                      }}
-                    >
-                      {layout.keys.map((keyDef) => {
-                        const isHeldMod = Boolean(
-                          keyDef.modifier && heldModSet.has(keyDef.modifier),
-                        );
-                        const binding = isHeldMod
-                          ? undefined
-                          : bindingByCode.get(keyDef.code);
-                        const isMatched = Boolean(
-                          matchedCodes?.has(keyDef.code),
-                        );
-                        const isInspected =
-                          inspected &&
-                          getLayerKey(inspected.layer) === layerKey &&
-                          inspected.keyDef.code === keyDef.code;
+                  <>
+                    <div className="mkn-embed-stage">
+                      <div
+                        className="mkn-embed-canvas"
+                        style={{
+                          aspectRatio: `${geom.width} / ${geom.height}`,
+                        }}
+                      >
+                        {geom.visibleKeys.map((keyDef) => {
+                          const isHeldMod = Boolean(
+                            keyDef.modifier && heldModSet.has(keyDef.modifier),
+                          );
+                          const binding = isHeldMod
+                            ? undefined
+                            : bindingByCode.get(keyDef.code);
+                          const isMatched = Boolean(
+                            matchedCodes?.has(keyDef.code),
+                          );
+                          const isHighlighted =
+                            (highlighted?.layerKey === layerKey &&
+                              highlighted.code === keyDef.code) ||
+                            (inspected &&
+                              getLayerKey(inspected.layer) === layerKey &&
+                              inspected.keyDef.code === keyDef.code);
 
-                        const classes = ["mkn-embed-key"];
-                        if (isHeldMod) {
-                          classes.push("mkn-embed-key-held");
-                        } else if (isMatched) {
-                          classes.push("mkn-embed-key-match");
-                        } else if (isInspected) {
-                          classes.push("mkn-embed-key-selected");
-                        }
+                          const classes = ["mkn-embed-key"];
+                          if (isHeldMod) {
+                            classes.push("mkn-embed-key-held");
+                          } else if (binding) {
+                            classes.push("mkn-embed-key-bound");
+                          }
+                          if (isMatched) {
+                            classes.push("mkn-embed-key-match");
+                          }
+                          if (isHighlighted) {
+                            classes.push("mkn-embed-key-highlighted");
+                          }
 
-                        let keyStyle: CSSProperties | undefined;
-                        if (!isHeldMod && binding) {
-                          const cat = getCategoryColorVars(binding.category);
-                          keyStyle = {
-                            backgroundColor: cat.bgVar,
-                            color: cat.fgVar,
-                          };
-                        }
+                          const tooltipText = isHeldMod
+                            ? `${keyDef.label}（当前层修饰键）`
+                            : binding
+                              ? `${formatShortcut(layer, keyDef.label)}：${
+                                  binding.action || "（未命名操作）"
+                                }${binding.category ? ` [${binding.category}]` : ""}${
+                                  binding.note ? `\n${binding.note}` : ""
+                                }`
+                              : `${formatShortcut(layer, keyDef.label)}（未绑定）`;
 
-                        const tooltipText = isHeldMod
-                          ? `${keyDef.label}（当前层按住）`
-                          : binding
-                            ? `${formatShortcut(layer, keyDef.label)}：${
-                                binding.action || "（未命名操作）"
-                              }${binding.category ? ` [${binding.category}]` : ""}${
-                                binding.note ? `\n${binding.note}` : ""
-                              }`
-                            : `${formatShortcut(layer, keyDef.label)}（未绑定）`;
-
-                        return (
-                          <div
-                            key={keyDef.code}
-                            className="mkn-embed-key-slot"
-                            style={{
-                              left: `${(keyDef.x / layout.width) * 100}%`,
-                              top: `${(keyDef.y / layout.height) * 100}%`,
-                              width: `${(keyDef.w / layout.width) * 100}%`,
-                              height: `${(keyDef.h / layout.height) * 100}%`,
-                            }}
-                          >
-                            <button
-                              type="button"
-                              disabled={isHeldMod}
-                              data-key-code={keyDef.code}
-                              data-held-modifier={isHeldMod ? "true" : "false"}
-                              data-search-match={isMatched ? "true" : "false"}
-                              title={tooltipText}
-                              className={classes.join(" ")}
-                              style={keyStyle}
-                              onClick={(e) => {
-                                if (isHeldMod) return;
-                                if (onKeyClick) {
-                                  onKeyClick({
-                                    layer,
-                                    keyDef,
-                                    binding,
-                                    anchorEl: e.currentTarget,
-                                  });
-                                } else {
-                                  setInspected({
-                                    layer: [...layer],
-                                    keyDef:
-                                      findKeyDef(layout, keyDef.code) ?? keyDef,
-                                    binding,
-                                  });
-                                }
+                          return (
+                            <div
+                              key={keyDef.code}
+                              className="mkn-embed-key-slot"
+                              style={{
+                                left: `${(keyDef.x / geom.width) * 100}%`,
+                                top: `${((keyDef.y - geom.yOffset) / geom.height) * 100}%`,
+                                width: `${(keyDef.w / geom.width) * 100}%`,
+                                height: `${(keyDef.h / geom.height) * 100}%`,
                               }}
                             >
-                              <span className="mkn-embed-key-label">
-                                {keyDef.label}
-                              </span>
-                              {isHeldMod ? (
-                                <span className="mkn-embed-key-held-tag">
-                                  按住
+                              <button
+                                type="button"
+                                disabled={isHeldMod}
+                                data-key-code={keyDef.code}
+                                data-held-modifier={isHeldMod ? "true" : "false"}
+                                data-has-binding={binding ? "true" : "false"}
+                                data-highlighted={
+                                  isHighlighted ? "true" : "false"
+                                }
+                                data-search-match={isMatched ? "true" : "false"}
+                                title={tooltipText}
+                                className={classes.join(" ")}
+                                onClick={(e) => {
+                                  if (isHeldMod) return;
+                                  setHighlighted({
+                                    layerKey,
+                                    code: keyDef.code,
+                                  });
+                                  if (onKeyClick) {
+                                    onKeyClick({
+                                      layer,
+                                      keyDef,
+                                      binding,
+                                      anchorEl: e.currentTarget,
+                                    });
+                                  } else {
+                                    setInspected({
+                                      layer: [...layer],
+                                      keyDef:
+                                        findKeyDef(layout, keyDef.code) ??
+                                        keyDef,
+                                      binding,
+                                    });
+                                  }
+                                }}
+                              >
+                                <span className="mkn-embed-key-label">
+                                  {keyDef.label}
                                 </span>
-                              ) : binding ? (
-                                <span className="mkn-embed-key-action">
-                                  {binding.action || "（未命名）"}
-                                </span>
-                              ) : (
-                                <span className="mkn-embed-key-sub">
-                                  {keyDef.subLabel ?? ""}
-                                </span>
-                              )}
-                            </button>
-                          </div>
-                        );
-                      })}
+                                {binding ? (
+                                  <span className="mkn-embed-key-action">
+                                    {binding.action || "（未命名）"}
+                                  </span>
+                                ) : null}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+
+                    {/* Per-layer full shortcut list below keyboard: click to highlight key */}
+                    {layerBindings.length > 0 ? (
+                      <div
+                        className="mkn-embed-layer-list"
+                        role="list"
+                        aria-label={`${layerLabel}快捷键列表`}
+                      >
+                        {layerBindings.map((binding) => {
+                          const keyDef = findKeyDef(layout, binding.code);
+                          const keyLabel = keyDef?.label ?? binding.code;
+                          const shortcutText = formatShortcut(layer, keyLabel);
+                          const isItemActive =
+                            highlighted?.layerKey === layerKey &&
+                            highlighted.code === binding.code;
+                          return (
+                            <button
+                              key={binding.code}
+                              type="button"
+                              className={`mkn-embed-list-item ${
+                                isItemActive ? "mkn-embed-list-item-active" : ""
+                              }`}
+                              onClick={() =>
+                                setHighlighted({
+                                  layerKey,
+                                  code: binding.code,
+                                })
+                              }
+                            >
+                              <kbd className="mkn-embed-list-key">
+                                {shortcutText}
+                              </kbd>
+                              <span className="mkn-embed-list-action">
+                                {binding.action || "（未命名操作）"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </>
                 ) : null}
               </section>
             );

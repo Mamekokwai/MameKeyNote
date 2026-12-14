@@ -1,6 +1,6 @@
 /*
- * Obsidian 插件独立作用域 Token，仅作用于 .mkn-embed-root，
- * 浅色默认与 .theme-dark 自动跟随 Obsidian 主题，零污染宿主样式。
+ * Obsidian 插件独立作用域 Token，仅作用于 .mkn-embed-root 与 .mkn-popover。
+ * 浅色默认与 .theme-dark 自动跟随 Obsidian 主题，强调色优先消费 --interactive-accent / --text-on-accent。
  */
 .mkn-embed-root,
 .mkn-popover {
@@ -8,10 +8,10 @@
   --qp-bg-panel: #ffffff;
   --qp-bg-subpanel: #f4f5f7;
   --qp-bg-control: #ffffff;
-  --qp-bg-control-hover: #f3f4f6;
+  --qp-bg-control-hover: #eceef2;
   --qp-stage-bg: #e6e8ec;
-  --qp-border-subtle: #e3e5ea;
-  --qp-border-strong: #c9ced6;
+  --qp-border-subtle: #e0e3e8;
+  --qp-border-strong: #c5cbd4;
   --qp-text-primary: #1c2330;
   --qp-text-secondary: #4b5563;
   --qp-text-tertiary: #7b8494;
@@ -25,33 +25,24 @@
   --qp-status-danger: #9b1c1c;
   --qp-status-danger-bg: #fae6e6;
 
-  --qp-cat-0-bg: #dbe8fb;
-  --qp-cat-0-fg: #1d4f91;
-  --qp-cat-1-bg: #fdebd3;
-  --qp-cat-1-fg: #8a4b08;
-  --qp-cat-2-bg: #ebe3fa;
-  --qp-cat-2-fg: #5b3a99;
-  --qp-cat-3-bg: #ddf3e4;
-  --qp-cat-3-fg: #1f6a3a;
-  --qp-cat-4-bg: #fbe2e5;
-  --qp-cat-4-fg: #9b2335;
-  --qp-cat-5-bg: #dff2f6;
-  --qp-cat-5-fg: #165c6b;
+  --mkn-accent: var(--interactive-accent, var(--qp-accent-default));
+  --mkn-on-accent: var(--text-on-accent, var(--qp-text-on-accent));
+  --mkn-accent-soft: color-mix(in srgb, var(--mkn-accent) 14%, var(--qp-bg-panel));
 }
 
 .theme-dark .mkn-embed-root,
 .theme-dark .mkn-popover {
-  --qp-bg-app: #202020;
-  --qp-bg-panel: #2b2b2b;
+  --qp-bg-app: #1e1e1e;
+  --qp-bg-panel: #2a2a2a;
   --qp-bg-subpanel: #242424;
-  --qp-bg-control: #353535;
-  --qp-bg-control-hover: #404040;
-  --qp-stage-bg: #1c1c1c;
-  --qp-border-subtle: #3d3d3d;
-  --qp-border-strong: #585858;
-  --qp-text-primary: #e0e3e8;
-  --qp-text-secondary: #adb2bc;
-  --qp-text-tertiary: #848994;
+  --qp-bg-control: #323232;
+  --qp-bg-control-hover: #3d3d3d;
+  --qp-stage-bg: #181818;
+  --qp-border-subtle: #383838;
+  --qp-border-strong: #525252;
+  --qp-text-primary: #e2e5ea;
+  --qp-text-secondary: #a8aeb8;
+  --qp-text-tertiary: #808691;
   --qp-text-on-accent: #ffffff;
   --qp-accent-default: #7aa7e8;
   --qp-accent-muted: #24364f;
@@ -62,16 +53,7 @@
   --qp-status-danger: #e28989;
   --qp-status-danger-bg: #462b2b;
 
-  --qp-cat-0-bg: #24364f;
-  --qp-cat-0-fg: #9bc2f7;
-  --qp-cat-1-bg: #42311f;
-  --qp-cat-1-fg: #f3c182;
-  --qp-cat-2-bg: #332847;
-  --qp-cat-2-fg: #cbb6f5;
-  --qp-cat-3-bg: #213b2c;
-  --qp-cat-3-fg: #94d9ab;
-  --qp-cat-4-bg: #45252b;
-  --qp-cat-4-fg: #f3a2ae;
-  --qp-cat-5-bg: #1f3a40;
-  --qp-cat-5-fg: #8fd7e6;
+  --mkn-accent: var(--interactive-accent, var(--qp-accent-default));
+  --mkn-on-accent: var(--text-on-accent, var(--qp-text-on-accent));
+  --mkn-accent-soft: color-mix(in srgb, var(--mkn-accent) 18%, var(--qp-bg-panel));
 }
