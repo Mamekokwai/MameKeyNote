@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Blocks,
@@ -13,25 +13,42 @@ import {
   Layers,
   Monitor,
   Moon,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Sun,
+  X,
 } from "lucide-react";
-import type { ResolvedLocale } from "@mamekeynote/core";
+import {
+  collectSortedLayers,
+  formatLayerLabel,
+  getBindingsForLayer,
+  getLayerKey,
+  removeBinding,
+  upsertBinding,
+  type Binding,
+  type KeyDef,
+  type Keymap,
+  type Modifier,
+  type ResolvedLocale,
+} from "@mamekeynote/core";
 import {
   APP_VERSION,
+  KeyBindingPopover,
   pickText,
   QuietBadge,
   QuietButton,
   StackedKeymapView,
+  type StackedKeyClickContext,
   type ThemeVariant,
 } from "@mamekeynote/ui";
-import { DEMO_SOLIDWORKS, DEMO_VSCODE } from "../storage/webStorage.js";
+import { getDemoKeymap, type DemoAppId } from "../storage/webStorage.js";
 
 const REPO_URL = "https://github.com/Mamekokwai/MameKeyNote";
 const RELEASE_TAG_URL = `${REPO_URL}/releases/tag/${APP_VERSION}`;
 const WIN_DOWNLOAD_URL = `${REPO_URL}/releases/download/${APP_VERSION}/MameKeyNote_${APP_VERSION}_x64-setup.exe`;
 const KOFI_URL = "https://ko-fi.com/nywerya";
+const PIC_BASE = "https://pic.nywerya.xyz/pic/%E6%B3%A8%E9%87%8A";
 
 export interface LandingPageProps {
   readonly locale: ResolvedLocale;
@@ -39,6 +56,13 @@ export interface LandingPageProps {
   readonly onToggleLocale: () => void;
   readonly onToggleTheme: () => void;
   readonly onOpenEditor: () => void;
+}
+
+interface ActiveEditState {
+  readonly anchorEl: HTMLButtonElement;
+  readonly layer: readonly Modifier[];
+  readonly keyDef: KeyDef;
+  readonly baseBinding: Binding | undefined;
 }
 
 export function LandingPage({
@@ -49,10 +73,51 @@ export function LandingPage({
   onOpenEditor,
 }: LandingPageProps) {
   const t = (zh: string, en: string) => pickText(locale, zh, en);
-  const [demoApp, setDemoApp] = useState<"solidworks" | "vscode">("solidworks");
-  const [demoFourChar, setDemoFourChar] = useState(true);
+  const [demoApp, setDemoApp] = useState<DemoAppId>("solidworks");
+  const [demoKeymap, setDemoKeymap] = useState<Keymap>(() =>
+    getDemoKeymap("solidworks", locale),
+  );
+  const [demoFourChar, setDemoFourChar] = useState(locale === "zh");
+  const [stackedView, setStackedView] = useState(true);
+  const [selectedLayerKey, setSelectedLayerKey] = useState<string>("__all__");
+  const [activeEdit, setActiveEdit] = useState<ActiveEditState | null>(null);
+  const [lightboxImg, setLightboxImg] = useState<{
+    src: string;
+    alt: string;
+  } | null>(null);
 
-  const activeDemo = demoApp === "solidworks" ? DEMO_SOLIDWORKS : DEMO_VSCODE;
+  // 切换示例软件或中英文语言时，重新加载对应语言的完整默认演示数据（不记忆旧编辑）
+  useEffect(() => {
+    setDemoKeymap(getDemoKeymap(demoApp, locale));
+    setDemoFourChar(locale === "zh");
+    setActiveEdit(null);
+    setSelectedLayerKey("__all__");
+    setStackedView(true);
+  }, [demoApp, locale]);
+
+  const sortedLayers = useMemo(
+    () => collectSortedLayers(demoKeymap),
+    [demoKeymap],
+  );
+
+  const activeFilterLayer = useMemo(() => {
+    if (stackedView || selectedLayerKey === "__all__") {
+      return undefined;
+    }
+    return sortedLayers.find((l) => getLayerKey(l) === selectedLayerKey);
+  }, [selectedLayerKey, sortedLayers, stackedView]);
+
+  const desktopScreenshotUrl = `${PIC_BASE}/mamekeynote_output_${themeVariant}.png`;
+  const obsidianScreenshotUrl = `${PIC_BASE}/mamekeynote_obsidian_${themeVariant}.png`;
+
+  const handleKeyClick = (ctx: StackedKeyClickContext) => {
+    setActiveEdit({
+      anchorEl: ctx.anchorEl,
+      layer: [...ctx.layer],
+      keyDef: ctx.keyDef,
+      baseBinding: ctx.binding ? structuredClone(ctx.binding) : undefined,
+    });
+  };
 
   const features = [
     {
@@ -109,7 +174,7 @@ export function LandingPage({
     <div className="mkn-web-shell" data-theme={themeVariant}>
       {/* Sticky Top Navigation */}
       <header className="mkn-web-nav">
-        <div className="mkn-web-container flex h-14 items-center justify-between gap-3">
+        <div className="mkn-web-container flex h-13 items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span
               className="flex h-7 w-7 items-center justify-center rounded-md"
@@ -130,7 +195,7 @@ export function LandingPage({
             style={{ color: "var(--qp-text-secondary)" }}
           >
             <a href="#preview" className="no-underline hover:underline" style={{ color: "inherit" }}>
-              {t("在线预览", "Live Demo")}
+              {t("在线演示", "Live Demo")}
             </a>
             <a href="#platforms" className="no-underline hover:underline" style={{ color: "inherit" }}>
               {t("桌面端 & Obsidian", "Desktop & Obsidian")}
@@ -165,11 +230,7 @@ export function LandingPage({
                 <Sun size={14} aria-hidden="true" />
               )}
             </QuietButton>
-            <QuietButton
-              size="sm"
-              variant="primary"
-              onClick={onOpenEditor}
-            >
+            <QuietButton size="sm" variant="primary" onClick={onOpenEditor}>
               {t("在线编辑器", "Online Editor")}
               <ArrowRight size={13} aria-hidden="true" />
             </QuietButton>
@@ -177,16 +238,16 @@ export function LandingPage({
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="mkn-web-grid-bg border-b py-14 md:py-20" style={{ borderColor: "var(--qp-border-subtle)" }}>
+      {/* Compact Hero + Above-the-Fold Live Demo Preview */}
+      <section className="mkn-web-grid-bg border-b pt-7 pb-10 md:pt-9 md:pb-12" style={{ borderColor: "var(--qp-border-subtle)" }}>
         <div className="mkn-web-container flex flex-col items-center text-center">
-          <div className="mb-4 flex flex-wrap items-center justify-center gap-2">
+          <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
             <QuietBadge tone="ready">{t("开源免费 · MIT", "Open Source · MIT")}</QuietBadge>
             <QuietBadge tone="neutral">{t("Tauri v2 桌面端", "Tauri v2 Desktop")}</QuietBadge>
             <QuietBadge tone="neutral">{t("Obsidian 桌面 & 移动端插件", "Obsidian Desktop & Mobile")}</QuietBadge>
           </div>
 
-          <h1 className="m-0 max-w-3xl text-3xl font-bold tracking-tight md:text-5xl">
+          <h1 className="m-0 max-w-3xl text-2xl font-bold tracking-tight md:text-4xl">
             {t(
               "把每个软件的快捷键，画在键盘上",
               "Map every app's shortcuts right onto the keyboard",
@@ -194,16 +255,16 @@ export function LandingPage({
           </h1>
 
           <p
-            className="mt-4 mb-0 max-w-2xl text-sm leading-relaxed md:text-base"
+            className="mt-2.5 mb-0 max-w-2xl text-xs leading-relaxed md:text-sm"
             style={{ color: "var(--qp-text-secondary)" }}
           >
             {t(
-              "MameKeyNote 是一款本地优先、零数据库的快捷键可视化记录工具。提供独立桌面端、Obsidian 双向编辑插件与零安装在线编辑器，支持修饰键分层、PNG/SVG 纯净出图与 KLE 自定义配列。",
-              "A local-first, zero-database visual shortcut organizer. Available as a Tauri desktop app, an Obsidian plugin (Desktop & Mobile), and a browser-based online editor with clean SVG/PNG export and KLE layout import.",
+              "本地优先、零数据库的快捷键可视化记录工具。提供 Windows 桌面端、Obsidian 双向编辑插件与零安装在线编辑器，支持修饰键分层、PNG/SVG 纯净出图与 KLE 自定义配列。",
+              "Local-first, zero-database visual shortcut organizer. Available as a Tauri desktop app, Obsidian plugin (Desktop & Mobile), and browser editor with clean SVG/PNG export and KLE layouts.",
             )}
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
             <QuietButton size="md" variant="primary" onClick={onOpenEditor}>
               <Keyboard size={15} aria-hidden="true" />
               <span>{t("立即打开在线编辑器", "Launch Online Editor")}</span>
@@ -231,70 +292,124 @@ export function LandingPage({
             </a>
           </div>
         </div>
-      </section>
 
-      {/* Interactive Live Preview Section */}
-      <section id="preview" className="py-12 md:py-16">
-        <div className="mkn-web-container flex flex-col gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="m-0 text-xl font-bold">
-                {t("交互式实时预览（与 Obsidian 插件完全同源）", "Interactive Live Preview")}
-              </h2>
-              <p className="qp-caption mt-1 mb-0">
-                {t(
-                  "直接点击按键、切换紧凑模式、搜索过滤或体验「四字描述」与「复制图片」",
-                  "Click keys, toggle compact mode, filter by search, or test 4-char keycaps & PNG copy right here.",
-                )}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <QuietButton
-                size="sm"
-                variant={demoApp === "solidworks" ? "primary" : "secondary"}
-                onClick={() => setDemoApp("solidworks")}
-              >
-                SolidWorks
-              </QuietButton>
-              <QuietButton
-                size="sm"
-                variant={demoApp === "vscode" ? "primary" : "secondary"}
-                onClick={() => setDemoApp("vscode")}
-              >
-                VSCode
-              </QuietButton>
-              <label className="ml-1 inline-flex cursor-pointer items-center gap-1.5 text-xs">
-                <input
-                  type="checkbox"
-                  checked={demoFourChar}
-                  onChange={(e) => setDemoFourChar(e.target.checked)}
+        {/* Live Interactive Demo directly visible below Hero buttons */}
+        <div id="preview" className="mkn-web-container mt-7">
+          <div className="qp-panel flex flex-col gap-3 p-4" style={{ backgroundColor: "var(--qp-bg-panel)" }}>
+            {/* Demo Controls Bar: App Switch + Layer Tabs + Stacked View Toggle + 4-char + Reset */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: "var(--qp-border-subtle)" }}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <QuietButton
+                  size="sm"
+                  variant={demoApp === "solidworks" ? "primary" : "secondary"}
+                  onClick={() => setDemoApp("solidworks")}
+                >
+                  SolidWorks
+                </QuietButton>
+                <QuietButton
+                  size="sm"
+                  variant={demoApp === "vscode" ? "primary" : "secondary"}
+                  onClick={() => setDemoApp("vscode")}
+                >
+                  VSCode
+                </QuietButton>
+
+                <span
+                  className="mx-1 hidden h-4 w-px sm:inline-block"
+                  style={{ backgroundColor: "var(--qp-border-default)" }}
                 />
-                <span>{t("四字描述", "4-char mode")}</span>
-              </label>
-            </div>
-          </div>
 
-          <div
-            className="qp-panel p-4"
-            style={{ backgroundColor: "var(--qp-bg-panel)" }}
-          >
+                {/* Layer Tabs */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStackedView(true);
+                    setSelectedLayerKey("__all__");
+                  }}
+                  className={`qp-btn qp-btn-sm ${
+                    stackedView ? "qp-btn-primary" : "qp-btn-ghost"
+                  }`}
+                >
+                  <Layers size={12} aria-hidden="true" />
+                  <span>{t("堆叠视图", "Stacked")}</span>
+                </button>
+                {sortedLayers.map((layer) => {
+                  const key = getLayerKey(layer);
+                  const count = getBindingsForLayer(demoKeymap, layer).length;
+                  const active = !stackedView && selectedLayerKey === key;
+                  return (
+                    <button
+                      key={key || "__base__"}
+                      type="button"
+                      onClick={() => {
+                        setStackedView(false);
+                        setSelectedLayerKey(key);
+                      }}
+                      className={`qp-btn qp-btn-sm ${
+                        active ? "qp-btn-secondary" : "qp-btn-ghost"
+                      }`}
+                    >
+                      <span>{formatLayerLabel(layer, locale)}</span>
+                      <span className="opacity-70">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={demoFourChar}
+                    onChange={(e) => setDemoFourChar(e.target.checked)}
+                  />
+                  <span>{t("四字描述", "4-char mode")}</span>
+                </label>
+                <QuietButton
+                  size="sm"
+                  variant="ghost"
+                  icon={<RotateCcw size={12} />}
+                  onClick={() => {
+                    setDemoKeymap(getDemoKeymap(demoApp, locale));
+                    setActiveEdit(null);
+                  }}
+                >
+                  {t("重置演示", "Reset")}
+                </QuietButton>
+              </div>
+            </div>
+
+            <div className="qp-caption flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>
+                {t(
+                  "提示：点击任意按键可直接弹出编辑窗体验录入/修改；刷新页面自动恢复默认示例。",
+                  "Tip: Click any key to open the live edit popover. Reloading resets to defaults.",
+                )}
+              </span>
+            </div>
+
             <StackedKeymapView
-              key={`${demoApp}-${locale}`}
-              keymap={activeDemo}
-              mode="inline"
+              key={`${demoApp}-${locale}-${stackedView ? "stack" : selectedLayerKey}`}
+              keymap={demoKeymap}
+              mode="reference"
+              filterLayer={activeFilterLayer}
               locale={locale}
               fourCharMode={demoFourChar}
               defaultCompactMode={true}
+              defaultView="keyboard-only"
+              defaultMaxExpandedLayers={2}
+              statusAutoHideMs={3000}
               defaultExportTheme={themeVariant}
+              onKeyClick={handleKeyClick}
             />
           </div>
         </div>
       </section>
 
-      {/* Desktop App & Obsidian Plugin Dual Cards */}
+      {/* Desktop App & Obsidian Plugin Dual Cards with Real Screenshots */}
       <section
         id="platforms"
-        className="border-y py-12 md:py-16"
+        className="border-b py-12 md:py-16"
         style={{
           borderColor: "var(--qp-border-subtle)",
           backgroundColor: "var(--qp-bg-panel)",
@@ -308,27 +423,49 @@ export function LandingPage({
             <p className="qp-caption mt-1 mb-0">
               {t(
                 "共用一套纯 TypeScript 核心引擎与 JSON 数据格式，可独立使用，也可将桌面端数据目录直接指向 Obsidian 仓库。",
-                "Powered by the same core engine and plain JSON format. Use each standalone or share one folder inside your Obsidian vault.",
+                "Powered by the same core engine and plain JSON format. Use standalone or share one folder inside your Obsidian vault.",
               )}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {/* Desktop Card */}
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            {/* Desktop Card + Real Export Screenshot */}
             <article className="qp-subpanel-inset flex flex-col justify-between gap-4 p-5">
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-2">
                   <Monitor size={18} style={{ color: "var(--qp-accent-default)" }} aria-hidden="true" />
                   <h3 className="m-0 text-base font-semibold">
-                    {t("MameKeyNote 桌面端（Tauri v2）", "MameKeyNote Desktop (Tauri v2)")}
+                    {t("MameKeyNote 桌面端与纯净出图", "MameKeyNote Desktop & Clean Export")}
                   </h3>
                 </div>
                 <p className="qp-caption m-0 leading-relaxed">
                   {t(
-                    "原生轻量安装包（约 2.2 MB），支持自定义数据目录（一键定位 .obsidian 仓库并复制引用代码块）、11 套 Quiet Pro 主题色卡、系统字体读取、系统回收站安全删除与 PNG / SVG 导出。",
-                    "Lightweight native installer (~2.2 MB) with custom vault folders, 11 Quiet Pro themes, system font picker, OS Recycle Bin deletion, and PNG/SVG export.",
+                    "原生 Tauri v2 轻量安装包（约 2.2 MB），支持自定义数据目录（自动识别 .obsidian 仓库）、11 套 Quiet Pro 主题、系统字体读取、系统回收站安全删除与 1x/2x/3x 高清 PNG / SVG 导出。",
+                    "Lightweight Tauri v2 installer (~2.2 MB) with custom vault folders, 11 Quiet Pro themes, system font picker, OS Recycle Bin deletion, and crisp 1x–3x PNG/SVG export.",
                   )}
                 </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxImg({
+                      src: desktopScreenshotUrl,
+                      alt: t("MameKeyNote 纯净导图效果", "MameKeyNote Clean Export Preview"),
+                    })
+                  }
+                  className="group relative overflow-hidden rounded-lg border p-0 text-left"
+                  style={{
+                    borderColor: "var(--qp-border-default)",
+                    backgroundColor: "var(--qp-bg-app)",
+                    cursor: "zoom-in",
+                  }}
+                >
+                  <img
+                    src={desktopScreenshotUrl}
+                    alt={t("MameKeyNote 纯净导图效果", "MameKeyNote Clean Export Preview")}
+                    loading="lazy"
+                    className="block h-56 w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.02]"
+                  />
+                </button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <a
@@ -352,9 +489,9 @@ export function LandingPage({
               </div>
             </article>
 
-            {/* Obsidian Plugin Card */}
+            {/* Obsidian Plugin Card + Real Obsidian Screenshot */}
             <article className="qp-subpanel-inset flex flex-col justify-between gap-4 p-5">
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-2">
                   <Blocks size={18} style={{ color: "var(--qp-accent-default)" }} aria-hidden="true" />
                   <h3 className="m-0 text-base font-semibold">
@@ -363,22 +500,32 @@ export function LandingPage({
                 </div>
                 <p className="qp-caption m-0 leading-relaxed">
                   {t(
-                    "零 Node / Tauri 依赖，完整支持手机与平板。在笔记中用 mamehotkey 代码块实时渲染与编辑快捷键，内置软件管理器、重命名自动更新笔记引用、剪贴板 PNG 复制与仓库回退保存。",
+                    "零 Node / Tauri 依赖，完整支持桌面与移动端。在笔记中用 mamehotkey 代码块实时渲染与编辑快捷键，内置软件管理器、重命名自动更新笔记引用、剪贴板 PNG 复制与仓库回退保存。",
                     "Zero Node/Tauri dependencies — works on Desktop, iOS & Android. Render and edit mamehotkey code blocks inline, manage software files, auto-update note references on rename, and copy PNGs.",
                   )}
                 </p>
-                <pre
-                  className="m-0 overflow-x-auto rounded-md p-2.5 text-xs"
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxImg({
+                      src: obsidianScreenshotUrl,
+                      alt: t("Obsidian 插件真实运行截图", "Obsidian Plugin Screenshot"),
+                    })
+                  }
+                  className="group relative overflow-hidden rounded-lg border p-0 text-left"
                   style={{
+                    borderColor: "var(--qp-border-default)",
                     backgroundColor: "var(--qp-bg-app)",
-                    border: "1px solid var(--qp-border-subtle)",
-                    fontFamily: "var(--qp-font-mono)",
+                    cursor: "zoom-in",
                   }}
                 >
-{`\`\`\`mamehotkey
-file: _Keymaps/SolidWorks.json
-\`\`\``}
-                </pre>
+                  <img
+                    src={obsidianScreenshotUrl}
+                    alt={t("Obsidian 插件真实运行截图", "Obsidian Plugin Screenshot")}
+                    loading="lazy"
+                    className="block h-56 w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.02]"
+                  />
+                </button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <a
@@ -429,7 +576,7 @@ file: _Keymaps/SolidWorks.json
         </div>
       </section>
 
-      {/* Sponsor Section (EmbedPix Style) */}
+      {/* Centered Sponsor Section */}
       <section
         id="sponsor"
         className="border-t py-12 md:py-16"
@@ -438,20 +585,20 @@ file: _Keymaps/SolidWorks.json
           backgroundColor: "var(--qp-bg-panel)",
         }}
       >
-        <div className="mkn-web-container flex flex-col gap-5">
-          <div className="flex items-center gap-2">
+        <div className="mkn-web-container flex flex-col items-center gap-5 text-center">
+          <div className="flex items-center justify-center gap-2">
             <HeartHandshake size={18} style={{ color: "var(--qp-accent-default)" }} aria-hidden="true" />
             <h2 className="m-0 text-xl font-bold">{t("赞助项目", "Sponsor MameKeyNote")}</h2>
           </div>
-          <p className="qp-caption m-0 max-w-2xl">
+          <p className="qp-caption m-0 max-w-xl">
             {t(
               "MameKeyNote 是免费的开源工具，赞助完全自愿，不影响任何功能。如果它对你的日常工作或笔记流有帮助，欢迎请作者喝一杯咖啡。",
               "MameKeyNote is free and open-source. Sponsorship is completely optional and never gates any feature.",
             )}
           </p>
 
-          <div className="grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="qp-subpanel-inset flex flex-col items-center gap-3 p-4">
+          <div className="mx-auto grid w-full max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="qp-subpanel-inset flex flex-col items-center gap-3 p-5">
               <div className="flex items-center gap-2">
                 <img
                   src="/wechat-mark.png"
@@ -470,8 +617,8 @@ file: _Keymaps/SolidWorks.json
               />
             </div>
 
-            <div className="qp-subpanel-inset flex flex-col justify-between gap-4 p-4">
-              <div className="flex flex-col gap-2">
+            <div className="qp-subpanel-inset flex flex-col items-center justify-between gap-4 p-5">
+              <div className="flex flex-col items-center gap-2">
                 <div className="flex items-center gap-2">
                   <img
                     src="/kofi-mark.avif"
@@ -482,7 +629,7 @@ file: _Keymaps/SolidWorks.json
                   />
                   <span className="text-xs font-semibold">Ko-fi</span>
                 </div>
-                <p className="qp-caption m-0 leading-relaxed">
+                <p className="qp-caption m-0 max-w-xs leading-relaxed">
                   {t(
                     "喜欢 MameKeyNote 的话，也可以在 Ko-fi 上支持后续更新与跨平台维护。",
                     "Enjoying MameKeyNote? Support ongoing development with a coffee on Ko-fi.",
@@ -493,7 +640,7 @@ file: _Keymaps/SolidWorks.json
                 href={KOFI_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="qp-btn qp-btn-primary qp-btn-sm justify-center no-underline"
+                className="qp-btn qp-btn-primary qp-btn-sm w-full justify-center no-underline"
               >
                 <ExternalLink size={12} aria-hidden="true" />
                 <span>Open Ko-fi</span>
@@ -536,6 +683,66 @@ file: _Keymaps/SolidWorks.json
           </div>
         </div>
       </footer>
+
+      {/* In-memory KeyBindingPopover for live demo editing */}
+      {activeEdit ? (
+        <KeyBindingPopover
+          key={`${activeEdit.layer.join("+")}::${activeEdit.keyDef.code}`}
+          anchorEl={activeEdit.anchorEl}
+          layer={activeEdit.layer}
+          keyDef={activeEdit.keyDef}
+          initialBinding={activeEdit.baseBinding}
+          isMobile={typeof window !== "undefined" && window.innerWidth < 640}
+          onClose={() => setActiveEdit(null)}
+          onDiscardAndRefresh={() => setActiveEdit(null)}
+          onSave={async (payload) => {
+            setDemoKeymap((prev) =>
+              upsertBinding(prev, {
+                mods: [...activeEdit.layer],
+                code: activeEdit.keyDef.code,
+                action: payload.action,
+                category: payload.category,
+                note: payload.note,
+              }),
+            );
+            return { ok: true };
+          }}
+          onDelete={async () => {
+            setDemoKeymap((prev) =>
+              removeBinding(prev, activeEdit.layer, activeEdit.keyDef.code),
+            );
+            return { ok: true };
+          }}
+        />
+      ) : null}
+
+      {/* Screenshot Lightbox */}
+      {lightboxImg ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.72)" }}
+          onClick={() => setLightboxImg(null)}
+        >
+          <div
+            className="relative max-h-[90vh] max-w-[92vw]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              aria-label={t("关闭大图预览", "Close preview")}
+              onClick={() => setLightboxImg(null)}
+              className="qp-btn qp-btn-secondary qp-btn-sm absolute -top-3 -right-3 z-10 rounded-full px-1.5"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+            <img
+              src={lightboxImg.src}
+              alt={lightboxImg.alt}
+              className="block max-h-[86vh] max-w-[90vw] rounded-lg object-contain"
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

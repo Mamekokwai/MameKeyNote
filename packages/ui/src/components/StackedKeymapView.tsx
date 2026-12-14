@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -76,6 +76,10 @@ export interface StackedKeymapViewProps {
   readonly fourCharMode?: boolean;
   /** 可选显示语言（默认继承上下文，Obsidian 端随设备设置） */
   readonly locale?: ResolvedLocale;
+  /** 可选默认最多展开层数（未传时默认全部展开，不影响插件默认行为） */
+  readonly defaultMaxExpandedLayers?: number;
+  /** 可选复制提示自动消失毫秒数（未传时常驻直至手动关闭） */
+  readonly statusAutoHideMs?: number;
   /** 自定义配列映射（含内嵌自带 customLayout 与 layouts/ 目录加载结果） */
   readonly customLayouts?: Readonly<Record<string, KeyboardLayout>>;
   /** 自定义配列损坏错误信息映射 */
@@ -182,6 +186,8 @@ export function StackedKeymapView({
   showNotes = true,
   fourCharMode = false,
   locale: localeProp,
+  defaultMaxExpandedLayers,
+  statusAutoHideMs,
   customLayouts,
   corruptedLayoutErrors,
   keyLabelFont,
@@ -198,9 +204,24 @@ export function StackedKeymapView({
   const [compactMode, setCompactMode] = useState(defaultCompactMode);
   const [showList, setShowList] = useState(defaultView !== "keyboard-only");
   const [searchQuery, setSearchQuery] = useState("");
-  const [collapsedLayers, setCollapsedLayers] = useState<Set<string>>(
-    () => new Set(),
-  );
+  const [collapsedLayers, setCollapsedLayers] = useState<Set<string>>(() => {
+    if (
+      defaultMaxExpandedLayers === undefined ||
+      filterLayer !== undefined
+    ) {
+      return new Set();
+    }
+    const base = collectSortedLayers(keymap);
+    const initial =
+      extraLayers.length > 0 ? sortLayers([...base, ...extraLayers]) : base;
+    const collapsed = new Set<string>();
+    initial.forEach((layer, idx) => {
+      if (idx >= defaultMaxExpandedLayers) {
+        collapsed.add(getLayerKey(layer));
+      }
+    });
+    return collapsed;
+  });
   const [exportOpen, setExportOpen] = useState(false);
   const [exportScale, setExportScale] =
     useState<ExportImageScale>(defaultExportScale);
@@ -208,6 +229,14 @@ export function StackedKeymapView({
     useState<ExportImageTheme>(defaultExportTheme);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!exportStatus || !statusAutoHideMs || statusAutoHideMs <= 0) return;
+    const timer = window.setTimeout(() => {
+      setExportStatus(null);
+    }, statusAutoHideMs);
+    return () => window.clearTimeout(timer);
+  }, [exportStatus, statusAutoHideMs]);
   const [highlighted, setHighlighted] = useState<{
     layerKey: string;
     code: string;
@@ -325,7 +354,9 @@ export function StackedKeymapView({
       if (copied) {
         setExportStatus(
           locale === "en"
-            ? `Copied image to clipboard (${rendered.layerCount} layers · ${exportScale}x · ${exportTheme})`
+            ? `Copied image to clipboard (${rendered.layerCount} ${
+                rendered.layerCount === 1 ? "layer" : "layers"
+              } · ${exportScale}x · ${exportTheme})`
             : `已复制图片到剪贴板（${rendered.layerCount} 层 · ${exportScale}x · ${
                 exportTheme === "dark" ? "深色" : "浅色"
               }）`,

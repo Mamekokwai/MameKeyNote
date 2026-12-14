@@ -19,7 +19,7 @@ import {
   loadWebCustomLayouts,
   saveWebCustomLayout,
   triggerBrowserDownload,
-  WebLocalStorage,
+  WebMemoryStorage,
 } from "./storage/webStorage.js";
 
 type RouteMode = "home" | "editor";
@@ -46,10 +46,13 @@ export function App() {
   const [importNotice, setImportNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const storage = useMemo(() => new WebLocalStorage(), []);
   const resolvedLocale = useMemo(
     () => getResolvedLocale(localePref),
     [localePref],
+  );
+  const storage = useMemo(
+    () => new WebMemoryStorage(resolvedLocale),
+    [resolvedLocale],
   );
   const t = (zh: string, en: string) => pickText(resolvedLocale, zh, en);
 
@@ -177,7 +180,7 @@ export function App() {
               <span>MameKeyNote Web</span>
             </span>
             <QuietBadge tone="neutral">
-              {t("浏览器本地存储", "Local Browser Storage")}
+              {t("临时会话（刷新重置默认）", "Session Demo (Resets on Reload)")}
             </QuietBadge>
             {importNotice ? (
               <span className="qp-caption truncate">{importNotice}</span>
