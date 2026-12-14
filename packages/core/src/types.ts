@@ -1,0 +1,95 @@
+export const MODIFIER_ORDER = ["Ctrl", "Shift", "Alt", "Meta"] as const;
+
+export type Modifier = (typeof MODIFIER_ORDER)[number];
+
+export interface Binding {
+  mods: Modifier[];
+  code: string;
+  action: string;
+  note: string;
+  category: string;
+}
+
+export interface Keymap {
+  version: 1;
+  app: string;
+  layout: string;
+  bindings: Binding[];
+}
+
+/**
+ * 单个按键的几何与标识定义。
+ * 保留 x / y / w / h（单位 u），为后续 KLE 配列导入预留扩展空间。
+ */
+export interface KeyDef {
+  code: string;
+  label: string;
+  subLabel?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  isModifier?: boolean;
+  modifier?: Modifier;
+}
+
+export interface KeyboardLayout {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  keys: readonly KeyDef[];
+}
+
+export type SearchMatchField =
+  | "action"
+  | "note"
+  | "category"
+  | "code"
+  | "label";
+
+export interface SearchMatch {
+  binding: Binding;
+  layerKey: string;
+  layerLabel: string;
+  keyLabel: string;
+  matchedFields: SearchMatchField[];
+}
+
+/**
+ * 存储抽象接口。
+ * 必选方法仅包含 list / load / save，保证桌面端与未来 Obsidian 插件都能轻量实现；
+ * 可选方法用于外部修改冲突覆盖与数据目录管理。
+ */
+export interface Storage {
+  list(): Promise<string[]>;
+  load(name: string): Promise<Keymap>;
+  save(name: string, data: Keymap): Promise<void>;
+  forceSave?(name: string, data: Keymap): Promise<void>;
+  getDataDir?(): Promise<string>;
+  chooseDataDir?(): Promise<string | null>;
+  resetDataDir?(): Promise<string>;
+}
+
+export class KeymapValidationError extends Error {
+  readonly issues: string[];
+
+  constructor(message: string, issues: string[] = []) {
+    super(message);
+    this.name = "KeymapValidationError";
+    this.issues = issues;
+  }
+}
+
+export class StorageConflictError extends Error {
+  readonly fileName: string;
+
+  constructor(fileName: string, message?: string) {
+    super(
+      message ??
+        `文件「${fileName}.json」已被外部程序修改，请选择重新载入或覆盖保存`,
+    );
+    this.name = "StorageConflictError";
+    this.fileName = fileName;
+  }
+}
