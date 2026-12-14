@@ -376,6 +376,9 @@ describe("AppShell UI", () => {
     const catppuccinBtn = screen.getByRole("button", { name: "Catppuccin" });
     await user.click(catppuccinBtn);
     expect(catppuccinBtn).toHaveAttribute("aria-pressed", "true");
+    expect(
+      document.documentElement.style.getPropertyValue("--qp-accent-default"),
+    ).toBe(deriveThemeTokens("dark", "catppuccin")["--qp-accent-default"]);
 
     // Record custom shortcut for app.newSoftware -> Ctrl+Shift+N
     const recordBtn = screen.getByRole("button", {

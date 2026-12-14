@@ -1,9 +1,8 @@
 /*
  * Quiet Pro 默认浅色 / 深色语义 Token 基线。
- * 运行时 themeController 会根据所选的 11 套配色实时覆盖这些变量。
+ * 仅声明在 :root 上，避免子容器 .mkn-root 遮蔽 themeController 写入 document.documentElement 的 11 套主题变量。
  */
-:root,
-.mkn-root {
+:root {
   --qp-font-sans: "IBM Plex Sans", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   --qp-font-mono: "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
   --qp-font-weight-regular: 400;
@@ -73,8 +72,7 @@
   --qp-cat-5-fg: #165c6b;
 }
 
-:root[data-theme="dark"],
-.mkn-root[data-theme="dark"] {
+:root[data-theme="dark"] {
   --qp-bg-app: #202020;
   --qp-bg-canvas: #262626;
   --qp-bg-panel: #2d2d2d;
