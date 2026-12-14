@@ -176,15 +176,12 @@ export function LandingPage({
       <header className="mkn-web-nav">
         <div className="mkn-web-container flex h-13 items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span
-              className="flex h-7 w-7 items-center justify-center rounded-md"
-              style={{
-                backgroundColor: "var(--qp-accent-default)",
-                color: "var(--qp-text-on-accent)",
-              }}
-            >
-              <Keyboard size={16} aria-hidden="true" />
-            </span>
+            <img
+              src="/mamekeynote-icon.svg"
+              alt="MameKeyNote"
+              className="h-7 w-7 rounded-md"
+              draggable={false}
+            />
             <span className="text-sm font-bold tracking-tight">MameKeyNote</span>
             <QuietBadge tone="neutral">v{APP_VERSION}</QuietBadge>
           </div>

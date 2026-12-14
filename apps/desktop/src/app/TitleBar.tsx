@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Keyboard, Minus, Square, X } from "lucide-react";
+import { Copy, Minus, Square, X } from "lucide-react";
 import { isTauriRuntime } from "../platform/tauriStorage.js";
 import {
   isWindowMaximized,
@@ -31,10 +31,13 @@ export function TitleBar({ onBeforeClose }: TitleBarProps) {
           void toggleMaximizeWindow().then(setMaximized);
         }}
       >
-        <Keyboard
-          size={15}
-          style={{ color: "var(--qp-accent-default)" }}
+        <img
+          src="/mamekeynote-icon.svg"
+          alt=""
           aria-hidden="true"
+          className="h-4 w-4 shrink-0 rounded-sm"
+          draggable={false}
+          data-tauri-drag-region
         />
         <span
           className="truncate text-xs font-semibold tracking-tight"
