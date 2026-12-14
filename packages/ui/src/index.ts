@@ -26,6 +26,12 @@ export {
   type StackedKeymapViewProps,
   type StackedKeyClickContext,
 } from "./components/StackedKeymapView.js";
+export {
+  KeyBindingPopover,
+  type KeyBindingPopoverProps,
+  type PopoverSavePayload,
+  type PopoverSaveResult,
+} from "./components/KeyBindingPopover.js";
 export { SettingsView, type SettingsViewProps } from "./components/SettingsView.js";
 export { AboutView, type AboutViewProps } from "./components/AboutView.js";
 

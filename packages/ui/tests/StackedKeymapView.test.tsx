@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
-import type { Keymap } from "@mamekeynote/core";
-import { StackedKeymapView } from "../src/index.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ANSI_87_LAYOUT, type Keymap } from "@mamekeynote/core";
+import { KeyBindingPopover, StackedKeymapView } from "../src/index.js";
 
 afterEach(() => {
   cleanup();
@@ -114,5 +114,111 @@ describe("StackedKeymapView (Obsidian embed renderer)", () => {
     const filtered = screen.getAllByRole("region", { name: /键盘$/ });
     expect(filtered).toHaveLength(1);
     expect(filtered[0]).toHaveAttribute("data-layer-key", "Ctrl");
+  });
+});
+
+describe("KeyBindingPopover (Obsidian reference editor)", () => {
+  const keyS = ANSI_87_LAYOUT.keys.find((k) => k.code === "KeyS")!;
+
+  it("saves on Enter in text input, cancels on Esc, and saves on outside click when dirty", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn(async () => ({ ok: true as const }));
+    const onDelete = vi.fn(async () => ({ ok: true as const }));
+    const onClose = vi.fn();
+
+    render(
+      <KeyBindingPopover
+        anchorEl={document.body}
+        layer={["Ctrl"]}
+        keyDef={keyS}
+        initialBinding={{
+          mods: ["Ctrl"],
+          code: "KeyS",
+          action: "保存",
+          category: "文件",
+          note: "",
+        }}
+        onSave={onSave}
+        onDelete={onDelete}
+        onClose={onClose}
+        onDiscardAndRefresh={vi.fn()}
+      />,
+    );
+
+    const actionInput = screen.getByLabelText("操作名");
+    await user.clear(actionInput);
+    await user.type(actionInput, "快速保存{Enter}");
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        { action: "快速保存", category: "文件", note: "" },
+        { force: false },
+      );
+      expect(onClose).toHaveBeenCalled();
+    });
+  });
+
+  it("handles external conflict without silent overwrite and preserves input on write error", async () => {
+    const user = userEvent.setup();
+    const onSave = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false as const,
+        kind: "conflict" as const,
+        message: "目标绑定已被外部修改",
+        remoteBinding: {
+          mods: ["Ctrl"],
+          code: "KeyS",
+          action: "桌面端保存",
+          category: "文件",
+          note: "",
+        },
+      })
+      .mockResolvedValueOnce({ ok: true as const });
+    const onClose = vi.fn();
+
+    const anchor = document.createElement("button");
+    document.body.appendChild(anchor);
+
+    render(
+      <KeyBindingPopover
+        anchorEl={anchor}
+        layer={["Ctrl"]}
+        keyDef={keyS}
+        initialBinding={{
+          mods: ["Ctrl"],
+          code: "KeyS",
+          action: "保存",
+          category: "文件",
+          note: "",
+        }}
+        onSave={onSave}
+        onDelete={vi.fn(async () => ({ ok: true as const }))}
+        onClose={onClose}
+        onDiscardAndRefresh={vi.fn()}
+      />,
+    );
+
+    const actionInput = screen.getByLabelText("操作名");
+    await user.clear(actionInput);
+    await user.type(actionInput, "插件保存");
+
+    // Click outside triggers save because form is dirty
+    fireEvent.mouseDown(document.body);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("目标绑定已被外部修改");
+    expect(alert).toHaveTextContent("桌面端保存");
+    expect(actionInput).toHaveValue("插件保存");
+
+    // Choose Overwrite -> calls onSave with force: true
+    await user.click(screen.getByRole("button", { name: "覆盖写入" }));
+    await waitFor(() => {
+      expect(onSave).toHaveBeenLastCalledWith(
+        { action: "插件保存", category: "文件", note: "" },
+        { force: true },
+      );
+      expect(onClose).toHaveBeenCalled();
+    });
   });
 });

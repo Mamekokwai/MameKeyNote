@@ -62,4 +62,14 @@ pnpm dev:web
 
 # 构建桌面端安装包（Tauri v2）
 pnpm build:desktop
+
+# 构建 Obsidian 插件（生成 apps/obsidian/main.js 与 styles.css）
+pnpm build:obsidian
 ```
+
+## Obsidian 插件手动安装
+
+1. 运行 `pnpm build:obsidian` 生成 `apps/obsidian/main.js` 与 `apps/obsidian/styles.css`。
+2. 在你的 Obsidian 仓库内创建目录：`<Vault>/.obsidian/plugins/mamekeynote/`。
+3. 复制 `apps/obsidian/manifest.json`、`apps/obsidian/main.js`、`apps/obsidian/styles.css` 到上述目录，重启 Obsidian 后在「第三方插件」中启用 **MameKeyNote**。
+4. 在桌面端点击「复制引用」或「复制内嵌」，将 `mamehotkey` 代码块粘贴到笔记中即可渲染与编辑（详细语法见 `apps/obsidian/README.md`）。

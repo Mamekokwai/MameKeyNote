@@ -1,18 +1,36 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MarkdownRenderChild, TFile, type App } from "obsidian";
+import { Plus } from "lucide-react";
+import { MarkdownRenderChild, Platform, TFile, type App } from "obsidian";
 import {
+  MODIFIER_ORDER,
+  normalizeModifiers,
   parseCodeBlockContent,
   parseKeymapJson,
+  type Binding,
+  type KeyDef,
   type Keymap,
+  type Modifier,
   type ParsedCodeBlock,
 } from "@mamekeynote/core";
-import { StackedKeymapView } from "@mamekeynote/ui";
+import {
+  KeyBindingPopover,
+  StackedKeymapView,
+  type StackedKeyClickContext,
+} from "@mamekeynote/ui";
+import { mutateVaultBinding } from "./vaultStore.js";
 
 interface ReferenceBlockViewProps {
   readonly app: App;
   readonly filePath: string;
   readonly filterLayer?: ParsedCodeBlock["layer"];
+}
+
+interface ActiveEditState {
+  readonly anchorEl: HTMLButtonElement;
+  readonly layer: readonly Modifier[];
+  readonly keyDef: KeyDef;
+  readonly baseBinding: Binding | undefined;
 }
 
 function ReferenceBlockView({
@@ -23,52 +41,74 @@ function ReferenceBlockView({
   const [keymap, setKeymap] = useState<Keymap | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [extraLayers, setExtraLayers] = useState<Modifier[][]>([]);
+  const [addingCombo, setAddingCombo] = useState(false);
+  const [comboDraft, setComboDraft] = useState<Modifier[]>([]);
+  const [activeEdit, setActiveEdit] = useState<ActiveEditState | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadFile() {
-      const abstractFile = app.vault.getAbstractFileByPath(filePath);
-      if (!(abstractFile instanceof TFile)) {
-        if (!cancelled) {
-          setKeymap(null);
-          setError(`找不到引用的快捷键文件：${filePath}（请确认路径相对于仓库根目录且文件存在）`);
-          setLoading(false);
-        }
-        return;
-      }
-
-      try {
-        const raw = await app.vault.read(abstractFile);
-        const parsed = parseKeymapJson(raw);
-        if (!cancelled) {
-          setKeymap(parsed);
-          setError(null);
-          setLoading(false);
-        }
-      } catch (err) {
-        const detail = err instanceof Error ? err.message : String(err);
-        if (!cancelled) {
-          setKeymap(null);
-          setError(`读取或解析「${filePath}」失败：${detail}`);
-          setLoading(false);
-        }
-      }
+  const loadFile = useCallback(async () => {
+    const abstractFile = app.vault.getAbstractFileByPath(filePath);
+    if (!(abstractFile instanceof TFile)) {
+      setKeymap(null);
+      setError(
+        `找不到引用的快捷键文件：${filePath}（请确认路径相对于仓库根目录且文件存在）`,
+      );
+      setLoading(false);
+      return;
     }
 
+    try {
+      const raw = await app.vault.read(abstractFile);
+      const parsed = parseKeymapJson(raw);
+      setKeymap(parsed);
+      setError(null);
+      setLoading(false);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setKeymap(null);
+      setError(`读取或解析「${filePath}」失败：${detail}`);
+      setLoading(false);
+    }
+  }, [app, filePath]);
+
+  useEffect(() => {
     void loadFile();
 
     const ref = app.vault.on("modify", (modified) => {
       if (modified instanceof TFile && modified.path === filePath) {
+        // 仅刷新后台 keymap 状态，不关闭/清空正在输入中的编辑弹窗
         void loadFile();
       }
     });
 
     return () => {
-      cancelled = true;
       app.vault.offref(ref);
     };
-  }, [app, filePath]);
+  }, [app, filePath, loadFile]);
+
+  const handleKeyClick = useCallback((ctx: StackedKeyClickContext) => {
+    setActiveEdit({
+      anchorEl: ctx.anchorEl,
+      layer: [...ctx.layer],
+      keyDef: ctx.keyDef,
+      baseBinding: ctx.binding ? structuredClone(ctx.binding) : undefined,
+    });
+  }, []);
+
+  const handleToggleComboMod = (mod: Modifier) => {
+    setComboDraft((prev) =>
+      prev.includes(mod)
+        ? prev.filter((item) => item !== mod)
+        : normalizeModifiers([...prev, mod]),
+    );
+  };
+
+  const handleConfirmAddLayer = () => {
+    const normalized = normalizeModifiers(comboDraft);
+    setExtraLayers((prev) => [...prev, normalized]);
+    setComboDraft([]);
+    setAddingCombo(false);
+  };
 
   if (loading) {
     return (
@@ -90,11 +130,125 @@ function ReferenceBlockView({
   }
 
   return (
-    <StackedKeymapView
-      keymap={keymap}
-      mode="reference"
-      filterLayer={filterLayer}
-    />
+    <>
+      <StackedKeymapView
+        keymap={keymap}
+        mode="reference"
+        filterLayer={filterLayer}
+        extraLayers={extraLayers}
+        onKeyClick={handleKeyClick}
+        headerActions={
+          filterLayer === undefined ? (
+            <button
+              type="button"
+              className="mkn-embed-btn"
+              onClick={() => setAddingCombo((prev) => !prev)}
+            >
+              <Plus size={12} aria-hidden="true" />
+              添加组合
+            </button>
+          ) : null
+        }
+      />
+
+      {addingCombo ? (
+        <div
+          className="mkn-embed-root"
+          style={{ marginTop: 6 }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="mkn-embed-add-layer-bar">
+            <span>选择修饰键组合：</span>
+            {MODIFIER_ORDER.map((mod) => {
+              const active = comboDraft.includes(mod);
+              return (
+                <button
+                  key={mod}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleToggleComboMod(mod)}
+                  className={`mkn-embed-mod-chip ${
+                    active ? "mkn-embed-mod-chip-active" : ""
+                  }`}
+                >
+                  {mod}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              className="mkn-embed-btn mkn-embed-btn-primary"
+              onClick={handleConfirmAddLayer}
+            >
+              添加空键盘
+            </button>
+            <button
+              type="button"
+              className="mkn-embed-btn"
+              onClick={() => {
+                setAddingCombo(false);
+                setComboDraft([]);
+              }}
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {activeEdit ? (
+        <KeyBindingPopover
+          key={`${activeEdit.layer.join("+")}::${activeEdit.keyDef.code}`}
+          anchorEl={activeEdit.anchorEl}
+          layer={activeEdit.layer}
+          keyDef={activeEdit.keyDef}
+          initialBinding={activeEdit.baseBinding}
+          isMobile={Platform.isMobile}
+          onClose={() => setActiveEdit(null)}
+          onDiscardAndRefresh={() => void loadFile()}
+          onSave={async (payload, options) => {
+            const { result, updatedKeymap } = await mutateVaultBinding(
+              app,
+              filePath,
+              {
+                mods: activeEdit.layer,
+                code: activeEdit.keyDef.code,
+                baseBinding: activeEdit.baseBinding,
+                next: {
+                  kind: "upsert",
+                  action: payload.action,
+                  category: payload.category,
+                  note: payload.note,
+                },
+                force: options.force,
+              },
+            );
+            if (result.ok && updatedKeymap) {
+              setKeymap(updatedKeymap);
+            }
+            return result;
+          }}
+          onDelete={async (options) => {
+            const { result, updatedKeymap } = await mutateVaultBinding(
+              app,
+              filePath,
+              {
+                mods: activeEdit.layer,
+                code: activeEdit.keyDef.code,
+                baseBinding: activeEdit.baseBinding,
+                next: { kind: "delete" },
+                force: options.force,
+              },
+            );
+            if (result.ok && updatedKeymap) {
+              setKeymap(updatedKeymap);
+            }
+            return result;
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 
