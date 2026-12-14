@@ -161,19 +161,44 @@ export async function renameSoftwareFile(
     `${dirPath}/${validation.fileName}.${source.file.extension}`,
   );
 
-  // 先通过 vault.process 更新 keymap.app，若原文件已损坏则拒绝改写
+  // 先做只读校验，确认原文件 JSON 未损坏，避免改写后再失败留下脏数据
+  try {
+    const raw = await app.vault.read(source.file);
+    parseKeymapJson(raw);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: `原文件校验失败，已中止重命名：${detail}` };
+  }
+
+  if (oldPath !== newPath && app.vault.getAbstractFileByPath(newPath)) {
+    return { ok: false, error: `目标文件「${newPath}」已存在，请更换名称` };
+  }
+
+  // 先执行文件重命名，成功后再更新文件内部 app 字段；若更新失败则回滚文件名
+  if (oldPath !== newPath) {
+    try {
+      await app.fileManager.renameFile(source.file, newPath);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      return { ok: false, error: `重命名文件失败：${detail}` };
+    }
+  }
+
   try {
     await app.vault.process(source.file, (latestRaw) => {
       const parsed = parseKeymapJson(latestRaw);
       return serializeKeymap({ ...parsed, app: validation.appName });
     });
   } catch (error) {
+    if (oldPath !== newPath) {
+      try {
+        await app.fileManager.renameFile(source.file, oldPath);
+      } catch {
+        // 尽力回滚文件名
+      }
+    }
     const detail = error instanceof Error ? error.message : String(error);
-    return { ok: false, error: `原文件校验失败，已中止重命名：${detail}` };
-  }
-
-  if (oldPath !== newPath) {
-    await app.fileManager.renameFile(source.file, newPath);
+    return { ok: false, error: `更新文件内容失败，已中止重命名：${detail}` };
   }
 
   let updatedNotes = 0;
@@ -181,17 +206,21 @@ export async function renameSoftwareFile(
     for (const notePath of options.referencingNotePaths) {
       const noteFile = app.vault.getAbstractFileByPath(notePath);
       if (!(noteFile instanceof TFile)) continue;
-      let changed = false;
-      await app.vault.process(noteFile, (markdown) => {
-        const res = rewriteCodeBlockFileReferences(markdown, oldPath, newPath);
-        if (res.replacedCount > 0) {
-          changed = true;
-          return res.content;
+      try {
+        let changed = false;
+        await app.vault.process(noteFile, (markdown) => {
+          const res = rewriteCodeBlockFileReferences(markdown, oldPath, newPath);
+          if (res.replacedCount > 0) {
+            changed = true;
+            return res.content;
+          }
+          return markdown;
+        });
+        if (changed) {
+          updatedNotes += 1;
         }
-        return markdown;
-      });
-      if (changed) {
-        updatedNotes += 1;
+      } catch {
+        // 单篇笔记更新失败不中断其余笔记同步
       }
     }
   }

@@ -3,6 +3,8 @@ export {
   type AppShellProps,
   type AppViewTab,
   type ResolveObsidianPathResult,
+  type SaveToVaultOptions,
+  type SaveToVaultResult,
 } from "./components/AppShell.js";
 export {
   TopBar,

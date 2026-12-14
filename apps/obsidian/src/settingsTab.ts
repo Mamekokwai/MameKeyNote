@@ -1,10 +1,29 @@
-import { PluginSettingTab, Setting, Notice, type App, type Plugin } from "obsidian";
+import {
+  normalizePath,
+  Notice,
+  PluginSettingTab,
+  Setting,
+  type App,
+  type Plugin,
+} from "obsidian";
+import { DEFAULT_DEVICE_SETTINGS } from "@mamekeynote/ui";
 import {
   getObsidianDeviceSettings,
   resetObsidianDeviceSettings,
   updateObsidianDeviceSettings,
 } from "./deviceSettingsStore.js";
 import { ensureDataDirExists } from "./vaultManager.js";
+
+function normalizeSettingDataDir(raw: string): string {
+  const cleaned = raw.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+  if (!cleaned) {
+    return DEFAULT_DEVICE_SETTINGS.dataDir;
+  }
+  const normalized = normalizePath(cleaned);
+  return !normalized || normalized === "." || normalized === "/"
+    ? DEFAULT_DEVICE_SETTINGS.dataDir
+    : normalized;
+}
 
 export class MameKeyNoteSettingTab extends PluginSettingTab {
   private readonly onOpenManager: () => void;
@@ -29,21 +48,23 @@ export class MameKeyNoteSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("快捷键数据目录")
       .setDesc(
-        "相对于当前 Obsidian 仓库根目录的文件夹路径（例如 MameKeyNote 或 _数据库）。layouts 子目录仅用于存放自定义配列，不会计入软件列表。",
+        "相对于当前 Obsidian 仓库根目录的文件夹路径（例如 MameKeyNote 或 _数据库；清空时自动回退默认 MameKeyNote）。layouts 子目录仅用于存放自定义配列，不会计入软件列表。",
       )
       .addText((text) => {
         text
-          .setPlaceholder("MameKeyNote")
+          .setPlaceholder(DEFAULT_DEVICE_SETTINGS.dataDir)
           .setValue(settings.dataDir)
           .onChange((value) => {
-            const cleaned = value
-              .trim()
-              .replace(/\\/g, "/")
-              .replace(/^\/+|\/+$/g, "");
-            if (cleaned) {
-              updateObsidianDeviceSettings(this.app, { dataDir: cleaned });
-            }
+            const nextDir = normalizeSettingDataDir(value);
+            updateObsidianDeviceSettings(this.app, { dataDir: nextDir });
           });
+        text.inputEl.addEventListener("blur", () => {
+          const nextDir = normalizeSettingDataDir(text.getValue());
+          updateObsidianDeviceSettings(this.app, { dataDir: nextDir });
+          if (text.getValue() !== nextDir) {
+            text.setValue(nextDir);
+          }
+        });
       })
       .addButton((btn) => {
         btn.setButtonText("创建/检查目录").onClick(async () => {

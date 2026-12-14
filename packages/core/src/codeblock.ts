@@ -262,34 +262,82 @@ interface CodeBlockRange {
   readonly openLineIdx: number;
   readonly closeLineIdx: number;
   readonly bodyLines: readonly string[];
+  readonly quotePrefix: string;
+}
+
+function stripQuotePrefix(line: string, quotePrefix: string): string {
+  if (!quotePrefix) return line;
+  if (line.startsWith(quotePrefix)) {
+    return line.slice(quotePrefix.length);
+  }
+  // 容忍 callout 内省略末尾空格的 `>` 行
+  const trimmedPrefix = quotePrefix.trimEnd();
+  if (trimmedPrefix && line.startsWith(trimmedPrefix)) {
+    return line.slice(trimmedPrefix.length).replace(/^\s?/, "");
+  }
+  return line;
 }
 
 function findMameHotkeyBlocks(lines: readonly string[]): CodeBlockRange[] {
   const ranges: CodeBlockRange[] = [];
   let i = 0;
+
   while (i < lines.length) {
     const line = lines[i] ?? "";
-    const openMatch = line.match(/^(\s*)(`{3,})\s*mamehotkey\s*$/i);
-    if (openMatch) {
-      const fenceLen = openMatch[2]!.length;
-      let j = i + 1;
-      while (j < lines.length) {
-        const closeLine = lines[j] ?? "";
-        const closeMatch = closeLine.match(/^\s*(`{3,})\s*$/);
-        if (closeMatch && closeMatch[1]!.length >= fenceLen) {
-          ranges.push({
-            openLineIdx: i,
-            closeLineIdx: j,
-            bodyLines: lines.slice(i + 1, j),
-          });
-          i = j;
-          break;
-        }
-        j += 1;
+    const openMatch = line.match(/^(\s*(?:>\s*)*)(`{3,}|~{3,})([^\r\n]*)$/);
+    if (!openMatch) {
+      i += 1;
+      continue;
+    }
+
+    const quotePrefix = openMatch[1] ?? "";
+    const fence = openMatch[2]!;
+    const fenceChar = fence[0]!;
+    const fenceLen = fence.length;
+    const info = (openMatch[3] ?? "").trim();
+
+    // 围栏信息字符串若在反引号围栏中包含反引号，按 CommonMark 不视为合法围栏开启
+    if (fenceChar === "`" && info.includes("`")) {
+      i += 1;
+      continue;
+    }
+
+    const isMameHotkey = /^mamehotkey$/i.test(info);
+    let closeIdx = -1;
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const candidate = stripQuotePrefix(lines[j] ?? "", quotePrefix);
+      const closeMatch = candidate.match(/^\s*(`{3,}|~{3,})\s*$/);
+      if (
+        closeMatch &&
+        closeMatch[1]![0] === fenceChar &&
+        closeMatch[1]!.length >= fenceLen
+      ) {
+        closeIdx = j;
+        break;
       }
     }
-    i += 1;
+
+    if (closeIdx === -1) {
+      // 未闭合的外层代码块延续至文末，跳过其内部所有行（避免误扫示例块）
+      break;
+    }
+
+    if (isMameHotkey) {
+      const bodyLines = lines
+        .slice(i + 1, closeIdx)
+        .map((raw) => stripQuotePrefix(raw, quotePrefix));
+      ranges.push({
+        openLineIdx: i,
+        closeLineIdx: closeIdx,
+        bodyLines,
+        quotePrefix,
+      });
+    }
+
+    // 无论是否为 mamehotkey，都直接跳到闭合行之后（自动跳过 ````markdown 等外层示例块）
+    i = closeIdx + 1;
   }
+
   return ranges;
 }
 
@@ -367,7 +415,9 @@ export function rewriteCodeBlockFileReferences(
 
     for (let idx = block.openLineIdx + 1; idx < block.closeLineIdx; idx += 1) {
       const current = lines[idx] ?? "";
-      const fileLineMatch = current.match(/^(\s*file\s*:\s*)(.*)$/i);
+      const fileLineMatch = current.match(
+        /^(\s*(?:>\s*)*\s*file\s*:\s*)(.*)$/i,
+      );
       if (fileLineMatch) {
         lines[idx] = `${fileLineMatch[1]}${normalizedNew}`;
         replacedCount += 1;

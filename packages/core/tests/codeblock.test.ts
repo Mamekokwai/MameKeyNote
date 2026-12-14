@@ -146,4 +146,47 @@ describe("codeblock parse & generate", () => {
       "正文里的 file: 快捷键/SolidCraft.json 不应被修改。",
     );
   });
+
+  it("ignores nested markdown examples and supports tilde fences and callout quotes", () => {
+    const doc = [
+      "````markdown",
+      "```mamehotkey",
+      "file: 快捷键/SolidCraft.json",
+      "```",
+      "````",
+      "",
+      "~~~mamehotkey",
+      "file: 快捷键/SolidCraft.json",
+      "~~~",
+      "",
+      "> [!tip] 常用快捷键",
+      "> ```mamehotkey",
+      "> file: 快捷键/SolidCraft.json",
+      "> layer: Shift",
+      "> ```",
+    ].join("\n");
+
+    const refs = findReferencingNotes("快捷键/SolidCraft.json", [
+      { path: "教程.md", content: doc },
+    ]);
+    expect(refs).toEqual(["教程.md"]);
+
+    const rewritten = rewriteCodeBlockFileReferences(
+      doc,
+      "快捷键/SolidCraft.json",
+      "快捷键/SolidWorks.json",
+    );
+    expect(rewritten.replacedCount).toBe(2);
+    // 嵌套在 ````markdown 示例块里的保持原样
+    expect(rewritten.content).toContain(
+      "````markdown\n```mamehotkey\nfile: 快捷键/SolidCraft.json\n```\n````",
+    );
+    // ~~~ 围栏和 > callout 内的均被正确更新
+    expect(rewritten.content).toContain(
+      "~~~mamehotkey\nfile: 快捷键/SolidWorks.json\n~~~",
+    );
+    expect(rewritten.content).toContain(
+      "> ```mamehotkey\n> file: 快捷键/SolidWorks.json\n> layer: Shift\n> ```",
+    );
+  });
 });

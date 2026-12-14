@@ -74,15 +74,33 @@ export function ReferenceBlockView({
   useEffect(() => {
     void loadFile();
 
-    const ref = app.vault.on("modify", (modified) => {
+    const modifyRef = app.vault.on("modify", (modified) => {
       if (modified instanceof TFile && modified.path === filePath) {
         // 仅刷新后台 keymap 状态，不关闭/清空正在输入中的编辑弹窗
         void loadFile();
       }
     });
 
+    const deleteRef = app.vault.on("delete", (deleted) => {
+      if (deleted.path === filePath) {
+        setActiveEdit(null);
+        void loadFile();
+      }
+    });
+
+    const renameRef = app.vault.on("rename", (renamed, oldPath) => {
+      if (oldPath === filePath || renamed.path === filePath) {
+        if (oldPath === filePath && renamed.path !== filePath) {
+          setActiveEdit(null);
+        }
+        void loadFile();
+      }
+    });
+
     return () => {
-      app.vault.offref(ref);
+      app.vault.offref(modifyRef);
+      app.vault.offref(deleteRef);
+      app.vault.offref(renameRef);
     };
   }, [app, filePath, loadFile]);
 

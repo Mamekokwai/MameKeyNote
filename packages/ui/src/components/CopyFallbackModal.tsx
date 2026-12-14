@@ -4,9 +4,11 @@ import { QuietButton } from "../shared/index.js";
 export interface CopyFallbackModalProps {
   readonly reason: string;
   readonly busy?: boolean;
+  readonly conflictDir?: string | null;
   readonly canPickVaultDir: boolean;
   readonly canExportFile: boolean;
   readonly onPickVaultDir: () => void;
+  readonly onResolveVaultConflict?: (policy: "overwrite" | "rename") => void;
   readonly onCopyInline: () => void;
   readonly onExportFile: () => void;
   readonly onClose: () => void;
@@ -15,9 +17,11 @@ export interface CopyFallbackModalProps {
 export function CopyFallbackModal({
   reason,
   busy = false,
+  conflictDir = null,
   canPickVaultDir,
   canExportFile,
   onPickVaultDir,
+  onResolveVaultConflict,
   onCopyInline,
   onExportFile,
   onClose,
@@ -54,6 +58,42 @@ export function CopyFallbackModal({
             <X size={15} />
           </button>
         </div>
+
+        {conflictDir && onResolveVaultConflict ? (
+          <div
+            role="alert"
+            className="qp-subpanel-inset flex flex-col gap-2"
+            style={{
+              borderColor: "var(--qp-status-warning-fg)",
+              backgroundColor: "var(--qp-status-warning-bg)",
+            }}
+          >
+            <div
+              className="text-xs font-medium"
+              style={{ color: "var(--qp-status-warning-fg)" }}
+            >
+              所选目录中已存在同名文件，请选择处理方式（不会静默覆盖）：
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <QuietButton
+                size="sm"
+                variant="primary"
+                disabled={busy}
+                onClick={() => onResolveVaultConflict("rename")}
+              >
+                自动重命名副本
+              </QuietButton>
+              <QuietButton
+                size="sm"
+                variant="danger"
+                disabled={busy}
+                onClick={() => onResolveVaultConflict("overwrite")}
+              >
+                覆盖已有文件
+              </QuietButton>
+            </div>
+          </div>
+        ) : null}
 
         <div className="flex flex-col gap-2">
           {canPickVaultDir ? (

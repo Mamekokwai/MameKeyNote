@@ -154,41 +154,54 @@ export class InsertCodeBlockModal extends Modal {
       text: "插入代码块",
       cls: "mod-cta",
     });
+    let insertBusy = false;
     insertBtn.disabled = !this.selectedPath;
     insertBtn.addEventListener("click", async () => {
+      if (insertBusy) return;
       const target = files.find((f) => f.path === this.selectedPath);
       if (!target) return;
 
-      const layerOption = this.filterEnabled ? this.filterMods : undefined;
-      let blockText: string;
-      if (this.mode === "reference") {
-        blockText = generateReferenceCodeBlock({
-          file: target.path,
-          layer: layerOption,
-        });
-      } else {
-        try {
+      insertBusy = true;
+      insertBtn.disabled = true;
+      try {
+        const layerOption = this.filterEnabled ? this.filterMods : undefined;
+        let blockText: string;
+        if (this.mode === "reference") {
+          blockText = generateReferenceCodeBlock({
+            file: target.path,
+            layer: layerOption,
+          });
+        } else {
           const raw = await this.app.vault.read(target.file);
           const keymap = parseKeymapJson(raw);
           blockText = generateInlineCodeBlock(keymap, { layer: layerOption });
-        } catch (error) {
-          const detail = error instanceof Error ? error.message : String(error);
-          new Notice(`读取软件文件失败：${detail}`);
-          return;
         }
-      }
 
-      const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
-      if (activeView?.editor) {
-        activeView.editor.replaceSelection(`${blockText}\n`);
-        new Notice(`已插入「${target.stem}」快捷键代码块`);
-      } else if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(blockText);
-        new Notice("当前未聚焦笔记编辑器，已将代码块复制到剪贴板");
-      } else {
-        new Notice("请先打开并聚焦一篇 Markdown 笔记再插入代码块");
+        const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+        if (
+          activeView &&
+          activeView.getMode() === "source" &&
+          activeView.editor
+        ) {
+          activeView.editor.replaceSelection(`${blockText}\n`);
+          new Notice(`已插入「${target.stem}」快捷键代码块`);
+        } else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(blockText);
+          new Notice(
+            activeView
+              ? "当前处于阅读视图，已将代码块复制到剪贴板，请切换到编辑模式后粘贴"
+              : "当前未聚焦笔记编辑器，已将代码块复制到剪贴板",
+          );
+        } else {
+          new Notice("请先打开并切换到 Markdown 编辑视图再插入代码块");
+        }
+        this.close();
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        new Notice(`插入快捷键代码块失败：${detail}`);
+        insertBusy = false;
+        insertBtn.disabled = !this.selectedPath;
       }
-      this.close();
     });
   }
 }
@@ -238,16 +251,30 @@ class QuickCreateSoftwareModal extends Modal {
       cls: "mod-cta",
     });
 
+    let busy = false;
     const submit = async () => {
+      if (busy) return;
+      busy = true;
+      confirmBtn.disabled = true;
+      input.disabled = true;
       errEl.setText("");
-      const res = await createSoftwareFile(this.app, this.dataDir, input.value);
-      if (!res.ok) {
-        errEl.setText(res.error);
-        return;
+      try {
+        const res = await createSoftwareFile(this.app, this.dataDir, input.value);
+        if (!res.ok) {
+          errEl.setText(res.error);
+          return;
+        }
+        new Notice(`已新建软件文件：${res.entry.path}`);
+        this.onCreated(res.entry);
+        this.close();
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        errEl.setText(`创建软件文件失败：${detail}`);
+      } finally {
+        busy = false;
+        confirmBtn.disabled = false;
+        input.disabled = false;
       }
-      new Notice(`已新建软件文件：${res.entry.path}`);
-      this.onCreated(res.entry);
-      this.close();
     };
 
     confirmBtn.addEventListener("click", () => void submit());
@@ -345,33 +372,47 @@ class RenameSoftwareConfirmModal extends Modal {
       this.close();
     });
 
+    let renameBusy = false;
     const okBtn = footer.createEl("button", {
       text: "确认重命名",
       cls: "mod-cta",
     });
     okBtn.addEventListener("click", async () => {
+      if (renameBusy) return;
+      renameBusy = true;
+      okBtn.disabled = true;
+      input.disabled = true;
       errEl.setText("");
-      const res = await renameSoftwareFile(
-        this.app,
-        this.dataDir,
-        this.entry,
-        input.value,
-        {
-          updateReferences: updateRefs,
-          referencingNotePaths: affectedNotes,
-        },
-      );
-      if (!res.ok) {
-        errEl.setText(res.error);
-        return;
+      try {
+        const res = await renameSoftwareFile(
+          this.app,
+          this.dataDir,
+          this.entry,
+          input.value,
+          {
+            updateReferences: updateRefs,
+            referencingNotePaths: affectedNotes,
+          },
+        );
+        if (!res.ok) {
+          errEl.setText(res.error);
+          return;
+        }
+        new Notice(
+          res.updatedNotes > 0
+            ? `已重命名为 ${res.newPath}，并同步更新 ${res.updatedNotes} 篇笔记引用`
+            : `已重命名为 ${res.newPath}`,
+        );
+        this.onRenamed(res.newPath);
+        this.close();
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        errEl.setText(`重命名失败：${detail}`);
+      } finally {
+        renameBusy = false;
+        okBtn.disabled = false;
+        input.disabled = false;
       }
-      new Notice(
-        res.updatedNotes > 0
-          ? `已重命名为 ${res.newPath}，并同步更新 ${res.updatedNotes} 篇笔记引用`
-          : `已重命名为 ${res.newPath}`,
-      );
-      this.onRenamed(res.newPath);
-      this.close();
     });
 
     window.setTimeout(() => input.focus(), 10);
@@ -435,15 +476,26 @@ class TrashSoftwareConfirmModal extends Modal {
       this.close();
     });
 
+    let delBusy = false;
     const delBtn = footer.createEl("button", {
       text: "移入回收站",
       cls: "mod-warning",
     });
     delBtn.addEventListener("click", async () => {
-      await trashSoftwareFile(this.app, this.entry.file);
-      new Notice(`已将「${this.entry.stem}」移入回收站`);
-      this.onTrashed();
-      this.close();
+      if (delBusy) return;
+      delBusy = true;
+      delBtn.disabled = true;
+      try {
+        await trashSoftwareFile(this.app, this.entry.file);
+        new Notice(`已将「${this.entry.stem}」移入回收站`);
+        this.onTrashed();
+        this.close();
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        new Notice(`移入回收站失败：${detail}`);
+        delBusy = false;
+        delBtn.disabled = false;
+      }
     });
   }
 }
@@ -552,9 +604,13 @@ export class SoftwareManagerModal extends Modal {
           ).open();
         });
 
-      actions
-        .createEl("button", { text: "复制" })
-        .addEventListener("click", async () => {
+      const dupBtn = actions.createEl("button", { text: "复制" });
+      let dupBusy = false;
+      dupBtn.addEventListener("click", async () => {
+        if (dupBusy) return;
+        dupBusy = true;
+        dupBtn.disabled = true;
+        try {
           const res = await duplicateSoftwareFile(
             this.app,
             dataDir,
@@ -567,7 +623,14 @@ export class SoftwareManagerModal extends Modal {
           new Notice(`已复制为：${res.entry.stem}`);
           this.selectedPath = res.entry.path;
           this.renderManager();
-        });
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          new Notice(`复制软件失败：${detail}`);
+        } finally {
+          dupBusy = false;
+          dupBtn.disabled = false;
+        }
+      });
 
       actions
         .createEl("button", { text: "删除", cls: "mod-warning" })

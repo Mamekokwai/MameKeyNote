@@ -27,6 +27,7 @@ struct ObsidianPathPayload {
     ok: bool,
     relative_path: Option<String>,
     reason: Option<String>,
+    conflict: bool,
 }
 
 fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -113,9 +114,27 @@ fn validate_safe_stem(name: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+fn is_keymap_extension(ext: &str) -> bool {
+    ext.eq_ignore_ascii_case("json") || ext.eq_ignore_ascii_case("mamekey")
+}
+
 fn keymap_file_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     let stem = validate_safe_stem(name)?;
     Ok(dir.join(format!("{stem}.json")))
+}
+
+/// 解析已存在的快捷键文件路径（优先 .json，兼容 .mamekey；均不存在时默认返回 .json）。
+fn resolve_existing_keymap_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    let stem = validate_safe_stem(name)?;
+    let json_path = dir.join(format!("{stem}.json"));
+    if json_path.exists() {
+        return Ok(json_path);
+    }
+    let mamekey_path = dir.join(format!("{stem}.mamekey"));
+    if mamekey_path.exists() {
+        return Ok(mamekey_path);
+    }
+    Ok(json_path)
 }
 
 /// 基于文件内容字节生成确定性指纹（双 64-bit 哈希 + 字节长度），避免依赖文件系统 mtime 精度。
@@ -211,11 +230,11 @@ fn list_keymaps(app: AppHandle) -> Result<Vec<String>, String> {
             if !path.is_file() {
                 return None;
             }
-            let is_json = path
+            let is_supported = path
                 .extension()
                 .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
-            if !is_json {
+                .is_some_and(is_keymap_extension);
+            if !is_supported {
                 return None;
             }
             path.file_stem()
@@ -225,13 +244,14 @@ fn list_keymaps(app: AppHandle) -> Result<Vec<String>, String> {
         .collect();
 
     names.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
+    names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     Ok(names)
 }
 
 #[tauri::command]
 fn load_keymap(app: AppHandle, name: String) -> Result<LoadedKeymapPayload, String> {
     let (dir, _) = resolve_data_dir(&app)?;
-    let path = keymap_file_path(&dir, &name)?;
+    let path = resolve_existing_keymap_path(&dir, &name)?;
     let bytes = fs::read(&path).map_err(|e| format!("无法读取文件 {}：{e}", path.display()))?;
     let fingerprint = compute_fingerprint(&bytes);
     let raw = String::from_utf8(bytes)
@@ -248,7 +268,7 @@ fn save_keymap(
     force: bool,
 ) -> Result<String, String> {
     let (dir, _) = resolve_data_dir(&app)?;
-    let path = keymap_file_path(&dir, &name)?;
+    let path = resolve_existing_keymap_path(&dir, &name)?;
 
     if !force && path.exists() {
         let current_bytes =
@@ -272,7 +292,7 @@ fn save_keymap(
 #[tauri::command]
 fn delete_keymap(app: AppHandle, name: String) -> Result<(), String> {
     let (dir, _) = resolve_data_dir(&app)?;
-    let path = keymap_file_path(&dir, &name)?;
+    let path = resolve_existing_keymap_path(&dir, &name)?;
     if path.exists() {
         trash::delete(&path).map_err(|e| format!("移入回收站失败：{e}"))?;
     }
@@ -287,8 +307,14 @@ fn rename_keymap(
     content: String,
 ) -> Result<String, String> {
     let (dir, _) = resolve_data_dir(&app)?;
-    let old_path = keymap_file_path(&dir, &old_name)?;
-    let new_path = keymap_file_path(&dir, &new_name)?;
+    let old_path = resolve_existing_keymap_path(&dir, &old_name)?;
+    let ext = old_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .filter(|e| is_keymap_extension(e))
+        .unwrap_or("json");
+    let new_stem = validate_safe_stem(&new_name)?;
+    let new_path = dir.join(format!("{new_stem}.{ext}"));
 
     let same_ignore_case = old_name.eq_ignore_ascii_case(&new_name);
     if !same_ignore_case && new_path.exists() {
@@ -314,7 +340,7 @@ fn resolve_obsidian_relative_path(
     name: String,
 ) -> Result<ObsidianPathPayload, String> {
     let (dir, _) = resolve_data_dir(&app)?;
-    let target = keymap_file_path(&dir, &name)?;
+    let target = resolve_existing_keymap_path(&dir, &name)?;
 
     let mut current: Option<&Path> = Some(dir.as_path());
     while let Some(ancestor) = current {
@@ -331,6 +357,7 @@ fn resolve_obsidian_relative_path(
                 ok: true,
                 relative_path: Some(posix),
                 reason: None,
+                conflict: false,
             });
         }
         current = ancestor.parent();
@@ -343,6 +370,7 @@ fn resolve_obsidian_relative_path(
             "当前数据目录（{}）及其上级目录中未找到 .obsidian 文件夹。",
             dir.display()
         )),
+        conflict: false,
     })
 }
 
@@ -355,19 +383,67 @@ fn export_keymap_to_path(target_path: String, content: String) -> Result<(), Str
     atomic_write(Path::new(trimmed), content.as_bytes())
 }
 
+fn resolve_non_conflicting_json_path(dir: &Path, stem: &str) -> PathBuf {
+    let base = dir.join(format!("{stem}.json"));
+    if !base.exists() {
+        return base;
+    }
+    for idx in 2..=9999 {
+        let candidate = dir.join(format!("{stem} ({idx}).json"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    dir.join(format!("{stem}-{nanos}.json"))
+}
+
 #[tauri::command]
 fn save_keymap_to_vault_dir(
     dir_path: String,
     name: String,
     content: String,
+    conflict_policy: Option<String>,
 ) -> Result<ObsidianPathPayload, String> {
     let dir = PathBuf::from(dir_path.trim());
     fs::create_dir_all(&dir).map_err(|e| format!("无法访问所选目录：{e}"))?;
-    let target = keymap_file_path(&dir, &name)?;
+    let stem = validate_safe_stem(&name)?;
+    let initial_target = keymap_file_path(&dir, &stem)?;
 
     let mut current: Option<&Path> = Some(dir.as_path());
     while let Some(ancestor) = current {
         if ancestor.join(".obsidian").is_dir() {
+            let policy = conflict_policy.as_deref().unwrap_or("check");
+            let target = if initial_target.exists() {
+                match policy {
+                    "overwrite" => initial_target,
+                    "rename" => resolve_non_conflicting_json_path(&dir, &stem),
+                    _ => {
+                        let rel = initial_target
+                            .strip_prefix(ancestor)
+                            .map_err(|e| format!("计算仓库相对路径失败：{e}"))?;
+                        let posix = rel
+                            .components()
+                            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                            .collect::<Vec<_>>()
+                            .join("/");
+                        return Ok(ObsidianPathPayload {
+                            ok: false,
+                            relative_path: Some(posix),
+                            reason: Some(format!(
+                                "目标目录已存在同名文件「{stem}.json」，请选择覆盖或自动重命名副本。"
+                            )),
+                            conflict: true,
+                        });
+                    }
+                }
+            } else {
+                initial_target
+            };
+
             atomic_write(&target, content.as_bytes())?;
             let rel = target
                 .strip_prefix(ancestor)
@@ -381,6 +457,7 @@ fn save_keymap_to_vault_dir(
                 ok: true,
                 relative_path: Some(posix),
                 reason: None,
+                conflict: false,
             });
         }
         current = ancestor.parent();
@@ -393,6 +470,7 @@ fn save_keymap_to_vault_dir(
             "所选目录（{}）及其上级目录中不包含 .obsidian 文件夹，请重新选择 Obsidian 仓库内的文件夹。",
             dir.display()
         )),
+        conflict: false,
     })
 }
 

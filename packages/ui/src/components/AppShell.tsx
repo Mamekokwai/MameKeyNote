@@ -56,6 +56,19 @@ export type ResolveObsidianPathResult =
   | { readonly ok: true; readonly relativePath: string }
   | { readonly ok: false; readonly reason: string };
 
+export interface SaveToVaultOptions {
+  readonly dirPath?: string;
+  readonly conflictPolicy?: "check" | "overwrite" | "rename";
+}
+
+export type SaveToVaultResult =
+  | { readonly ok: true; readonly relativePath: string }
+  | {
+      readonly ok: false;
+      readonly reason: string;
+      readonly conflictDir?: string;
+    };
+
 export interface AppShellProps {
   storage: Storage;
   autoSaveDelayMs?: number;
@@ -67,7 +80,8 @@ export interface AppShellProps {
   saveToPickedVaultDir?: (
     fileName: string,
     keymap: Keymap,
-  ) => Promise<ResolveObsidianPathResult | null>;
+    options?: SaveToVaultOptions,
+  ) => Promise<SaveToVaultResult | null>;
   /** 桌面端专有能力：导出当前软件 JSON 到任意位置 */
   exportKeymapToFile?: (
     fileName: string,
@@ -134,6 +148,7 @@ export function AppShell({
     reason: string;
     currentLayerOnly: boolean;
     busy: boolean;
+    conflictDir?: string | null;
   } | null>(null);
 
   const pendingSaveRef = useRef<PendingSave | null>(null);
@@ -1143,6 +1158,7 @@ export function AppShell({
         <CopyFallbackModal
           reason={copyFallback.reason}
           busy={copyFallback.busy}
+          conflictDir={copyFallback.conflictDir ?? null}
           canPickVaultDir={Boolean(saveToPickedVaultDir)}
           canExportFile={Boolean(exportKeymapToFile)}
           onClose={() => setCopyFallback(null)}
@@ -1154,8 +1170,12 @@ export function AppShell({
           onPickVaultDir={() => {
             if (!saveToPickedVaultDir) return;
             const layerOnly = copyFallback.currentLayerOnly;
-            setCopyFallback((prev) => (prev ? { ...prev, busy: true } : null));
-            void saveToPickedVaultDir(currentAppFile, keymap)
+            setCopyFallback((prev) =>
+              prev ? { ...prev, busy: true, conflictDir: null } : null,
+            );
+            void saveToPickedVaultDir(currentAppFile, keymap, {
+              conflictPolicy: "check",
+            })
               .then(async (res) => {
                 if (!res) {
                   setCopyFallback((prev) =>
@@ -1168,6 +1188,53 @@ export function AppShell({
                     reason: res.reason,
                     currentLayerOnly: layerOnly,
                     busy: false,
+                    conflictDir: res.conflictDir ?? null,
+                  });
+                  return;
+                }
+                const block = generateReferenceCodeBlock({
+                  file: res.relativePath,
+                  layer: layerOnly ? activeMods : undefined,
+                });
+                await writeClipboardText(block);
+                setCopyFallback(null);
+                setCopyNotice({
+                  tone: "ready",
+                  message: `已保存至仓库并复制引用代码块（${res.relativePath}）`,
+                });
+              })
+              .catch((error) => {
+                const detail =
+                  error instanceof Error ? error.message : String(error);
+                setCopyFallback(null);
+                setCopyNotice({
+                  tone: "danger",
+                  message: `保存至仓库失败：${detail}`,
+                });
+              });
+          }}
+          onResolveVaultConflict={(policy) => {
+            if (!saveToPickedVaultDir || !copyFallback.conflictDir) return;
+            const layerOnly = copyFallback.currentLayerOnly;
+            const dirPath = copyFallback.conflictDir;
+            setCopyFallback((prev) => (prev ? { ...prev, busy: true } : null));
+            void saveToPickedVaultDir(currentAppFile, keymap, {
+              dirPath,
+              conflictPolicy: policy,
+            })
+              .then(async (res) => {
+                if (!res) {
+                  setCopyFallback((prev) =>
+                    prev ? { ...prev, busy: false } : null,
+                  );
+                  return;
+                }
+                if (!res.ok) {
+                  setCopyFallback({
+                    reason: res.reason,
+                    currentLayerOnly: layerOnly,
+                    busy: false,
+                    conflictDir: res.conflictDir ?? null,
                   });
                   return;
                 }
@@ -1197,13 +1264,18 @@ export function AppShell({
             setCopyFallback((prev) => (prev ? { ...prev, busy: true } : null));
             void exportKeymapToFile(currentAppFile, keymap)
               .then((savedPath) => {
-                setCopyFallback(null);
-                if (savedPath) {
-                  setCopyNotice({
-                    tone: "ready",
-                    message: `已导出快捷键文件至：${savedPath}`,
-                  });
+                if (!savedPath) {
+                  // 用户取消原生保存框时保持弹窗打开，与选择目录体验一致
+                  setCopyFallback((prev) =>
+                    prev ? { ...prev, busy: false } : null,
+                  );
+                  return;
                 }
+                setCopyFallback(null);
+                setCopyNotice({
+                  tone: "ready",
+                  message: `已导出快捷键文件至：${savedPath}`,
+                });
               })
               .catch((error) => {
                 const detail =

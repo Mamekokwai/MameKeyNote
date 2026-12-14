@@ -1,13 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { serializeKeymap, type Keymap } from "@mamekeynote/core";
-import type { ResolveObsidianPathResult } from "@mamekeynote/ui";
+import type {
+  ResolveObsidianPathResult,
+  SaveToVaultOptions,
+  SaveToVaultResult,
+} from "@mamekeynote/ui";
 import { isTauriRuntime } from "./tauriStorage.js";
 
 interface ObsidianPathPayload {
   ok: boolean;
   relativePath: string | null;
   reason: string | null;
+  conflict?: boolean;
 }
 
 /**
@@ -44,29 +49,44 @@ export async function resolveObsidianPathDesktop(
 export async function saveToPickedVaultDirDesktop(
   fileName: string,
   keymap: Keymap,
-): Promise<ResolveObsidianPathResult | null> {
+  options?: SaveToVaultOptions,
+): Promise<SaveToVaultResult | null> {
   if (!isTauriRuntime()) {
     return {
       ok: false,
       reason: "浏览器预览模式不支持选择本地目录",
     };
   }
-  const chosen = await open({
-    directory: true,
-    multiple: false,
-    title: "选择 Obsidian 仓库内的保存目录",
-  });
-  if (typeof chosen !== "string" || chosen.trim().length === 0) {
-    return null;
+  let targetDir = options?.dirPath;
+  if (!targetDir) {
+    const chosen = await open({
+      directory: true,
+      multiple: false,
+      title: "选择 Obsidian 仓库内的保存目录",
+    });
+    if (typeof chosen !== "string" || chosen.trim().length === 0) {
+      return null;
+    }
+    targetDir = chosen;
   }
   const content = serializeKeymap(keymap);
   const payload = await invoke<ObsidianPathPayload>("save_keymap_to_vault_dir", {
-    dirPath: chosen,
+    dirPath: targetDir,
     name: fileName,
     content,
+    conflictPolicy: options?.conflictPolicy ?? "check",
   });
   if (payload.ok && payload.relativePath) {
     return { ok: true, relativePath: payload.relativePath };
+  }
+  if (payload.conflict) {
+    return {
+      ok: false,
+      reason:
+        payload.reason ??
+        `目标目录已存在同名文件「${fileName}.json」，请选择覆盖或自动重命名副本。`,
+      conflictDir: targetDir,
+    };
   }
   return {
     ok: false,
