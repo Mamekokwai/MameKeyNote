@@ -1,12 +1,12 @@
-import { useState, type FormEvent } from "react";
-import { FolderOpen, Plus, RotateCcw, X } from "lucide-react";
+import { useState, type FormEvent, type Ref } from "react";
+import { Plus, Search, X } from "lucide-react";
+import { formatShortcut, type SearchMatch } from "@mamekeynote/core";
 import {
   QuietBadge,
   QuietButton,
   QuietInput,
   QuietSelect,
   QuietTooltip,
-  type QuietBadgeTone,
 } from "../shared/index.js";
 
 export type SaveStatus =
@@ -21,60 +21,38 @@ export type SaveStatus =
 export interface TopBarProps {
   apps: readonly string[];
   currentAppFile: string | null;
-  saveStatus: SaveStatus;
-  dataDir: string | null;
-  canChooseDataDir: boolean;
-  canResetDataDir: boolean;
+  searchQuery: string;
+  searchMatches: readonly SearchMatch[];
+  searchDisabled?: boolean;
+  searchInputRef?: Ref<HTMLInputElement>;
   isCreating: boolean;
   onToggleCreating: (next: boolean) => void;
   onSelectApp: (fileName: string) => void;
   onCreateApp: (rawName: string) => Promise<string | null>;
-  onChooseDataDir: () => void;
-  onResetDataDir: () => void;
-}
-
-function getStatusBadge(status: SaveStatus): {
-  text: string;
-  tone: QuietBadgeTone;
-} {
-  switch (status) {
-    case "dirty":
-      return { text: "待保存...", tone: "warning" };
-    case "saving":
-      return { text: "保存中...", tone: "busy" };
-    case "saved":
-      return { text: "已保存", tone: "ready" };
-    case "error":
-      return { text: "写入失败", tone: "danger" };
-    case "conflict":
-      return { text: "检测到外部修改", tone: "warning" };
-    case "corrupted":
-      return { text: "文件损坏（只读保护）", tone: "danger" };
-    default:
-      return { text: "就绪", tone: "neutral" };
-  }
+  onSearchQueryChange: (nextQuery: string) => void;
+  onSelectSearchMatch: (match: SearchMatch) => void;
 }
 
 export function TopBar({
   apps,
   currentAppFile,
-  saveStatus,
-  dataDir,
-  canChooseDataDir,
-  canResetDataDir,
+  searchQuery,
+  searchMatches,
+  searchDisabled = false,
+  searchInputRef,
   isCreating,
   onToggleCreating,
   onSelectApp,
   onCreateApp,
-  onChooseDataDir,
-  onResetDataDir,
+  onSearchQueryChange,
+  onSelectSearchMatch,
 }: TopBarProps) {
   const [newAppName, setNewAppName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const badge = getStatusBadge(saveStatus);
   const appOptions = apps.map((appFile) => ({ value: appFile, label: appFile }));
+  const hasQuery = searchQuery.trim().length > 0;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -94,52 +72,73 @@ export function TopBar({
   }
 
   return (
-    <header className="qp-panel flex flex-col gap-2.5 px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <span className="qp-caption shrink-0">当前软件</span>
-          <QuietSelect
-            ariaLabel="选择软件"
-            value={currentAppFile ?? ""}
-            options={appOptions}
-            placeholder="暂无软件"
-            searchable
-            searchPlaceholder="筛选软件..."
-            onChange={(value) => {
-              if (value) onSelectApp(value);
-            }}
-            className="w-48"
+    <header className="flex shrink-0 flex-col gap-2">
+      {/* Single compact top row: App Select + Search Input + New App */}
+      <div className="flex items-center gap-2.5">
+        <QuietSelect
+          ariaLabel="选择软件"
+          value={currentAppFile ?? ""}
+          options={appOptions}
+          placeholder="暂无软件"
+          searchable
+          searchPlaceholder="筛选软件..."
+          onChange={(value) => {
+            if (value) onSelectApp(value);
+          }}
+          className="w-44 shrink-0"
+        />
+
+        <div className="relative min-w-0 flex-1">
+          <Search
+            size={15}
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 opacity-55"
+            aria-hidden="true"
           />
-
-          <QuietTooltip
-            label={isCreating ? "关闭新建表单" : "新建软件档案"}
-            actionId="app.newSoftware"
-          >
-            <QuietButton
-              variant={isCreating ? "secondary" : "primary"}
-              size="md"
-              icon={isCreating ? <X size={14} /> : <Plus size={14} />}
-              onClick={() => {
-                onToggleCreating(!isCreating);
-                setCreateError(null);
-              }}
+          <input
+            ref={searchInputRef}
+            type="search"
+            disabled={searchDisabled}
+            value={searchQuery}
+            onChange={(e) => onSearchQueryChange(e.target.value)}
+            placeholder="搜索操作名、分类或按键..."
+            aria-label="搜索快捷键"
+            className="qp-input qp-input-with-icon"
+          />
+          {hasQuery ? (
+            <button
+              type="button"
+              aria-label="清空搜索"
+              onClick={() => onSearchQueryChange("")}
+              className="qp-btn qp-btn-ghost absolute top-1/2 right-1.5 h-6 w-6 -translate-y-1/2 p-0"
             >
-              {isCreating ? "取消" : "新建软件"}
-            </QuietButton>
-          </QuietTooltip>
+              <X size={13} />
+            </button>
+          ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <QuietBadge data-testid="save-status" tone={badge.tone}>
-            {badge.text}
-          </QuietBadge>
-        </div>
+        <QuietTooltip
+          label={isCreating ? "关闭新建表单" : "新建软件档案"}
+          actionId="app.newSoftware"
+        >
+          <QuietButton
+            variant={isCreating ? "secondary" : "primary"}
+            size="md"
+            icon={isCreating ? <X size={14} /> : <Plus size={14} />}
+            onClick={() => {
+              onToggleCreating(!isCreating);
+              setCreateError(null);
+            }}
+          >
+            {isCreating ? "取消" : "新建软件"}
+          </QuietButton>
+        </QuietTooltip>
       </div>
 
+      {/* Inline New App Creation Form */}
       {isCreating ? (
         <form
           onSubmit={handleSubmit}
-          className="qp-subpanel-inset flex flex-wrap items-end gap-2"
+          className="qp-panel flex flex-wrap items-end gap-2 p-2.5"
         >
           <QuietInput
             autoFocus
@@ -150,7 +149,7 @@ export function TopBar({
             }}
             placeholder="输入软件名称（支持中文，如：剪映专业版）"
             aria-label="新软件名称"
-            className="min-w-[220px] flex-1"
+            className="min-w-[200px] flex-1"
           />
           <QuietButton type="submit" variant="primary" loading={isSubmitting}>
             确认创建
@@ -167,40 +166,55 @@ export function TopBar({
         </form>
       ) : null}
 
-      {dataDir !== null || canChooseDataDir ? (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs"
-          style={{ borderTop: "1px solid var(--qp-border-subtle)" }}
+      {/* Compact Cross-Layer Search Results Panel (only visible while searching) */}
+      {hasQuery ? (
+        <section
+          aria-label="软件内快捷键搜索结果"
+          className="qp-panel px-3 py-2.5"
         >
-          <div className="qp-caption min-w-0 truncate" title={dataDir ?? ""}>
-            数据目录：
-            <span data-testid="data-dir-path" className="qp-mono">
-              {dataDir ?? "默认应用数据目录"}
+          <div className="qp-caption mb-1.5 flex items-center justify-between">
+            <span>
+              找到 <strong className="qp-mono">{searchMatches.length}</strong>{" "}
+              个匹配项（点击跳转到对应修饰键层）
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {canChooseDataDir ? (
-              <QuietButton
-                size="sm"
-                variant="secondary"
-                icon={<FolderOpen size={13} />}
-                onClick={onChooseDataDir}
-              >
-                选择数据目录
-              </QuietButton>
-            ) : null}
-            {canResetDataDir ? (
-              <QuietButton
-                size="sm"
-                variant="ghost"
-                icon={<RotateCcw size={13} />}
-                onClick={onResetDataDir}
-              >
-                恢复默认目录
-              </QuietButton>
-            ) : null}
-          </div>
-        </div>
+          {searchMatches.length === 0 ? (
+            <div className="qp-caption py-1">当前软件内没有匹配的快捷键</div>
+          ) : (
+            <ul className="m-0 grid max-h-32 list-none grid-cols-1 gap-1.5 overflow-y-auto p-0 sm:grid-cols-2 lg:grid-cols-3">
+              {searchMatches.map((match) => (
+                <li
+                  key={`${match.layerKey}::${match.binding.code}`}
+                  className="min-w-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectSearchMatch(match)}
+                    className="qp-subpanel-inset flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className="truncate text-xs font-semibold"
+                        title={match.binding.action || "（未命名操作）"}
+                      >
+                        {match.binding.action || "（未命名操作）"}
+                      </div>
+                      <div className="qp-caption truncate">
+                        {formatShortcut(match.binding.mods, match.keyLabel)}
+                        {match.binding.category
+                          ? ` · ${match.binding.category}`
+                          : ""}
+                      </div>
+                    </div>
+                    <QuietBadge tone="busy" className="shrink-0">
+                      {match.layerLabel}
+                    </QuietBadge>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       ) : null}
     </header>
   );

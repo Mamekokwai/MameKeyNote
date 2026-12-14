@@ -48,17 +48,17 @@ export const THEME_PRESETS: Record<
 > = {
   light: {
     default: {
-      surface: "#fbfbfb",
-      ink: "#171717",
-      accent: "#315f9f",
+      surface: "#ffffff",
+      ink: "#1c2330",
+      accent: "#2f5fa7",
       contrast: 45,
-      borderSubtle: "#dddddd",
-      borderStrong: "#c5c5c5",
+      borderSubtle: "#e3e5ea",
+      borderStrong: "#c9ced6",
       semanticColors: {
-        ready: "#2f7d49",
-        busy: "#315f9f",
-        warning: "#9a6700",
-        danger: "#b53a3a",
+        ready: "#2e6b3f",
+        busy: "#2f5fa7",
+        warning: "#8a4b08",
+        danger: "#9b1c1c",
       },
     },
     github: {

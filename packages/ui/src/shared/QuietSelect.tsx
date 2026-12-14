@@ -173,7 +173,7 @@ export function QuietSelect<T extends string = string>({
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={searchPlaceholder}
                   aria-label={searchPlaceholder}
-                  className="qp-input pl-7 py-1 text-xs"
+                  className="qp-input qp-input-sm qp-input-with-icon"
                 />
               </div>
             ) : null}

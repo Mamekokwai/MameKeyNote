@@ -7,6 +7,10 @@ export {
   type BindingSidebarProps,
 } from "./components/BindingSidebar.js";
 export { SearchPanel, type SearchPanelProps } from "./components/SearchPanel.js";
+export {
+  LayerOverviewPanel,
+  type LayerOverviewPanelProps,
+} from "./components/LayerOverviewPanel.js";
 export { SettingsView, type SettingsViewProps } from "./components/SettingsView.js";
 export { AboutView, type AboutViewProps } from "./components/AboutView.js";
 
@@ -15,5 +19,6 @@ export * from "./theme/presets.js";
 export * from "./theme/typography.js";
 export * from "./theme/derive.js";
 export * from "./theme/themeController.js";
+export * from "./utils/categoryColor.js";
 export * from "./utils/shortcutStore.js";
 export * from "./utils/updateService.js";

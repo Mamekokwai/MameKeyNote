@@ -193,7 +193,10 @@ export function SettingsView({
               <p className="qp-caption m-0">
                 可指向 Obsidian 仓库内的文件夹，实现快捷键 JSON 档案与笔记库同步管理。
               </p>
-              <div className="qp-subpanel-inset qp-mono break-all text-xs">
+              <div
+                data-testid="data-dir-path"
+                className="qp-subpanel-inset qp-mono break-all text-xs"
+              >
                 {dataDir ?? "默认应用数据目录"}
               </div>
               <div className="flex flex-wrap items-center gap-2">

@@ -27,8 +27,8 @@ import {
 import { AboutView } from "./AboutView.js";
 import { BindingSidebar } from "./BindingSidebar.js";
 import { KeyboardView } from "./KeyboardView.js";
+import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
-import { SearchPanel } from "./SearchPanel.js";
 import { SettingsView } from "./SettingsView.js";
 import { TopBar, type SaveStatus } from "./TopBar.js";
 import { QuietButton, QuietTooltip } from "../shared/index.js";
@@ -318,7 +318,6 @@ export function AppShell({
     scheduleAutoSave(currentAppFile, nextKeymap);
   }, [activeMods, currentAppFile, keymap, scheduleAutoSave, selectedCode]);
 
-  // Global app shortcut handler synced with shortcutStore
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -566,7 +565,7 @@ export function AppShell({
       {titleBar}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Compact Quiet Pro Left Navigation Rail */}
+        {/* Left Navigation Rail (72px, 60px on narrow windows) */}
         <nav className="qp-nav-rail" aria-label="主导航">
           <QuietTooltip label="键盘工作台" actionId="app.openWorkbench">
             <button
@@ -596,7 +595,7 @@ export function AppShell({
             </button>
           </QuietTooltip>
 
-          <QuietTooltip label="关于 MameKeyNote">
+          <QuietTooltip label="关于与更新">
             <button
               type="button"
               aria-current={activeTab === "about" ? "page" : undefined}
@@ -613,7 +612,9 @@ export function AppShell({
           <div className="mt-auto">
             <QuietTooltip
               label={
-                themePrefs.variant === "light" ? "切换到深色模式" : "切换到浅色模式"
+                themePrefs.variant === "light"
+                  ? "切换到深色模式"
+                  : "切换到浅色模式"
               }
               actionId="app.toggleTheme"
             >
@@ -638,23 +639,23 @@ export function AppShell({
           </div>
         </nav>
 
-        {/* Main Content Viewport */}
-        <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-          {activeTab === "workbench" ? (
-            <>
+        {activeTab === "workbench" ? (
+          <>
+            {/* Center Adaptive Workbench Column */}
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-4">
               <TopBar
                 apps={apps}
                 currentAppFile={currentAppFile}
-                saveStatus={saveStatus}
-                dataDir={dataDir}
-                canChooseDataDir={Boolean(storage.chooseDataDir)}
-                canResetDataDir={Boolean(storage.resetDataDir)}
+                searchQuery={searchQuery}
+                searchMatches={searchMatches}
+                searchDisabled={isInteractionDisabled}
+                searchInputRef={searchInputRef}
                 isCreating={isCreatingApp}
                 onToggleCreating={setIsCreatingApp}
                 onSelectApp={(name) => void handleSelectApp(name)}
                 onCreateApp={handleCreateApp}
-                onChooseDataDir={() => void handleChooseDataDir()}
-                onResetDataDir={() => void handleResetDataDir()}
+                onSearchQueryChange={setSearchQuery}
+                onSelectSearchMatch={handleSelectSearchMatch}
               />
 
               {loadError ? (
@@ -707,67 +708,57 @@ export function AppShell({
                 </div>
               ) : null}
 
-              <SearchPanel
-                query={searchQuery}
-                matches={searchMatches}
-                onQueryChange={setSearchQuery}
-                onSelectMatch={handleSelectSearchMatch}
-                disabled={isInteractionDisabled}
-                inputRef={searchInputRef}
-              />
-
               <ModifierBar
                 activeMods={activeMods}
+                allBindings={keymap?.bindings ?? []}
                 onToggleMod={handleToggleMod}
+                onSelectLayer={(mods) => setActiveMods(normalizeModifiers(mods))}
                 onClearMods={() => setActiveMods([])}
                 disabled={isInteractionDisabled}
               />
 
-              <main className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_310px]">
-                <section className="flex min-w-0 flex-col gap-2">
-                  {keymap ? (
-                    <>
-                      <div className="qp-caption flex items-center justify-between px-1">
-                        <span>
-                          软件：
-                          <strong style={{ color: "var(--qp-text-primary)" }}>
-                            {keymap.app}
-                          </strong>
-                        </span>
-                        <span className="qp-mono">
-                          {layout.name} · 共 {keymap.bindings.length} 条绑定
-                        </span>
-                      </div>
-                      <KeyboardView
-                        layout={layout}
-                        activeMods={activeMods}
-                        layerBindings={layerBindings}
-                        selectedCode={selectedCode}
-                        searchMatches={searchMatches}
-                        onSelectKey={setSelectedCode}
-                        disabled={isInteractionDisabled}
-                      />
-                    </>
-                  ) : (
-                    <div className="qp-panel qp-caption flex min-h-[260px] items-center justify-center p-8">
-                      {loadError
-                        ? "当前文件已损坏，请修复文件或切换到其他软件"
-                        : "暂无可显示的软件，点击上方「新建软件」开始记录快捷键"}
-                    </div>
-                  )}
-                </section>
+              {keymap ? (
+                <>
+                  <KeyboardView
+                    layout={layout}
+                    activeMods={activeMods}
+                    layerBindings={layerBindings}
+                    selectedCode={selectedCode}
+                    searchMatches={searchMatches}
+                    onSelectKey={setSelectedCode}
+                    disabled={isInteractionDisabled}
+                  />
 
-                <BindingSidebar
-                  selectedKey={selectedKey}
-                  activeMods={activeMods}
-                  binding={selectedBinding}
-                  disabled={isInteractionDisabled}
-                  onChangeBinding={handleChangeBinding}
-                  onDeleteBinding={handleDeleteBinding}
-                />
-              </main>
-            </>
-          ) : activeTab === "settings" ? (
+                  <LayerOverviewPanel
+                    layout={layout}
+                    activeMods={activeMods}
+                    layerBindings={layerBindings}
+                    selectedCode={selectedCode}
+                    onSelectKey={setSelectedCode}
+                  />
+                </>
+              ) : (
+                <div className="qp-panel qp-caption flex flex-1 items-center justify-center p-8">
+                  {loadError
+                    ? "当前文件已损坏，请修复文件或切换到其他软件"
+                    : "暂无可显示的软件，点击上方「新建软件」开始记录快捷键"}
+                </div>
+              )}
+            </main>
+
+            {/* Fixed Right Binding Inspector Rail (300px, 256px on narrow windows) */}
+            <BindingSidebar
+              selectedKey={selectedKey}
+              activeMods={activeMods}
+              binding={selectedBinding}
+              saveStatus={saveStatus}
+              disabled={isInteractionDisabled}
+              onChangeBinding={handleChangeBinding}
+              onDeleteBinding={handleDeleteBinding}
+            />
+          </>
+        ) : activeTab === "settings" ? (
+          <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5">
             <SettingsView
               themePrefs={themePrefs}
               onChangeVariant={handleChangeVariant}
@@ -778,10 +769,12 @@ export function AppShell({
               onChooseDataDir={() => void handleChooseDataDir()}
               onResetDataDir={() => void handleResetDataDir()}
             />
-          ) : (
+          </div>
+        ) : (
+          <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5">
             <AboutView onCheckUpdate={onCheckUpdate} />
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

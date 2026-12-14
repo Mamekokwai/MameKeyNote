@@ -123,7 +123,37 @@ export interface SemanticColorTokens {
   readonly "--qp-status-danger-bg": string;
   readonly "--qp-badge-subtle": string;
   readonly "--qp-shadow-overlay": string;
+  readonly "--qp-cat-0-bg": string;
+  readonly "--qp-cat-0-fg": string;
+  readonly "--qp-cat-1-bg": string;
+  readonly "--qp-cat-1-fg": string;
+  readonly "--qp-cat-2-bg": string;
+  readonly "--qp-cat-2-fg": string;
+  readonly "--qp-cat-3-bg": string;
+  readonly "--qp-cat-3-fg": string;
+  readonly "--qp-cat-4-bg": string;
+  readonly "--qp-cat-4-fg": string;
+  readonly "--qp-cat-5-bg": string;
+  readonly "--qp-cat-5-fg": string;
 }
+
+const LIGHT_CATEGORY_PALETTE: readonly (readonly [string, string])[] = [
+  ["#dbe8fb", "#1d4f91"], // 蓝（文件等）
+  ["#fdebd3", "#8a4b08"], // 暖琥珀（编辑等）
+  ["#ebe3fa", "#5b3a99"], // 柔和紫（视图等）
+  ["#ddf3e4", "#1f6a3a"], // 柔翠绿（建模/草图等）
+  ["#fbe2e5", "#9b2335"], // 克制红（调试/删除等）
+  ["#dff2f6", "#165c6b"], // 青灰（导航/终端等）
+];
+
+const DARK_CATEGORY_PALETTE: readonly (readonly [string, string])[] = [
+  ["#24364f", "#9bc2f7"],
+  ["#42311f", "#f3c182"],
+  ["#332847", "#cbb6f5"],
+  ["#213b2c", "#94d9ab"],
+  ["#45252b", "#f3a2ae"],
+  ["#1f3a40", "#8fd7e6"],
+];
 
 export function deriveThemeTokens(
   variant: ThemeVariant,
@@ -142,41 +172,55 @@ export function deriveThemeTokens(
   const warning = parseHex(preset.semanticColors.warning);
   const danger = parseHex(preset.semanticColors.danger);
 
-  const bgAppRgb = mixRgb(
-    surface,
-    dark ? BLACK : ink,
-    dark ? 0.16 + (contrast - 60) * 0.0015 : 0.04 + (contrast - 45) * 0.0012,
-  );
-  const bgPanelRgb = mixRgb(
-    surface,
-    dark ? ink : WHITE,
-    dark ? 0.03 + shaped * 0.03 : 0.18 + shaped * 0.008,
-  );
+  const isDefaultLight = !dark && scheme === "default";
+  const bgAppHex = isDefaultLight
+    ? "#f3f4f6"
+    : formatHex(
+        mixRgb(
+          surface,
+          dark ? BLACK : ink,
+          dark
+            ? 0.16 + (contrast - 60) * 0.0015
+            : 0.04 + (contrast - 45) * 0.0012,
+        ),
+      );
+  const bgPanelRgb = isDefaultLight
+    ? WHITE
+    : mixRgb(
+        surface,
+        dark ? ink : WHITE,
+        dark ? 0.03 + shaped * 0.03 : 0.18 + shaped * 0.008,
+      );
   const bgSubpanelRgb = mixRgb(
     bgPanelRgb,
     dark ? BLACK : ink,
     dark ? 0.14 : 0.045,
   );
   const bgElevatedRgb = mixRgb(
-    dark ? surface : bgAppRgb,
+    dark ? surface : parseHex(bgAppHex),
     bgPanelRgb,
     dark ? 0.35 : 0.45,
   );
-  const bgControlRgb = mixRgb(bgPanelRgb, ink, dark ? 0.07 : 0.03);
-  const bgControlHoverRgb = mixRgb(bgPanelRgb, ink, dark ? 0.13 : 0.07);
-  const stageBgRgb = mixRgb(surface, dark ? BLACK : ink, dark ? 0.24 : 0.065);
+  const bgControlRgb = isDefaultLight
+    ? WHITE
+    : mixRgb(bgPanelRgb, ink, dark ? 0.07 : 0.03);
+  const bgControlHoverRgb = mixRgb(bgPanelRgb, ink, dark ? 0.13 : 0.055);
+  const stageBgHex = isDefaultLight
+    ? "#e6e8ec"
+    : formatHex(mixRgb(surface, dark ? BLACK : ink, dark ? 0.24 : 0.075));
 
   const tintMix = dark ? 0.2 : 0.12;
+  const catPalette = dark ? DARK_CATEGORY_PALETTE : LIGHT_CATEGORY_PALETTE;
 
   return {
-    "--qp-bg-app": formatHex(bgAppRgb),
+    "--qp-bg-app": bgAppHex,
     "--qp-bg-canvas": preset.surface,
     "--qp-bg-panel": formatHex(bgPanelRgb),
     "--qp-bg-subpanel": formatHex(bgSubpanelRgb),
     "--qp-bg-elevated": formatHex(bgElevatedRgb),
     "--qp-bg-control": formatHex(bgControlRgb),
     "--qp-bg-control-hover": formatHex(bgControlHoverRgb),
-    "--qp-stage-bg": formatHex(stageBgRgb),
+    "--qp-stage-bg": stageBgHex,
     "--qp-border-subtle": preset.borderSubtle,
     "--qp-border-strong": preset.borderStrong,
     "--qp-text-primary": preset.ink,
@@ -199,6 +243,18 @@ export function deriveThemeTokens(
     "--qp-shadow-overlay": dark
       ? "0 10px 24px rgba(0, 0, 0, 0.30)"
       : "0 10px 24px rgba(17, 24, 39, 0.08)",
+    "--qp-cat-0-bg": catPalette[0]![0],
+    "--qp-cat-0-fg": catPalette[0]![1],
+    "--qp-cat-1-bg": catPalette[1]![0],
+    "--qp-cat-1-fg": catPalette[1]![1],
+    "--qp-cat-2-bg": catPalette[2]![0],
+    "--qp-cat-2-fg": catPalette[2]![1],
+    "--qp-cat-3-bg": catPalette[3]![0],
+    "--qp-cat-3-fg": catPalette[3]![1],
+    "--qp-cat-4-bg": catPalette[4]![0],
+    "--qp-cat-4-fg": catPalette[4]![1],
+    "--qp-cat-5-bg": catPalette[5]![0],
+    "--qp-cat-5-fg": catPalette[5]![1],
   };
 }
 

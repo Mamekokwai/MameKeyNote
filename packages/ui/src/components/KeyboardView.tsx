@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import {
   getLayerKey,
   type Binding,
@@ -5,6 +6,7 @@ import {
   type Modifier,
   type SearchMatch,
 } from "@mamekeynote/core";
+import { getCategoryColorVars } from "../utils/categoryColor.js";
 
 export interface KeyboardViewProps {
   layout: KeyboardLayout;
@@ -50,10 +52,9 @@ export function KeyboardView({
   return (
     <div className="qp-keyboard-stage">
       <div
-        className="relative w-full select-none"
+        className="qp-keyboard-canvas"
         style={{
           aspectRatio: `${layout.width} / ${layout.height}`,
-          minHeight: "260px",
         }}
         role="group"
         aria-label={`${layout.name} 键盘图`}
@@ -77,11 +78,24 @@ export function KeyboardView({
             stateClasses.push("qp-keycap-match-current");
           } else if (isOtherMatch) {
             stateClasses.push("qp-keycap-match-other");
-          } else if (isActiveModKey) {
+          } else if (isActiveModKey && !binding) {
             stateClasses.push("qp-keycap-mod-active");
-          } else if (binding) {
-            stateClasses.push("qp-keycap-bound");
           }
+
+          let keyStyle: CSSProperties | undefined;
+          if (binding) {
+            const catColors = getCategoryColorVars(binding.category);
+            keyStyle = {
+              backgroundColor: catColors.bgVar,
+              color: catColors.fgVar,
+            };
+          }
+
+          const fullTitle = binding
+            ? `${keyDef.label} (${keyDef.code})：${binding.action || "（未命名操作）"}${
+                binding.category ? ` [${binding.category}]` : ""
+              }${binding.note ? `\n${binding.note}` : ""}`
+            : `${keyDef.label} (${keyDef.code})`;
 
           return (
             <div
@@ -107,21 +121,18 @@ export function KeyboardView({
                       : "none"
                 }
                 aria-pressed={isSelected}
-                title={
-                  binding
-                    ? `${keyDef.label} (${keyDef.code})：${binding.action}`
-                    : `${keyDef.label} (${keyDef.code})`
-                }
+                title={fullTitle}
                 onClick={() => onSelectKey(keyDef.code)}
                 className={stateClasses.join(" ")}
+                style={keyStyle}
               >
-                <div className="flex w-full items-start justify-between gap-1">
-                  <span className="truncate text-[11px] font-semibold leading-none">
+                <div className="flex w-full items-start justify-between gap-0.5">
+                  <span className="truncate text-[10px] font-medium leading-none opacity-85">
                     {keyDef.label}
                   </span>
                   {isOtherMatch && otherMatchLayers ? (
                     <span
-                      className="max-w-[70%] truncate rounded px-1 py-[1px] text-[9px] font-medium leading-none"
+                      className="max-w-[65%] truncate rounded px-1 py-[1px] text-[8px] font-medium leading-none"
                       style={{
                         backgroundColor: "var(--qp-status-ready)",
                         color: "var(--qp-text-on-accent)",
@@ -134,15 +145,12 @@ export function KeyboardView({
                 </div>
 
                 {binding ? (
-                  <span
-                    className="line-clamp-2 w-full break-all text-[10px] font-medium leading-tight"
-                    style={{ color: "var(--qp-accent-default)" }}
-                  >
-                    {binding.action || "（未命名操作）"}
+                  <span className="w-full truncate text-[11px] font-semibold leading-tight">
+                    {binding.action || "（未命名）"}
                   </span>
                 ) : (
                   <span
-                    className="text-[9px] leading-none"
+                    className="truncate text-[9px] leading-none"
                     style={{ color: "var(--qp-text-tertiary)" }}
                   >
                     {keyDef.subLabel ?? ""}

@@ -23,6 +23,7 @@ import {
   compareSemver,
   contrastRatio,
   deriveThemeTokens,
+  getCategoryColorVars,
   resetAllShortcuts,
 } from "../src/index.js";
 
@@ -132,6 +133,16 @@ describe("Quiet Pro Design Tokens", () => {
       }
     }
   });
+
+  it("assigns deterministic CSS variable pairs per category name", () => {
+    const fileToneA = getCategoryColorVars("文件");
+    const fileToneB = getCategoryColorVars("文件");
+    const customToneA = getCategoryColorVars("装配体约束");
+    const customToneB = getCategoryColorVars("装配体约束");
+    expect(fileToneA).toEqual(fileToneB);
+    expect(customToneA).toEqual(customToneB);
+    expect(customToneA.bgVar).toMatch(/^var\(--qp-cat-[0-5]-bg\)$/);
+  });
 });
 
 describe("AppShell UI", () => {
@@ -143,17 +154,24 @@ describe("AppShell UI", () => {
 
     render(<AppShell storage={storage} autoSaveDelayMs={20} />);
 
-    expect(await screen.findByText("整屏显示")).toBeInTheDocument();
+    // Base layer shows KeyF action in keyboard & layer overview
+    const overview = await screen.findByRole("region", {
+      name: "本层快捷键总览",
+    });
+    expect(within(overview).getByText("整屏显示")).toBeInTheDocument();
     expect(screen.queryByText("保存")).not.toBeInTheDocument();
 
+    // Modifier bar shows binding counts & category legend
     const modRegion = screen.getByRole("region", { name: "修饰键层切换" });
-    await user.click(within(modRegion).getByRole("button", { name: "Ctrl" }));
+    const ctrlLayerBtn = within(modRegion).getByRole("button", {
+      name: /Ctrl\s*1/,
+    });
+    await user.click(ctrlLayerBtn);
     expect(screen.getByTestId("active-layer-label")).toHaveTextContent("Ctrl");
-    expect(screen.getByText("保存")).toBeInTheDocument();
+    expect(within(overview).getByText("保存")).toBeInTheDocument();
 
-    const keyS = document.querySelector('button[data-key-code="KeyS"]');
-    expect(keyS).not.toBeNull();
-    await user.click(keyS!);
+    // Clicking item in LayerOverviewPanel selects the key and populates BindingSidebar
+    await user.click(within(overview).getByRole("button", { name: /保存/ }));
 
     const actionInput = screen.getByLabelText("操作名 (action)");
     expect(actionInput).toHaveValue("保存");
@@ -185,7 +203,11 @@ describe("AppShell UI", () => {
     });
 
     render(<AppShell storage={storage} autoSaveDelayMs={20} />);
-    await screen.findByText("整屏显示");
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent(
+        "SolidWorks",
+      );
+    });
 
     await user.click(screen.getByRole("button", { name: "新建软件" }));
     const nameInput = screen.getByLabelText("新软件名称");
@@ -242,7 +264,11 @@ describe("AppShell UI", () => {
     });
 
     render(<AppShell storage={storage} autoSaveDelayMs={60_000} />);
-    await screen.findByText("整屏显示");
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent(
+        "SolidWorks",
+      );
+    });
 
     const keyF = document.querySelector('button[data-key-code="KeyF"]');
     await user.click(keyF!);
@@ -270,6 +296,8 @@ describe("AppShell UI", () => {
     await user.type(screen.getByLabelText("操作名 (action)"), "全选测试");
     const callsBeforeDirSwitch = saveSpy.mock.calls.length;
 
+    // Data directory setting now lives in SettingsView
+    await user.click(screen.getByRole("button", { name: "设置" }));
     await user.click(screen.getByRole("button", { name: "选择数据目录" }));
     await waitFor(() => {
       expect(saveSpy.mock.calls.length).toBeGreaterThan(callsBeforeDirSwitch);
@@ -298,10 +326,10 @@ describe("AppShell UI", () => {
       SolidWorks: SOLIDWORKS_KEYMAP,
     });
 
-    saveSpy.mockRejectedValueOnce(new StorageConflictError("SolidWorks"));
+    saveSpy.mockRejectedValue(new StorageConflictError("SolidWorks"));
 
     render(<AppShell storage={storage} autoSaveDelayMs={20} />);
-    await screen.findByText("整屏显示");
+    await screen.findByRole("region", { name: "本层快捷键总览" });
 
     const keyF = document.querySelector('button[data-key-code="KeyF"]');
     await user.click(keyF!);
@@ -331,7 +359,11 @@ describe("AppShell UI", () => {
     });
 
     render(<AppShell storage={storage} autoSaveDelayMs={20} />);
-    await screen.findByText("整屏显示");
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent(
+        "SolidWorks",
+      );
+    });
 
     // Navigate to Settings
     await user.click(screen.getByRole("button", { name: "设置" }));
@@ -398,7 +430,11 @@ describe("AppShell UI", () => {
         onCheckUpdate={(cfg) => checkForAppUpdate(cfg, mockFetch)}
       />,
     );
-    await screen.findByText("整屏显示");
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent(
+        "SolidWorks",
+      );
+    });
 
     await user.click(screen.getByRole("button", { name: "关于" }));
     const repoInput = screen.getByLabelText("公开分发仓库（格式 owner/repo）");
