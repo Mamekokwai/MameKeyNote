@@ -1,0 +1,254 @@
+import { isModifier, normalizeModifiers } from "./modifiers.js";
+import { KeymapValidationError, type Keymap, type Modifier } from "./types.js";
+import { serializeKeymap, validateKeymap } from "./validation.js";
+
+export const CODEBLOCK_LANGUAGE = "mamehotkey";
+
+export interface ReferenceCodeBlock {
+  readonly kind: "reference";
+  readonly file: string;
+  /** undefined 表示显示全部层；[] 表示仅显示默认层；['Ctrl'] 等表示指定修饰键层 */
+  readonly layer?: Modifier[];
+}
+
+export interface InlineCodeBlock {
+  readonly kind: "inline";
+  readonly keymap: Keymap;
+  readonly layer?: Modifier[];
+}
+
+export type ParsedCodeBlock = ReferenceCodeBlock | InlineCodeBlock;
+
+export class CodeBlockParseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CodeBlockParseError";
+  }
+}
+
+const VALID_REF_EXT = /\.(?:json|mamekey)$/i;
+
+/**
+ * 校验并规范化 Obsidian 仓库内相对路径（统一使用 / 分隔符，支持 .json 与 .mamekey）。
+ */
+export function normalizeVaultRelativePath(rawPath: string): string {
+  const normalized = rawPath.trim().replace(/\\/g, "/");
+  if (normalized.length === 0) {
+    throw new CodeBlockParseError("引用路径 file 不能为空");
+  }
+  if (normalized.startsWith("/") || /^[A-Za-z]:\//.test(normalized)) {
+    throw new CodeBlockParseError(
+      `file 必须是 Obsidian 仓库内的相对路径，不能使用绝对路径：${rawPath}`,
+    );
+  }
+  const segments = normalized.split("/");
+  if (segments.some((seg) => seg === ".." || seg === "" || seg === ".")) {
+    throw new CodeBlockParseError(
+      `file 路径包含非法片段（不支持 .. 或空路径段）：${rawPath}`,
+    );
+  }
+  if (!VALID_REF_EXT.test(normalized)) {
+    throw new CodeBlockParseError(
+      `file 仅支持 .json 或 .mamekey 文件：${rawPath}`,
+    );
+  }
+  return normalized;
+}
+
+/**
+ * 解析 layer 字符串（例如 "Ctrl+Shift"、"Ctrl + Alt"、"默认"、"default"、""）。
+ */
+export function parseLayerSpec(rawLayer: string): Modifier[] {
+  const trimmed = rawLayer.trim();
+  if (
+    trimmed.length === 0 ||
+    trimmed === "默认" ||
+    trimmed === "默认层" ||
+    trimmed.toLowerCase() === "default" ||
+    trimmed.toLowerCase() === "base"
+  ) {
+    return [];
+  }
+
+  const parts = trimmed
+    .split("+")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+
+  if (parts.length === 0) {
+    return [];
+  }
+
+  const mods: Modifier[] = [];
+  for (const part of parts) {
+    const matched = (["Ctrl", "Shift", "Alt", "Meta"] as const).find(
+      (m) => m.toLowerCase() === part.toLowerCase(),
+    );
+    if (!matched) {
+      throw new CodeBlockParseError(
+        `layer 包含无效的修饰键「${part}」，仅支持 Ctrl / Shift / Alt / Meta`,
+      );
+    }
+    mods.push(matched);
+  }
+  return normalizeModifiers(mods);
+}
+
+function parseViewLayerArray(raw: unknown): Modifier[] {
+  if (!Array.isArray(raw)) {
+    throw new CodeBlockParseError("view.layer 必须是修饰键数组");
+  }
+  const mods: Modifier[] = [];
+  for (const item of raw) {
+    if (!isModifier(item)) {
+      throw new CodeBlockParseError(
+        `view.layer 包含无效修饰键：${String(item)}`,
+      );
+    }
+    mods.push(item);
+  }
+  return normalizeModifiers(mods);
+}
+
+/**
+ * 解析 mamehotkey 代码块正文（不含外部反引号围栏），自动识别内嵌 JSON 或引用写法。
+ */
+export function parseCodeBlockContent(rawContent: string): ParsedCodeBlock {
+  const trimmed = rawContent.trim();
+  if (trimmed.length === 0) {
+    throw new CodeBlockParseError("代码块内容为空");
+  }
+
+  // 内嵌写法：以 { 开头，解析为 JSON Keymap（可带可选 view.layer）
+  if (trimmed.startsWith("{")) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new CodeBlockParseError(`内嵌 JSON 解析失败：${detail}`);
+    }
+
+    let keymap: Keymap;
+    try {
+      keymap = validateKeymap(parsed);
+    } catch (error) {
+      if (error instanceof KeymapValidationError) {
+        throw new CodeBlockParseError(error.message);
+      }
+      throw error;
+    }
+
+    let layer: Modifier[] | undefined;
+    const record = parsed as Record<string, unknown>;
+    if ("view" in record && record["view"] !== undefined) {
+      const view = record["view"];
+      if (typeof view !== "object" || view === null || Array.isArray(view)) {
+        throw new CodeBlockParseError("view 字段必须是对象");
+      }
+      const viewRecord = view as Record<string, unknown>;
+      if ("layer" in viewRecord && viewRecord["layer"] !== undefined) {
+        layer = parseViewLayerArray(viewRecord["layer"]);
+      }
+    }
+
+    return {
+      kind: "inline",
+      keymap,
+      layer,
+    };
+  }
+
+  // 引用写法：key: value 行格式
+  const lines = trimmed.split(/\r?\n/);
+  let fileValue: string | undefined;
+  let layerValue: Modifier[] | undefined;
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (line.length === 0 || line.startsWith("#")) {
+      continue;
+    }
+    const colonIdx = line.indexOf(":");
+    if (colonIdx <= 0) {
+      throw new CodeBlockParseError(
+        `无法解析配置行「${line}」，请使用 key: value 格式（如 file: 快捷键/SolidWorks.json）`,
+      );
+    }
+    const key = line.slice(0, colonIdx).trim().toLowerCase();
+    const val = line.slice(colonIdx + 1).trim();
+
+    if (key === "file") {
+      fileValue = normalizeVaultRelativePath(val);
+    } else if (key === "layer") {
+      layerValue = parseLayerSpec(val);
+    } else {
+      throw new CodeBlockParseError(
+        `不支持的配置项「${key}」，仅支持 file 与 layer`,
+      );
+    }
+  }
+
+  if (!fileValue) {
+    throw new CodeBlockParseError("引用写法缺少必填字段 file");
+  }
+
+  return {
+    kind: "reference",
+    file: fileValue,
+    layer: layerValue,
+  };
+}
+
+/**
+ * 用反引号围栏包裹正文；若正文中包含连续反引号（如 ```），自动加长外层围栏长度防止截断。
+ */
+export function wrapCodeFence(
+  body: string,
+  language: string = CODEBLOCK_LANGUAGE,
+): string {
+  let maxBacktickRun = 0;
+  const matches = body.match(/`+/g);
+  if (matches) {
+    for (const run of matches) {
+      if (run.length > maxBacktickRun) {
+        maxBacktickRun = run.length;
+      }
+    }
+  }
+  const fence = "`".repeat(Math.max(3, maxBacktickRun + 1));
+  const cleanBody = body.replace(/\r\n/g, "\n").replace(/\n+$/, "");
+  return `${fence}${language}\n${cleanBody}\n${fence}`;
+}
+
+export function generateReferenceCodeBlock(options: {
+  file: string;
+  layer?: readonly Modifier[];
+}): string {
+  const safePath = normalizeVaultRelativePath(options.file);
+  const lines = [`file: ${safePath}`];
+  if (options.layer !== undefined) {
+    const normalized = normalizeModifiers(options.layer);
+    lines.push(
+      `layer: ${normalized.length === 0 ? "默认" : normalized.join("+")}`,
+    );
+  }
+  return wrapCodeFence(lines.join("\n"));
+}
+
+export function generateInlineCodeBlock(
+  keymap: Keymap,
+  options: { layer?: readonly Modifier[] } = {},
+): string {
+  const validated = validateKeymap(keymap);
+  if (options.layer === undefined) {
+    return wrapCodeFence(serializeKeymap(validated));
+  }
+  const payload = {
+    ...validated,
+    view: {
+      layer: normalizeModifiers(options.layer),
+    },
+  };
+  return wrapCodeFence(JSON.stringify(payload, null, 2));
+}
