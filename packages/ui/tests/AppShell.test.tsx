@@ -501,4 +501,63 @@ describe("AppShell UI", () => {
       );
     });
   });
+
+  it("copies reference codeblock after flushing pending save, handles missing .obsidian, and copies inline latest data", async () => {
+    const user = userEvent.setup();
+    const writeTextSpy = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextSpy },
+      configurable: true,
+    });
+
+    const { storage, saveSpy } = createMemoryStorage({
+      SolidWorks: SOLIDWORKS_KEYMAP,
+    });
+    const resolvePath = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true as const,
+        relativePath: "快捷键/SolidWorks.json",
+      })
+      .mockResolvedValueOnce({
+        ok: false as const,
+        reason: "未找到 .obsidian 文件夹",
+      });
+
+    render(
+      <AppShell
+        storage={storage}
+        autoSaveDelayMs={60_000}
+        resolveObsidianPath={resolvePath}
+      />,
+    );
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    // Make an unsaved edit -> click 复制引用 -> must flush save first!
+    const keyF = document.querySelector('button[data-key-code="KeyF"]');
+    await user.click(keyF!);
+    await user.type(screen.getByLabelText("操作名 (action)"), "Pro");
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "复制引用" }));
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalled();
+      expect(writeTextSpy).toHaveBeenCalledWith(
+        "```mamehotkey\nfile: 快捷键/SolidWorks.json\n```",
+      );
+    });
+
+    // Second click when .obsidian not found -> shows guidance + quick inline button
+    await user.click(screen.getByRole("button", { name: "复制引用" }));
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent("未找到 .obsidian 文件夹");
+
+    // Click "改用复制内嵌" -> copies latest in-memory JSON fenced block
+    await user.click(screen.getByRole("button", { name: "改用复制内嵌" }));
+    await waitFor(() => {
+      const lastCopied = String(writeTextSpy.mock.calls.at(-1)?.[0] ?? "");
+      expect(lastCopied).toContain("```mamehotkey\n{");
+      expect(lastCopied).toContain("整屏显示Pro");
+    });
+  });
 });

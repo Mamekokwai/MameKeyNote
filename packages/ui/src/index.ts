@@ -1,5 +1,15 @@
-export { AppShell, type AppShellProps, type AppViewTab } from "./components/AppShell.js";
-export { TopBar, type TopBarProps, type SaveStatus } from "./components/TopBar.js";
+export {
+  AppShell,
+  type AppShellProps,
+  type AppViewTab,
+  type ResolveObsidianPathResult,
+} from "./components/AppShell.js";
+export {
+  TopBar,
+  type TopBarProps,
+  type SaveStatus,
+  type CopyCodeBlockMode,
+} from "./components/TopBar.js";
 export { ModifierBar, type ModifierBarProps } from "./components/ModifierBar.js";
 export { KeyboardView, type KeyboardViewProps } from "./components/KeyboardView.js";
 export {

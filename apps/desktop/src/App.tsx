@@ -1,13 +1,26 @@
 import { useCallback, useMemo, useRef } from "react";
+import type { Keymap } from "@mamekeynote/core";
 import { AppShell } from "@mamekeynote/ui";
 import { TitleBar } from "./app/TitleBar.js";
 import { BrowserFallbackStorage } from "./platform/browserFallbackStorage.js";
+import { resolveObsidianPathDesktop } from "./platform/obsidianPathService.js";
 import { isTauriRuntime, TauriStorage } from "./platform/tauriStorage.js";
 import { registerCloseGuard } from "./platform/windowService.js";
 
 export function App() {
+  const autoMergeHandlerRef = useRef<
+    ((fileName: string, merged: Keymap) => void) | undefined
+  >(undefined);
+
   const storage = useMemo(
-    () => (isTauriRuntime() ? new TauriStorage() : new BrowserFallbackStorage()),
+    () =>
+      isTauriRuntime()
+        ? new TauriStorage({
+            onAutoMerged: (fileName, merged) => {
+              autoMergeHandlerRef.current?.(fileName, merged);
+            },
+          })
+        : new BrowserFallbackStorage(),
     [],
   );
 
@@ -25,6 +38,16 @@ export function App() {
     [],
   );
 
+  const handleRegisterAutoMerged = useCallback(
+    (handler: (fileName: string, merged: Keymap) => void) => {
+      autoMergeHandlerRef.current = handler;
+      return () => {
+        autoMergeHandlerRef.current = undefined;
+      };
+    },
+    [],
+  );
+
   const handleTitleBarClose = useCallback(async () => {
     if (!flushRef.current) return true;
     return flushRef.current();
@@ -34,7 +57,9 @@ export function App() {
     <AppShell
       storage={storage}
       titleBar={<TitleBar onBeforeClose={handleTitleBarClose} />}
+      resolveObsidianPath={resolveObsidianPathDesktop}
       onRegisterBeforeClose={handleRegisterBeforeClose}
+      onRegisterAutoMerged={handleRegisterAutoMerged}
     />
   );
 }

@@ -11,6 +11,8 @@ import {
   createEmptyKeymap,
   findBinding,
   findKeyDef,
+  generateInlineCodeBlock,
+  generateReferenceCodeBlock,
   getBindingsForLayer,
   getLayoutOrDefault,
   normalizeModifiers,
@@ -30,7 +32,7 @@ import { KeyboardView } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
 import { SettingsView } from "./SettingsView.js";
-import { TopBar, type SaveStatus } from "./TopBar.js";
+import { TopBar, type CopyCodeBlockMode, type SaveStatus } from "./TopBar.js";
 import { QuietButton, QuietTooltip } from "../shared/index.js";
 import {
   applyThemePreferences,
@@ -47,11 +49,17 @@ import type {
 
 export type AppViewTab = "workbench" | "settings" | "about";
 
+export type ResolveObsidianPathResult =
+  | { readonly ok: true; readonly relativePath: string }
+  | { readonly ok: false; readonly reason: string };
+
 export interface AppShellProps {
   storage: Storage;
   autoSaveDelayMs?: number;
   /** 可选顶部标题栏插槽（桌面端用于无边框自定义标题栏，Obsidian 插件可留空） */
   titleBar?: ReactNode;
+  /** 桌面端专有能力：查找当前文件相对于 Obsidian 仓库根的路径 */
+  resolveObsidianPath?: (fileName: string) => Promise<ResolveObsidianPathResult>;
   /** 可选自定义更新检查器（默认使用 GitHub Releases fetch 检查） */
   onCheckUpdate?: (config: UpdateChannelConfig) => Promise<UpdateCheckResult>;
   /**
@@ -60,6 +68,12 @@ export interface AppShellProps {
    */
   onRegisterBeforeClose?: (
     flush: () => Promise<boolean>,
+  ) => (() => void) | void;
+  /**
+   * 供桌面端存储注册自动三方合并回传：自动合并完成后同步更新界面状态。
+   */
+  onRegisterAutoMerged?: (
+    handler: (fileName: string, merged: Keymap) => void,
   ) => (() => void) | void;
 }
 
@@ -72,8 +86,10 @@ export function AppShell({
   storage,
   autoSaveDelayMs = 400,
   titleBar,
+  resolveObsidianPath,
   onCheckUpdate,
   onRegisterBeforeClose,
+  onRegisterAutoMerged,
 }: AppShellProps) {
   const [activeTab, setActiveTab] = useState<AppViewTab>("workbench");
   const [themePrefs, setThemePrefs] = useState<ThemePreferences>(() =>
@@ -94,6 +110,11 @@ export function AppShell({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
+  const [copyNotice, setCopyNotice] = useState<{
+    tone: "ready" | "warning" | "danger";
+    message: string;
+    suggestInline?: boolean;
+  } | null>(null);
 
   const pendingSaveRef = useRef<PendingSave | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -286,6 +307,26 @@ export function AppShell({
       }
     };
   }, [flushPendingSave, onRegisterBeforeClose]);
+
+  useEffect(() => {
+    if (!onRegisterAutoMerged) {
+      return;
+    }
+    const cleanup = onRegisterAutoMerged((fileName, merged) => {
+      if (fileName === currentAppFile) {
+        setKeymap(merged);
+        setCopyNotice({
+          tone: "ready",
+          message: "检测到外部修改了其他按键，已自动无损合并并保存",
+        });
+      }
+    });
+    return () => {
+      if (typeof cleanup === "function") {
+        cleanup();
+      }
+    };
+  }, [currentAppFile, onRegisterAutoMerged]);
 
   useEffect(() => {
     function handleBeforeUnload(event: BeforeUnloadEvent) {
@@ -634,6 +675,98 @@ export function AppShell({
     await flushPendingSave();
   }, [flushPendingSave]);
 
+  const writeClipboardText = useCallback(async (text: string) => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.clipboard ||
+      typeof navigator.clipboard.writeText !== "function"
+    ) {
+      throw new Error("当前环境不支持剪贴板写入接口");
+    }
+    await navigator.clipboard.writeText(text);
+  }, []);
+
+  const handleCopyCodeBlock = useCallback(
+    async (mode: CopyCodeBlockMode, currentLayerOnly: boolean) => {
+      if (!keymap || !currentAppFile) {
+        return;
+      }
+      setCopyNotice(null);
+
+      try {
+        if (mode === "reference") {
+          const flushed = await flushPendingSave();
+          if (!flushed) {
+            setCopyNotice({
+              tone: "danger",
+              message: "复制引用前保存失败，请先解决保存错误或外部修改冲突",
+            });
+            return;
+          }
+
+          if (!resolveObsidianPath) {
+            setCopyNotice({
+              tone: "warning",
+              message:
+                "当前环境未配置 Obsidian 仓库路径解析，请改用「复制内嵌」。",
+              suggestInline: true,
+            });
+            return;
+          }
+
+          const pathRes = await resolveObsidianPath(currentAppFile);
+          if (!pathRes.ok) {
+            setCopyNotice({
+              tone: "warning",
+              message: pathRes.reason,
+              suggestInline: true,
+            });
+            return;
+          }
+
+          const codeBlock = generateReferenceCodeBlock({
+            file: pathRes.relativePath,
+            layer: currentLayerOnly ? activeMods : undefined,
+          });
+          await writeClipboardText(codeBlock);
+          setCopyNotice({
+            tone: "ready",
+            message: `已复制引用代码块（${pathRes.relativePath}${
+              currentLayerOnly ? " · 仅当前层" : ""
+            }）到剪贴板`,
+          });
+          return;
+        }
+
+        // 内嵌写法直接使用界面最新数据
+        const codeBlock = generateInlineCodeBlock(keymap, {
+          layer: currentLayerOnly ? activeMods : undefined,
+        });
+        await writeClipboardText(codeBlock);
+        setCopyNotice({
+          tone: "ready",
+          message: `已复制内嵌代码块（${keymap.app}${
+            currentLayerOnly ? " · 仅当前层" : ""
+          }）到剪贴板`,
+        });
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        setCopyNotice({
+          tone: "danger",
+          message: `复制代码块失败：${detail}`,
+        });
+      }
+    },
+    [
+      activeMods,
+      currentAppFile,
+      flushPendingSave,
+      keymap,
+      resolveObsidianPath,
+      writeClipboardText,
+    ],
+  );
+
   const layout = useMemo(
     () => getLayoutOrDefault(keymap?.layout ?? "ansi-87"),
     [keymap?.layout],
@@ -760,11 +893,13 @@ export function AppShell({
                 isCreating={isCreatingApp}
                 canRenameApp={Boolean(storage.rename)}
                 canDeleteApp={Boolean(storage.remove)}
+                canCopyCodeBlock={Boolean(keymap)}
                 onToggleCreating={setIsCreatingApp}
                 onSelectApp={(name) => void handleSelectApp(name)}
                 onCreateApp={handleCreateApp}
                 onRenameApp={handleRenameApp}
                 onDeleteApp={handleDeleteApp}
+                onCopyCodeBlock={handleCopyCodeBlock}
                 onSearchQueryChange={setSearchQuery}
                 onSelectSearchMatch={handleSelectSearchMatch}
               />
@@ -816,6 +951,48 @@ export function AppShell({
                   >
                     重试保存
                   </QuietButton>
+                </div>
+              ) : null}
+
+              {copyNotice ? (
+                <div
+                  role="status"
+                  className={`qp-alert ${
+                    copyNotice.tone === "danger"
+                      ? "qp-alert-danger"
+                      : copyNotice.tone === "warning"
+                        ? "qp-alert-warning"
+                        : ""
+                  }`}
+                  style={
+                    copyNotice.tone === "ready"
+                      ? {
+                          borderColor: "var(--qp-status-ready)",
+                          backgroundColor: "var(--qp-status-ready-bg)",
+                          color: "var(--qp-status-ready)",
+                        }
+                      : undefined
+                  }
+                >
+                  <span className="min-w-0 flex-1">{copyNotice.message}</span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {copyNotice.suggestInline ? (
+                      <QuietButton
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void handleCopyCodeBlock("inline", false)}
+                      >
+                        改用复制内嵌
+                      </QuietButton>
+                    ) : null}
+                    <QuietButton
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setCopyNotice(null)}
+                    >
+                      关闭
+                    </QuietButton>
+                  </div>
                 </div>
               ) : null}
 

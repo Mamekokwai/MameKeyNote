@@ -1,5 +1,5 @@
-import { useState, type FormEvent, type Ref } from "react";
-import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type Ref } from "react";
+import { ChevronDown, Copy, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { formatShortcut, type SearchMatch } from "@mamekeynote/core";
 import {
   QuietBadge,
@@ -18,6 +18,8 @@ export type SaveStatus =
   | "conflict"
   | "corrupted";
 
+export type CopyCodeBlockMode = "reference" | "inline";
+
 export interface TopBarProps {
   apps: readonly string[];
   currentAppFile: string | null;
@@ -28,11 +30,16 @@ export interface TopBarProps {
   isCreating: boolean;
   canRenameApp?: boolean;
   canDeleteApp?: boolean;
+  canCopyCodeBlock?: boolean;
   onToggleCreating: (next: boolean) => void;
   onSelectApp: (fileName: string) => void;
   onCreateApp: (rawName: string) => Promise<string | null>;
   onRenameApp?: (oldFileName: string, rawNewName: string) => Promise<string | null>;
   onDeleteApp?: (fileName: string) => Promise<string | null>;
+  onCopyCodeBlock?: (
+    mode: CopyCodeBlockMode,
+    currentLayerOnly: boolean,
+  ) => Promise<void>;
   onSearchQueryChange: (nextQuery: string) => void;
   onSelectSearchMatch: (match: SearchMatch) => void;
 }
@@ -47,14 +54,39 @@ export function TopBar({
   isCreating,
   canRenameApp = false,
   canDeleteApp = false,
+  canCopyCodeBlock = false,
   onToggleCreating,
   onSelectApp,
   onCreateApp,
   onRenameApp,
   onDeleteApp,
+  onCopyCodeBlock,
   onSearchQueryChange,
   onSelectSearchMatch,
 }: TopBarProps) {
+  const [copyMenuOpen, setCopyMenuOpen] = useState(false);
+  const copyMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!copyMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        copyMenuRef.current &&
+        !copyMenuRef.current.contains(e.target as Node)
+      ) {
+        setCopyMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCopyMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [copyMenuOpen]);
   const [newAppName, setNewAppName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -213,6 +245,86 @@ export function TopBar({
             </button>
           ) : null}
         </div>
+
+        {canCopyCodeBlock && onCopyCodeBlock ? (
+          <div ref={copyMenuRef} className="relative flex shrink-0 items-center">
+            <QuietButton
+              variant="secondary"
+              size="md"
+              icon={<Copy size={14} />}
+              disabled={searchDisabled}
+              onClick={() => void onCopyCodeBlock("reference", false)}
+              className="rounded-r-none border-r-0"
+            >
+              复制引用
+            </QuietButton>
+            <QuietButton
+              variant="secondary"
+              size="md"
+              aria-label="更多复制选项"
+              aria-expanded={copyMenuOpen}
+              aria-haspopup="menu"
+              disabled={searchDisabled}
+              onClick={() => setCopyMenuOpen((prev) => !prev)}
+              className="rounded-l-none px-2"
+            >
+              <ChevronDown size={14} aria-hidden="true" />
+            </QuietButton>
+
+            {copyMenuOpen ? (
+              <div
+                role="menu"
+                aria-label="复制代码块选项"
+                className="qp-select-menu top-full right-0 left-auto mt-1 min-w-[176px]"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="qp-select-option"
+                  onClick={() => {
+                    setCopyMenuOpen(false);
+                    void onCopyCodeBlock("reference", false);
+                  }}
+                >
+                  复制引用（全部层）
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="qp-select-option"
+                  onClick={() => {
+                    setCopyMenuOpen(false);
+                    void onCopyCodeBlock("reference", true);
+                  }}
+                >
+                  复制引用（仅当前层）
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="qp-select-option"
+                  onClick={() => {
+                    setCopyMenuOpen(false);
+                    void onCopyCodeBlock("inline", false);
+                  }}
+                >
+                  复制内嵌（全部层）
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="qp-select-option"
+                  onClick={() => {
+                    setCopyMenuOpen(false);
+                    void onCopyCodeBlock("inline", true);
+                  }}
+                >
+                  复制内嵌（仅当前层）
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <QuietTooltip
           label={isCreating ? "关闭新建表单" : "新建软件档案"}

@@ -21,6 +21,14 @@ struct LoadedKeymapPayload {
     fingerprint: String,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ObsidianPathPayload {
+    ok: bool,
+    relative_path: Option<String>,
+    reason: Option<String>,
+}
+
 fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
     let config_dir = app
         .path()
@@ -300,6 +308,44 @@ fn rename_keymap(
     Ok(compute_fingerprint(bytes))
 }
 
+#[tauri::command]
+fn resolve_obsidian_relative_path(
+    app: AppHandle,
+    name: String,
+) -> Result<ObsidianPathPayload, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let target = keymap_file_path(&dir, &name)?;
+
+    let mut current: Option<&Path> = Some(dir.as_path());
+    while let Some(ancestor) = current {
+        if ancestor.join(".obsidian").is_dir() {
+            let rel = target
+                .strip_prefix(ancestor)
+                .map_err(|e| format!("计算仓库相对路径失败：{e}"))?;
+            let posix = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            return Ok(ObsidianPathPayload {
+                ok: true,
+                relative_path: Some(posix),
+                reason: None,
+            });
+        }
+        current = ancestor.parent();
+    }
+
+    Ok(ObsidianPathPayload {
+        ok: false,
+        relative_path: None,
+        reason: Some(format!(
+            "当前数据目录（{}）及其上级目录中未找到 .obsidian 文件夹。请前往「设置」将数据目录设为 Obsidian 仓库内文件夹，或改用「复制内嵌」。",
+            dir.display()
+        )),
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -313,6 +359,7 @@ pub fn run() {
             save_keymap,
             delete_keymap,
             rename_keymap,
+            resolve_obsidian_relative_path,
         ])
         .run(tauri::generate_context!())
         .expect("启动 MameKeyNote 桌面端失败");
