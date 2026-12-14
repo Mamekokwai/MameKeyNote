@@ -18,7 +18,9 @@ import {
 } from "@mamekeynote/core";
 import {
   AppShell,
+  checkForAppUpdate,
   COLOR_SCHEMES,
+  compareSemver,
   contrastRatio,
   deriveThemeTokens,
   resetAllShortcuts,
@@ -365,5 +367,45 @@ describe("AppShell UI", () => {
     const tooltip = await screen.findByRole("tooltip");
     expect(tooltip).toHaveTextContent("新建软件档案");
     expect(tooltip).toHaveTextContent("Ctrl+Shift+N");
+  });
+
+  it("compares semver versions and checks GitHub Releases updates in AboutView", async () => {
+    expect(compareSemver("0.2.0", "0.1.0")).toBeGreaterThan(0);
+    expect(compareSemver("v0.1.0", "0.1.0")).toBe(0);
+
+    const mockFetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        tag_name: "v0.2.0",
+        html_url: "https://github.com/demo/mamekeynote-releases/releases/tag/v0.2.0",
+        body: "新增按键录制与分类着色",
+      }),
+    })) as unknown as typeof fetch;
+
+    const directResult = await checkForAppUpdate(
+      { releaseRepo: "demo/mamekeynote-releases", channel: "stable" },
+      mockFetch,
+    );
+    expect(directResult.status).toBe("available");
+    expect(directResult.latestVersion).toBe("0.2.0");
+
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({ SolidWorks: SOLIDWORKS_KEYMAP });
+    render(
+      <AppShell
+        storage={storage}
+        onCheckUpdate={(cfg) => checkForAppUpdate(cfg, mockFetch)}
+      />,
+    );
+    await screen.findByText("整屏显示");
+
+    await user.click(screen.getByRole("button", { name: "关于" }));
+    const repoInput = screen.getByLabelText("公开分发仓库（格式 owner/repo）");
+    await user.type(repoInput, "demo/mamekeynote-releases");
+    await user.click(screen.getByRole("button", { name: "检查更新" }));
+
+    const statusBox = await screen.findByRole("status");
+    expect(statusBox).toHaveTextContent("发现新版本 v0.2.0");
   });
 });

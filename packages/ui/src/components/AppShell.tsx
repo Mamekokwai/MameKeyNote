@@ -40,6 +40,10 @@ import {
 } from "../theme/themeController.js";
 import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
 import { matchesShortcut, useShortcuts } from "../utils/shortcutStore.js";
+import type {
+  UpdateChannelConfig,
+  UpdateCheckResult,
+} from "../utils/updateService.js";
 
 export type AppViewTab = "workbench" | "settings" | "about";
 
@@ -48,6 +52,8 @@ export interface AppShellProps {
   autoSaveDelayMs?: number;
   /** 可选顶部标题栏插槽（桌面端用于无边框自定义标题栏，Obsidian 插件可留空） */
   titleBar?: ReactNode;
+  /** 可选自定义更新检查器（默认使用 GitHub Releases fetch 检查） */
+  onCheckUpdate?: (config: UpdateChannelConfig) => Promise<UpdateCheckResult>;
   /**
    * 供宿主壳（如 Tauri 桌面端）注册窗口关闭前的落盘钩子。
    * 返回 true 表示可安全关闭，返回 false 表示保存失败或冲突需阻止关闭。
@@ -66,6 +72,7 @@ export function AppShell({
   storage,
   autoSaveDelayMs = 400,
   titleBar,
+  onCheckUpdate,
   onRegisterBeforeClose,
 }: AppShellProps) {
   const [activeTab, setActiveTab] = useState<AppViewTab>("workbench");
@@ -772,7 +779,7 @@ export function AppShell({
               onResetDataDir={() => void handleResetDataDir()}
             />
           ) : (
-            <AboutView />
+            <AboutView onCheckUpdate={onCheckUpdate} />
           )}
         </div>
       </div>
