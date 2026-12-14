@@ -1,0 +1,31 @@
+@import "@mamekeynote/ui/styles.css";
+@import "../../obsidian/src/embed.css";
+@source "../../../packages/ui/src";
+
+.mkn-web-shell {
+  min-height: 100vh;
+  background-color: var(--qp-bg-app);
+  color: var(--qp-text-primary);
+  font-family: var(--qp-font-sans);
+}
+
+.mkn-web-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-panel);
+}
+
+.mkn-web-container {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.mkn-web-grid-bg {
+  background-image:
+    linear-gradient(to right, var(--qp-border-subtle) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--qp-border-subtle) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
