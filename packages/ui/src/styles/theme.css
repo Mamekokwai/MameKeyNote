@@ -1,0 +1,41 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/*
+ * 关闭 Tailwind preflight，仅在 .mkn-root 作用域内做轻量盒模型与表单基线收敛，
+ * 确保未来嵌入 Obsidian 等宿主环境时不污染宿主样式。
+ */
+.mkn-root,
+.mkn-root *,
+.mkn-root *::before,
+.mkn-root *::after {
+  box-sizing: border-box;
+}
+
+.mkn-root {
+  font-family:
+    "Segoe UI",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  line-height: 1.5;
+  color: #0f172a;
+}
+
+.mkn-root button,
+.mkn-root input,
+.mkn-root select,
+.mkn-root textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.mkn-root button {
+  cursor: pointer;
+}
+
+.mkn-root button:disabled {
+  cursor: not-allowed;
+}
