@@ -418,16 +418,16 @@ describe("AppShell UI", () => {
     expect(tooltip).toHaveTextContent("Ctrl+Shift+N");
   });
 
-  it("compares semver versions and checks GitHub Releases updates in AboutView", async () => {
-    expect(compareSemver("0.2.0", "0.1.0")).toBeGreaterThan(0);
-    expect(compareSemver("v0.1.0", "0.1.0")).toBe(0);
+  it("compares semver versions, checks GitHub Releases updates, and opens sponsor dialog in AboutView", async () => {
+    expect(compareSemver("0.3.0", "0.2.0")).toBeGreaterThan(0);
+    expect(compareSemver("v0.2.0", "0.2.0")).toBe(0);
 
     const mockFetch = vi.fn(async () => ({
       ok: true,
       status: 200,
       json: async () => ({
-        tag_name: "v0.2.0",
-        html_url: "https://github.com/demo/mamekeynote-releases/releases/tag/v0.2.0",
+        tag_name: "v0.3.0",
+        html_url: "https://github.com/demo/mamekeynote-releases/releases/tag/v0.3.0",
         body: "新增按键录制与分类着色",
       }),
     })) as unknown as typeof fetch;
@@ -437,7 +437,7 @@ describe("AppShell UI", () => {
       mockFetch,
     );
     expect(directResult.status).toBe("available");
-    expect(directResult.latestVersion).toBe("0.2.0");
+    expect(directResult.latestVersion).toBe("0.3.0");
 
     const user = userEvent.setup();
     const { storage } = createMemoryStorage({ SolidWorks: SOLIDWORKS_KEYMAP });
@@ -455,11 +455,18 @@ describe("AppShell UI", () => {
 
     await user.click(screen.getByRole("button", { name: "关于" }));
     const repoInput = screen.getByLabelText("公开分发仓库（格式 owner/repo）");
+    await user.clear(repoInput);
     await user.type(repoInput, "demo/mamekeynote-releases");
     await user.click(screen.getByRole("button", { name: "检查更新" }));
 
     const statusBox = await screen.findByRole("status");
-    expect(statusBox).toHaveTextContent("发现新版本 v0.2.0");
+    expect(statusBox).toHaveTextContent("发现新版本 v0.3.0");
+
+    // Verify sponsor dialog opens and shows WeChat + Ko-fi
+    await user.click(screen.getByRole("button", { name: "赞助项目" }));
+    const sponsorDialog = await screen.findByRole("dialog", { name: "赞助项目" });
+    expect(sponsorDialog).toHaveTextContent("微信赞赏");
+    expect(sponsorDialog).toHaveTextContent("Ko-fi");
   });
 
   it("supports renaming and deleting software from the software dropdown", async () => {

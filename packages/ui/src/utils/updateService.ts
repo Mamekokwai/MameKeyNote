@@ -1,6 +1,6 @@
 const UPDATE_CONFIG_KEY = "mamekeynote.update_config.v1";
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.2.0";
 export const APP_BRAND_NAME = "MameKeyNote";
 export const APP_SUBTITLE = "快捷键可视化记录工具";
 
@@ -37,7 +37,7 @@ export type UpdateFetcher = (
 
 export function loadUpdateConfig(): UpdateChannelConfig {
   const defaults: UpdateChannelConfig = {
-    releaseRepo: "",
+    releaseRepo: "Mamekokwai/MameKeyNote",
     channel: "stable",
   };
   if (typeof localStorage === "undefined") return defaults;

@@ -1,0 +1,11 @@
+{
+  "id": "mamekeynote",
+  "name": "MameKeyNote",
+  "version": "0.2.0",
+  "minAppVersion": "1.5.0",
+  "description": "在 Obsidian 笔记中可视化渲染、编辑与导出 MameKeyNote 快捷键键盘图（支持引用文件、内嵌 JSON、PNG 出图与 KLE 自定义配列）",
+  "author": "Mamekokwai",
+  "authorUrl": "https://github.com/Mamekokwai",
+  "fundingUrl": "https://ko-fi.com/nywerya",
+  "isDesktopOnly": false
+}

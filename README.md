@@ -1,64 +1,53 @@
 # MameKeyNote
 
-快捷键可视化记录工具。点击键盘图上的按键即可记录不同软件的快捷键，支持按修饰键分层查看与跨层搜索，数据以纯 JSON 文件存储，核心逻辑与 UI 可脱离 Tauri 复用（为后续 Obsidian 插件预留架构）。
+快捷键可视化记录工具（桌面端 + Obsidian 插件）。点击键盘图上的按键即可记录不同软件的快捷键，支持修饰键分层、跨层搜索、PNG/SVG 出图、KLE 自定义配列导入与设备级字体设置，数据以纯 JSON 文件本地存储。
+
+## 核心特性（v0.2.0）
+
+- **双端独立完整可用**：桌面端（Tauri v2）与 Obsidian 插件（支持桌面端与移动端）共用纯核心引擎与界面组件，均支持新建、重命名、复制、移入回收站删除软件及全部快捷键编辑。
+- **数组式修饰键分层与安全合并**：`Ctrl` / `Shift` / `Alt` / `Meta` 固定顺序分层，支持三方合并与外部修改冲突检测，损坏文件只读保护绝不静默覆盖。
+- **Obsidian `mamehotkey` 代码块**：支持引用写法（`file:` 实时可编辑，重命名软件时自动扫描受影响笔记并可选同步更新）与内嵌写法（只读快照，自动附带自定义配列）。
+- **纯矢量 SVG / PNG 出图**：直接由数据生成纯净键盘图（不含按钮/搜索框/折叠箭头），仅紧密拼接当前展开且未被筛选的层，支持 1x/2x/3x 倍率、浅色/深色背景与移动端仓库回退保存。
+- **KLE 配列导入**：支持 `keyboard-layout-editor.com` JSON（含 ISO 回车 `x2/y2/w2/h2`、旋转 `r/rx/ry`、装饰键 `d`），自动识别 `KeyboardEvent.code` 并支持实体键录入修正；自定义配列存放在 `<dataDir>/layouts/`，缺失或损坏时自动回退 ANSI 87 并明确提示。
+- **设备级设置与字体**：键帽按键名、操作描述、快捷键列表三处独立字体与字号，优先读取系统字体并支持手动输入；全部设备设置存放在 `localStorage`，不污染仓库同步数据。
+
+## 当前限制
+
+- 暂不支持**连续按键（和弦快捷键，如 `Ctrl+K Ctrl+S`）**、**鼠标操作**、**`![[文件]]` 嵌入**与**云同步**。
 
 ## 目录结构
 
 ```text
-packages/core/     类型定义、ANSI-87 配列、文件名规范化、搜索与校验（纯 TS，无 React/Tauri/DOM 依赖）
-packages/ui/       React 组件库（Tailwind CSS v4 关闭 preflight，严禁 import Tauri API）
-apps/desktop/      Tauri v2 桌面外壳与本地 JSON 存储实现
-apps/obsidian/     Obsidian 插件占位目录
+packages/core/     类型、ANSI-87/KLE 配列、搜索、代码块解析、三方合并、SVG 出图（纯 TS，零 DOM 依赖）
+packages/ui/       React 组件库（Quiet Pro 主题引擎，Tailwind v4 关闭 preflight，零 Tauri 依赖）
+apps/desktop/      Tauri v2 桌面外壳（Rust 原生文件/回收站/系统字体/导出能力）
+apps/obsidian/     Obsidian 插件（移动端兼容，零 Node/Tauri 依赖）
 data/examples/     示例快捷键 JSON 数据
 ```
 
-## 第一版功能
+## 安装与使用
 
-- 内置 ANSI 87 键（TKL）配列（数据结构保留 `x`/`y`/`w`/`h`，为后续 KLE 导入留出扩展空间）
-- 新建、切换软件（支持中文名，自动校验并处理文件名非法字符与重名）
-- 切换修饰键层（`Ctrl` / `Shift` / `Alt` / `Meta` 固定顺序组合），已绑定按键直接显示操作名
-- 点击按键在侧栏编辑或删除 `action`、`note`、`category`
-- 当前软件内搜索，高亮匹配按键并标明所在修饰键层，支持一键跳转到对应层
-- 自动保存（带防抖），切换软件、切换数据目录或关闭窗口前自动落盘；写入失败明确提示
-- 损坏文件只读保护（读取失败时禁止自动覆盖）
-- 外部修改冲突检测（保存前校验文件内容是否被外部更改，冲突时提示选择「重新载入」或「覆盖保存」，不静默覆盖）
-- 支持在界面中选择并记住自定义数据目录（例如指向 Obsidian 仓库内的文件夹），默认使用应用数据目录
+### 1. 桌面端安装包
+从 [GitHub Releases](https://github.com/Mamekokwai/MameKeyNote/releases) 下载对应平台的安装包（Windows 提供 `.exe` / `.msi`）。
 
-## 第一版限制（暂不支持）
+### 2. Obsidian 插件安装
+- **通过 GitHub Releases 手动安装**：
+  1. 从最新 Release 下载 `manifest.json`、`main.js`、`styles.css`。
+  2. 放入 `<Vault>/.obsidian/plugins/mamekeynote/` 目录。
+  3. 重启 Obsidian，在「设置 → 第三方插件」中启用 **MameKeyNote**。
+- **通过 BRAT 安装**：在 Obsidian BRAT 插件中添加仓库 `Mamekokwai/MameKeyNote` 即可自动拉取最新 Release。
 
-- 暂不支持**连续按键（和弦快捷键，如 `Ctrl+K Ctrl+S`）**与**鼠标操作**
-- 暂不支持 KLE 配列导入、PNG/SVG/HTML 导出、Obsidian 插件本体及 USB/蓝牙硬件监听
-
-## 环境要求
-
-- **Node.js**：`>= 20`（推荐 LTS）
-- **pnpm**：`>= 9`（本仓库使用 pnpm workspace）
-- **Rust**：`>= 1.77`（含 `cargo`，用于编译 Tauri v2 桌面端）
-- **系统依赖**：
-  - Windows：WebView2 Runtime（Windows 10/11 通常已内置）与 Visual Studio C++ Build Tools
-  - macOS：Xcode Command Line Tools
-  - Linux：参照 [Tauri v2 前置依赖文档](https://v2.tauri.app/start/prerequisites/)
-
-## 常用命令
+## 开发与构建命令
 
 ```bash
-# 安装全部 workspace 依赖
+# 安装依赖
 pnpm install
 
-# 一键质量门禁（类型检查 + 架构边界 + Quiet Pro 样式债 + 全量测试）
+# 全量门禁（类型检查 + 架构边界 + Quiet Pro 样式债 + 单元测试）
 pnpm run check:all
 
-# 全仓 TypeScript 严格类型检查
-pnpm typecheck
-
-# 运行全部单元测试（core + ui）
-pnpm test
-
-# 启动桌面端开发模式（Tauri v2 + Vite 热更新）
+# 启动桌面端开发模式
 pnpm dev:desktop
-
-# 仅启动前端 Vite 开发服务器（浏览器调试用）
-pnpm dev:web
 
 # 构建桌面端安装包（Tauri v2）
 pnpm build:desktop
@@ -67,9 +56,13 @@ pnpm build:desktop
 pnpm build:obsidian
 ```
 
-## Obsidian 插件手动安装
+## 赞助支持
 
-1. 运行 `pnpm build:obsidian` 生成 `apps/obsidian/main.js` 与 `apps/obsidian/styles.css`。
-2. 在你的 Obsidian 仓库内创建目录：`<Vault>/.obsidian/plugins/mamekeynote/`。
-3. 复制 `apps/obsidian/manifest.json`、`apps/obsidian/main.js`、`apps/obsidian/styles.css` 到上述目录，重启 Obsidian 后在「第三方插件」中启用 **MameKeyNote**。
-4. 在桌面端点击「复制引用」或「复制内嵌」，将 `mamehotkey` 代码块粘贴到笔记中即可渲染与编辑（详细语法见 `apps/obsidian/README.md`）。
+MameKeyNote 是免费的开源工具，赞助完全自愿，不影响任何功能。如果它对你的工作流有帮助，欢迎通过以下方式支持开发：
+
+- **Ko-fi**：[https://ko-fi.com/nywerya](https://ko-fi.com/nywerya)
+- **微信赞赏**：打开软件「关于与更新 → 赞助项目」或查看 [`apps/desktop/public/wechat-reward.png`](apps/desktop/public/wechat-reward.png)
+
+## 许可
+
+[MIT](LICENSE)

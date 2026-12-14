@@ -1,6 +1,6 @@
 [package]
 name = "mamekeynote-desktop"
-version = "0.1.0"
+version = "0.2.0"
 description = "MameKeyNote 快捷键可视化记录工具"
 authors = ["MameKeyNote"]
 edition = "2021"

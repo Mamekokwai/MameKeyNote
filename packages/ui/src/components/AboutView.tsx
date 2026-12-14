@@ -1,12 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Github,
+  HeartHandshake,
   Keyboard,
   Layers,
+  MessageSquare,
   RefreshCw,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import {
   QuietBadge,
@@ -27,6 +31,14 @@ import {
   type UpdateCheckResult,
 } from "../utils/updateService.js";
 
+const PROJECT_REPOSITORY_URL = "https://github.com/Mamekokwai/MameKeyNote";
+const PROJECT_ISSUES_URL =
+  "https://github.com/Mamekokwai/MameKeyNote/issues/new/choose";
+const KOFI_SUPPORT_URL = "https://ko-fi.com/nywerya";
+const WECHAT_REWARD_IMAGE_URL = "/wechat-reward.png";
+const WECHAT_REWARD_MARK_URL = "/wechat-mark.png";
+const KOFI_MARK_URL = "/kofi-mark.avif";
+
 export interface AboutViewProps {
   readonly onCheckUpdate?: (
     config: UpdateChannelConfig,
@@ -41,6 +53,19 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
   const [checking, setChecking] = useState(false);
   const [configSavedHint, setConfigSavedHint] = useState<string | null>(null);
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
+  const [supportDialogOpen, setSupportDialogOpen] = useState(false);
+
+  useEffect(() => {
+    if (!supportDialogOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSupportDialogOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [supportDialogOpen]);
 
   const handleSaveConfig = () => {
     const next: UpdateChannelConfig = {
@@ -139,19 +164,47 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
             </div>
           </QuietSubpanel>
 
-          <QuietSubpanel title="第一版范围与限制">
+          <QuietSubpanel title="功能范围与项目支持">
             <ul className="m-0 flex flex-col gap-2 pl-4 text-xs leading-relaxed">
               <li>
-                支持内置 ANSI 87 键（TKL）配列，保留 x / y / w / h 字段供后续 KLE 导入扩展。
+                内置 ANSI 87 键（TKL）配列，支持导入 KLE 自定义配列（ISO 回车、旋转键、装饰键）并双端共享。
               </li>
               <li>
-                支持自定义并记住数据目录（可直接指向 Obsidian 仓库内文件夹）。
+                支持纯核心 SVG / PNG 图片复制与导出（1x / 2x / 3x、浅色与深色背景），以及设备级独立字体设置。
               </li>
               <li>
-                暂不支持连续按键（和弦快捷键，如 Ctrl+K Ctrl+S）与鼠标操作。
+                Obsidian 插件支持独立管理软件文件、引用/内嵌代码块与双向安全合并；暂不支持连续按键（和弦）与鼠标操作。
               </li>
-              <li>暂不支持 PNG / SVG / HTML 导出与 USB / 蓝牙硬件监听。</li>
             </ul>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 pt-2">
+              <a
+                href={PROJECT_REPOSITORY_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
+              >
+                <Github size={13} aria-hidden="true" />
+                <span>GitHub Star</span>
+              </a>
+              <a
+                href={PROJECT_ISSUES_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
+              >
+                <MessageSquare size={13} aria-hidden="true" />
+                <span>问题反馈</span>
+              </a>
+              <QuietButton
+                size="sm"
+                variant="primary"
+                icon={<HeartHandshake size={13} />}
+                onClick={() => setSupportDialogOpen(true)}
+              >
+                赞助项目
+              </QuietButton>
+            </div>
           </QuietSubpanel>
         </div>
 
@@ -291,6 +344,91 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
           </QuietSubpanel>
         </div>
       </div>
+
+      {supportDialogOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.42)" }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSupportDialogOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="赞助项目"
+            className="qp-panel flex w-full max-w-lg flex-col gap-4 p-5"
+            style={{ boxShadow: "var(--qp-shadow-overlay)" }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="qp-section-title m-0">赞助项目</h2>
+                <p className="qp-caption mt-1 mb-0">
+                  MameKeyNote 是免费的开源工具，赞助完全自愿，不影响任何功能。
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭赞助弹窗"
+                onClick={() => setSupportDialogOpen(false)}
+                className="qp-btn qp-btn-ghost qp-btn-sm px-1.5"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <section className="qp-subpanel-inset flex flex-col items-center gap-2.5 p-3">
+                <div className="flex items-center gap-2">
+                  <img
+                    src={WECHAT_REWARD_MARK_URL}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className="h-4 w-4 object-contain"
+                  />
+                  <h4 className="m-0 text-xs font-semibold">微信赞赏</h4>
+                </div>
+                <div className="overflow-hidden rounded-lg p-1.5">
+                  <img
+                    src={WECHAT_REWARD_IMAGE_URL}
+                    alt="微信赞赏码，扫码支持 MameKeyNote"
+                    draggable={false}
+                    className="block max-h-48 w-auto max-w-full rounded object-contain"
+                  />
+                </div>
+              </section>
+
+              <section className="qp-subpanel-inset flex flex-col justify-between gap-3 p-3">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2">
+                    <img
+                      src={KOFI_MARK_URL}
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      className="h-4 w-4 object-contain"
+                    />
+                    <h4 className="m-0 text-xs font-semibold">Ko-fi</h4>
+                  </div>
+                  <p className="qp-caption m-0 leading-relaxed">
+                    如果 MameKeyNote 帮到了你，也可以在 Ko-fi 上请我喝一杯咖啡。
+                  </p>
+                </div>
+                <a
+                  href={KOFI_SUPPORT_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="qp-btn qp-btn-primary qp-btn-sm justify-center no-underline"
+                >
+                  <ExternalLink size={12} aria-hidden="true" />
+                  <span>Open Ko-fi</span>
+                </a>
+              </section>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
