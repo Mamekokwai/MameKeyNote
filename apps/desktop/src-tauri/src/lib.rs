@@ -261,6 +261,45 @@ fn save_keymap(
     Ok(compute_fingerprint(bytes))
 }
 
+#[tauri::command]
+fn delete_keymap(app: AppHandle, name: String) -> Result<(), String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let path = keymap_file_path(&dir, &name)?;
+    if path.exists() {
+        fs::remove_file(&path).map_err(|e| format!("删除文件失败：{e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn rename_keymap(
+    app: AppHandle,
+    old_name: String,
+    new_name: String,
+    content: String,
+) -> Result<String, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let old_path = keymap_file_path(&dir, &old_name)?;
+    let new_path = keymap_file_path(&dir, &new_name)?;
+
+    let same_ignore_case = old_name.eq_ignore_ascii_case(&new_name);
+    if !same_ignore_case && new_path.exists() {
+        return Err(format!("目标文件「{new_name}.json」已存在，请更换名称"));
+    }
+
+    let bytes = content.as_bytes();
+    atomic_write(&new_path, bytes)?;
+
+    if old_path != new_path && !same_ignore_case && old_path.exists() {
+        let _ = fs::remove_file(&old_path);
+    } else if same_ignore_case && old_path != new_path && old_path.exists() {
+        // Windows 大小写不敏感重命名：先写临时再替换确保大小写更新
+        let _ = fs::rename(&old_path, &new_path);
+    }
+
+    Ok(compute_fingerprint(bytes))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -272,6 +311,8 @@ pub fn run() {
             list_keymaps,
             load_keymap,
             save_keymap,
+            delete_keymap,
+            rename_keymap,
         ])
         .run(tauri::generate_context!())
         .expect("启动 MameKeyNote 桌面端失败");

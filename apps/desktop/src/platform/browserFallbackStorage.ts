@@ -61,6 +61,19 @@ export class BrowserFallbackStorage implements Storage {
     await this.save(name, data);
   }
 
+  async remove(name: string): Promise<void> {
+    const all = this.readAll();
+    delete all[name];
+    this.writeAll(all);
+  }
+
+  async rename(oldName: string, newName: string, data: Keymap): Promise<void> {
+    const all = this.readAll();
+    delete all[oldName];
+    all[newName] = serializeKeymap(data);
+    this.writeAll(all);
+  }
+
   async getDataDir(): Promise<string> {
     return "浏览器预览模式 (localStorage)";
   }

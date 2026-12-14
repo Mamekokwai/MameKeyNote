@@ -50,6 +50,15 @@ function createMemoryStorage(
   const forceSaveSpy = vi.fn(async (name: string, data: Keymap) => {
     store.set(name, structuredClone(data));
   });
+  const removeSpy = vi.fn(async (name: string) => {
+    store.delete(name);
+  });
+  const renameSpy = vi.fn(
+    async (oldName: string, newName: string, data: Keymap) => {
+      store.delete(oldName);
+      store.set(newName, structuredClone(data));
+    },
+  );
 
   const storage: Storage = {
     async list() {
@@ -67,6 +76,8 @@ function createMemoryStorage(
     },
     save: saveSpy,
     forceSave: forceSaveSpy,
+    remove: removeSpy,
+    rename: renameSpy,
     async getDataDir() {
       return currentDir;
     },
@@ -80,7 +91,7 @@ function createMemoryStorage(
     },
   };
 
-  return { storage, store, saveSpy, forceSaveSpy };
+  return { storage, store, saveSpy, forceSaveSpy, removeSpy, renameSpy };
 }
 
 const SOLIDWORKS_KEYMAP: Keymap = {
@@ -446,5 +457,48 @@ describe("AppShell UI", () => {
 
     const statusBox = await screen.findByRole("status");
     expect(statusBox).toHaveTextContent("发现新版本 v0.2.0");
+  });
+
+  it("supports renaming and deleting software from the software dropdown", async () => {
+    const user = userEvent.setup();
+    const { storage, renameSpy, removeSpy } = createMemoryStorage({
+      solidcraft: { ...SOLIDWORKS_KEYMAP, app: "solidcraft" },
+      VSCode: VSCODE_KEYMAP,
+    });
+
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    // Open dropdown -> click rename on solidcraft
+    await user.click(screen.getByRole("combobox", { name: "选择软件" }));
+    await user.click(screen.getByRole("button", { name: "重命名软件：solidcraft" }));
+
+    const renameInput = screen.getByLabelText("重命名软件名称");
+    await user.clear(renameInput);
+    await user.type(renameInput, "SolidWorks");
+    await user.click(screen.getByRole("button", { name: "确认重命名" }));
+
+    await waitFor(() => {
+      expect(renameSpy).toHaveBeenCalledWith(
+        "solidcraft",
+        "SolidWorks",
+        expect.objectContaining({ app: "SolidWorks" }),
+      );
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent(
+        "SolidWorks",
+      );
+    });
+
+    // Open dropdown -> click delete on SolidWorks -> confirm -> switches to VSCode
+    await user.click(screen.getByRole("combobox", { name: "选择软件" }));
+    await user.click(screen.getByRole("button", { name: "删除软件：SolidWorks" }));
+    await user.click(screen.getByRole("button", { name: "确认删除" }));
+
+    await waitFor(() => {
+      expect(removeSpy).toHaveBeenCalledWith("SolidWorks");
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent(
+        "VSCode",
+      );
+    });
   });
 });

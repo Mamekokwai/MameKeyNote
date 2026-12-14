@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type Ref } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { formatShortcut, type SearchMatch } from "@mamekeynote/core";
 import {
   QuietBadge,
@@ -26,9 +26,13 @@ export interface TopBarProps {
   searchDisabled?: boolean;
   searchInputRef?: Ref<HTMLInputElement>;
   isCreating: boolean;
+  canRenameApp?: boolean;
+  canDeleteApp?: boolean;
   onToggleCreating: (next: boolean) => void;
   onSelectApp: (fileName: string) => void;
   onCreateApp: (rawName: string) => Promise<string | null>;
+  onRenameApp?: (oldFileName: string, rawNewName: string) => Promise<string | null>;
+  onDeleteApp?: (fileName: string) => Promise<string | null>;
   onSearchQueryChange: (nextQuery: string) => void;
   onSelectSearchMatch: (match: SearchMatch) => void;
 }
@@ -41,9 +45,13 @@ export function TopBar({
   searchDisabled = false,
   searchInputRef,
   isCreating,
+  canRenameApp = false,
+  canDeleteApp = false,
   onToggleCreating,
   onSelectApp,
   onCreateApp,
+  onRenameApp,
+  onDeleteApp,
   onSearchQueryChange,
   onSelectSearchMatch,
 }: TopBarProps) {
@@ -51,10 +59,19 @@ export function TopBar({
   const [createError, setCreateError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [renamingFile, setRenamingFile] = useState<string | null>(null);
+  const [renameInput, setRenameInput] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [isRenaming, setIsRenaming] = useState(false);
+
+  const [deletingFile, setDeletingFile] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const appOptions = apps.map((appFile) => ({ value: appFile, label: appFile }));
   const hasQuery = searchQuery.trim().length > 0;
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleCreateSubmit(event: FormEvent) {
     event.preventDefault();
     setCreateError(null);
     setIsSubmitting(true);
@@ -68,6 +85,40 @@ export function TopBar({
       }
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleRenameSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!renamingFile || !onRenameApp) return;
+    setRenameError(null);
+    setIsRenaming(true);
+    try {
+      const error = await onRenameApp(renamingFile, renameInput);
+      if (error) {
+        setRenameError(error);
+      } else {
+        setRenamingFile(null);
+        setRenameInput("");
+      }
+    } finally {
+      setIsRenaming(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deletingFile || !onDeleteApp) return;
+    setDeleteError(null);
+    setIsDeleting(true);
+    try {
+      const error = await onDeleteApp(deletingFile);
+      if (error) {
+        setDeleteError(error);
+      } else {
+        setDeletingFile(null);
+      }
+    } finally {
+      setIsDeleting(false);
     }
   }
 
@@ -85,7 +136,54 @@ export function TopBar({
           onChange={(value) => {
             if (value) onSelectApp(value);
           }}
-          className="w-44 shrink-0"
+          renderOptionActions={
+            canRenameApp || canDeleteApp
+              ? (opt, closeMenu) => (
+                  <>
+                    {canRenameApp ? (
+                      <button
+                        type="button"
+                        aria-label={`重命名软件：${opt.label}`}
+                        title="重命名软件"
+                        className="qp-select-action-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          closeMenu();
+                          onToggleCreating(false);
+                          setDeletingFile(null);
+                          setDeleteError(null);
+                          setRenamingFile(opt.value);
+                          setRenameInput(opt.label);
+                          setRenameError(null);
+                        }}
+                      >
+                        <Pencil size={12} aria-hidden="true" />
+                      </button>
+                    ) : null}
+                    {canDeleteApp ? (
+                      <button
+                        type="button"
+                        aria-label={`删除软件：${opt.label}`}
+                        title="删除软件"
+                        className="qp-select-action-btn qp-select-action-btn-danger"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          closeMenu();
+                          onToggleCreating(false);
+                          setRenamingFile(null);
+                          setRenameError(null);
+                          setDeletingFile(opt.value);
+                          setDeleteError(null);
+                        }}
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </>
+                )
+              : undefined
+          }
+          className="w-48 shrink-0"
         />
 
         <div className="relative min-w-0 flex-1">
@@ -127,6 +225,8 @@ export function TopBar({
             onClick={() => {
               onToggleCreating(!isCreating);
               setCreateError(null);
+              setRenamingFile(null);
+              setDeletingFile(null);
             }}
           >
             {isCreating ? "取消" : "新建软件"}
@@ -137,7 +237,7 @@ export function TopBar({
       {/* Inline New App Creation Form */}
       {isCreating ? (
         <form
-          onSubmit={handleSubmit}
+          onSubmit={handleCreateSubmit}
           className="qp-panel flex flex-wrap items-end gap-2 p-2.5"
         >
           <QuietInput
@@ -164,6 +264,81 @@ export function TopBar({
             </div>
           ) : null}
         </form>
+      ) : null}
+
+      {/* Inline Rename App Form */}
+      {renamingFile ? (
+        <form
+          onSubmit={handleRenameSubmit}
+          className="qp-panel flex flex-wrap items-end gap-2 p-2.5"
+        >
+          <QuietInput
+            autoFocus
+            label={`重命名软件「${renamingFile}」`}
+            value={renameInput}
+            onChange={(e) => {
+              setRenameInput(e.target.value);
+              setRenameError(null);
+            }}
+            placeholder="输入新的软件名称（支持中文）"
+            aria-label="重命名软件名称"
+            className="min-w-[200px] flex-1"
+          />
+          <QuietButton
+            size="md"
+            variant="ghost"
+            onClick={() => {
+              setRenamingFile(null);
+              setRenameError(null);
+            }}
+          >
+            取消
+          </QuietButton>
+          <QuietButton type="submit" variant="primary" loading={isRenaming}>
+            确认重命名
+          </QuietButton>
+          {renameError ? (
+            <div
+              role="alert"
+              className="w-full text-xs font-medium"
+              style={{ color: "var(--qp-status-danger)" }}
+            >
+              {renameError}
+            </div>
+          ) : null}
+        </form>
+      ) : null}
+
+      {/* Inline Delete App Confirmation Banner */}
+      {deletingFile ? (
+        <div role="alert" className="qp-alert qp-alert-danger">
+          <span className="min-w-0 flex-1">
+            确定删除软件「<strong>{deletingFile}</strong>」及其本地 JSON
+            快捷键文件？此操作不可撤销。
+            {deleteError ? `（${deleteError}）` : ""}
+          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <QuietButton
+              size="sm"
+              variant="secondary"
+              disabled={isDeleting}
+              onClick={() => {
+                setDeletingFile(null);
+                setDeleteError(null);
+              }}
+            >
+              取消
+            </QuietButton>
+            <QuietButton
+              size="sm"
+              variant="danger"
+              loading={isDeleting}
+              onClick={() => void handleConfirmDelete()}
+            >
+              确认删除
+            </QuietButton>
+          </div>
+        </div>
       ) : null}
 
       {/* Compact Cross-Layer Search Results Panel (only visible while searching) */}

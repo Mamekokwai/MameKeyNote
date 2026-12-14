@@ -66,6 +66,8 @@ export interface Storage {
   load(name: string): Promise<Keymap>;
   save(name: string, data: Keymap): Promise<void>;
   forceSave?(name: string, data: Keymap): Promise<void>;
+  remove?(name: string): Promise<void>;
+  rename?(oldName: string, newName: string, data: Keymap): Promise<void>;
   getDataDir?(): Promise<string>;
   chooseDataDir?(): Promise<string | null>;
   resetDataDir?(): Promise<string>;

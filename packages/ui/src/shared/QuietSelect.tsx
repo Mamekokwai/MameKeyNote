@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
 
@@ -25,6 +26,10 @@ export interface QuietSelectProps<T extends string = string> {
   readonly id?: string;
   readonly className?: string;
   readonly ariaLabel?: string;
+  readonly renderOptionActions?: (
+    option: QuietSelectOption<T>,
+    closeMenu: () => void,
+  ) => ReactNode;
 }
 
 export function QuietSelect<T extends string = string>({
@@ -39,6 +44,7 @@ export function QuietSelect<T extends string = string>({
   id,
   className = "",
   ariaLabel,
+  renderOptionActions,
 }: QuietSelectProps<T>) {
   const autoId = useId();
   const selectId = id ?? autoId;
@@ -186,25 +192,41 @@ export function QuietSelect<T extends string = string>({
               ) : (
                 filteredOptions.map((opt) => {
                   const isSelected = opt.value === value;
+                  const actions = renderOptionActions
+                    ? renderOptionActions(opt, () => setOpen(false))
+                    : null;
                   return (
-                    <button
+                    <div
                       key={opt.value}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      onClick={() => {
-                        onChange(opt.value);
-                        setOpen(false);
-                      }}
-                      className={`qp-select-option ${
+                      className={`qp-select-row ${
                         isSelected ? "qp-select-option-active" : ""
                       }`}
                     >
-                      <span className="min-w-0 truncate">{opt.label}</span>
-                      {isSelected ? (
-                        <Check size={14} className="shrink-0" aria-hidden="true" />
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => {
+                          onChange(opt.value);
+                          setOpen(false);
+                        }}
+                        className="qp-select-option min-w-0 flex-1"
+                      >
+                        <span className="min-w-0 truncate">{opt.label}</span>
+                        {isSelected ? (
+                          <Check
+                            size={14}
+                            className="shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </button>
+                      {actions ? (
+                        <div className="flex shrink-0 items-center gap-0.5 pr-1">
+                          {actions}
+                        </div>
                       ) : null}
-                    </button>
+                    </div>
                   );
                 })
               )}

@@ -46,6 +46,22 @@ export class TauriStorage implements Storage {
     await this.writeInternal(name, data, true);
   }
 
+  async remove(name: string): Promise<void> {
+    await invoke<void>("delete_keymap", { name });
+    this.fingerprints.delete(name);
+  }
+
+  async rename(oldName: string, newName: string, data: Keymap): Promise<void> {
+    const content = serializeKeymap(data);
+    const nextFingerprint = await invoke<string>("rename_keymap", {
+      oldName,
+      newName,
+      content,
+    });
+    this.fingerprints.delete(oldName);
+    this.fingerprints.set(newName, nextFingerprint);
+  }
+
   async getDataDir(): Promise<string> {
     return invoke<string>("get_data_dir");
   }

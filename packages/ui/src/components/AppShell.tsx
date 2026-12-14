@@ -442,6 +442,113 @@ export function AppShell({
     [apps, flushPendingSave, storage],
   );
 
+  const handleRenameApp = useCallback(
+    async (oldFileName: string, rawNewName: string): Promise<string | null> => {
+      if (!storage.rename) {
+        return "当前存储不支持重命名软件";
+      }
+      const otherApps = apps.filter((item) => item !== oldFileName);
+      const validation = validateNewAppName(rawNewName, otherApps);
+      if (!validation.ok) {
+        return validation.error;
+      }
+
+      const flushed = await flushPendingSave();
+      if (!flushed) {
+        return "当前文件尚未成功保存，请先处理保存错误或冲突后再重命名";
+      }
+
+      let sourceKeymap: Keymap;
+      try {
+        sourceKeymap =
+          oldFileName === currentAppFile && keymap
+            ? keymap
+            : await storage.load(oldFileName);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        return `读取原软件文件失败，无法重命名：${detail}`;
+      }
+
+      const updatedKeymap: Keymap = {
+        ...sourceKeymap,
+        app: validation.appName,
+      };
+
+      try {
+        await storage.rename(oldFileName, validation.fileName, updatedKeymap);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        return `重命名失败：${detail}`;
+      }
+
+      const updatedApps = [...otherApps, validation.fileName].sort((a, b) =>
+        a.localeCompare(b, "zh-Hans-CN"),
+      );
+      setApps(updatedApps);
+
+      if (oldFileName === currentAppFile) {
+        setCurrentAppFile(validation.fileName);
+        setKeymap(updatedKeymap);
+        setSaveStatus("saved");
+      }
+      return null;
+    },
+    [apps, currentAppFile, flushPendingSave, keymap, storage],
+  );
+
+  const handleDeleteApp = useCallback(
+    async (fileName: string): Promise<string | null> => {
+      if (!storage.remove) {
+        return "当前存储不支持删除软件";
+      }
+
+      if (fileName === currentAppFile) {
+        clearDebounceTimer();
+        pendingSaveRef.current = null;
+      } else {
+        const flushed = await flushPendingSave();
+        if (!flushed) {
+          return "当前文件尚未成功保存，请先处理保存错误或冲突后再删除";
+        }
+      }
+
+      try {
+        await storage.remove(fileName);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        return `删除失败：${detail}`;
+      }
+
+      const nextApps = apps.filter((item) => item !== fileName);
+      setApps(nextApps);
+
+      if (fileName === currentAppFile) {
+        if (nextApps.length > 0 && nextApps[0]) {
+          await loadAppFile(nextApps[0]);
+        } else {
+          isCorruptedRef.current = false;
+          setCurrentAppFile(null);
+          setKeymap(null);
+          setSelectedCode(null);
+          setSearchQuery("");
+          setLoadError(null);
+          setSaveError(null);
+          setConflictMessage(null);
+          setSaveStatus("idle");
+        }
+      }
+      return null;
+    },
+    [
+      apps,
+      clearDebounceTimer,
+      currentAppFile,
+      flushPendingSave,
+      loadAppFile,
+      storage,
+    ],
+  );
+
   const handleChooseDataDir = useCallback(async () => {
     if (!storage.chooseDataDir) {
       return;
@@ -651,9 +758,13 @@ export function AppShell({
                 searchDisabled={isInteractionDisabled}
                 searchInputRef={searchInputRef}
                 isCreating={isCreatingApp}
+                canRenameApp={Boolean(storage.rename)}
+                canDeleteApp={Boolean(storage.remove)}
                 onToggleCreating={setIsCreatingApp}
                 onSelectApp={(name) => void handleSelectApp(name)}
                 onCreateApp={handleCreateApp}
+                onRenameApp={handleRenameApp}
+                onDeleteApp={handleDeleteApp}
                 onSearchQueryChange={setSearchQuery}
                 onSelectSearchMatch={handleSelectSearchMatch}
               />
