@@ -7,6 +7,7 @@ import {
   type Modifier,
 } from "@mamekeynote/core";
 import { QuietButton, QuietInput, QuietTooltip } from "../shared/index.js";
+import { pickText, useLocale } from "../i18n/index.js";
 import type { SaveStatus } from "./TopBar.js";
 
 export interface BindingSidebarProps {
@@ -23,34 +24,38 @@ export interface BindingSidebarProps {
   onDeleteBinding: () => void;
 }
 
-function getSaveStatusView(status: SaveStatus): {
+function getSaveStatusView(
+  status: SaveStatus,
+  locale: "zh" | "en",
+): {
   text: string;
   color: string;
   showCheck?: boolean;
 } {
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
   switch (status) {
     case "dirty":
-      return { text: "待保存...", color: "var(--qp-status-warning)" };
+      return { text: t("待保存...", "Unsaved changes..."), color: "var(--qp-status-warning)" };
     case "saving":
-      return { text: "正在保存...", color: "var(--qp-status-busy)" };
+      return { text: t("正在保存...", "Saving..."), color: "var(--qp-status-busy)" };
     case "saved":
       return {
-        text: "已自动保存",
+        text: t("已自动保存", "Auto-saved"),
         color: "var(--qp-status-ready)",
         showCheck: true,
       };
     case "error":
-      return { text: "写入失败", color: "var(--qp-status-danger)" };
+      return { text: t("写入失败", "Save failed"), color: "var(--qp-status-danger)" };
     case "conflict":
-      return { text: "检测到外部修改", color: "var(--qp-status-warning)" };
+      return { text: t("检测到外部修改", "External change detected"), color: "var(--qp-status-warning)" };
     case "corrupted":
       return {
-        text: "文件损坏（只读保护）",
+        text: t("文件损坏（只读保护）", "Corrupted file (read-only)"),
         color: "var(--qp-status-danger)",
       };
     default:
       return {
-        text: "已就绪",
+        text: t("已就绪", "Ready"),
         color: "var(--qp-text-secondary)",
         showCheck: true,
       };
@@ -66,7 +71,9 @@ export function BindingSidebar({
   onChangeBinding,
   onDeleteBinding,
 }: BindingSidebarProps) {
-  const statusView = getSaveStatusView(saveStatus);
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
+  const statusView = getSaveStatusView(saveStatus, locale);
   const action = binding?.action ?? "";
   const category = binding?.category ?? "";
   const note = binding?.note ?? "";
@@ -74,13 +81,18 @@ export function BindingSidebar({
   return (
     <aside
       className="qp-inspector-rail"
-      aria-label="快捷键编辑侧栏"
+      aria-label={t("快捷键编辑侧栏", "Shortcut inspector")}
     >
       {!selectedKey ? (
         <div className="flex flex-1 flex-col items-center justify-center text-center">
-          <p className="qp-group-title m-0">点击键盘上的任意按键</p>
+          <p className="qp-group-title m-0">
+            {t("点击键盘上的任意按键", "Click any key on the keyboard")}
+          </p>
           <p className="qp-caption mt-1.5 mb-0">
-            为「{formatLayerLabel(activeMods)}」编辑或删除快捷键说明
+            {t(
+              `为「${formatLayerLabel(activeMods, locale)}」编辑或删除快捷键说明`,
+              `Edit or delete shortcut bindings for ${formatLayerLabel(activeMods, locale)}`,
+            )}
           </p>
         </div>
       ) : (
@@ -92,16 +104,16 @@ export function BindingSidebar({
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className="qp-kbd">{selectedKey.code}</span>
               <span className="qp-caption">
-                {formatLayerLabel(activeMods)}
+                {formatLayerLabel(activeMods, locale)}
               </span>
             </div>
           </div>
 
           <QuietInput
-            label="操作名 (action)"
+            label={t("操作名 (action)", "Action")}
             disabled={disabled}
             value={action}
-            placeholder="例如：保存、重建模型、命令面板"
+            placeholder={t("例如：保存、重建模型、命令面板", "e.g. Save, Extrude, Command Palette")}
             onChange={(e) =>
               onChangeBinding({
                 action: e.target.value,
@@ -112,10 +124,10 @@ export function BindingSidebar({
           />
 
           <QuietInput
-            label="分类 (category)"
+            label={t("分类 (category)", "Category")}
             disabled={disabled}
             value={category}
-            placeholder="例如：文件、编辑、视图"
+            placeholder={t("例如：文件、编辑、视图", "e.g. File, Edit, View")}
             onChange={(e) =>
               onChangeBinding({
                 action,
@@ -127,14 +139,14 @@ export function BindingSidebar({
 
           <div className="qp-field">
             <label htmlFor="mkn-binding-note" className="qp-field-label">
-              备注 (note)
+              {t("备注 (note)", "Note")}
             </label>
             <textarea
               id="mkn-binding-note"
               rows={5}
               disabled={disabled}
               value={note}
-              placeholder="触发条件、使用技巧"
+              placeholder={t("触发条件、使用技巧", "Usage context or tips")}
               onChange={(e) =>
                 onChangeBinding({
                   action,
@@ -165,7 +177,11 @@ export function BindingSidebar({
         </div>
 
         <div className="flex items-center gap-2">
-          <QuietTooltip label="删除该快捷键绑定" actionId="app.deleteBinding" className="flex-1">
+          <QuietTooltip
+            label={t("删除该快捷键绑定", "Delete this binding")}
+            actionId="app.deleteBinding"
+            className="flex-1"
+          >
             <QuietButton
               size="md"
               variant="danger"
@@ -174,7 +190,7 @@ export function BindingSidebar({
               onClick={onDeleteBinding}
               className="w-full"
             >
-              删除绑定
+              {t("删除绑定", "Delete Binding")}
             </QuietButton>
           </QuietTooltip>
         </div>

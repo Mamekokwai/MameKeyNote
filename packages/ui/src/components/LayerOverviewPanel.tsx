@@ -7,6 +7,7 @@ import {
   type Modifier,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
+import { pickText, useLocale } from "../i18n/index.js";
 
 export interface LayerOverviewPanelProps {
   layout: KeyboardLayout;
@@ -23,24 +24,34 @@ export function LayerOverviewPanel({
   selectedCode,
   onSelectKey,
 }: LayerOverviewPanelProps) {
-  const layerLabel = formatLayerLabel(activeMods);
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
+  const layerLabel = formatLayerLabel(activeMods, locale);
 
   return (
     <section
       className="qp-overview-panel"
-      aria-label="本层快捷键总览"
+      aria-label={t("本层快捷键总览", "Shortcuts in current layer")}
     >
       <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
         <h2 className="qp-group-title m-0 text-sm">
-          本层快捷键（{layerLabel}）
+          {t(`本层快捷键（${layerLabel}）`, `Shortcuts (${layerLabel})`)}
         </h2>
-        <span className="qp-caption qp-mono">共 {layerBindings.length} 条</span>
+        <span className="qp-caption qp-mono">
+          {t(
+            `共 ${layerBindings.length} 条`,
+            `${layerBindings.length} ${layerBindings.length === 1 ? "shortcut" : "shortcuts"}`,
+          )}
+        </span>
       </div>
 
       <div className="qp-overview-scroll">
         {layerBindings.length === 0 ? (
           <div className="qp-caption flex h-full min-h-[56px] items-center justify-center">
-            当前层暂无快捷键，点击上方键盘任意按键即可录入
+            {t(
+              "当前层暂无快捷键，点击上方键盘任意按键即可录入",
+              "No shortcuts in this layer. Click any key above to add one.",
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-x-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -51,7 +62,7 @@ export function LayerOverviewPanel({
               const shortcutText = formatShortcut(binding.mods, keyLabel);
               const catColors = getCategoryColorVars(binding.category);
               const isSelected = selectedCode === binding.code;
-              const actionText = binding.action || "（未命名操作）";
+              const actionText = binding.action || t("（未命名操作）", "(Untitled)");
 
               return (
                 <button
@@ -59,7 +70,7 @@ export function LayerOverviewPanel({
                   type="button"
                   onClick={() => onSelectKey(binding.code)}
                   title={`${actionText} — ${shortcutText}${
-                    isOrphan ? " [当前配列无此键]" : ""
+                    isOrphan ? t(" [当前配列无此键]", " [Not in layout]") : ""
                   }${binding.category ? ` [${binding.category}]` : ""}`}
                   className={`qp-overview-row min-w-0 ${
                     isSelected ? "qp-overview-row-selected" : ""
@@ -82,7 +93,7 @@ export function LayerOverviewPanel({
                           color: "var(--qp-status-warning-fg)",
                         }}
                       >
-                        当前配列无此键
+                        {t("当前配列无此键", "Not in layout")}
                       </span>
                     ) : null}
                   </span>

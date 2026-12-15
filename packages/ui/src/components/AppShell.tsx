@@ -1087,7 +1087,11 @@ export function AppShell({
                 ) : (
                   <Sun size={16} aria-hidden="true" />
                 )}
-                <span>{themePrefs.variant === "light" ? "深色" : "浅色"}</span>
+                <span>
+                  {themePrefs.variant === "light"
+                    ? t("深色", "Dark")
+                    : t("浅色", "Light")}
+                </span>
               </button>
             </QuietTooltip>
           </div>
@@ -1130,7 +1134,7 @@ export function AppShell({
                       variant="secondary"
                       onClick={() => void loadAppFile(currentAppFile)}
                     >
-                      重新读取
+                      {t("重新读取", "Reload")}
                     </QuietButton>
                   ) : null}
                 </div>
@@ -1145,14 +1149,14 @@ export function AppShell({
                       variant="secondary"
                       onClick={() => void handleResolveConflictReload()}
                     >
-                      重新载入
+                      {t("重新载入", "Reload")}
                     </QuietButton>
                     <QuietButton
                       size="sm"
                       variant="primary"
                       onClick={() => void handleResolveConflictOverwrite()}
                     >
-                      覆盖保存
+                      {t("覆盖保存", "Overwrite")}
                     </QuietButton>
                   </div>
                 </div>
@@ -1166,7 +1170,7 @@ export function AppShell({
                     variant="danger"
                     onClick={() => void handleRetrySave()}
                   >
-                    重试保存
+                    {t("重试保存", "Retry Save")}
                   </QuietButton>
                 </div>
               ) : null}
@@ -1199,7 +1203,7 @@ export function AppShell({
                         variant="secondary"
                         onClick={() => void handleCopyCodeBlock("inline", false)}
                       >
-                        改用复制内嵌
+                        {t("改用复制内嵌", "Copy Inline Instead")}
                       </QuietButton>
                     ) : null}
                     <QuietButton
@@ -1207,7 +1211,7 @@ export function AppShell({
                       variant="ghost"
                       onClick={() => setCopyNotice(null)}
                     >
-                      关闭
+                      {t("关闭", "Close")}
                     </QuietButton>
                   </div>
                 </div>
@@ -1237,7 +1241,7 @@ export function AppShell({
                 {keymap ? (
                   <div className="flex shrink-0 items-center gap-1.5">
                     <select
-                      aria-label="切换键盘配列"
+                      aria-label={t("切换键盘配列", "Switch keyboard layout")}
                       disabled={isInteractionDisabled}
                       value={
                         availableLayouts.some((l) => l.id === keymap.layout)
@@ -1249,7 +1253,9 @@ export function AppShell({
                     >
                       {availableLayouts.map((l) => (
                         <option key={l.id} value={l.id}>
-                          {l.name}
+                          {l.id === "ansi-87"
+                            ? t("ANSI 87 键 (TKL)", "ANSI 87-Key (TKL)")
+                            : l.name}
                         </option>
                       ))}
                     </select>
@@ -1259,7 +1265,7 @@ export function AppShell({
                       disabled={isInteractionDisabled}
                       onClick={() => setKleImportOpen(true)}
                     >
-                      导入 KLE
+                      {t("导入 KLE", "Import KLE")}
                     </QuietButton>
                   </div>
                 ) : null}
@@ -1289,8 +1295,14 @@ export function AppShell({
               ) : (
                 <div className="qp-panel qp-caption flex flex-1 items-center justify-center p-8">
                   {loadError
-                    ? "当前文件已损坏，请修复文件或切换到其他软件"
-                    : "暂无可显示的软件，点击上方「新建软件」开始记录快捷键"}
+                    ? t(
+                        "当前文件已损坏，请修复文件或切换到其他软件",
+                        "This file is corrupted. Fix it or switch to another app.",
+                      )
+                    : t(
+                        "暂无可显示的软件，点击上方「新建软件」开始记录快捷键",
+                        "No apps yet. Click \"New App\" above to start recording shortcuts.",
+                      )}
                 </div>
               )}
             </main>

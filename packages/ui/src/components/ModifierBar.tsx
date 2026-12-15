@@ -8,6 +8,7 @@ import {
   type Modifier,
 } from "@mamekeynote/core";
 import { QuietButton, QuietTooltip } from "../shared/index.js";
+import { pickText, useLocale } from "../i18n/index.js";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
 import type { AppShortcutActionId } from "../utils/shortcutStore.js";
 
@@ -35,6 +36,8 @@ export function ModifierBar({
   onClearMods,
   disabled = false,
 }: ModifierBarProps) {
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
   const activeSet = new Set(activeMods);
   const activeLayerKey = getLayerKey(activeMods);
 
@@ -74,10 +77,10 @@ export function ModifierBar({
     <div
       className="flex shrink-0 flex-wrap items-center gap-2"
       role="region"
-      aria-label="修饰键层切换"
+      aria-label={t("修饰键层切换", "Modifier layers")}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <QuietTooltip label="切回默认层" actionId="app.clearLayer">
+        <QuietTooltip label={t("切回默认层", "Switch to Base layer")} actionId="app.clearLayer">
           <QuietButton
             size="sm"
             variant={activeMods.length === 0 ? "primary" : "secondary"}
@@ -85,7 +88,7 @@ export function ModifierBar({
             onClick={onClearMods}
             aria-pressed={activeMods.length === 0}
           >
-            <span>默认</span>
+            <span>{t("默认", "Base")}</span>
             <span className="qp-mono opacity-80">{baseCount}</span>
           </QuietButton>
         </QuietTooltip>
@@ -96,7 +99,10 @@ export function ModifierBar({
           return (
             <QuietTooltip
               key={mod}
-              label={`切换 ${mod} 修饰键（支持多选组合）`}
+              label={t(
+                `切换 ${mod} 修饰键（支持多选组合）`,
+                `Toggle ${mod} modifier (multi-select supported)`,
+              )}
               actionId={MOD_ACTION_IDS[mod]}
             >
               <QuietButton
@@ -132,14 +138,14 @@ export function ModifierBar({
       </div>
 
       <span className="sr-only" data-testid="active-layer-label">
-        {formatLayerLabel(activeMods)}
+        {formatLayerLabel(activeMods, locale)}
       </span>
 
       {/* Category Color Legend */}
       {categories.length > 0 ? (
         <div
           className="ml-auto flex flex-wrap items-center gap-3"
-          aria-label="分类图例"
+          aria-label={t("分类图例", "Category legend")}
         >
           {categories.map((cat) => {
             const colors = getCategoryColorVars(cat);

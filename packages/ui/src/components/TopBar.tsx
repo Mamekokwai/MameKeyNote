@@ -18,6 +18,7 @@ import {
   QuietSelect,
   QuietTooltip,
 } from "../shared/index.js";
+import { pickText, useLocale } from "../i18n/index.js";
 
 export type SaveStatus =
   | "idle"
@@ -80,6 +81,8 @@ export function TopBar({
   onSearchQueryChange,
   onSelectSearchMatch,
 }: TopBarProps) {
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
   const [copyMenuOpen, setCopyMenuOpen] = useState(false);
   const copyMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -175,12 +178,12 @@ export function TopBar({
       {/* Single compact top row: App Select + Search Input + New App */}
       <div className="flex items-center gap-2.5">
         <QuietSelect
-          ariaLabel="选择软件"
+          ariaLabel={t("选择软件", "Select software")}
           value={currentAppFile ?? ""}
           options={appOptions}
-          placeholder="暂无软件"
+          placeholder={t("暂无软件", "No apps")}
           searchable
-          searchPlaceholder="筛选软件..."
+          searchPlaceholder={t("筛选软件...", "Filter apps...")}
           onChange={(value) => {
             if (value) onSelectApp(value);
           }}
@@ -191,8 +194,8 @@ export function TopBar({
                     {canRenameApp ? (
                       <button
                         type="button"
-                        aria-label={`重命名软件：${opt.label}`}
-                        title="重命名软件"
+                        aria-label={t(`重命名软件：${opt.label}`, `Rename app: ${opt.label}`)}
+                        title={t("重命名软件", "Rename app")}
                         className="qp-select-action-btn"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -211,8 +214,8 @@ export function TopBar({
                     {canDuplicateApp && onDuplicateApp ? (
                       <button
                         type="button"
-                        aria-label={`复制软件：${opt.label}`}
-                        title="复制软件"
+                        aria-label={t(`复制软件：${opt.label}`, `Duplicate app: ${opt.label}`)}
+                        title={t("复制软件", "Duplicate app")}
                         className="qp-select-action-btn"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -226,8 +229,8 @@ export function TopBar({
                     {canDeleteApp ? (
                       <button
                         type="button"
-                        aria-label={`删除软件：${opt.label}`}
-                        title="移入回收站"
+                        aria-label={t(`删除软件：${opt.label}`, `Delete app: ${opt.label}`)}
+                        title={t("移入回收站", "Move to Trash")}
                         className="qp-select-action-btn qp-select-action-btn-danger"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -261,14 +264,14 @@ export function TopBar({
             disabled={searchDisabled}
             value={searchQuery}
             onChange={(e) => onSearchQueryChange(e.target.value)}
-            placeholder="搜索操作名、分类或按键..."
-            aria-label="搜索快捷键"
+            placeholder={t("搜索操作名、分类或按键...", "Search actions, categories, or keys...")}
+            aria-label={t("搜索快捷键", "Search shortcuts")}
             className="qp-input qp-input-with-icon"
           />
           {hasQuery ? (
             <button
               type="button"
-              aria-label="清空搜索"
+              aria-label={t("清空搜索", "Clear search")}
               onClick={() => onSearchQueryChange("")}
               className="qp-btn qp-btn-ghost absolute top-1/2 right-1.5 h-6 w-6 -translate-y-1/2 p-0"
             >
@@ -287,12 +290,12 @@ export function TopBar({
               onClick={() => void onCopyCodeBlock("reference", false)}
               className="rounded-r-none border-r-0"
             >
-              复制引用
+              {t("复制引用", "Copy Ref")}
             </QuietButton>
             <QuietButton
               variant="secondary"
               size="md"
-              aria-label="更多复制选项"
+              aria-label={t("更多复制选项", "More copy options")}
               aria-expanded={copyMenuOpen}
               aria-haspopup="menu"
               disabled={searchDisabled}
@@ -305,7 +308,7 @@ export function TopBar({
             {copyMenuOpen ? (
               <div
                 role="menu"
-                aria-label="复制代码块选项"
+                aria-label={t("复制代码块选项", "Code block copy options")}
                 className="qp-select-menu top-full right-0 left-auto mt-1 min-w-[176px]"
               >
                 <button
@@ -317,7 +320,7 @@ export function TopBar({
                     void onCopyCodeBlock("reference", false);
                   }}
                 >
-                  复制引用（全部层）
+                  {t("复制引用（全部层）", "Copy Reference (All layers)")}
                 </button>
                 <button
                   type="button"
@@ -328,7 +331,7 @@ export function TopBar({
                     void onCopyCodeBlock("reference", true);
                   }}
                 >
-                  复制引用（仅当前层）
+                  {t("复制引用（仅当前层）", "Copy Reference (Current layer)")}
                 </button>
                 <button
                   type="button"
@@ -339,7 +342,7 @@ export function TopBar({
                     void onCopyCodeBlock("inline", false);
                   }}
                 >
-                  复制内嵌（全部层）
+                  {t("复制内嵌（全部层）", "Copy Inline (All layers)")}
                 </button>
                 <button
                   type="button"
@@ -350,7 +353,7 @@ export function TopBar({
                     void onCopyCodeBlock("inline", true);
                   }}
                 >
-                  复制内嵌（仅当前层）
+                  {t("复制内嵌（仅当前层）", "Copy Inline (Current layer)")}
                 </button>
               </div>
             ) : null}
@@ -366,12 +369,12 @@ export function TopBar({
             onClick={onOpenExportImage}
             className="shrink-0"
           >
-            导出图片
+            {t("导出图片", "Export Image")}
           </QuietButton>
         ) : null}
 
         <QuietTooltip
-          label={isCreating ? "关闭新建表单" : "新建软件档案"}
+          label={isCreating ? t("关闭新建表单", "Close form") : t("新建软件档案", "Create new app profile")}
           actionId="app.newSoftware"
         >
           <QuietButton
@@ -385,7 +388,7 @@ export function TopBar({
               setDeletingFile(null);
             }}
           >
-            {isCreating ? "取消" : "新建软件"}
+            {isCreating ? t("取消", "Cancel") : t("新建软件", "New App")}
           </QuietButton>
         </QuietTooltip>
       </div>
@@ -403,12 +406,12 @@ export function TopBar({
               setNewAppName(e.target.value);
               setCreateError(null);
             }}
-            placeholder="输入软件名称（支持中文，如：剪映专业版）"
-            aria-label="新软件名称"
+            placeholder={t("输入软件名称（支持中文，如：剪映专业版）", "Enter app name (e.g. Blender, Premiere Pro)")}
+            aria-label={t("新软件名称", "New app name")}
             className="min-w-[200px] flex-1"
           />
           <QuietButton type="submit" variant="primary" loading={isSubmitting}>
-            确认创建
+            {t("确认创建", "Create")}
           </QuietButton>
           {createError ? (
             <div
@@ -430,14 +433,14 @@ export function TopBar({
         >
           <QuietInput
             autoFocus
-            label={`重命名软件「${renamingFile}」`}
+            label={t(`重命名软件「${renamingFile}」`, `Rename "${renamingFile}"`)}
             value={renameInput}
             onChange={(e) => {
               setRenameInput(e.target.value);
               setRenameError(null);
             }}
-            placeholder="输入新的软件名称（支持中文）"
-            aria-label="重命名软件名称"
+            placeholder={t("输入新的软件名称（支持中文）", "Enter new app name")}
+            aria-label={t("重命名软件名称", "Rename app name")}
             className="min-w-[200px] flex-1"
           />
           <QuietButton
@@ -448,10 +451,10 @@ export function TopBar({
               setRenameError(null);
             }}
           >
-            取消
+            {t("取消", "Cancel")}
           </QuietButton>
           <QuietButton type="submit" variant="primary" loading={isRenaming}>
-            确认重命名
+            {t("确认重命名", "Rename")}
           </QuietButton>
           {renameError ? (
             <div
@@ -469,8 +472,17 @@ export function TopBar({
       {deletingFile ? (
         <div role="alert" className="qp-alert qp-alert-danger">
           <span className="min-w-0 flex-1">
-            确定将软件「<strong>{deletingFile}</strong>」的快捷键文件移入系统回收站？
-            {deleteError ? `（${deleteError}）` : ""}
+            {locale === "en" ? (
+              <>
+                Move shortcut file for <strong>{deletingFile}</strong> to Trash?
+                {deleteError ? ` (${deleteError})` : ""}
+              </>
+            ) : (
+              <>
+                确定将软件「<strong>{deletingFile}</strong>」的快捷键文件移入系统回收站？
+                {deleteError ? `（${deleteError}）` : ""}
+              </>
+            )}
           </span>
           <div className="flex shrink-0 items-center gap-2">
             <QuietButton
@@ -482,7 +494,7 @@ export function TopBar({
                 setDeleteError(null);
               }}
             >
-              取消
+              {t("取消", "Cancel")}
             </QuietButton>
             <QuietButton
               size="sm"
@@ -490,7 +502,7 @@ export function TopBar({
               loading={isDeleting}
               onClick={() => void handleConfirmDelete()}
             >
-              确认删除
+              {t("确认删除", "Delete")}
             </QuietButton>
           </div>
         </div>
@@ -499,17 +511,28 @@ export function TopBar({
       {/* Compact Cross-Layer Search Results Panel (only visible while searching) */}
       {hasQuery ? (
         <section
-          aria-label="软件内快捷键搜索结果"
+          aria-label={t("软件内快捷键搜索结果", "Shortcut search results")}
           className="qp-panel px-3 py-2.5"
         >
           <div className="qp-caption mb-1.5 flex items-center justify-between">
             <span>
-              找到 <strong className="qp-mono">{searchMatches.length}</strong>{" "}
-              个匹配项（点击跳转到对应修饰键层）
+              {locale === "en" ? (
+                <>
+                  Found <strong className="qp-mono">{searchMatches.length}</strong>{" "}
+                  matches (click to jump to layer)
+                </>
+              ) : (
+                <>
+                  找到 <strong className="qp-mono">{searchMatches.length}</strong>{" "}
+                  个匹配项（点击跳转到对应修饰键层）
+                </>
+              )}
             </span>
           </div>
           {searchMatches.length === 0 ? (
-            <div className="qp-caption py-1">当前软件内没有匹配的快捷键</div>
+            <div className="qp-caption py-1">
+              {t("当前软件内没有匹配的快捷键", "No matching shortcuts found in this app")}
+            </div>
           ) : (
             <ul className="m-0 grid max-h-32 list-none grid-cols-1 gap-1.5 overflow-y-auto p-0 sm:grid-cols-2 lg:grid-cols-3">
               {searchMatches.map((match) => (
@@ -525,9 +548,9 @@ export function TopBar({
                     <div className="min-w-0 flex-1">
                       <div
                         className="truncate text-xs font-semibold"
-                        title={match.binding.action || "（未命名操作）"}
+                        title={match.binding.action || t("（未命名操作）", "(Untitled)")}
                       >
-                        {match.binding.action || "（未命名操作）"}
+                        {match.binding.action || t("（未命名操作）", "(Untitled)")}
                       </div>
                       <div className="qp-caption truncate">
                         {formatShortcut(match.binding.mods, match.keyLabel)}
