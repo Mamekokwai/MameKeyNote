@@ -89,7 +89,7 @@ export function LandingPage({
   // 切换示例软件或中英文语言时，重新加载对应语言的完整默认演示数据（不记忆旧编辑）
   useEffect(() => {
     setDemoKeymap(getDemoKeymap(demoApp, locale));
-    setDemoFourChar(locale === "zh");
+    setDemoFourChar(true);
     setActiveEdit(null);
     setSelectedLayerKey("__all__");
     setStackedView(true);
@@ -146,10 +146,10 @@ export function LandingPage({
     },
     {
       icon: <Sparkles size={18} aria-hidden="true" />,
-      title: t("四字描述双排键帽", "4-Char Two-Row Keycaps"),
+      title: t("双排模式键帽", "Two-Row Keycap Mode"),
       desc: t(
-        "开启后自动将键帽操作名排为上 2 下 2 / 上 2 下 1，告别省略号；原始数据与下方列表仍完整保留全文。",
-        "Optional 2-row keycap layout (2+2 / 2+1) keeps keycaps crisp while preserving full text in data and lists.",
+        "开启后中文自动上 2 下 2 / 上 2 下 1 排布、英文两词一上一下并用句号 . 缩略，原始数据与下方列表完整保留全文。",
+        "Optional 2-row keycaps split English words top/bottom (truncating long words with '.') and format Chinese up to 4 chars, keeping full text in lists.",
       ),
     },
     {
@@ -354,13 +354,19 @@ export function LandingPage({
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                <label
+                  className="inline-flex cursor-pointer items-center gap-1.5"
+                  title={t(
+                    "中文：前 4 字上 2 下 2 / 上 2 下 1；英文：两词一上一下，过长以英文句号 . 缩略",
+                    "English: 2 words stacked top/bottom (long words truncate with '.'); Chinese: up to 4 chars (2+2 / 2+1)",
+                  )}
+                >
                   <input
                     type="checkbox"
                     checked={demoFourChar}
                     onChange={(e) => setDemoFourChar(e.target.checked)}
                   />
-                  <span>{t("四字描述", "4-char mode")}</span>
+                  <span>{t("双排模式", "Two-row mode")}</span>
                 </label>
                 <QuietButton
                   size="sm"
@@ -573,76 +579,97 @@ export function LandingPage({
         </div>
       </section>
 
-      {/* Centered Sponsor Section */}
+      {/* Centered Sponsor Section (max-width 640px, equal height cards, EN: Ko-fi first, ZH: WeChat first) */}
       <section
         id="sponsor"
-        className="border-t py-12 md:py-16"
+        className="border-t py-14 md:py-16"
         style={{
           borderColor: "var(--qp-border-subtle)",
           backgroundColor: "var(--qp-bg-panel)",
         }}
       >
-        <div className="mkn-web-container flex flex-col items-center gap-5 text-center">
-          <div className="flex items-center justify-center gap-2">
-            <HeartHandshake size={18} style={{ color: "var(--qp-accent-default)" }} aria-hidden="true" />
-            <h2 className="m-0 text-xl font-bold">{t("赞助项目", "Sponsor MameKeyNote")}</h2>
-          </div>
-          <p className="qp-caption m-0 max-w-xl">
-            {t(
-              "MameKeyNote 是免费的开源工具，赞助完全自愿，不影响任何功能。如果它对你的日常工作或笔记流有帮助，欢迎请作者喝一杯咖啡。",
-              "MameKeyNote is free and open-source. Sponsorship is completely optional and never gates any feature.",
-            )}
-          </p>
-
-          <div className="mx-auto grid w-full max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="qp-subpanel-inset flex flex-col items-center gap-3 p-5">
-              <div className="flex items-center gap-2">
-                <img
-                  src="/wechat-mark.png"
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  className="h-4 w-4 object-contain"
-                />
-                <span className="text-xs font-semibold">{t("微信赞赏", "WeChat Reward")}</span>
-              </div>
-              <img
-                src="/wechat-reward.png"
-                alt={t("微信赞赏码", "WeChat Reward QR Code")}
-                draggable={false}
-                className="block max-h-52 w-auto max-w-full rounded object-contain"
+        <div className="mkn-web-container">
+          <div className="mkn-sponsor-wrap flex flex-col items-center gap-5 text-center">
+            <div className="flex items-center justify-center gap-2">
+              <HeartHandshake
+                size={18}
+                style={{ color: "var(--qp-accent-default)" }}
+                aria-hidden="true"
               />
+              <h2 className="m-0 text-xl font-bold">
+                {t("赞助项目", "Sponsor MameKeyNote")}
+              </h2>
             </div>
+            <p className="qp-caption m-0 max-w-lg">
+              {t(
+                "MameKeyNote 是免费的开源工具，赞助完全自愿，不影响任何功能。",
+                "MameKeyNote is free and open-source. Sponsorship is completely optional and never gates any feature.",
+              )}
+            </p>
 
-            <div className="qp-subpanel-inset flex flex-col items-center justify-between gap-4 p-5">
-              <div className="flex flex-col items-center gap-2">
-                <div className="flex items-center gap-2">
+            {(() => {
+              const wechatCard = (
+                <article key="wechat" className="mkn-sponsor-card">
+                  <div className="flex items-center justify-center gap-2">
+                    <img
+                      src="/wechat-mark.png"
+                      alt=""
+                      aria-hidden="true"
+                      draggable={false}
+                      className="h-4 w-4 object-contain"
+                    />
+                    <h3 className="m-0 text-sm font-semibold">
+                      {t("微信赞赏", "WeChat Reward")}
+                    </h3>
+                  </div>
+                  <div className="mkn-sponsor-qr-frame">
+                    <img
+                      src="/wechat-reward.png"
+                      alt={t("微信赞赏码", "WeChat Reward QR Code")}
+                      draggable={false}
+                      className="mkn-sponsor-qr"
+                    />
+                  </div>
+                  <p className="qp-caption m-0">
+                    {t("微信扫码赞赏", "Scan with WeChat")}
+                  </p>
+                </article>
+              );
+
+              const kofiCard = (
+                <article key="kofi" className="mkn-sponsor-card">
+                  <h3 className="m-0 text-sm font-semibold">Ko-fi</h3>
                   <img
                     src="/kofi-mark.avif"
                     alt=""
                     aria-hidden="true"
                     draggable={false}
-                    className="h-4 w-4 object-contain"
+                    className="mkn-sponsor-kofi-icon"
                   />
-                  <span className="text-xs font-semibold">Ko-fi</span>
+                  <p className="qp-caption m-0">
+                    {t(
+                      "在 Ko-fi 上请作者喝一杯咖啡",
+                      "Buy the author a coffee on Ko-fi",
+                    )}
+                  </p>
+                  <a
+                    href={KOFI_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mkn-sponsor-kofi-btn"
+                  >
+                    <ExternalLink size={14} aria-hidden="true" />
+                    <span>{t("前往 Ko-fi 支持", "Support on Ko-fi")}</span>
+                  </a>
+                </article>
+              );
+
+              return (
+                <div className="mkn-sponsor-grid">
+                  {locale === "en" ? [kofiCard, wechatCard] : [wechatCard, kofiCard]}
                 </div>
-                <p className="qp-caption m-0 max-w-xs leading-relaxed">
-                  {t(
-                    "喜欢 MameKeyNote 的话，也可以在 Ko-fi 上支持后续更新与跨平台维护。",
-                    "Enjoying MameKeyNote? Support ongoing development with a coffee on Ko-fi.",
-                  )}
-                </p>
-              </div>
-              <a
-                href={KOFI_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="qp-btn qp-btn-primary qp-btn-sm w-full justify-center no-underline"
-              >
-                <ExternalLink size={12} aria-hidden="true" />
-                <span>Open Ko-fi</span>
-              </a>
-            </div>
+              );
+            })()}
           </div>
         </div>
       </section>

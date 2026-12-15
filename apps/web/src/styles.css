@@ -78,3 +78,98 @@
     min-width: 600px;
   }
 }
+
+/* 官网赞助区：居中 max-width 640px、等宽等高卡片、20px 间距、24px 内边距、16px 圆角、悬停微浮 */
+.mkn-sponsor-wrap {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.mkn-sponsor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  width: 100%;
+  align-items: stretch;
+}
+
+@media (max-width: 639px) {
+  .mkn-sponsor-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mkn-sponsor-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  border-radius: 16px;
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-app);
+  text-align: center;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.mkn-sponsor-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--qp-border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mkn-sponsor-card {
+    transition: none;
+  }
+
+  .mkn-sponsor-card:hover {
+    transform: none;
+  }
+}
+
+/* 二维码底色始终为纯白，深浅主题下均可清晰扫码 */
+.mkn-sponsor-qr-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  border-radius: 12px;
+  background-color: white;
+  border: 1px solid var(--qp-border-subtle);
+}
+
+.mkn-sponsor-qr {
+  display: block;
+  width: 180px;
+  height: auto;
+  border-radius: 6px;
+}
+
+.mkn-sponsor-kofi-icon {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.mkn-sponsor-kofi-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 24px;
+  border-radius: 10px;
+  background-color: var(--qp-accent-default);
+  color: var(--qp-text-on-accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.14s ease;
+}
+
+.mkn-sponsor-kofi-btn:hover {
+  background-color: var(--qp-accent-hover);
+}
