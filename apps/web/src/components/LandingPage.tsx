@@ -42,12 +42,17 @@ import {
   type StackedKeyClickContext,
   type ThemeVariant,
 } from "@mamekeynote/ui";
-import { getDemoKeymap, type DemoAppId } from "../storage/webStorage.js";
+import {
+  DEMO_APPS,
+  getDemoKeymap,
+  type DemoAppId,
+} from "../storage/webStorage.js";
 
 const DESKTOP_VERSION = "0.2.1";
 const REPO_URL = "https://github.com/Mamekokwai/MameKeyNote";
 const RELEASE_TAG_URL = `${REPO_URL}/releases/tag/${APP_VERSION}`;
 const WIN_DOWNLOAD_URL = `${REPO_URL}/releases/download/${DESKTOP_VERSION}/MameKeyNote_${DESKTOP_VERSION}_x64-setup.exe`;
+const OBSIDIAN_COMMUNITY_URL = "https://community.obsidian.md/plugins/mamekeynote";
 const KOFI_URL = "https://ko-fi.com/nywerya";
 const PIC_BASE = "https://pic.nywerya.xyz/pic/%E6%B3%A8%E9%87%8A";
 
@@ -74,9 +79,9 @@ export function LandingPage({
   onOpenEditor,
 }: LandingPageProps) {
   const t = (zh: string, en: string) => pickText(locale, zh, en);
-  const [demoApp, setDemoApp] = useState<DemoAppId>("solidworks");
+  const [demoApp, setDemoApp] = useState<DemoAppId>("premiere");
   const [demoKeymap, setDemoKeymap] = useState<Keymap>(() =>
-    getDemoKeymap("solidworks", locale),
+    getDemoKeymap("premiere", locale),
   );
   const [demoFourChar, setDemoFourChar] = useState(locale === "zh");
   const [stackedView, setStackedView] = useState(true);
@@ -198,6 +203,9 @@ export function LandingPage({
             <a href="#platforms" className="no-underline hover:underline" style={{ color: "inherit" }}>
               {t("桌面端 & Obsidian", "Desktop & Obsidian")}
             </a>
+            <a href="#obsidian-guide" className="no-underline hover:underline" style={{ color: "inherit" }}>
+              {t("插件演示", "Plugin Demos")}
+            </a>
             <a href="#features" className="no-underline hover:underline" style={{ color: "inherit" }}>
               {t("核心特性", "Features")}
             </a>
@@ -242,7 +250,16 @@ export function LandingPage({
           <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
             <QuietBadge tone="ready">{t("开源免费 · MIT", "Open Source · MIT")}</QuietBadge>
             <QuietBadge tone="neutral">{t("Tauri v2 桌面端", "Tauri v2 Desktop")}</QuietBadge>
-            <QuietBadge tone="neutral">{t("Obsidian 桌面 & 移动端插件", "Obsidian Desktop & Mobile")}</QuietBadge>
+            <a
+              href={OBSIDIAN_COMMUNITY_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="no-underline"
+            >
+              <QuietBadge tone="ready">
+                {t("已上架 Obsidian 官方社区插件市场", "Official Obsidian Community Plugin")}
+              </QuietBadge>
+            </a>
           </div>
 
           <h1 className="m-0 max-w-3xl text-2xl font-bold tracking-tight md:text-4xl">
@@ -268,6 +285,17 @@ export function LandingPage({
               <span>{t("立即打开在线编辑器", "Launch Online Editor")}</span>
               <ArrowRight size={14} aria-hidden="true" />
             </QuietButton>
+
+            <a
+              href={OBSIDIAN_COMMUNITY_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="qp-btn qp-btn-secondary qp-btn-md no-underline"
+            >
+              <Blocks size={14} aria-hidden="true" />
+              <span>{t("Obsidian 插件市场", "Obsidian Plugin")}</span>
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
 
             <a
               href={WIN_DOWNLOAD_URL}
@@ -297,20 +325,16 @@ export function LandingPage({
             {/* Demo Controls Bar: App Switch + Layer Tabs + Stacked View Toggle + 4-char + Reset */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: "var(--qp-border-subtle)" }}>
               <div className="flex flex-wrap items-center gap-1.5">
-                <QuietButton
-                  size="sm"
-                  variant={demoApp === "solidworks" ? "primary" : "secondary"}
-                  onClick={() => setDemoApp("solidworks")}
-                >
-                  SolidWorks
-                </QuietButton>
-                <QuietButton
-                  size="sm"
-                  variant={demoApp === "vscode" ? "primary" : "secondary"}
-                  onClick={() => setDemoApp("vscode")}
-                >
-                  VSCode
-                </QuietButton>
+                {DEMO_APPS.map((item) => (
+                  <QuietButton
+                    key={item.id}
+                    size="sm"
+                    variant={demoApp === item.id ? "primary" : "secondary"}
+                    onClick={() => setDemoApp(item.id)}
+                  >
+                    {item.label}
+                  </QuietButton>
+                ))}
 
                 <span
                   className="mx-1 hidden h-4 w-px sm:inline-block"
@@ -504,8 +528,8 @@ export function LandingPage({
                 </div>
                 <p className="qp-caption m-0 leading-relaxed">
                   {t(
-                    "零 Node / Tauri 依赖，完整支持桌面与移动端。在笔记中用 mamehotkey 代码块实时渲染与编辑快捷键，内置软件管理器、重命名自动更新笔记引用、剪贴板 PNG 复制与仓库回退保存。",
-                    "Zero Node/Tauri dependencies — works on Desktop, iOS & Android. Render and edit mamehotkey code blocks inline, manage software files, auto-update note references on rename, and copy PNGs.",
+                    "已正式上架 Obsidian 官方社区插件市场！在 Obsidian 中打开「设置 → 第三方插件 → 社区插件市场」，搜索 MameKeyNote 即可一键安装启用（桌面端与 iOS / Android 全支持）。笔记内用 mamehotkey 代码块实时渲染与点击编辑快捷键。",
+                    "Now officially listed in the Obsidian Community Plugin Directory! Open Settings → Community plugins → Browse, search for MameKeyNote, and install in one click on Desktop, iOS & Android. Render and edit mamehotkey code blocks inline.",
                   )}
                 </p>
                 <button
@@ -533,19 +557,145 @@ export function LandingPage({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <a
-                  href={RELEASE_TAG_URL}
+                  href={OBSIDIAN_COMMUNITY_URL}
                   target="_blank"
                   rel="noreferrer"
                   className="qp-btn qp-btn-primary qp-btn-sm no-underline"
                 >
-                  <Download size={13} aria-hidden="true" />
-                  <span>{t("下载插件三件套 / BRAT 安装", "Download Plugin / BRAT")}</span>
+                  <ExternalLink size={13} aria-hidden="true" />
+                  <span>{t("在 Obsidian 社区插件页查看", "View on Obsidian Directory")}</span>
                 </a>
-                <QuietButton size="sm" variant="secondary" onClick={onOpenEditor}>
-                  {t("在线生成代码块", "Generate Block Online")}
+                <a
+                  href={RELEASE_TAG_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
+                >
+                  <Download size={13} aria-hidden="true" />
+                  <span>{t("手动安装包", "Manual Download")}</span>
+                </a>
+                <QuietButton size="sm" variant="ghost" onClick={onOpenEditor}>
+                  {t("在线生成代码块", "Generate Block")}
                 </QuietButton>
               </div>
             </article>
+          </div>
+        </div>
+      </section>
+
+      {/* Obsidian Plugin Interactive GIF Walkthrough Section */}
+      <section
+        id="obsidian-guide"
+        className="border-b py-12 md:py-16"
+        style={{ borderColor: "var(--qp-border-subtle)" }}
+      >
+        <div className="mkn-web-container flex flex-col gap-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <div className="mb-1.5 flex items-center gap-2">
+                <QuietBadge tone="ready">
+                  {t("Obsidian 官方已收录", "Obsidian Approved")}
+                </QuietBadge>
+                <span className="qp-caption">
+                  {t("桌面端 · iOS · Android", "Desktop · iOS · Android")}
+                </span>
+              </div>
+              <h2 className="m-0 text-xl font-bold">
+                {t("Obsidian 插件上手与操作演示", "Obsidian Plugin Walkthrough")}
+              </h2>
+              <p className="qp-caption mt-1 mb-0">
+                {t(
+                  "在 Obsidian 设置 → 第三方插件 → 社区插件市场中直接搜索「MameKeyNote」即可下载安装，无需手动配置。",
+                  "Search \"MameKeyNote\" directly inside Obsidian Settings → Community plugins → Browse to install in one click.",
+                )}
+              </p>
+            </div>
+            <a
+              href={OBSIDIAN_COMMUNITY_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="qp-btn qp-btn-primary qp-btn-sm no-underline"
+            >
+              <Blocks size={13} aria-hidden="true" />
+              <span>{t("打开 Obsidian 插件主页", "Open Plugin Page")}</span>
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            {[
+              {
+                step: "01",
+                src: "/demos/obsidian-command.gif",
+                title: t("命令面板一键插入快捷键图块", "Insert via Command Palette"),
+                desc: t(
+                  "按 Ctrl + P 唤起命令面板，执行「MameKeyNote: 插入快捷键代码块」，选择仓库中的 JSON 文件即可实时渲染键盘视图。",
+                  "Press Ctrl+P, run \"MameKeyNote: Insert shortcut code block\", and pick any vault JSON file to render live keyboard maps.",
+                ),
+              },
+              {
+                step: "02",
+                src: "/demos/obsidian-edit.gif",
+                title: t("笔记内点击键帽直接编辑并落盘", "Click Any Key to Edit Inline"),
+                desc: t(
+                  "引用块支持双向编辑：点击任意按键弹出编辑窗，录入操作名与分类后按 Enter 保存，自动通过三方合并安全写回 JSON 文件。",
+                  "Click any key in a reference block to open the inline popover, type the action & category, and press Enter to safely merge-save to JSON.",
+                ),
+              },
+              {
+                step: "03",
+                src: "/demos/obsidian-search-source.gif",
+                title: t("实时搜索高亮与悬停 </> 切回源码", "Live Search & Hover </> Source Toggle"),
+                desc: t(
+                  "输入关键词即刻高亮匹配键并收起无关层；光标移入面板不会意外退回源码，仅在鼠标悬停右上角并点击 </> 时才展开源码。",
+                  "Filter shortcuts in real time while hiding non-matching layers. Cursor movement never breaks Live Preview — only the hover </> button opens source.",
+                ),
+              },
+              {
+                step: "04",
+                src: "/demos/obsidian-export.gif",
+                title: t("紧凑/完整切换与一键复制高清 PNG", "Compact/Full Toggle & PNG Copy"),
+                desc: t(
+                  "默认按紧凑模式隐藏空功能区，可随时展开完整键盘；点击「复制图片」支持 1x–3x 与深浅背景，直接写入剪贴板或保存到仓库。",
+                  "Hides unused F-row/nav clusters by default with one-click Full toggle, and copies crisp 1x–3x PNGs straight to your clipboard or vault.",
+                ),
+              },
+            ].map((demo) => (
+              <article
+                key={demo.step}
+                className="qp-panel flex flex-col gap-3 p-4"
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxImg({
+                      src: demo.src,
+                      alt: demo.title,
+                    })
+                  }
+                  className="group relative overflow-hidden rounded-lg border p-0 text-left"
+                  style={{
+                    borderColor: "var(--qp-border-default)",
+                    backgroundColor: "var(--qp-bg-app)",
+                    cursor: "zoom-in",
+                  }}
+                >
+                  <img
+                    src={demo.src}
+                    alt={demo.title}
+                    loading="lazy"
+                    className="block aspect-[19/11] w-full object-cover transition-transform duration-200 group-hover:scale-[1.01]"
+                  />
+                </button>
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <span className="qp-kbd">{demo.step}</span>
+                    <h3 className="m-0 text-sm font-semibold">{demo.title}</h3>
+                  </div>
+                  <p className="qp-caption m-0 leading-relaxed">{demo.desc}</p>
+                </div>
+              </article>
+            ))}
           </div>
         </div>
       </section>
