@@ -238,11 +238,7 @@ export async function trashSoftwareFile(
   app: App,
   file: TFile,
 ): Promise<void> {
-  try {
-    await app.vault.trash(file, true);
-  } catch {
-    await app.vault.trash(file, false);
-  }
+  await app.fileManager.trashFile(file);
 }
 
 export interface LoadedVaultLayouts {

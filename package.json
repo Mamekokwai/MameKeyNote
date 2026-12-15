@@ -6,6 +6,7 @@
   "packageManager": "pnpm@11.5.0",
   "scripts": {
     "typecheck": "pnpm -r --if-present typecheck",
+    "build": "pnpm --filter @mamekeynote/obsidian build",
     "test": "vitest run",
     "test:watch": "vitest",
     "check:arch": "node scripts/check-arch.mjs",

@@ -180,11 +180,11 @@ export function renderDeviceSettingsPanel(
     });
 
   new Setting(containerEl)
-    .setName(t("四字描述", "4-char keycap mode"))
+    .setName(t("双排模式", "Two-row mode"))
     .setDesc(
       t(
-        "开启后键帽仅展示前 4 字（4 字上 2 下 2、3 字上 2 下 1、1-2 字底部对齐），仍允许录入超过 4 字并在列表展示全文；关闭则恢复原单行显示。",
-        "Show up to 4 characters in 2 rows on keycaps (2+2 or 2+1; 1–2 chars bottom-aligned). Longer actions stay intact in data and list.",
+        "开启后键帽支持双排显示：中文最多展示前 4 字（4 字上 2 下 2、3 字上 2 下 1、1-2 字底部对齐），英文按单词一上一下排布，过长以英文句号 . 缩略；关闭则恢复原单行显示。",
+        "Display keycap actions in two rows: English splits two words across top/bottom rows (long words truncate with '.'), Chinese formats up to 4 chars (2+2 / 2+1). Full text stays intact in data and list.",
       ),
     )
     .addToggle((toggle) => {
@@ -257,7 +257,7 @@ export function renderDeviceSettingsPanel(
     let menuEl: HTMLDivElement | null = null;
 
     const closeMenu = () => {
-      if (menuEl) menuEl.style.display = "none";
+      if (menuEl) menuEl.addClass("mkn-font-picker-menu-hidden");
     };
 
     const renderOptions = () => {
@@ -297,10 +297,10 @@ export function renderDeviceSettingsPanel(
       for (const font of matches) {
         const item = menuEl.createEl("button", {
           text: font,
-          cls: "mkn-font-picker-item",
+          cls: "mkn-font-picker-item mkn-font-picker-item-custom",
           attr: { type: "button" },
         });
-        item.style.fontFamily = `"${font}", sans-serif`;
+        item.setCssProps({ "--mkn-item-font": `"${font}", sans-serif` });
         item.addEventListener("mousedown", (e) => {
           e.preventDefault();
           if (inputEl) inputEl.value = font;
@@ -324,7 +324,7 @@ export function renderDeviceSettingsPanel(
           updateObsidianDeviceSettings(app, {
             [key]: { ...latest, family: val.trim() },
           });
-          if (menuEl && menuEl.style.display !== "none") {
+          if (menuEl && !menuEl.hasClass("mkn-font-picker-menu-hidden")) {
             renderOptions();
           }
         });
@@ -335,12 +335,13 @@ export function renderDeviceSettingsPanel(
         const wrap = parent.createDiv({ cls: "mkn-font-picker-wrap" });
         parent.insertBefore(wrap, inputEl);
         wrap.appendChild(inputEl);
-        menuEl = wrap.createDiv({ cls: "mkn-font-picker-menu" });
-        menuEl.style.display = "none";
+        menuEl = wrap.createDiv({
+          cls: "mkn-font-picker-menu mkn-font-picker-menu-hidden",
+        });
 
         inputEl.addEventListener("focus", () => {
           renderOptions();
-          if (menuEl) menuEl.style.display = "block";
+          if (menuEl) menuEl.removeClass("mkn-font-picker-menu-hidden");
         });
         inputEl.addEventListener("blur", () => {
           window.setTimeout(closeMenu, 140);
@@ -364,7 +365,7 @@ export function renderDeviceSettingsPanel(
       sizeInput.inputEl.type = "number";
       sizeInput.inputEl.min = String(minSize);
       sizeInput.inputEl.max = String(maxSize);
-      sizeInput.inputEl.style.width = "64px";
+      sizeInput.inputEl.addClass("mkn-size-input");
     });
   };
 
@@ -441,8 +442,7 @@ export class DeviceSettingsModal extends Modal {
   }
 
   override onOpen(): void {
-    this.modalEl.style.width = "min(640px, 92vw)";
-    this.modalEl.style.maxWidth = "92vw";
+    this.modalEl.addClass("mkn-modal-medium");
     this.render();
   }
 

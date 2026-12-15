@@ -52,20 +52,14 @@ export class InsertCodeBlockModal extends Modal {
       this.selectedPath = files[0].path;
     }
 
-    const dirInfo = contentEl.createEl("p", {
+    contentEl.createEl("p", {
       text: `当前数据目录：${dataDir}（共 ${files.length} 个软件）`,
+      cls: "mkn-modal-sub",
     });
-    dirInfo.style.fontSize = "12px";
-    dirInfo.style.opacity = "0.75";
 
-    // Software selector + quick create
-    const row = contentEl.createDiv();
-    row.style.display = "flex";
-    row.style.gap = "8px";
-    row.style.marginBottom = "12px";
+    const row = contentEl.createDiv({ cls: "mkn-modal-row" });
 
-    const select = row.createEl("select");
-    select.style.flex = "1";
+    const select = row.createEl("select", { cls: "mkn-modal-flex-1" });
     if (files.length === 0) {
       select.createEl("option", { value: "", text: "暂无软件文件，请先新建" });
     } else {
@@ -86,20 +80,12 @@ export class InsertCodeBlockModal extends Modal {
       }).open();
     });
 
-    // Mode selector
-    const modeRow = contentEl.createDiv();
-    modeRow.style.display = "flex";
-    modeRow.style.gap = "12px";
-    modeRow.style.marginBottom = "12px";
-
+    const modeRow = contentEl.createDiv({ cls: "mkn-modal-mode-row" });
     for (const [val, label] of [
       ["reference", "引用写法（可编辑，随文件同步）"],
       ["inline", "内嵌写法（只读快照）"],
     ] as const) {
-      const lbl = modeRow.createEl("label");
-      lbl.style.display = "inline-flex";
-      lbl.style.alignItems = "center";
-      lbl.style.gap = "4px";
+      const lbl = modeRow.createEl("label", { cls: "mkn-modal-inline-label" });
       const radio = lbl.createEl("input", { type: "radio" });
       radio.name = "mkn-insert-mode";
       radio.checked = this.mode === val;
@@ -109,13 +95,10 @@ export class InsertCodeBlockModal extends Modal {
       lbl.appendText(label);
     }
 
-    // Optional layer filter
-    const layerWrap = contentEl.createDiv();
-    layerWrap.style.marginBottom = "14px";
-    const filterLbl = layerWrap.createEl("label");
-    filterLbl.style.display = "inline-flex";
-    filterLbl.style.alignItems = "center";
-    filterLbl.style.gap = "6px";
+    const layerWrap = contentEl.createDiv({ cls: "mkn-modal-layer-wrap" });
+    const filterLbl = layerWrap.createEl("label", {
+      cls: "mkn-modal-inline-label",
+    });
     const filterCheck = filterLbl.createEl("input", { type: "checkbox" });
     filterCheck.checked = this.filterEnabled;
     filterCheck.addEventListener("change", () => {
@@ -125,15 +108,11 @@ export class InsertCodeBlockModal extends Modal {
     filterLbl.appendText("仅显示指定修饰键层（不勾选则显示全部有绑定的层）");
 
     if (this.filterEnabled) {
-      const modBox = layerWrap.createDiv();
-      modBox.style.display = "flex";
-      modBox.style.gap = "8px";
-      modBox.style.marginTop = "8px";
+      const modBox = layerWrap.createDiv({ cls: "mkn-modal-mod-box" });
       for (const mod of MODIFIER_ORDER) {
-        const mLbl = modBox.createEl("label");
-        mLbl.style.display = "inline-flex";
-        mLbl.style.alignItems = "center";
-        mLbl.style.gap = "4px";
+        const mLbl = modBox.createEl("label", {
+          cls: "mkn-modal-inline-label",
+        });
         const cb = mLbl.createEl("input", { type: "checkbox" });
         cb.checked = this.filterMods.includes(mod);
         cb.addEventListener("change", () => {
@@ -145,12 +124,7 @@ export class InsertCodeBlockModal extends Modal {
       }
     }
 
-    // Footer buttons
-    const footer = contentEl.createDiv();
-    footer.style.display = "flex";
-    footer.style.justifyContent = "flex-end";
-    footer.style.gap = "8px";
-
+    const footer = contentEl.createDiv({ cls: "mkn-modal-footer" });
     const cancelBtn = footer.createEl("button", { text: "取消" });
     cancelBtn.addEventListener("click", () => this.close());
 
@@ -160,60 +134,62 @@ export class InsertCodeBlockModal extends Modal {
     });
     let insertBusy = false;
     insertBtn.disabled = !this.selectedPath;
-    insertBtn.addEventListener("click", async () => {
+    insertBtn.addEventListener("click", () => {
       if (insertBusy) return;
       const target = files.find((f) => f.path === this.selectedPath);
       if (!target) return;
 
       insertBusy = true;
       insertBtn.disabled = true;
-      try {
-        const layerOption = this.filterEnabled ? this.filterMods : undefined;
-        let blockText: string;
-        if (this.mode === "reference") {
-          blockText = generateReferenceCodeBlock({
-            file: target.path,
-            layer: layerOption,
-          });
-        } else {
-          const raw = await this.app.vault.read(target.file);
-          const keymap = parseKeymapJson(raw);
-          const loadedLayouts = await loadVaultCustomLayouts(this.app, dataDir);
-          const customLayout =
-            keymap.layout !== "ansi-87"
-              ? loadedLayouts.layouts[keymap.layout]
-              : undefined;
-          blockText = generateInlineCodeBlock(keymap, {
-            layer: layerOption,
-            customLayout,
-          });
-        }
+      void (async () => {
+        try {
+          const layerOption = this.filterEnabled ? this.filterMods : undefined;
+          let blockText: string;
+          if (this.mode === "reference") {
+            blockText = generateReferenceCodeBlock({
+              file: target.path,
+              layer: layerOption,
+            });
+          } else {
+            const raw = await this.app.vault.read(target.file);
+            const keymap = parseKeymapJson(raw);
+            const loadedLayouts = await loadVaultCustomLayouts(this.app, dataDir);
+            const customLayout =
+              keymap.layout !== "ansi-87"
+                ? loadedLayouts.layouts[keymap.layout]
+                : undefined;
+            blockText = generateInlineCodeBlock(keymap, {
+              layer: layerOption,
+              customLayout,
+            });
+          }
 
-        const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
-        if (
-          activeView &&
-          activeView.getMode() === "source" &&
-          activeView.editor
-        ) {
-          activeView.editor.replaceSelection(`${blockText}\n`);
-          new Notice(`已插入「${target.stem}」快捷键代码块`);
-        } else if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(blockText);
-          new Notice(
-            activeView
-              ? "当前处于阅读视图，已将代码块复制到剪贴板，请切换到编辑模式后粘贴"
-              : "当前未聚焦笔记编辑器，已将代码块复制到剪贴板",
-          );
-        } else {
-          new Notice("请先打开并切换到 Markdown 编辑视图再插入代码块");
+          const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+          if (
+            activeView &&
+            activeView.getMode() === "source" &&
+            activeView.editor
+          ) {
+            activeView.editor.replaceSelection(`${blockText}\n`);
+            new Notice(`已插入「${target.stem}」快捷键代码块`);
+          } else if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(blockText);
+            new Notice(
+              activeView
+                ? "当前处于阅读视图，已将代码块复制到剪贴板，请切换到编辑模式后粘贴"
+                : "当前未聚焦笔记编辑器，已将代码块复制到剪贴板",
+            );
+          } else {
+            new Notice("请先打开并切换到 Markdown 编辑视图再插入代码块");
+          }
+          this.close();
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          new Notice(`插入快捷键代码块失败：${detail}`);
+          insertBusy = false;
+          insertBtn.disabled = !this.selectedPath;
         }
-        this.close();
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        new Notice(`插入快捷键代码块失败：${detail}`);
-        insertBusy = false;
-        insertBtn.disabled = !this.selectedPath;
-      }
+      })();
     });
   }
 }
@@ -240,19 +216,11 @@ class QuickCreateSoftwareModal extends Modal {
     const input = contentEl.createEl("input", {
       type: "text",
       placeholder: "输入软件名称（支持中文，如：剪映专业版）",
+      cls: "mkn-modal-full-input",
     });
-    input.style.width = "100%";
-    input.style.marginBottom = "10px";
 
-    const errEl = contentEl.createEl("div");
-    errEl.style.color = "var(--text-error)";
-    errEl.style.fontSize = "12px";
-    errEl.style.marginBottom = "10px";
-
-    const footer = contentEl.createDiv();
-    footer.style.display = "flex";
-    footer.style.justifyContent = "flex-end";
-    footer.style.gap = "8px";
+    const errEl = contentEl.createDiv({ cls: "mkn-modal-error" });
+    const footer = contentEl.createDiv({ cls: "mkn-modal-footer" });
 
     footer.createEl("button", { text: "取消" }).addEventListener("click", () => {
       this.close();
@@ -317,7 +285,11 @@ class RenameSoftwareConfirmModal extends Modal {
     this.onRenamed = onRenamed;
   }
 
-  override async onOpen(): Promise<void> {
+  override onOpen(): void {
+    void this.renderAsync();
+  }
+
+  private async renderAsync(): Promise<void> {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.createEl("h3", { text: `重命名软件「${this.entry.stem}」` });
@@ -335,33 +307,21 @@ class RenameSoftwareConfirmModal extends Modal {
       type: "text",
       value: this.entry.stem,
       placeholder: "输入新的软件名称（支持中文）",
+      cls: "mkn-modal-full-input",
     });
-    input.style.width = "100%";
-    input.style.marginBottom = "10px";
 
     let updateRefs = affectedNotes.length > 0;
     if (affectedNotes.length > 0) {
-      const warn = contentEl.createDiv();
-      warn.style.marginBottom = "10px";
-      warn.style.padding = "8px 10px";
-      warn.style.borderRadius = "8px";
-      warn.style.border = "1px solid var(--background-modifier-border)";
-
-      warn.createEl("div", {
+      const warn = contentEl.createDiv({ cls: "mkn-modal-warn" });
+      warn.createDiv({
         text: `以下 ${affectedNotes.length} 篇笔记引用了「${this.entry.path}」，直接重命名会导致引用失效：`,
       });
-      const ul = warn.createEl("ul");
-      ul.style.maxHeight = "120px";
-      ul.style.overflowY = "auto";
-      ul.style.margin = "6px 0";
+      const ul = warn.createEl("ul", { cls: "mkn-modal-list" });
       for (const p of affectedNotes) {
         ul.createEl("li", { text: p });
       }
 
-      const cbLbl = warn.createEl("label");
-      cbLbl.style.display = "inline-flex";
-      cbLbl.style.alignItems = "center";
-      cbLbl.style.gap = "6px";
+      const cbLbl = warn.createEl("label", { cls: "mkn-modal-inline-label" });
       const cb = cbLbl.createEl("input", { type: "checkbox" });
       cb.checked = true;
       cb.addEventListener("change", () => {
@@ -370,15 +330,8 @@ class RenameSoftwareConfirmModal extends Modal {
       cbLbl.appendText("同时更新上述笔记中的引用（仅修改对应代码块的 file 行）");
     }
 
-    const errEl = contentEl.createEl("div");
-    errEl.style.color = "var(--text-error)";
-    errEl.style.fontSize = "12px";
-    errEl.style.marginBottom = "8px";
-
-    const footer = contentEl.createDiv();
-    footer.style.display = "flex";
-    footer.style.justifyContent = "flex-end";
-    footer.style.gap = "8px";
+    const errEl = contentEl.createDiv({ cls: "mkn-modal-error" });
+    const footer = contentEl.createDiv({ cls: "mkn-modal-footer" });
 
     footer.createEl("button", { text: "取消" }).addEventListener("click", () => {
       this.close();
@@ -389,42 +342,44 @@ class RenameSoftwareConfirmModal extends Modal {
       text: "确认重命名",
       cls: "mod-cta",
     });
-    okBtn.addEventListener("click", async () => {
+    okBtn.addEventListener("click", () => {
       if (renameBusy) return;
       renameBusy = true;
       okBtn.disabled = true;
       input.disabled = true;
       errEl.setText("");
-      try {
-        const res = await renameSoftwareFile(
-          this.app,
-          this.dataDir,
-          this.entry,
-          input.value,
-          {
-            updateReferences: updateRefs,
-            referencingNotePaths: affectedNotes,
-          },
-        );
-        if (!res.ok) {
-          errEl.setText(res.error);
-          return;
+      void (async () => {
+        try {
+          const res = await renameSoftwareFile(
+            this.app,
+            this.dataDir,
+            this.entry,
+            input.value,
+            {
+              updateReferences: updateRefs,
+              referencingNotePaths: affectedNotes,
+            },
+          );
+          if (!res.ok) {
+            errEl.setText(res.error);
+            return;
+          }
+          new Notice(
+            res.updatedNotes > 0
+              ? `已重命名为 ${res.newPath}，并同步更新 ${res.updatedNotes} 篇笔记引用`
+              : `已重命名为 ${res.newPath}`,
+          );
+          this.onRenamed(res.newPath);
+          this.close();
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          errEl.setText(`重命名失败：${detail}`);
+        } finally {
+          renameBusy = false;
+          okBtn.disabled = false;
+          input.disabled = false;
         }
-        new Notice(
-          res.updatedNotes > 0
-            ? `已重命名为 ${res.newPath}，并同步更新 ${res.updatedNotes} 篇笔记引用`
-            : `已重命名为 ${res.newPath}`,
-        );
-        this.onRenamed(res.newPath);
-        this.close();
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        errEl.setText(`重命名失败：${detail}`);
-      } finally {
-        renameBusy = false;
-        okBtn.disabled = false;
-        input.disabled = false;
-      }
+      })();
     });
 
     window.setTimeout(() => input.focus(), 10);
@@ -441,7 +396,11 @@ class TrashSoftwareConfirmModal extends Modal {
     this.onTrashed = onTrashed;
   }
 
-  override async onOpen(): Promise<void> {
+  override onOpen(): void {
+    void this.renderAsync();
+  }
+
+  private async renderAsync(): Promise<void> {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.createEl("h3", {
@@ -462,28 +421,17 @@ class TrashSoftwareConfirmModal extends Modal {
     });
 
     if (affectedNotes.length > 0) {
-      const warn = contentEl.createDiv();
-      warn.style.marginBottom = "12px";
-      warn.style.padding = "8px 10px";
-      warn.style.borderRadius = "8px";
-      warn.style.border = "1px solid var(--text-error)";
-      warn.createEl("div", {
+      const warn = contentEl.createDiv({ cls: "mkn-modal-warn-danger" });
+      warn.createDiv({
         text: `注意：以下 ${affectedNotes.length} 篇笔记引用了该文件，删除后这些笔记中的键盘块将失效：`,
       });
-      const ul = warn.createEl("ul");
-      ul.style.maxHeight = "120px";
-      ul.style.overflowY = "auto";
-      ul.style.margin = "6px 0 0";
+      const ul = warn.createEl("ul", { cls: "mkn-modal-list" });
       for (const p of affectedNotes) {
         ul.createEl("li", { text: p });
       }
     }
 
-    const footer = contentEl.createDiv();
-    footer.style.display = "flex";
-    footer.style.justifyContent = "flex-end";
-    footer.style.gap = "8px";
-
+    const footer = contentEl.createDiv({ cls: "mkn-modal-footer" });
     footer.createEl("button", { text: "取消" }).addEventListener("click", () => {
       this.close();
     });
@@ -493,21 +441,23 @@ class TrashSoftwareConfirmModal extends Modal {
       text: "移入回收站",
       cls: "mod-warning",
     });
-    delBtn.addEventListener("click", async () => {
+    delBtn.addEventListener("click", () => {
       if (delBusy) return;
       delBusy = true;
       delBtn.disabled = true;
-      try {
-        await trashSoftwareFile(this.app, this.entry.file);
-        new Notice(`已将「${this.entry.stem}」移入回收站`);
-        this.onTrashed();
-        this.close();
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        new Notice(`移入回收站失败：${detail}`);
-        delBusy = false;
-        delBtn.disabled = false;
-      }
+      void (async () => {
+        try {
+          await trashSoftwareFile(this.app, this.entry.file);
+          new Notice(`已将「${this.entry.stem}」移入回收站`);
+          this.onTrashed();
+          this.close();
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          new Notice(`移入回收站失败：${detail}`);
+          delBusy = false;
+          delBtn.disabled = false;
+        }
+      })();
     });
   }
 }
@@ -524,8 +474,7 @@ export class SoftwareManagerModal extends Modal {
   }
 
   override onOpen(): void {
-    this.modalEl.style.width = "min(960px, 92vw)";
-    this.modalEl.style.maxWidth = "92vw";
+    this.modalEl.addClass("mkn-modal-wide");
     this.renderManager();
   }
 
@@ -556,27 +505,18 @@ export class SoftwareManagerModal extends Modal {
     }
     const activeEntry = files.find((f) => f.path === this.selectedPath) ?? null;
 
-    const topBar = contentEl.createDiv();
-    topBar.style.display = "flex";
-    topBar.style.flexWrap = "wrap";
-    topBar.style.alignItems = "center";
-    topBar.style.justifyContent = "space-between";
-    topBar.style.gap = "8px";
-    topBar.style.marginBottom = "12px";
-
+    const topBar = contentEl.createDiv({ cls: "mkn-modal-topbar" });
     const titleWrap = topBar.createDiv();
-    titleWrap.createEl("h3", { text: "MameKeyNote 快捷键管理" }).style.margin =
-      "0";
-    const sub = titleWrap.createEl("div", {
-      text: `数据目录：${dataDir}（仅扫描顶层文件，忽略 layouts 子目录）`,
+    titleWrap.createEl("h3", {
+      text: "MameKeyNote 快捷键管理",
+      cls: "mkn-modal-title",
     });
-    sub.style.fontSize = "12px";
-    sub.style.opacity = "0.75";
+    titleWrap.createDiv({
+      text: `数据目录：${dataDir}（仅扫描顶层文件，忽略 layouts 子目录）`,
+      cls: "mkn-modal-sub",
+    });
 
-    const actions = topBar.createDiv();
-    actions.style.display = "flex";
-    actions.style.flexWrap = "wrap";
-    actions.style.gap = "6px";
+    const actions = topBar.createDiv({ cls: "mkn-modal-actions" });
 
     const select = actions.createEl("select");
     if (files.length === 0) {
@@ -629,30 +569,33 @@ export class SoftwareManagerModal extends Modal {
 
       const dupBtn = actions.createEl("button", { text: "复制" });
       let dupBusy = false;
-      dupBtn.addEventListener("click", async () => {
+      dupBtn.addEventListener("click", () => {
         if (dupBusy) return;
         dupBusy = true;
         dupBtn.disabled = true;
-        try {
-          const res = await duplicateSoftwareFile(
-            this.app,
-            dataDir,
-            activeEntry,
-          );
-          if (!res.ok) {
-            new Notice(res.error);
-            return;
+        void (async () => {
+          try {
+            const res = await duplicateSoftwareFile(
+              this.app,
+              dataDir,
+              activeEntry,
+            );
+            if (!res.ok) {
+              new Notice(res.error);
+              return;
+            }
+            new Notice(`已复制为：${res.entry.stem}`);
+            this.selectedPath = res.entry.path;
+            this.renderManager();
+          } catch (error) {
+            const detail =
+              error instanceof Error ? error.message : String(error);
+            new Notice(`复制软件失败：${detail}`);
+          } finally {
+            dupBusy = false;
+            dupBtn.disabled = false;
           }
-          new Notice(`已复制为：${res.entry.stem}`);
-          this.selectedPath = res.entry.path;
-          this.renderManager();
-        } catch (error) {
-          const detail = error instanceof Error ? error.message : String(error);
-          new Notice(`复制软件失败：${detail}`);
-        } finally {
-          dupBusy = false;
-          dupBtn.disabled = false;
-        }
+        })();
       });
 
       actions
@@ -665,10 +608,7 @@ export class SoftwareManagerModal extends Modal {
         });
     }
 
-    const host = contentEl.createDiv();
-    host.style.maxHeight = "70vh";
-    host.style.overflowY = "auto";
-
+    const host = contentEl.createDiv({ cls: "mkn-modal-host" });
     if (!activeEntry) {
       host.createEl("p", {
         text: "当前数据目录暂无软件文件，点击上方「+ 新建」开始记录快捷键。",
@@ -702,8 +642,7 @@ class KleImportObsidianModal extends Modal {
   }
 
   override onOpen(): void {
-    this.modalEl.style.width = "min(920px, 94vw)";
-    this.modalEl.style.maxWidth = "94vw";
+    this.modalEl.addClass("mkn-modal-kle");
     this.contentEl.empty();
     this.root = createRoot(this.contentEl);
     this.root.render(

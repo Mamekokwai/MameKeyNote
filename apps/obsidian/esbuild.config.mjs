@@ -12,6 +12,12 @@ await esbuild.build({
   format: "cjs",
   target: "es2020",
   platform: "browser",
+  alias: {
+    react: "preact/compat",
+    "react-dom/client": "preact/compat/client",
+    "react-dom": "preact/compat",
+    "react/jsx-runtime": "preact/jsx-runtime",
+  },
   external: [
     "obsidian",
     "electron",

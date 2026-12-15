@@ -223,7 +223,7 @@
 
 .mkn-embed-detail-shortcut {
   color: var(--mkn-accent);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-monospace, Consolas, monospace);
 }
 
 .mkn-embed-detail-action {
@@ -375,7 +375,7 @@
   width: 100%;
   overflow: hidden;
   white-space: nowrap;
-  font-family: var(--mkn-font-key-label, var(--font-monospace, ui-monospace, SFMono-Regular, Consolas, monospace));
+  font-family: var(--mkn-font-key-label, var(--font-monospace, Consolas, monospace));
   font-size: clamp(7px, min(0.92vw, var(--mkn-size-key-label, 10px)), 13px);
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -436,6 +436,132 @@
   box-shadow: var(--shadow-s);
 }
 
+.mkn-font-picker-menu-hidden {
+  display: none;
+}
+
+.mkn-font-picker-item-custom {
+  font-family: var(--mkn-item-font, inherit);
+}
+
+.mkn-size-input {
+  width: 64px;
+}
+
+/* 弹窗布局样式（严格通过 CSS 类控制，零静态 style 赋值） */
+.mkn-modal-wide {
+  width: min(960px, 92vw);
+  max-width: 92vw;
+}
+
+.mkn-modal-kle {
+  width: min(920px, 94vw);
+  max-width: 94vw;
+}
+
+.mkn-modal-medium {
+  width: min(640px, 92vw);
+  max-width: 92vw;
+}
+
+.mkn-modal-sub {
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.mkn-modal-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mkn-modal-flex-1 {
+  flex: 1;
+}
+
+.mkn-modal-mode-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.mkn-modal-inline-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mkn-modal-layer-wrap {
+  margin-bottom: 14px;
+}
+
+.mkn-modal-mod-box {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mkn-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.mkn-modal-full-input {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.mkn-modal-error {
+  color: var(--text-error);
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+
+.mkn-modal-warn {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+}
+
+.mkn-modal-warn-danger {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--text-error);
+}
+
+.mkn-modal-list {
+  max-height: 120px;
+  overflow-y: auto;
+  margin: 6px 0;
+}
+
+.mkn-modal-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mkn-modal-title {
+  margin: 0;
+}
+
+.mkn-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mkn-modal-host {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
 button.mkn-font-picker-item {
   display: block;
   width: 100%;
@@ -486,7 +612,7 @@ button.mkn-font-picker-item:hover {
   border: 1px solid var(--qp-border-default);
   background-color: var(--qp-bg-panel);
   color: var(--qp-text-secondary);
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-monospace, Consolas, monospace);
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
@@ -541,7 +667,7 @@ button.mkn-font-picker-item:hover {
 }
 
 .mkn-embed-list-key {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-monospace, Consolas, monospace);
   font-size: 11px;
   font-weight: 600;
   color: var(--mkn-accent);
