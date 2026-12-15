@@ -11,7 +11,9 @@ import {
   X,
 } from "lucide-react";
 import {
+  clampListColumns,
   collectSortedLayers,
+  DEFAULT_LIST_COLUMNS,
   findKeyDef,
   formatKeycapActionLines,
   formatLayerLabel,
@@ -66,6 +68,10 @@ export interface StackedKeymapViewProps {
   readonly defaultView?: DefaultEmbedView;
   /** 默认紧凑模式（跟随设备设置） */
   readonly defaultCompactMode?: boolean;
+  /** 紧凑列表：默认开启流式排布；关闭时按 listColumns 等宽列对齐 */
+  readonly compactList?: boolean;
+  /** 列对齐模式下的列数（1–6，默认 2） */
+  readonly listColumns?: number;
   /** 默认导出倍率 */
   readonly defaultExportScale?: ExportImageScale;
   /** 默认导出背景 */
@@ -181,6 +187,8 @@ export function StackedKeymapView({
   headerActions,
   defaultView = "keyboard-and-list",
   defaultCompactMode = true,
+  compactList = true,
+  listColumns = DEFAULT_LIST_COLUMNS,
   defaultExportScale = 2,
   defaultExportTheme = "light",
   showNotes = true,
@@ -333,6 +341,8 @@ export function StackedKeymapView({
         layers: expandedLayers,
         compactMode,
         includeList: showList,
+        compactList,
+        listColumns: clampListColumns(listColumns),
         showNotes,
         fourCharMode,
         locale,
@@ -923,7 +933,18 @@ export function StackedKeymapView({
                     {/* Per-layer full shortcut list below keyboard: click to highlight key */}
                     {showList && layerBindings.length > 0 ? (
                       <div
-                        className="mkn-embed-layer-list"
+                        className={`mkn-embed-layer-list ${
+                          compactList ? "" : "mkn-embed-layer-list-grid"
+                        }`}
+                        style={
+                          compactList
+                            ? undefined
+                            : ({
+                                "--mkn-list-cols": String(
+                                  clampListColumns(listColumns),
+                                ),
+                              } as CSSProperties)
+                        }
                         role="list"
                         aria-label={`${layerLabel}快捷键列表`}
                       >

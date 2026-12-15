@@ -1289,6 +1289,8 @@ export function AppShell({
                     activeMods={activeMods}
                     layerBindings={layerBindings}
                     selectedCode={selectedCode}
+                    compactList={deviceSettings.compactList}
+                    listColumns={deviceSettings.listColumns}
                     onSelectKey={setSelectedCode}
                   />
                 </>
@@ -1412,6 +1414,8 @@ export function AppShell({
               layers,
               compactMode: params.compactMode,
               includeList: params.includeList,
+              compactList: deviceSettings.compactList,
+              listColumns: deviceSettings.listColumns,
               showNotes: deviceSettings.showNotes,
               fourCharMode: deviceSettings.fourCharMode,
               locale: resolvedLocale,
@@ -1471,6 +1475,8 @@ export function AppShell({
               layers,
               compactMode: params.compactMode,
               includeList: params.includeList,
+              compactList: deviceSettings.compactList,
+              listColumns: deviceSettings.listColumns,
               showNotes: deviceSettings.showNotes,
               fourCharMode: deviceSettings.fourCharMode,
               locale: resolvedLocale,
@@ -1540,6 +1546,8 @@ export function AppShell({
               layers,
               compactMode: params.compactMode,
               includeList: params.includeList,
+              compactList: deviceSettings.compactList,
+              listColumns: deviceSettings.listColumns,
               showNotes: deviceSettings.showNotes,
               fourCharMode: deviceSettings.fourCharMode,
               locale: resolvedLocale,

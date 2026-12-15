@@ -17,6 +17,17 @@ import type {
 
 export type ExportSvgTheme = "light" | "dark";
 
+export const MIN_LIST_COLUMNS = 1;
+export const MAX_LIST_COLUMNS = 6;
+export const DEFAULT_LIST_COLUMNS = 2;
+
+export function clampListColumns(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_LIST_COLUMNS;
+  }
+  return Math.max(MIN_LIST_COLUMNS, Math.min(MAX_LIST_COLUMNS, Math.round(value)));
+}
+
 export type TextWidthMeasurer = (
   text: string,
   fontSizePx: number,
@@ -43,6 +54,10 @@ export interface ExportSvgOptions {
   readonly compactMode?: boolean;
   /** 是否在每个键盘下方包含快捷键列表（跟随当前视图模式） */
   readonly includeList?: boolean;
+  /** 紧凑列表：开启时按内容自适应宽度流式换行，关闭时按 listColumns 等宽列对齐 */
+  readonly compactList?: boolean;
+  /** 列对齐模式下的列表列数（范围 1–6，默认 2） */
+  readonly listColumns?: number;
   /** 列表中是否附带备注 */
   readonly showNotes?: boolean;
   /** 四字描述模式：键帽仅展示前 4 字（4字上2下2，3字上2下1，1-2字底部对齐）；关闭则单行省略 */
@@ -366,6 +381,8 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     keymap,
     compactMode = true,
     includeList = true,
+    compactList = true,
+    listColumns = DEFAULT_LIST_COLUMNS,
     showNotes = true,
     fourCharMode = false,
     locale = "zh",
@@ -373,6 +390,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     fonts,
     measureTextWidth,
   } = options;
+  const resolvedListColumns = clampListColumns(listColumns);
 
   const layout = options.layout ?? getLayoutOrDefault(keymap.layout);
   const palette = theme === "dark" ? DARK_PALETTE : LIGHT_PALETTE;
@@ -403,8 +421,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
   const SECTION_TITLE_HEIGHT = 24;
   const LAYER_GAP = 22;
   const KEY_GAP = 4;
-  const LIST_COLS = 2;
-  const LIST_COL_GAP = 12;
+  const LIST_COL_GAP = 10;
   const LIST_ROW_HEIGHT = 30;
   const LIST_ROW_GAP = 6;
 
@@ -603,73 +620,133 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
 
     cursorY += Math.ceil(kbHeightPx) + 10;
 
-    // 可选本层快捷键列表（跟随视图模式）
+    // 可选本层快捷键列表（跟随视图模式与紧凑/列对齐设置）
     if (includeList && layerBindings.length > 0) {
-      const colWidth = (INNER_WIDTH - LIST_COL_GAP * (LIST_COLS - 1)) / LIST_COLS;
-      const rows = Math.ceil(layerBindings.length / LIST_COLS);
+      const badgeFontSize = Math.max(10, listFontSize - 1);
+      const calcWidth = (s: string, size: number, family: string) =>
+        measureTextWidth ? measureTextWidth(s, size, family) : estimateTextWidth(s, size);
 
-      for (let idx = 0; idx < layerBindings.length; idx += 1) {
-        const b = layerBindings[idx]!;
-        const col = idx % LIST_COLS;
-        const row = Math.floor(idx / LIST_COLS);
-        const itemX = PADDING_X + col * (colWidth + LIST_COL_GAP);
-        const itemY = cursorY + row * (LIST_ROW_HEIGHT + LIST_ROW_GAP);
+      if (compactList) {
+        let curX = PADDING_X;
+        let rowIdx = 0;
 
-        const keyDef = findKeyDef(layout, b.code);
-        const shortcutStr = formatShortcut(b.mods, keyDef?.label ?? b.code);
-        const badgeText = truncateTextToWidth(
-          shortcutStr,
-          132,
-          Math.max(10, listFontSize - 1),
-          keyLabelFamily,
-          measureTextWidth,
-        );
-        const badgeW = Math.min(
-          144,
-          Math.max(
-            42,
-            Math.ceil(
-              (measureTextWidth
-                ? measureTextWidth(
-                    badgeText,
-                    Math.max(10, listFontSize - 1),
-                    keyLabelFamily,
-                  )
-                : estimateTextWidth(badgeText, Math.max(10, listFontSize - 1))) +
-                16,
-            ),
-          ),
-        );
+        for (const b of layerBindings) {
+          const keyDef = findKeyDef(layout, b.code);
+          const shortcutStr = formatShortcut(b.mods, keyDef?.label ?? b.code);
+          const badgeText = truncateTextToWidth(
+            shortcutStr,
+            132,
+            badgeFontSize,
+            keyLabelFamily,
+            measureTextWidth,
+          );
+          const badgeW = Math.min(
+            144,
+            Math.max(36, Math.ceil(calcWidth(badgeText, badgeFontSize, keyLabelFamily) + 14)),
+          );
+          const detailText =
+            showNotes && b.note.trim().length > 0
+              ? `${b.action} · ${b.note.trim()}`
+              : b.action;
+          const naturalDetailW = Math.ceil(
+            calcWidth(detailText, listFontSize, listFamily),
+          );
+          const itemW = Math.min(
+            INNER_WIDTH,
+            Math.max(badgeW + 32, 5 + badgeW + 9 + naturalDetailW + 12),
+          );
 
-        const textStartX = itemX + badgeW + 14;
-        const availTextW = Math.max(40, colWidth - badgeW - 22);
-        const detailText =
-          showNotes && b.note.trim().length > 0
-            ? `${b.action} · ${b.note.trim()}`
-            : b.action;
-        const fittedDetail = truncateTextToWidth(
-          detailText,
-          availTextW,
-          listFontSize,
-          listFamily,
-          measureTextWidth,
-        );
+          if (curX > PADDING_X && curX + itemW > PADDING_X + INNER_WIDTH) {
+            rowIdx += 1;
+            curX = PADDING_X;
+          }
 
-        elements.push(
-          `<rect x="${itemX.toFixed(1)}" y="${itemY.toFixed(1)}" width="${colWidth.toFixed(1)}" height="${LIST_ROW_HEIGHT}" rx="6" fill="${palette.listBg}" stroke="${palette.listBorder}" stroke-width="1"/>`,
-        );
-        elements.push(
-          `<rect x="${(itemX + 5).toFixed(1)}" y="${(itemY + 4).toFixed(1)}" width="${badgeW.toFixed(1)}" height="${LIST_ROW_HEIGHT - 8}" rx="4" fill="${palette.listKeyBg}"/>`,
-        );
-        elements.push(
-          `<text x="${(itemX + 5 + badgeW / 2).toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + (listFontSize - 1) * 0.34).toFixed(1)}" text-anchor="middle" fill="${palette.listKeyText}" font-family="${escapeXml(keyLabelFamily)}" font-size="${Math.max(10, listFontSize - 1)}" font-weight="600">${escapeXml(badgeText)}</text>`,
-        );
-        elements.push(
-          `<text x="${textStartX.toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + listFontSize * 0.35).toFixed(1)}" fill="${palette.listAction}" font-family="${escapeXml(listFamily)}" font-size="${listFontSize}" font-weight="500">${escapeXml(fittedDetail)}</text>`,
-        );
+          const itemX = curX;
+          const itemY = cursorY + rowIdx * (LIST_ROW_HEIGHT + LIST_ROW_GAP);
+          const textStartX = itemX + badgeW + 14;
+          const availTextW = Math.max(24, itemW - badgeW - 22);
+          const fittedDetail = truncateTextToWidth(
+            detailText,
+            availTextW,
+            listFontSize,
+            listFamily,
+            measureTextWidth,
+          );
+
+          elements.push(
+            `<rect x="${itemX.toFixed(1)}" y="${itemY.toFixed(1)}" width="${itemW.toFixed(1)}" height="${LIST_ROW_HEIGHT}" rx="6" fill="${palette.listBg}" stroke="${palette.listBorder}" stroke-width="1"/>`,
+          );
+          elements.push(
+            `<rect x="${(itemX + 5).toFixed(1)}" y="${(itemY + 4).toFixed(1)}" width="${badgeW.toFixed(1)}" height="${LIST_ROW_HEIGHT - 8}" rx="4" fill="${palette.listKeyBg}"/>`,
+          );
+          elements.push(
+            `<text x="${(itemX + 5 + badgeW / 2).toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + badgeFontSize * 0.34).toFixed(1)}" text-anchor="middle" fill="${palette.listKeyText}" font-family="${escapeXml(keyLabelFamily)}" font-size="${badgeFontSize}" font-weight="600">${escapeXml(badgeText)}</text>`,
+          );
+          elements.push(
+            `<text x="${textStartX.toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + listFontSize * 0.35).toFixed(1)}" fill="${palette.listAction}" font-family="${escapeXml(listFamily)}" font-size="${listFontSize}" font-weight="500">${escapeXml(fittedDetail)}</text>`,
+          );
+
+          curX += itemW + LIST_COL_GAP;
+        }
+
+        cursorY += (rowIdx + 1) * (LIST_ROW_HEIGHT + LIST_ROW_GAP);
+      } else {
+        const cols = resolvedListColumns;
+        const colWidth = (INNER_WIDTH - LIST_COL_GAP * (cols - 1)) / cols;
+        const rows = Math.ceil(layerBindings.length / cols);
+        const maxBadgeW = Math.min(144, Math.max(42, Math.floor(colWidth * 0.45)));
+
+        for (let idx = 0; idx < layerBindings.length; idx += 1) {
+          const b = layerBindings[idx]!;
+          const col = idx % cols;
+          const row = Math.floor(idx / cols);
+          const itemX = PADDING_X + col * (colWidth + LIST_COL_GAP);
+          const itemY = cursorY + row * (LIST_ROW_HEIGHT + LIST_ROW_GAP);
+
+          const keyDef = findKeyDef(layout, b.code);
+          const shortcutStr = formatShortcut(b.mods, keyDef?.label ?? b.code);
+          const badgeText = truncateTextToWidth(
+            shortcutStr,
+            Math.max(28, maxBadgeW - 12),
+            badgeFontSize,
+            keyLabelFamily,
+            measureTextWidth,
+          );
+          const badgeW = Math.min(
+            maxBadgeW,
+            Math.max(38, Math.ceil(calcWidth(badgeText, badgeFontSize, keyLabelFamily) + 14)),
+          );
+
+          const textStartX = itemX + badgeW + 12;
+          const availTextW = Math.max(24, colWidth - badgeW - 18);
+          const detailText =
+            showNotes && b.note.trim().length > 0
+              ? `${b.action} · ${b.note.trim()}`
+              : b.action;
+          const fittedDetail = truncateTextToWidth(
+            detailText,
+            availTextW,
+            listFontSize,
+            listFamily,
+            measureTextWidth,
+          );
+
+          elements.push(
+            `<rect x="${itemX.toFixed(1)}" y="${itemY.toFixed(1)}" width="${colWidth.toFixed(1)}" height="${LIST_ROW_HEIGHT}" rx="6" fill="${palette.listBg}" stroke="${palette.listBorder}" stroke-width="1"/>`,
+          );
+          elements.push(
+            `<rect x="${(itemX + 5).toFixed(1)}" y="${(itemY + 4).toFixed(1)}" width="${badgeW.toFixed(1)}" height="${LIST_ROW_HEIGHT - 8}" rx="4" fill="${palette.listKeyBg}"/>`,
+          );
+          elements.push(
+            `<text x="${(itemX + 5 + badgeW / 2).toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + badgeFontSize * 0.34).toFixed(1)}" text-anchor="middle" fill="${palette.listKeyText}" font-family="${escapeXml(keyLabelFamily)}" font-size="${badgeFontSize}" font-weight="600">${escapeXml(badgeText)}</text>`,
+          );
+          elements.push(
+            `<text x="${textStartX.toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + listFontSize * 0.35).toFixed(1)}" fill="${palette.listAction}" font-family="${escapeXml(listFamily)}" font-size="${listFontSize}" font-weight="500">${escapeXml(fittedDetail)}</text>`,
+          );
+        }
+
+        cursorY += rows * (LIST_ROW_HEIGHT + LIST_ROW_GAP);
       }
-
-      cursorY += rows * (LIST_ROW_HEIGHT + LIST_ROW_GAP);
     }
 
     if (layerIdx < layers.length - 1) {

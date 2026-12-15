@@ -21,7 +21,12 @@ import type {
   ExportImageTheme,
   FontSetting,
 } from "../utils/deviceSettings.js";
-import type { AppLocale } from "@mamekeynote/core";
+import {
+  clampListColumns,
+  MAX_LIST_COLUMNS,
+  MIN_LIST_COLUMNS,
+  type AppLocale,
+} from "@mamekeynote/core";
 import { pickText, useLocale } from "../i18n/index.js";
 import { FontPickerInput } from "./FontPickerInput.js";
 import { queryBrowserSystemFonts } from "../utils/systemFonts.js";
@@ -413,6 +418,48 @@ export function SettingsView({
                     )}
                   </span>
                 </label>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 pt-1 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={deviceSettings.compactList}
+                    onChange={(e) =>
+                      onChangeDeviceSettings({
+                        compactList: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>
+                    {t(
+                      "紧凑列表（默认流式自适应宽度；关闭则按列数等宽对齐，预览与导出图片同步生效）",
+                      "Compact list (auto-width flowing tags; turn off for column-aligned grid in preview & exported images)",
+                    )}
+                  </span>
+                </label>
+
+                {!deviceSettings.compactList ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-xs font-medium">
+                      {t(
+                        `列表列数（${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS} 列）`,
+                        `List columns (${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS})`,
+                      )}
+                    </span>
+                    <QuietSegmented<string>
+                      ariaLabel={t("列表列数", "List columns")}
+                      value={String(clampListColumns(deviceSettings.listColumns))}
+                      onChange={(v) =>
+                        onChangeDeviceSettings({
+                          listColumns: clampListColumns(Number(v)),
+                        })
+                      }
+                      options={[1, 2, 3, 4, 5, 6].map((n) => ({
+                        value: String(n),
+                        label: `${n}`,
+                      }))}
+                    />
+                  </div>
+                ) : null}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className="text-xs font-medium">

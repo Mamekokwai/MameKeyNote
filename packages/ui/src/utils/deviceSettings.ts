@@ -1,4 +1,8 @@
-import type { AppLocale } from "@mamekeynote/core";
+import {
+  clampListColumns,
+  DEFAULT_LIST_COLUMNS,
+  type AppLocale,
+} from "@mamekeynote/core";
 
 export type ExportImageScale = 1 | 2 | 3;
 export type ExportImageTheme = "light" | "dark";
@@ -18,6 +22,10 @@ export interface DeviceSettings {
   readonly dataDir: string;
   readonly defaultView: DefaultEmbedView;
   readonly compactMode: boolean;
+  /** 紧凑列表：默认开启，按内容自适应宽度流式排布；关闭则按 listColumns 列对齐 */
+  readonly compactList: boolean;
+  /** 列对齐模式下的列表列数（1–6，默认 2） */
+  readonly listColumns: number;
   readonly showNotes: boolean;
   /** 四字描述：键帽仅展示前 4 字（4字上2下2，3字上2下1，1-2字底部对齐）；关闭则保持原单行 */
   readonly fourCharMode: boolean;
@@ -33,6 +41,8 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   dataDir: "MameKeyNote",
   defaultView: "keyboard-and-list",
   compactMode: true,
+  compactList: true,
+  listColumns: DEFAULT_LIST_COLUMNS,
   showNotes: true,
   fourCharMode: false,
   exportScale: 2,
@@ -85,6 +95,11 @@ export function loadDeviceSettings(scopeId = "default"): DeviceSettings {
         typeof parsed.compactMode === "boolean"
           ? parsed.compactMode
           : DEFAULT_DEVICE_SETTINGS.compactMode,
+      compactList:
+        typeof parsed.compactList === "boolean"
+          ? parsed.compactList
+          : DEFAULT_DEVICE_SETTINGS.compactList,
+      listColumns: clampListColumns(parsed.listColumns),
       showNotes:
         typeof parsed.showNotes === "boolean"
           ? parsed.showNotes

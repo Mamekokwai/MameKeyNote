@@ -1,4 +1,6 @@
 import {
+  clampListColumns,
+  DEFAULT_LIST_COLUMNS,
   findKeyDef,
   formatLayerLabel,
   formatShortcut,
@@ -14,6 +16,8 @@ export interface LayerOverviewPanelProps {
   activeMods: readonly Modifier[];
   layerBindings: readonly Binding[];
   selectedCode: string | null;
+  compactList?: boolean;
+  listColumns?: number;
   onSelectKey: (code: string) => void;
 }
 
@@ -22,6 +26,8 @@ export function LayerOverviewPanel({
   activeMods,
   layerBindings,
   selectedCode,
+  compactList = true,
+  listColumns = DEFAULT_LIST_COLUMNS,
   onSelectKey,
 }: LayerOverviewPanelProps) {
   const locale = useLocale();
@@ -54,7 +60,20 @@ export function LayerOverviewPanel({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-x-5 sm:grid-cols-2 xl:grid-cols-3">
+          <div
+            className={
+              compactList
+                ? "flex flex-wrap gap-1.5"
+                : "grid gap-x-4 gap-y-1"
+            }
+            style={
+              compactList
+                ? undefined
+                : {
+                    gridTemplateColumns: `repeat(${clampListColumns(listColumns)}, minmax(0, 1fr))`,
+                  }
+            }
+          >
             {layerBindings.map((binding) => {
               const keyDef = findKeyDef(layout, binding.code);
               const isOrphan = !keyDef;

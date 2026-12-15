@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  clampListColumns,
   escapeXml,
   estimateTextWidth,
   formatKeycapActionLines,
@@ -153,5 +154,49 @@ describe("exportSvg (pure core SVG renderer)", () => {
     expect(svgFour.svg).toContain(">整屏</text>");
     expect(svgFour.svg).toContain(">显示</text>");
     expect(svgFour.svg).toContain("整屏显示全部实体模型并自适应居中");
+  });
+
+  it("supports compact flowing list and column-aligned grid list with clamped columns", () => {
+    expect(clampListColumns(0)).toBe(1);
+    expect(clampListColumns(99)).toBe(6);
+    expect(clampListColumns(undefined)).toBe(2);
+    expect(clampListColumns(3.6)).toBe(4);
+
+    const multiKeymap: Keymap = {
+      version: 1,
+      app: "Blender",
+      layout: "ansi-87",
+      bindings: [
+        { mods: [], code: "KeyG", action: "Grab", note: "", category: "" },
+        { mods: [], code: "KeyR", action: "Rotate", note: "", category: "" },
+        { mods: [], code: "KeyS", action: "Scale", note: "", category: "" },
+        { mods: [], code: "KeyE", action: "Extrude", note: "", category: "" },
+      ],
+    };
+
+    const compactRes = renderKeymapSvg({
+      keymap: multiKeymap,
+      layers: [[]],
+      includeList: true,
+      compactList: true,
+    });
+    const grid3Res = renderKeymapSvg({
+      keymap: multiKeymap,
+      layers: [[]],
+      includeList: true,
+      compactList: false,
+      listColumns: 3,
+    });
+    const grid1Res = renderKeymapSvg({
+      keymap: multiKeymap,
+      layers: [[]],
+      includeList: true,
+      compactList: false,
+      listColumns: 1,
+    });
+
+    // 紧凑列表 4 个短项可排在 1 行，3 列对齐需 2 行，1 列对齐需 4 行
+    expect(grid3Res.height).toBeGreaterThan(compactRes.height);
+    expect(grid1Res.height).toBeGreaterThan(grid3Res.height);
   });
 });

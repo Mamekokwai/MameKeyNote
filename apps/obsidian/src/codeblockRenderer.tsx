@@ -227,6 +227,8 @@ export function ReferenceBlockView({
         defaultCompactMode={deviceSettings.compactMode}
         defaultExportScale={deviceSettings.exportScale}
         defaultExportTheme={deviceSettings.exportTheme}
+        compactList={deviceSettings.compactList}
+        listColumns={deviceSettings.listColumns}
         showNotes={deviceSettings.showNotes}
         fourCharMode={deviceSettings.fourCharMode}
         locale={resolvedLocale}
@@ -399,6 +401,8 @@ function InlineBlockView({
       defaultCompactMode={deviceSettings.compactMode}
       defaultExportScale={deviceSettings.exportScale}
       defaultExportTheme={deviceSettings.exportTheme}
+      compactList={deviceSettings.compactList}
+      listColumns={deviceSettings.listColumns}
       showNotes={deviceSettings.showNotes}
       fourCharMode={deviceSettings.fourCharMode}
       locale={resolvedLocale}

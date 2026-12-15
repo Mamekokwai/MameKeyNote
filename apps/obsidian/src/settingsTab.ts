@@ -7,7 +7,12 @@ import {
   type App,
   type Plugin,
 } from "obsidian";
-import type { AppLocale } from "@mamekeynote/core";
+import {
+  clampListColumns,
+  MAX_LIST_COLUMNS,
+  MIN_LIST_COLUMNS,
+  type AppLocale,
+} from "@mamekeynote/core";
 import {
   DEFAULT_DEVICE_SETTINGS,
   getResolvedLocale,
@@ -192,6 +197,43 @@ export function renderDeviceSettingsPanel(
         updateObsidianDeviceSettings(app, { fourCharMode: checked });
       });
     });
+
+  new Setting(containerEl)
+    .setName(t("紧凑列表", "Compact list"))
+    .setDesc(
+      t(
+        "默认开启，快捷键列表按内容自适应宽度紧凑流式排布；关闭后改为等宽列对齐，预览与导出图片同步一致。",
+        "Enabled by default for flowing auto-width list items. Turn off for equal-width aligned columns in both preview and exported images.",
+      ),
+    )
+    .addToggle((toggle) => {
+      toggle.setValue(settings.compactList).onChange((checked) => {
+        updateObsidianDeviceSettings(app, { compactList: checked });
+        options.onRerender();
+      });
+    });
+
+  if (!settings.compactList) {
+    new Setting(containerEl)
+      .setName(t("列表列数", "List columns"))
+      .setDesc(
+        t(
+          `列对齐模式下每行显示的列数（范围 ${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS} 列）。`,
+          `Number of equal-width columns per row when compact list is off (${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS}).`,
+        ),
+      )
+      .addSlider((slider) => {
+        slider
+          .setLimits(MIN_LIST_COLUMNS, MAX_LIST_COLUMNS, 1)
+          .setValue(clampListColumns(settings.listColumns))
+          .setDynamicTooltip()
+          .onChange((val) => {
+            updateObsidianDeviceSettings(app, {
+              listColumns: clampListColumns(val),
+            });
+          });
+      });
+  }
 
   containerEl.createEl("h3", {
     text: t("默认图片导出", "Default Image Export"),

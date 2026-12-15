@@ -642,6 +642,26 @@ button.mkn-font-picker-item:hover {
   padding-top: 2px;
 }
 
+.mkn-embed-layer-list.mkn-embed-layer-list-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--mkn-list-cols, 2), minmax(0, 1fr));
+  gap: 6px 8px;
+}
+
+.mkn-embed-layer-list-grid button.mkn-embed-list-item {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+.mkn-embed-layer-list-grid .mkn-embed-list-action {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mkn-embed-root button.mkn-embed-list-item {
   display: inline-flex;
   align-items: center;
