@@ -31,6 +31,7 @@ import {
   eventToShortcutCombo,
   resetAllShortcuts,
   setShortcut,
+  SHORTCUT_GROUP_LABELS_EN,
   useShortcuts,
   type AppShortcutActionId,
 } from "../utils/shortcutStore.js";
@@ -177,25 +178,33 @@ export function SettingsView({
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-col">
-                  <span className="qp-body font-medium">外观模式</span>
+                  <span className="qp-body font-medium">
+                    {t("外观模式", "Appearance")}
+                  </span>
                   <span className="qp-caption">
-                    支持浅色 / 深色实时切换，主按钮自动满足 WCAG ≥ 4.5:1 对比度
+                    {t(
+                      "支持浅色 / 深色实时切换，主按钮自动满足 WCAG ≥ 4.5:1 对比度",
+                      "Real-time light/dark mode with WCAG ≥ 4.5:1 primary contrast.",
+                    )}
                   </span>
                 </div>
                 <QuietSegmented
-                  ariaLabel="外观模式"
+                  ariaLabel={t("外观模式", "Appearance")}
                   value={themePrefs.variant}
                   onChange={onChangeVariant}
                   options={[
-                    { value: "light", label: "浅色" },
-                    { value: "dark", label: "深色" },
+                    { value: "light", label: t("浅色", "Light") },
+                    { value: "dark", label: t("深色", "Dark") },
                   ]}
                 />
               </div>
 
               <div className="qp-field">
                 <span className="qp-field-label">
-                  主题配色预设（11 套色卡，点击实时切换）
+                  {t(
+                    "主题配色预设（11 套色卡，点击实时切换）",
+                    "Color Presets (11 themes, click to preview)",
+                  )}
                 </span>
                 <div className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3">
                   {COLOR_SCHEMES.map((scheme) => {
@@ -226,7 +235,9 @@ export function SettingsView({
                       >
                         <div className="flex h-4 items-center justify-between gap-1.5">
                           <span className="min-w-0 truncate text-xs font-semibold leading-4">
-                            {SCHEME_LABELS[scheme]}
+                            {scheme === "default"
+                              ? t(SCHEME_LABELS[scheme], "Default")
+                              : SCHEME_LABELS[scheme]}
                           </span>
                           {active ? (
                             <Check
@@ -271,16 +282,19 @@ export function SettingsView({
             </div>
           </QuietSubpanel>
 
-          <QuietSubpanel title="快捷键数据存储目录">
+          <QuietSubpanel title={t("快捷键数据存储目录", "Keymap Data Directory")}>
             <div className="flex flex-col gap-3">
               <p className="qp-caption m-0">
-                可指向 Obsidian 仓库内的文件夹，实现快捷键 JSON 档案与笔记库同步管理。
+                {t(
+                  "可指向 Obsidian 仓库内的文件夹，实现快捷键 JSON 档案与笔记库同步管理。",
+                  "Point to a folder inside your Obsidian vault to share keymap JSON files seamlessly.",
+                )}
               </p>
               <div
                 data-testid="data-dir-path"
                 className="qp-subpanel-inset qp-mono break-all text-xs"
               >
-                {dataDir ?? "默认应用数据目录"}
+                {dataDir ?? t("默认应用数据目录", "Default App Data Directory")}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {canChooseDataDir ? (
@@ -290,7 +304,7 @@ export function SettingsView({
                     icon={<FolderOpen size={13} />}
                     onClick={onChooseDataDir}
                   >
-                    选择数据目录
+                    {t("选择数据目录", "Choose Folder")}
                   </QuietButton>
                 ) : null}
                 {canResetDataDir ? (
@@ -300,7 +314,7 @@ export function SettingsView({
                     icon={<RotateCcw size={13} />}
                     onClick={onResetDataDir}
                   >
-                    恢复默认目录
+                    {t("恢复默认目录", "Reset Folder")}
                   </QuietButton>
                 ) : null}
               </div>
@@ -309,7 +323,7 @@ export function SettingsView({
 
           {deviceSettings && onChangeDeviceSettings ? (
             <QuietSubpanel
-              title="字体、显示与导出偏好（本设备）"
+              title={t("字体、显示与导出偏好（本设备）", "Fonts, Display & Export (This Device)")}
               action={
                 onResetDeviceSettings ? (
                   <QuietButton
@@ -318,21 +332,24 @@ export function SettingsView({
                     icon={<RotateCcw size={13} />}
                     onClick={onResetDeviceSettings}
                   >
-                    恢复默认
+                    {t("恢复默认", "Reset")}
                   </QuietButton>
                 ) : null
               }
             >
               <div className="flex flex-col gap-3">
                 <p className="qp-caption m-0">
-                  仅保存在当前设备本地，不写入快捷键数据文件；图片导出同步使用以下字体设置，字体缺失时自动回退默认字体。
+                  {t(
+                    "仅保存在当前设备本地，不写入快捷键数据文件；图片导出同步使用以下字体设置，字体缺失时自动回退默认字体。",
+                    "Saved locally on this device only. Exported images use the same font settings and fall back cleanly if a font is missing.",
+                  )}
                 </p>
 
                 {(
                   [
-                    ["keyLabelFont", "键帽按键名字体", 8, 18],
-                    ["keyActionFont", "键帽操作描述字体", 8, 18],
-                    ["listFont", "快捷键列表字体", 10, 22],
+                    ["keyLabelFont", t("键帽按键名字体", "Keycap label font"), 8, 18],
+                    ["keyActionFont", t("键帽操作描述字体", "Keycap action font"), 8, 18],
+                    ["listFont", t("快捷键列表字体", "Shortcut list font"), 10, 22],
                   ] as const
                 ).map(([fieldKey, title, minSize, maxSize]) => {
                   const fontVal = deviceSettings[fieldKey];
@@ -348,8 +365,8 @@ export function SettingsView({
                           fonts={systemFonts}
                           placeholder={
                             systemFonts.length > 0
-                              ? "搜索选择系统字体或手动输入"
-                              : "留空使用默认字体，可手动输入"
+                              ? t("搜索选择系统字体或手动输入", "Search system fonts or type manually")
+                              : t("留空使用默认字体，可手动输入", "Leave empty for default or type manually")
                           }
                           value={fontVal.family}
                           onChange={(nextFamily) =>
@@ -358,9 +375,11 @@ export function SettingsView({
                         />
                       </div>
                       <div className="w-24">
-                        <label className="qp-label mb-1 block">字号 (px)</label>
+                        <label className="qp-label mb-1 block">
+                          {t("字号 (px)", "Size (px)")}
+                        </label>
                         <QuietInput
-                          aria-label={`${title}字号`}
+                          aria-label={`${title}${t("字号", " size")}`}
                           type="number"
                           min={minSize}
                           max={maxSize}
@@ -388,14 +407,19 @@ export function SettingsView({
                     }
                   />
                   <span>
-                    四字描述（键帽最多显示前 4 字：4 字上 2 下 2、3 字上 2 下 1、2 字底部对齐；允许录入超过 4 字）
+                    {t(
+                      "双排模式（中文前 4 字上 2 下 2 / 上 2 下 1；英文两词一上一下，过长用 . 缩略）",
+                      "Two-row mode (English splits two words top/bottom, long words truncate with '.'; Chinese formats up to 4 chars)",
+                    )}
                   </span>
                 </label>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <span className="text-xs font-medium">默认导出倍率</span>
+                  <span className="text-xs font-medium">
+                    {t("默认导出倍率", "Default export scale")}
+                  </span>
                   <QuietSegmented<string>
-                    ariaLabel="默认导出倍率"
+                    ariaLabel={t("默认导出倍率", "Default export scale")}
                     value={String(deviceSettings.exportScale)}
                     onChange={(v) =>
                       onChangeDeviceSettings({
@@ -411,16 +435,18 @@ export function SettingsView({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium">默认导出背景</span>
+                  <span className="text-xs font-medium">
+                    {t("默认导出背景", "Default export theme")}
+                  </span>
                   <QuietSegmented<ExportImageTheme>
-                    ariaLabel="默认导出背景"
+                    ariaLabel={t("默认导出背景", "Default export theme")}
                     value={deviceSettings.exportTheme}
                     onChange={(v) =>
                       onChangeDeviceSettings({ exportTheme: v })
                     }
                     options={[
-                      { value: "light", label: "浅色" },
-                      { value: "dark", label: "深色" },
+                      { value: "light", label: t("浅色", "Light") },
+                      { value: "dark", label: t("深色", "Dark") },
                     ]}
                   />
                 </div>
@@ -433,7 +459,12 @@ export function SettingsView({
                       onChangeDeviceSettings({ showNotes: e.target.checked })
                     }
                   />
-                  <span>导出列表时显示备注内容</span>
+                  <span>
+                    {t(
+                      "导出列表时显示备注内容",
+                      "Include notes in exported shortcut lists",
+                    )}
+                  </span>
                 </label>
               </div>
             </QuietSubpanel>
@@ -443,7 +474,7 @@ export function SettingsView({
         {/* Right column: Custom App Shortcuts Recorder */}
         <div className="flex min-w-0 flex-col gap-4">
           <QuietSubpanel
-            title="应用快捷键自定义"
+            title={t("应用快捷键自定义", "App Keyboard Shortcuts")}
             action={
               <QuietButton
                 size="sm"
@@ -454,44 +485,62 @@ export function SettingsView({
                   resetAllShortcuts();
                 }}
               >
-                恢复默认
+                {t("恢复默认", "Reset")}
               </QuietButton>
             }
           >
             <div className="flex flex-col gap-4">
               <p className="qp-caption m-0">
-                点击右侧按键胶囊后直接按下组合键完成录制；按{" "}
-                <kbd className="qp-kbd">Esc</kbd> 取消，按{" "}
-                <kbd className="qp-kbd">Backspace</kbd> 清除绑定。所有按钮悬浮提示（QuietTooltip）会自动同步展示。
+                {locale === "en" ? (
+                  <>
+                    Click a keycap pill on the right and press a shortcut combo; press{" "}
+                    <kbd className="qp-kbd">Esc</kbd> to cancel or{" "}
+                    <kbd className="qp-kbd">Backspace</kbd> to clear. Tooltips sync automatically.
+                  </>
+                ) : (
+                  <>
+                    点击右侧按键胶囊后直接按下组合键完成录制；按{" "}
+                    <kbd className="qp-kbd">Esc</kbd> 取消，按{" "}
+                    <kbd className="qp-kbd">Backspace</kbd> 清除绑定。所有按钮悬浮提示（QuietTooltip）会自动同步展示。
+                  </>
+                )}
               </p>
 
               {APP_SHORTCUT_GROUPS.map((group) => {
                 const items = APP_SHORTCUT_ACTIONS.filter(
                   (a) => a.group === group,
                 );
+                const groupLabel =
+                  locale === "en" ? SHORTCUT_GROUP_LABELS_EN[group] : group;
                 return (
                   <div key={group} className="flex flex-col gap-2">
                     <div className="qp-field-label flex items-center gap-1.5">
                       <Keyboard size={13} aria-hidden="true" />
-                      <span>{group}</span>
+                      <span>{groupLabel}</span>
                     </div>
                     <div className="qp-subpanel-inset flex flex-col gap-2">
                       {items.map((item) => {
                         const isRecording = recordingId === item.id;
                         const combo = shortcuts[item.id];
+                        const itemLabel =
+                          locale === "en" ? item.labelEn : item.label;
                         return (
                           <div
                             key={item.id}
                             className="flex items-center justify-between gap-3 py-1"
                           >
                             <span className="min-w-0 truncate text-xs font-medium">
-                              {item.label}
+                              {itemLabel}
                             </span>
                             <div className="flex shrink-0 items-center gap-1.5">
                               <button
                                 type="button"
                                 data-shortcut-record={item.id}
-                                aria-label={`录制快捷键：${item.label}`}
+                                aria-label={
+                                  locale === "en"
+                                    ? `Record shortcut: ${itemLabel}`
+                                    : `录制快捷键：${itemLabel}`
+                                }
                                 onClick={() =>
                                   setRecordingId(isRecording ? null : item.id)
                                 }
@@ -509,13 +558,17 @@ export function SettingsView({
                                 }
                               >
                                 {isRecording
-                                  ? "请按键..."
-                                  : (combo ?? "未绑定")}
+                                  ? t("请按键...", "Press keys...")
+                                  : (combo ?? t("未绑定", "Unbound"))}
                               </button>
                               {combo && !isRecording ? (
                                 <button
                                   type="button"
-                                  aria-label={`清除快捷键：${item.label}`}
+                                  aria-label={
+                                    locale === "en"
+                                      ? `Clear shortcut: ${itemLabel}`
+                                      : `清除快捷键：${itemLabel}`
+                                  }
                                   onClick={() => setShortcut(item.id, null)}
                                   className="qp-btn qp-btn-ghost qp-btn-sm px-1.5"
                                 >

@@ -744,12 +744,16 @@ export function StackedKeymapView({
                       <ChevronDown size={13} aria-hidden="true" />
                     )}
                     <span>
-                      {layerLabel} · {layerBindings.length} 条
+                      {locale === "en"
+                        ? `${layerLabel} · ${layerBindings.length}`
+                        : `${layerLabel} · ${layerBindings.length} 条`}
                     </span>
                   </span>
                   {hasQuery && matchedCodes ? (
                     <span className="mkn-embed-match-count">
-                      命中 {matchedCodes.size} 项
+                      {locale === "en"
+                        ? `${matchedCodes.size} matched`
+                        : `命中 ${matchedCodes.size} 项`}
                     </span>
                   ) : null}
                 </button>

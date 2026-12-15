@@ -199,6 +199,7 @@ export function truncateTextToWidth(
   fontSizePx: number,
   fontFamily: string,
   measure?: TextWidthMeasurer,
+  ellipsis = ".",
 ): string {
   if (!text || maxWidthPx <= 0) return "";
   const calc = (s: string) =>
@@ -208,7 +209,6 @@ export function truncateTextToWidth(
     return text;
   }
 
-  const ellipsis = "…";
   const ellipsisW = calc(ellipsis);
   if (ellipsisW >= maxWidthPx) {
     return ellipsis;
@@ -310,30 +310,54 @@ export interface KeycapActionLayout {
   readonly twoLine: boolean;
 }
 
+const CJK_CHAR_RE = /[\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af]/;
+
+function compactLatinWord(word: string, maxChars = 6): string {
+  const chars = Array.from(word);
+  if (chars.length <= maxChars) return word;
+  return `${chars.slice(0, maxChars - 1).join("")}.`;
+}
+
 /**
- * 计算键帽上操作描述的展示行：
- * - fourCharMode = false：保持原单行展示
- * - fourCharMode = true：允许底层数据超过 4 字，仅截取前 4 字；
- *   4 字 -> 上 2 下 2；3 字 -> 上 2 下 1；1-2 字 -> 单行底部对齐。
+ * 计算键帽上操作描述的展示行（双排模式）：
+ * - twoRowMode = false：保持原单行展示
+ * - twoRowMode = true：
+ *   - 含中文/CJK：截取前 4 字，4 字上 2 下 2、3 字上 2 下 1、1-2 字底部对齐；
+ *   - 纯英文/拉丁：按单词双排（2 个及以上单词一上一下，单词过长用英文句号 `.` 缩略以显示更多字符；单词为 1 个时底部对齐）。
  */
 export function formatKeycapActionLines(
   action: string,
-  fourCharMode: boolean,
+  twoRowMode: boolean,
 ): KeycapActionLayout {
   const trimmed = action.trim();
   if (!trimmed) {
     return { lines: [], twoLine: false };
   }
-  if (!fourCharMode) {
+  if (!twoRowMode) {
     return { lines: [trimmed], twoLine: false };
   }
-  const chars = Array.from(trimmed).slice(0, 4);
-  if (chars.length <= 2) {
-    return { lines: [chars.join("")], twoLine: false };
+
+  if (CJK_CHAR_RE.test(trimmed)) {
+    const chars = Array.from(trimmed).slice(0, 4);
+    if (chars.length <= 2) {
+      return { lines: [chars.join("")], twoLine: false };
+    }
+    return {
+      lines: [chars.slice(0, 2).join(""), chars.slice(2).join("")],
+      twoLine: true,
+    };
+  }
+
+  const words = trimmed.split(/[\s/]+/).filter((w) => w.length > 0);
+  if (words.length >= 2) {
+    return {
+      lines: [compactLatinWord(words[0]!, 6), compactLatinWord(words[1]!, 6)],
+      twoLine: true,
+    };
   }
   return {
-    lines: [chars.slice(0, 2).join(""), chars.slice(2).join("")],
-    twoLine: true,
+    lines: [compactLatinWord(trimmed, 7)],
+    twoLine: false,
   };
 }
 

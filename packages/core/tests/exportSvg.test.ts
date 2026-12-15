@@ -58,7 +58,7 @@ describe("exportSvg (pure core SVG renderer)", () => {
       customMeasure,
     );
     expect(customMeasure).toHaveBeenCalled();
-    expect(truncated.endsWith("…")).toBe(true);
+    expect(truncated.endsWith(".")).toBe(true);
     expect(truncated.length).toBeLessThan("这是一段非常非常长的中文操作名称".length);
   });
 
@@ -128,6 +128,19 @@ describe("exportSvg (pure core SVG renderer)", () => {
     expect(formatKeycapActionLines("重复上次操作", false)).toEqual({
       lines: ["重复上次操作"],
       twoLine: false,
+    });
+    // 英文按单词双排（两词一上一下，单词过长用英文句号 . 缩略，单词为 1 个时底部对齐）
+    expect(formatKeycapActionLines("Center Rect", true)).toEqual({
+      lines: ["Center", "Rect"],
+      twoLine: true,
+    });
+    expect(formatKeycapActionLines("Circle", true)).toEqual({
+      lines: ["Circle"],
+      twoLine: false,
+    });
+    expect(formatKeycapActionLines("Construction Line", true)).toEqual({
+      lines: ["Const.", "Line"],
+      twoLine: true,
     });
 
     const svgFour = renderKeymapSvg({

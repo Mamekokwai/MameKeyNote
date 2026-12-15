@@ -21,9 +21,16 @@ export type ShortcutGroup = "导航与视图" | "修饰键层" | "编辑与文�
 export interface AppShortcutActionMeta {
   readonly id: AppShortcutActionId;
   readonly label: string;
+  readonly labelEn: string;
   readonly group: ShortcutGroup;
   readonly defaultCombo: string | null;
 }
+
+export const SHORTCUT_GROUP_LABELS_EN: Record<ShortcutGroup, string> = {
+  编辑与文件: "Editing & Files",
+  修饰键层: "Modifier Layers",
+  导航与视图: "Navigation & View",
+};
 
 export const APP_SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   "编辑与文件",
@@ -35,72 +42,84 @@ export const APP_SHORTCUT_ACTIONS: readonly AppShortcutActionMeta[] = [
   {
     id: "app.search",
     label: "聚焦快捷键搜索",
+    labelEn: "Focus shortcut search",
     group: "编辑与文件",
     defaultCombo: "Ctrl+F",
   },
   {
     id: "app.newSoftware",
     label: "新建软件档案",
+    labelEn: "New software profile",
     group: "编辑与文件",
     defaultCombo: "Ctrl+N",
   },
   {
     id: "app.saveNow",
     label: "立即保存当前档案",
+    labelEn: "Save current profile now",
     group: "编辑与文件",
     defaultCombo: "Ctrl+S",
   },
   {
     id: "app.deleteBinding",
     label: "删除当前选中按键绑定",
+    labelEn: "Delete selected binding",
     group: "编辑与文件",
     defaultCombo: null,
   },
   {
     id: "app.clearLayer",
     label: "切回默认层（清空修饰键）",
+    labelEn: "Return to Base layer",
     group: "修饰键层",
     defaultCombo: "Alt+0",
   },
   {
     id: "app.toggleCtrl",
     label: "切换 Ctrl 修饰键层",
+    labelEn: "Toggle Ctrl layer",
     group: "修饰键层",
     defaultCombo: "Alt+1",
   },
   {
     id: "app.toggleShift",
     label: "切换 Shift 修饰键层",
+    labelEn: "Toggle Shift layer",
     group: "修饰键层",
     defaultCombo: "Alt+2",
   },
   {
     id: "app.toggleAlt",
     label: "切换 Alt 修饰键层",
+    labelEn: "Toggle Alt layer",
     group: "修饰键层",
     defaultCombo: "Alt+3",
   },
   {
     id: "app.toggleMeta",
     label: "切换 Meta 修饰键层",
+    labelEn: "Toggle Meta layer",
     group: "修饰键层",
     defaultCombo: "Alt+4",
   },
   {
     id: "app.openWorkbench",
     label: "切换到键盘工作台",
+    labelEn: "Open Keyboard Workbench",
     group: "导航与视图",
     defaultCombo: "Ctrl+1",
   },
   {
     id: "app.openSettings",
     label: "打开设置与主题页",
+    labelEn: "Open Settings & Themes",
     group: "导航与视图",
     defaultCombo: "Ctrl+,",
   },
   {
     id: "app.toggleTheme",
     label: "切换浅色 / 深色外观",
+    labelEn: "Toggle Light / Dark theme",
     group: "导航与视图",
     defaultCombo: null,
   },
