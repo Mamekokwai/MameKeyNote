@@ -44,9 +44,10 @@ import {
 } from "@mamekeynote/ui";
 import { getDemoKeymap, type DemoAppId } from "../storage/webStorage.js";
 
+const DESKTOP_VERSION = "0.2.1";
 const REPO_URL = "https://github.com/Mamekokwai/MameKeyNote";
 const RELEASE_TAG_URL = `${REPO_URL}/releases/tag/${APP_VERSION}`;
-const WIN_DOWNLOAD_URL = `${REPO_URL}/releases/download/${APP_VERSION}/MameKeyNote_${APP_VERSION}_x64-setup.exe`;
+const WIN_DOWNLOAD_URL = `${REPO_URL}/releases/download/${DESKTOP_VERSION}/MameKeyNote_${DESKTOP_VERSION}_x64-setup.exe`;
 const KOFI_URL = "https://ko-fi.com/nywerya";
 const PIC_BASE = "https://pic.nywerya.xyz/pic/%E6%B3%A8%E9%87%8A";
 
@@ -275,7 +276,7 @@ export function LandingPage({
               className="qp-btn qp-btn-secondary qp-btn-md no-underline"
             >
               <Download size={14} aria-hidden="true" />
-              <span>{t(`下载 Windows 版 (v${APP_VERSION})`, `Download Windows (v${APP_VERSION})`)}</span>
+              <span>{t(`下载 Windows 版 (v${DESKTOP_VERSION})`, `Download Windows (v${DESKTOP_VERSION})`)}</span>
             </a>
 
             <a
