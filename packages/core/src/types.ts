@@ -1,6 +1,11 @@
 export const MODIFIER_ORDER = ["Ctrl", "Shift", "Alt", "Meta"] as const;
 
-export type Modifier = (typeof MODIFIER_ORDER)[number];
+export type StandardModifier = (typeof MODIFIER_ORDER)[number];
+
+/**
+ * 修饰键：标准修饰键（Ctrl / Shift / Alt / Meta）或自定义按键 KeyboardEvent.code（如 Space / CapsLock）。
+ */
+export type Modifier = StandardModifier | (string & {});
 
 export interface Binding {
   mods: Modifier[];
@@ -14,6 +19,10 @@ export interface Keymap {
   version: 1;
   app: string;
   layout: string;
+  /** 可选自定义修饰键列表（KeyboardEvent.code，如 ["Space"]） */
+  customModifiers?: string[];
+  /** 可选分类自定义颜色映射（分类名 -> #rrggbb） */
+  categoryColors?: Record<string, string>;
   bindings: Binding[];
 }
 

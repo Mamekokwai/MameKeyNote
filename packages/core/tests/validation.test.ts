@@ -106,4 +106,36 @@ describe("validation", () => {
     expect(parsed.app).toBe("中文软件");
     expect(parsed.bindings[0]?.mods).toEqual(["Ctrl", "Alt"]);
   });
+
+  it("validates customModifiers and categoryColors cleanly while rejecting invalid hex", () => {
+    const validated = validateKeymap({
+      version: 1,
+      app: "CAD",
+      layout: "ansi-87",
+      customModifiers: ["Space"],
+      categoryColors: { 草图: "#2F5FA7" },
+      bindings: [
+        {
+          mods: ["Space", "Ctrl"],
+          code: "KeyL",
+          action: "直线",
+          note: "",
+          category: "草图",
+        },
+      ],
+    });
+    expect(validated.customModifiers).toEqual(["Space"]);
+    expect(validated.categoryColors).toEqual({ 草图: "#2f5fa7" });
+    expect(validated.bindings[0]?.mods).toEqual(["Ctrl", "Space"]);
+
+    expect(() =>
+      validateKeymap({
+        version: 1,
+        app: "CAD",
+        layout: "ansi-87",
+        categoryColors: { 草图: "not-a-color" },
+        bindings: [],
+      }),
+    ).toThrow(KeymapValidationError);
+  });
 });

@@ -199,4 +199,32 @@ describe("exportSvg (pure core SVG renderer)", () => {
     expect(grid3Res.height).toBeGreaterThan(compactRes.height);
     expect(grid1Res.height).toBeGreaterThan(grid3Res.height);
   });
+
+  it("highlights custom modifier keys (e.g. Space) and applies custom categoryColors in SVG", () => {
+    const customKeymap: Keymap = {
+      version: 1,
+      app: "CAD",
+      layout: "ansi-87",
+      customModifiers: ["Space"],
+      categoryColors: { 草图: "#d97706" },
+      bindings: [
+        {
+          mods: ["Space"],
+          code: "KeyL",
+          action: "直线",
+          note: "",
+          category: "草图",
+        },
+      ],
+    };
+
+    const res = renderKeymapSvg({
+      keymap: customKeymap,
+      layers: [["Space"]],
+      includeList: true,
+    });
+    expect(res.svg).toContain("Space · 1 条");
+    expect(res.svg).toContain("Space + L");
+    expect(res.svg).toContain('fill="#d97706"');
+  });
 });

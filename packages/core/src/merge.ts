@@ -1,4 +1,9 @@
-import { getBindingId, normalizeModifiers } from "./modifiers.js";
+import {
+  getBindingId,
+  isValidCustomModifierCode,
+  normalizeCustomModifiers,
+  normalizeModifiers,
+} from "./modifiers.js";
 import type { Binding, Keymap } from "./types.js";
 
 export type BindingConflictKind =
@@ -154,13 +159,75 @@ export function mergeKeymaps(
   const mergedLayout =
     local.layout !== base.layout ? local.layout : remote.layout;
 
+  // 三方合并 customModifiers（并且确保所有合并后绑定用到的自定义修饰键均在声明中）
+  const baseMods = new Set(normalizeCustomModifiers(base.customModifiers));
+  const localMods = new Set(normalizeCustomModifiers(local.customModifiers));
+  const remoteMods = new Set(normalizeCustomModifiers(remote.customModifiers));
+  const mergedModSet = new Set<string>();
+  const allCandidateMods = new Set<string>([
+    ...remoteMods,
+    ...localMods,
+    ...baseMods,
+  ]);
+  for (const mod of allCandidateMods) {
+    const inB = baseMods.has(mod);
+    const inL = localMods.has(mod);
+    const inR = remoteMods.has(mod);
+    if (inL && inR) {
+      mergedModSet.add(mod);
+    } else if (inB) {
+      // 仅一方删除且另一方保留 -> 删除（若仍有绑定使用则在下方补回）
+      if (inL && inR) mergedModSet.add(mod);
+    } else if (inL || inR) {
+      mergedModSet.add(mod);
+    }
+  }
+  for (const b of mergedBindings) {
+    for (const m of b.mods) {
+      if (isValidCustomModifierCode(m)) {
+        mergedModSet.add(m);
+      }
+    }
+  }
+
+  // 三方合并 categoryColors
+  const baseColors = base.categoryColors ?? {};
+  const localColors = local.categoryColors ?? {};
+  const remoteColors = remote.categoryColors ?? {};
+  const mergedColors: Record<string, string> = {};
+  const allCats = new Set<string>([
+    ...Object.keys(remoteColors),
+    ...Object.keys(localColors),
+    ...Object.keys(baseColors),
+  ]);
+  for (const cat of allCats) {
+    const bc = baseColors[cat];
+    const lc = localColors[cat];
+    const rc = remoteColors[cat];
+    if (lc === rc) {
+      if (lc) mergedColors[cat] = lc;
+    } else if (lc === bc) {
+      if (rc) mergedColors[cat] = rc;
+    } else {
+      if (lc) mergedColors[cat] = lc;
+    }
+  }
+
+  const merged: Keymap = {
+    version: 1,
+    app: mergedApp,
+    layout: mergedLayout,
+    bindings: mergedBindings,
+  };
+  if (mergedModSet.size > 0) {
+    merged.customModifiers = Array.from(mergedModSet);
+  }
+  if (Object.keys(mergedColors).length > 0) {
+    merged.categoryColors = mergedColors;
+  }
+
   return {
-    merged: {
-      version: 1,
-      app: mergedApp,
-      layout: mergedLayout,
-      bindings: mergedBindings,
-    },
+    merged,
     conflicts,
     hasConflicts: conflicts.length > 0,
   };

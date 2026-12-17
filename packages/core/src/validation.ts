@@ -1,4 +1,11 @@
-import { getBindingId, isModifier, normalizeModifiers } from "./modifiers.js";
+import {
+  getBindingId,
+  isStandardModifier,
+  isValidCustomModifierCode,
+  isValidHexColor,
+  normalizeHexColor,
+  normalizeModifiers,
+} from "./modifiers.js";
 import {
   KeymapValidationError,
   type Binding,
@@ -37,6 +44,52 @@ export function validateKeymap(input: unknown): Keymap {
     issues.push("layout 必须为非空字符串");
   }
 
+  // 可选：customModifiers（声明自定义修饰键 KeyboardEvent.code，如 ["Space"]）
+  const customModifiers: string[] = [];
+  const customModSet = new Set<string>();
+  if ("customModifiers" in input && input["customModifiers"] !== undefined) {
+    const rawCustom = input["customModifiers"];
+    if (!Array.isArray(rawCustom)) {
+      issues.push("customModifiers 必须为字符串数组");
+    } else {
+      rawCustom.forEach((item, idx) => {
+        if (!isValidCustomModifierCode(item)) {
+          issues.push(
+            `customModifiers[${idx}] 不是合法的自定义修饰键代码：${String(item)}`,
+          );
+        } else if (!customModSet.has(item)) {
+          customModSet.add(item);
+          customModifiers.push(item);
+        }
+      });
+    }
+  }
+
+  // 可选：categoryColors（分类自定义颜色，值须为 #rrggbb）
+  let categoryColors: Record<string, string> | undefined;
+  if ("categoryColors" in input && input["categoryColors"] !== undefined) {
+    const rawColors = input["categoryColors"];
+    if (!isRecord(rawColors)) {
+      issues.push("categoryColors 必须为对象");
+    } else {
+      const normalizedColors: Record<string, string> = {};
+      for (const [catKey, colorVal] of Object.entries(rawColors)) {
+        const trimmedCat = catKey.trim();
+        if (!trimmedCat) continue;
+        if (!isValidHexColor(colorVal)) {
+          issues.push(
+            `categoryColors["${trimmedCat}"] 必须为 6 位十六进制颜色（如 #2f5fa7）：${String(colorVal)}`,
+          );
+        } else {
+          normalizedColors[trimmedCat] = normalizeHexColor(colorVal);
+        }
+      }
+      if (Object.keys(normalizedColors).length > 0) {
+        categoryColors = normalizedColors;
+      }
+    }
+  }
+
   const rawBindings = input["bindings"];
   if (!Array.isArray(rawBindings)) {
     issues.push("bindings 必须为数组");
@@ -62,7 +115,10 @@ export function validateKeymap(input: unknown): Keymap {
       let modsValid = true;
       const localModSet = new Set<Modifier>();
       for (const mod of rawMods) {
-        if (!isModifier(mod)) {
+        const allowed =
+          isStandardModifier(mod) ||
+          (typeof mod === "string" && customModSet.has(mod));
+        if (!allowed) {
           issues.push(
             `bindings[${index}].mods 包含无效修饰键：${String(mod)}`,
           );
@@ -129,12 +185,19 @@ export function validateKeymap(input: unknown): Keymap {
     );
   }
 
-  return {
+  const result: Keymap = {
     version: 1,
     app: (app as string).trim(),
     layout: (layout as string).trim(),
     bindings,
   };
+  if (customModifiers.length > 0) {
+    result.customModifiers = customModifiers;
+  }
+  if (categoryColors && Object.keys(categoryColors).length > 0) {
+    result.categoryColors = categoryColors;
+  }
+  return result;
 }
 
 export function parseKeymapJson(rawJson: string): Keymap {

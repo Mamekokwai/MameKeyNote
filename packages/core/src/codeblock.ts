@@ -91,12 +91,15 @@ export function parseLayerSpec(rawLayer: string): Modifier[] {
     const matched = (["Ctrl", "Shift", "Alt", "Meta"] as const).find(
       (m) => m.toLowerCase() === part.toLowerCase(),
     );
-    if (!matched) {
+    if (matched) {
+      mods.push(matched);
+    } else if (isModifier(part)) {
+      mods.push(part);
+    } else {
       throw new CodeBlockParseError(
-        `layer 包含无效的修饰键「${part}」，仅支持 Ctrl / Shift / Alt / Meta`,
+        `layer 包含无效的修饰键「${part}」`,
       );
     }
-    mods.push(matched);
   }
   return normalizeModifiers(mods);
 }

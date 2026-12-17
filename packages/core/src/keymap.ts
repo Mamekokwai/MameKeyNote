@@ -1,5 +1,13 @@
 import { DEFAULT_LAYOUT_ID } from "./layouts/index.js";
-import { getBindingId, getLayerKey, normalizeModifiers } from "./modifiers.js";
+import {
+  getBindingId,
+  getLayerKey,
+  isValidCustomModifierCode,
+  isValidHexColor,
+  normalizeCustomModifiers,
+  normalizeHexColor,
+  normalizeModifiers,
+} from "./modifiers.js";
 import type { Binding, Keymap, Modifier } from "./types.js";
 
 export function createEmptyKeymap(
@@ -15,7 +23,7 @@ export function createEmptyKeymap(
 }
 
 export function duplicateKeymap(source: Keymap, newAppName: string): Keymap {
-  return {
+  const next: Keymap = {
     version: 1,
     app: newAppName.trim(),
     layout: source.layout,
@@ -24,6 +32,66 @@ export function duplicateKeymap(source: Keymap, newAppName: string): Keymap {
       mods: normalizeModifiers(binding.mods),
     })),
   };
+  if (source.customModifiers && source.customModifiers.length > 0) {
+    next.customModifiers = [...source.customModifiers];
+  }
+  if (source.categoryColors && Object.keys(source.categoryColors).length > 0) {
+    next.categoryColors = { ...source.categoryColors };
+  }
+  return next;
+}
+
+export function addCustomModifier(keymap: Keymap, code: string): Keymap {
+  const trimmed = code.trim();
+  if (!isValidCustomModifierCode(trimmed)) return keymap;
+  const existing = normalizeCustomModifiers(keymap.customModifiers);
+  if (existing.includes(trimmed)) return keymap;
+  return {
+    ...keymap,
+    customModifiers: [...existing, trimmed],
+  };
+}
+
+export function removeCustomModifier(keymap: Keymap, code: string): Keymap {
+  const existing = normalizeCustomModifiers(keymap.customModifiers);
+  if (!existing.includes(code)) return keymap;
+  // 若仍有绑定在使用该自定义修饰键，不删除其声明（保护数据完整）
+  const inUse = keymap.bindings.some((b) => b.mods.includes(code));
+  if (inUse) return keymap;
+  const nextList = existing.filter((c) => c !== code);
+  const next: Keymap = { ...keymap };
+  if (nextList.length > 0) {
+    next.customModifiers = nextList;
+  } else {
+    delete next.customModifiers;
+  }
+  return next;
+}
+
+export function setCategoryColor(
+  keymap: Keymap,
+  category: string,
+  hexColor: string | null,
+): Keymap {
+  const trimmedCat = category.trim();
+  if (!trimmedCat) return keymap;
+  const nextColors: Record<string, string> = {
+    ...(keymap.categoryColors ?? {}),
+  };
+  if (hexColor === null || hexColor.trim().length === 0) {
+    if (!(trimmedCat in nextColors)) return keymap;
+    delete nextColors[trimmedCat];
+  } else {
+    if (!isValidHexColor(hexColor)) return keymap;
+    nextColors[trimmedCat] = normalizeHexColor(hexColor);
+  }
+  const next: Keymap = { ...keymap };
+  if (Object.keys(nextColors).length > 0) {
+    next.categoryColors = nextColors;
+  } else {
+    delete next.categoryColors;
+  }
+  return next;
 }
 
 export function findBinding(

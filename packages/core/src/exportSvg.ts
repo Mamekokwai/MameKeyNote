@@ -5,6 +5,9 @@ import { findKeyDef, getLayoutOrDefault } from "./layouts/index.js";
 import {
   formatLayerLabel,
   formatShortcut,
+  getContrastTextColor,
+  isKeyHeldAsModifier,
+  isValidHexColor,
   normalizeModifiers,
 } from "./modifiers.js";
 import type {
@@ -497,22 +500,35 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       const actionSize = Math.max(7, Math.min(rawActionSize, Math.floor(h * 0.32)));
 
       const isDecal = key.d === true;
-      const isHeldMod =
-        !isDecal && Boolean(key.modifier && activeModSet.has(key.modifier));
+      const isHeldMod = isKeyHeldAsModifier(key, activeModSet);
       const binding =
         isDecal || isHeldMod ? undefined : bindingByCode.get(key.code);
 
       let fill = palette.keyBg;
       let stroke = palette.keyBorder;
       let labelFill = palette.keyText;
+      let actionFill = palette.boundText;
       if (isDecal) {
         fill = "none";
         stroke = palette.keyBorder;
         labelFill = palette.subtitle;
       } else if (binding) {
-        fill = palette.boundBg;
-        stroke = palette.boundBorder;
-        labelFill = palette.boundLabel;
+        const customHex = keymap.categoryColors?.[binding.category.trim()];
+        if (customHex && isValidHexColor(customHex)) {
+          fill = customHex;
+          stroke = customHex;
+          const contrast = getContrastTextColor(customHex);
+          actionFill = contrast;
+          labelFill =
+            contrast === "#ffffff"
+              ? "rgba(255,255,255,0.82)"
+              : "rgba(17,24,39,0.78)";
+        } else {
+          fill = palette.boundBg;
+          stroke = palette.boundBorder;
+          labelFill = palette.boundLabel;
+          actionFill = palette.boundText;
+        }
       } else if (isHeldMod) {
         fill = palette.modBg;
         stroke = palette.modBorder;
@@ -588,10 +604,10 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           const line2Y = y + h - 5;
           const line1Y = line2Y - lineGap;
           elements.push(
-            `<text x="${(x + w / 2).toFixed(1)}" y="${line1Y.toFixed(1)}" text-anchor="middle" fill="${palette.boundText}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(line1)}</text>`,
+            `<text x="${(x + w / 2).toFixed(1)}" y="${line1Y.toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(line1)}</text>`,
           );
           elements.push(
-            `<text x="${(x + w / 2).toFixed(1)}" y="${line2Y.toFixed(1)}" text-anchor="middle" fill="${palette.boundText}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(line2)}</text>`,
+            `<text x="${(x + w / 2).toFixed(1)}" y="${line2Y.toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(line2)}</text>`,
           );
         } else {
           const singleText = actionLayout.lines[0] ?? binding.action;
@@ -603,7 +619,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
             measureTextWidth,
           );
           elements.push(
-            `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7).toFixed(1)}" text-anchor="middle" fill="${palette.boundText}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(fittedAction)}</text>`,
+            `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7).toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(fittedAction)}</text>`,
           );
         }
       } else if (fittedLabel) {

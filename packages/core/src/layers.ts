@@ -20,10 +20,19 @@ export function compareLayers(
     return na.length - nb.length;
   }
   for (let i = 0; i < na.length; i += 1) {
-    const ia = MOD_INDEX.get(na[i]!) ?? 99;
-    const ib = MOD_INDEX.get(nb[i]!) ?? 99;
-    if (ia !== ib) {
-      return ia - ib;
+    const ma = na[i]!;
+    const mb = nb[i]!;
+    const ia = MOD_INDEX.get(ma);
+    const ib = MOD_INDEX.get(mb);
+    if (ia !== undefined && ib !== undefined) {
+      if (ia !== ib) return ia - ib;
+    } else if (ia !== undefined) {
+      return -1;
+    } else if (ib !== undefined) {
+      return 1;
+    } else {
+      const cmp = ma.localeCompare(mb);
+      if (cmp !== 0) return cmp;
     }
   }
   return 0;
