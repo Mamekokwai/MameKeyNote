@@ -10,6 +10,7 @@ import {
   useShortcuts,
   type AppShortcutActionId,
 } from "../utils/shortcutStore.js";
+import { pickText, useLocale } from "../i18n/index.js";
 
 export interface QuietTooltipProps {
   readonly label: string;
@@ -33,6 +34,7 @@ export function QuietTooltip({
   children,
 }: QuietTooltipProps) {
   const shortcuts = useShortcuts();
+  const locale = useLocale();
   const triggerRef = useRef<HTMLSpanElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -135,7 +137,9 @@ export function QuietTooltip({
                 boundCombo ? (
                   <kbd className="qp-kbd">{boundCombo}</kbd>
                 ) : (
-                  <span className="qp-tooltip-bind-hint">可绑定快捷键</span>
+                  <span className="qp-tooltip-bind-hint">
+                    {pickText(locale, "可绑定快捷键", "Shortcut can be bound")}
+                  </span>
                 )
               ) : null}
               {extraHint ? (

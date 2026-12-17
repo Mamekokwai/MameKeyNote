@@ -49,6 +49,10 @@ export {
   type KleImportModalProps,
 } from "./components/KleImportModal.js";
 export { SettingsView, type SettingsViewProps } from "./components/SettingsView.js";
+export {
+  GlobalSearchModal,
+  type GlobalSearchModalProps,
+} from "./components/GlobalSearchModal.js";
 export { AboutView, type AboutViewProps } from "./components/AboutView.js";
 
 export * from "./shared/index.js";
@@ -58,6 +62,7 @@ export * from "./theme/derive.js";
 export * from "./theme/themeController.js";
 export * from "./utils/categoryColor.js";
 export * from "./utils/deviceSettings.js";
+export * from "./utils/settingsCatalog.js";
 export * from "./utils/imageExport.js";
 export * from "./utils/systemFonts.js";
 export * from "./i18n/index.js";

@@ -104,6 +104,7 @@ export interface SemanticColorTokens {
   readonly "--qp-bg-control-hover": string;
   readonly "--qp-stage-bg": string;
   readonly "--qp-border-subtle": string;
+  readonly "--qp-border-default": string;
   readonly "--qp-border-strong": string;
   readonly "--qp-text-primary": string;
   readonly "--qp-text-secondary": string;
@@ -206,8 +207,12 @@ export function deriveThemeTokens(
     : mixRgb(bgPanelRgb, ink, dark ? 0.07 : 0.03);
   const bgControlHoverRgb = mixRgb(bgPanelRgb, ink, dark ? 0.13 : 0.055);
   const stageBgHex = isDefaultLight
-    ? "#e6e8ec"
-    : formatHex(mixRgb(surface, dark ? BLACK : ink, dark ? 0.24 : 0.075));
+    ? "#dfe3e9"
+    : formatHex(mixRgb(surface, dark ? BLACK : ink, dark ? 0.27 : 0.095));
+  // 默认边框取 subtle 与 strong 的中间值，保证 11 套配色切换时键帽边界始终清晰。
+  const borderDefaultHex = formatHex(
+    mixRgb(parseHex(preset.borderSubtle), parseHex(preset.borderStrong), 0.5),
+  );
 
   const tintMix = dark ? 0.2 : 0.12;
   const catPalette = dark ? DARK_CATEGORY_PALETTE : LIGHT_CATEGORY_PALETTE;
@@ -222,6 +227,7 @@ export function deriveThemeTokens(
     "--qp-bg-control-hover": formatHex(bgControlHoverRgb),
     "--qp-stage-bg": stageBgHex,
     "--qp-border-subtle": preset.borderSubtle,
+    "--qp-border-default": borderDefaultHex,
     "--qp-border-strong": preset.borderStrong,
     "--qp-text-primary": preset.ink,
     "--qp-text-secondary": formatHex(mixRgb(ink, surface, dark ? 0.22 : 0.24)),

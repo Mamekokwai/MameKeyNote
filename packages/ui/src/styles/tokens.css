@@ -36,9 +36,10 @@
   --qp-bg-elevated: #f9fafb;
   --qp-bg-control: #ffffff;
   --qp-bg-control-hover: #f3f4f6;
-  --qp-stage-bg: #e6e8ec;
+  --qp-stage-bg: #dfe3e9;
   --qp-border-subtle: #e3e5ea;
-  --qp-border-strong: #c9ced6;
+  --qp-border-default: #cbd2dc;
+  --qp-border-strong: #b9c1cd;
   --qp-text-primary: #1c2330;
   --qp-text-secondary: #4b5563;
   --qp-text-tertiary: #7b8494;
@@ -57,6 +58,7 @@
   --qp-status-danger-bg: #fae6e6;
   --qp-badge-subtle: #efefef;
   --qp-shadow-overlay: 0 10px 24px rgba(17, 24, 39, 0.08);
+  --qp-backdrop: rgba(17, 24, 39, 0.38);
 
   --qp-cat-0-bg: #dbe8fb;
   --qp-cat-0-fg: #1d4f91;
@@ -80,9 +82,10 @@
   --qp-bg-elevated: #282828;
   --qp-bg-control: #383838;
   --qp-bg-control-hover: #424242;
-  --qp-stage-bg: #1d1d1d;
+  --qp-stage-bg: #171717;
   --qp-border-subtle: #404040;
-  --qp-border-strong: #5f5f5f;
+  --qp-border-default: #555555;
+  --qp-border-strong: #6f6f6f;
   --qp-text-primary: #d1d5dc;
   --qp-text-secondary: #adb0b6;
   --qp-text-tertiary: #86888c;
@@ -101,6 +104,7 @@
   --qp-status-danger-bg: #463838;
   --qp-badge-subtle: #3d3e3f;
   --qp-shadow-overlay: 0 10px 24px rgba(0, 0, 0, 0.30);
+  --qp-backdrop: rgba(0, 0, 0, 0.55);
 
   --qp-cat-0-bg: #24364f;
   --qp-cat-0-fg: #9bc2f7;

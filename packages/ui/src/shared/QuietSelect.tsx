@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
+import { pickText, useLocale } from "../i18n/index.js";
 
 export interface QuietSelectOption<T extends string = string> {
   readonly value: T;
@@ -26,6 +27,8 @@ export interface QuietSelectProps<T extends string = string> {
   readonly id?: string;
   readonly className?: string;
   readonly ariaLabel?: string;
+  /** 菜单底部固定扩展项插槽（如「导入 KLE」），不参与选项过滤与键盘高亮。 */
+  readonly footerSlot?: ReactNode;
   readonly renderOptionActions?: (
     option: QuietSelectOption<T>,
     closeMenu: () => void,
@@ -36,23 +39,33 @@ export function QuietSelect<T extends string = string>({
   label,
   value,
   options,
-  placeholder = "请选择",
+  placeholder,
   onChange,
   searchable = false,
-  searchPlaceholder = "搜索...",
+  searchPlaceholder,
   disabled = false,
   id,
   className = "",
   ariaLabel,
+  footerSlot,
   renderOptionActions,
 }: QuietSelectProps<T>) {
+  const locale = useLocale();
+  const resolvedPlaceholder =
+    placeholder ?? pickText(locale, "请选择", "Select");
+  const resolvedSearchPlaceholder =
+    searchPlaceholder ?? pickText(locale, "搜索...", "Search...");
+  const noMatchText = pickText(locale, "无匹配选项", "No matching options");
+
   const autoId = useId();
   const selectId = id ?? autoId;
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [open, setOpen] = useState(false);
   const [openUpward, setOpenUpward] = useState(false);
   const [query, setQuery] = useState("");
+  const [highlight, setHighlight] = useState(0);
 
   const selectedOption = options.find((opt) => opt.value === value);
 
@@ -66,11 +79,24 @@ export function QuietSelect<T extends string = string>({
     );
   }, [options, searchable, query]);
 
+  const closeMenu = (restoreFocus = true) => {
+    setOpen(false);
+    setQuery("");
+    // 关闭后把焦点还给触发器，键盘用户不会丢失位置；
+    // footerSlot 可能打开新弹窗，此时不能抢回焦点。
+    if (restoreFocus) {
+      window.setTimeout(() => triggerRef.current?.focus(), 0);
+    }
+  };
+
   useEffect(() => {
     if (!open) {
       setQuery("");
       return;
     }
+    // 打开时默认高亮当前选中项。
+    const selectedIdx = filteredOptions.findIndex((o) => o.value === value);
+    setHighlight(selectedIdx >= 0 ? selectedIdx : 0);
     if (searchable) {
       window.setTimeout(() => searchInputRef.current?.focus(), 10);
     }
@@ -80,18 +106,21 @@ export function QuietSelect<T extends string = string>({
         !containerRef.current.contains(e.target as Node)
       ) {
         setOpen(false);
+        setQuery("");
       }
     };
-    const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open, searchable]);
+    return () => window.removeEventListener("mousedown", onPointerDown);
+  }, [open, searchable]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 过滤结果变化时把高亮夹在合法范围内。
+  useEffect(() => {
+    setHighlight((prev) =>
+      filteredOptions.length === 0
+        ? 0
+        : Math.min(prev, filteredOptions.length - 1),
+    );
+  }, [filteredOptions.length]);
 
   const toggleOpen = () => {
     if (disabled) return;
@@ -113,17 +142,49 @@ export function QuietSelect<T extends string = string>({
     if (disabled) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      if (options.length === 0) return;
-      const idx = options.findIndex((o) => o.value === value);
-      const nextIdx =
+      if (!open) {
+        toggleOpen();
+        return;
+      }
+      if (filteredOptions.length === 0) return;
+      const next =
         e.key === "ArrowDown"
-          ? (idx + 1) % options.length
-          : (idx - 1 + options.length) % options.length;
-      const nextOpt = options[nextIdx];
-      if (nextOpt) onChange(nextOpt.value);
+          ? (highlight + 1) % filteredOptions.length
+          : (highlight - 1 + filteredOptions.length) % filteredOptions.length;
+      setHighlight(next);
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      toggleOpen();
+      if (open && filteredOptions[highlight]) {
+        onChange(filteredOptions[highlight]!.value);
+        closeMenu();
+      } else {
+        toggleOpen();
+      }
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      if (open) closeMenu();
+    }
+  };
+
+  const handleMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (filteredOptions.length === 0) return;
+      const next =
+        e.key === "ArrowDown"
+          ? (highlight + 1) % filteredOptions.length
+          : (highlight - 1 + filteredOptions.length) % filteredOptions.length;
+      setHighlight(next);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const opt = filteredOptions[highlight];
+      if (opt) {
+        onChange(opt.value);
+        closeMenu();
+      }
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      closeMenu();
     }
   };
 
@@ -136,10 +197,12 @@ export function QuietSelect<T extends string = string>({
       ) : null}
       <div className="relative">
         <button
+          ref={triggerRef}
           id={selectId}
           type="button"
           role="combobox"
           aria-expanded={open}
+          aria-controls={open ? `${selectId}-listbox` : undefined}
           aria-haspopup="listbox"
           aria-label={ariaLabel ?? label}
           disabled={disabled}
@@ -148,7 +211,7 @@ export function QuietSelect<T extends string = string>({
           className="qp-select-trigger"
         >
           <span className="min-w-0 truncate">
-            {selectedOption ? selectedOption.label : placeholder}
+            {selectedOption ? selectedOption.label : resolvedPlaceholder}
           </span>
           <ChevronDown
             size={14}
@@ -159,8 +222,15 @@ export function QuietSelect<T extends string = string>({
 
         {open ? (
           <div
+            id={`${selectId}-listbox`}
             role="listbox"
             aria-label={ariaLabel ?? label}
+            aria-activedescendant={
+              filteredOptions[highlight]
+                ? `${selectId}-opt-${highlight}`
+                : undefined
+            }
+            onKeyDown={handleMenuKeyDown}
             className={`qp-select-menu ${
               openUpward ? "bottom-full mb-1" : "top-full mt-1"
             }`}
@@ -176,9 +246,12 @@ export function QuietSelect<T extends string = string>({
                   ref={searchInputRef}
                   type="text"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={searchPlaceholder}
-                  aria-label={searchPlaceholder}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setHighlight(0);
+                  }}
+                  placeholder={resolvedSearchPlaceholder}
+                  aria-label={resolvedSearchPlaceholder}
                   className="qp-input qp-input-sm qp-input-with-icon"
                 />
               </div>
@@ -187,29 +260,32 @@ export function QuietSelect<T extends string = string>({
             <div className="max-h-56 overflow-y-auto">
               {filteredOptions.length === 0 ? (
                 <div className="qp-caption px-2 py-2 text-center">
-                  无匹配选项
+                  {noMatchText}
                 </div>
               ) : (
-                filteredOptions.map((opt) => {
+                filteredOptions.map((opt, idx) => {
                   const isSelected = opt.value === value;
+                  const isHighlighted = idx === highlight;
                   const actions = renderOptionActions
-                    ? renderOptionActions(opt, () => setOpen(false))
+                    ? renderOptionActions(opt, closeMenu)
                     : null;
                   return (
                     <div
                       key={opt.value}
                       className={`qp-select-row ${
                         isSelected ? "qp-select-option-active" : ""
-                      }`}
+                      } ${isHighlighted ? "qp-select-option-highlight" : ""}`}
                     >
                       <button
+                        id={`${selectId}-opt-${idx}`}
                         type="button"
                         role="option"
                         aria-selected={isSelected}
                         onClick={() => {
                           onChange(opt.value);
-                          setOpen(false);
+                          closeMenu();
                         }}
+                        onMouseEnter={() => setHighlight(idx)}
                         className="qp-select-option min-w-0 flex-1"
                       >
                         <span className="min-w-0 truncate">{opt.label}</span>
@@ -231,6 +307,16 @@ export function QuietSelect<T extends string = string>({
                 })
               )}
             </div>
+
+            {footerSlot ? (
+              <div
+                className="qp-select-footer"
+                role="group"
+                onClick={() => closeMenu(false)}
+              >
+                {footerSlot}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>

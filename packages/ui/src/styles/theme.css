@@ -33,6 +33,16 @@
   cursor: pointer;
 }
 
+/* 统一细焦点环：去掉浏览器默认粗白框，键盘导航时清晰可辨。 */
+.mkn-root :is(button, input, select, option, textarea, [role="switch"], [role="menuitem"], [role="tab"]):focus-visible {
+  outline: 2px solid var(--qp-accent-default);
+  outline-offset: 1px;
+}
+
+.mkn-root :is(button, input, select, textarea, [role="switch"]):focus:not(:focus-visible) {
+  outline: none;
+}
+
 .mkn-root button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
@@ -93,6 +103,12 @@
     color var(--qp-motion-fast) var(--qp-motion-ease);
 }
 
+/* 设置行里的纯文字按钮：与标题左边缘严格对齐。 */
+.qp-btn-flush {
+  padding-left: 0;
+  padding-right: 0;
+}
+
 .qp-btn-sm {
   height: 30px;
   padding: 0 10px;
@@ -117,7 +133,7 @@
 
 .qp-btn-secondary {
   background-color: var(--qp-bg-control);
-  border-color: var(--qp-border-strong);
+  border-color: var(--qp-border-default);
   color: var(--qp-text-primary);
 }
 
@@ -146,6 +162,179 @@
 .qp-btn-danger:hover:not(:disabled) {
   background-color: var(--qp-status-danger);
   color: var(--qp-text-on-accent);
+}
+
+/* QuietSwitch：细轨道 + 平滑滑块，role="switch" 语义。 */
+.qp-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.qp-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.qp-switch-track {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 20px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-control-hover);
+  transition: background-color var(--qp-motion-fast) var(--qp-motion-ease),
+    border-color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+.qp-switch[aria-checked="true"] .qp-switch-track {
+  background-color: var(--qp-accent-default);
+  border-color: var(--qp-accent-default);
+}
+.qp-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  /* 关闭态用中灰滑块，浅/深主题下都与轨道拉开对比。 */
+  background-color: var(--qp-text-tertiary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform var(--qp-motion-fast) var(--qp-motion-ease);
+}
+.qp-switch[aria-checked="true"] .qp-switch-thumb {
+  transform: translateX(16px);
+  background-color: var(--qp-text-on-accent);
+}
+.qp-switch-label {
+  font-size: var(--qp-font-size-body);
+  color: var(--qp-text-primary);
+}
+
+/* QuietSettingRow：左名称+说明，右控件，细分隔线。 */
+.qp-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--qp-border-subtle);
+}
+.qp-setting-row:last-child {
+  border-bottom: 0;
+}
+
+/* 全局搜索/设置筛选定位后的短暂高亮，仅消费语义 Token。 */
+.qp-setting-row-highlight {
+  background-color: var(--qp-accent-muted);
+  box-shadow: inset 2px 0 0 var(--qp-accent-default);
+  border-radius: var(--qp-radius-control);
+}
+.qp-setting-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.qp-setting-row-title {
+  font-size: var(--qp-font-size-body);
+  font-weight: var(--qp-font-weight-medium);
+  color: var(--qp-text-primary);
+}
+.qp-setting-row-description {
+  font-size: var(--qp-font-size-caption);
+  color: var(--qp-text-tertiary);
+  line-height: 1.35;
+}
+.qp-setting-row-control {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-width: 120px;
+  justify-content: flex-end;
+}
+
+/* QuietSection：单层分组，标题 + 一组设置行。 */
+.qp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background-color: var(--qp-bg-panel);
+  border: 1px solid var(--qp-border-subtle);
+  border-radius: var(--qp-radius-panel);
+  padding: 16px 20px;
+}
+.qp-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.qp-section-description {
+  font-size: var(--qp-font-size-caption);
+  color: var(--qp-text-tertiary);
+}
+.qp-section-rows {
+  display: flex;
+  flex-direction: column;
+}
+/* 快捷键分组：去边框卡片，仅行间细分隔线。 */
+.qp-shortcut-rows {
+  display: flex;
+  flex-direction: column;
+}
+.qp-shortcut-rows > div {
+  border-bottom: 1px solid var(--qp-border-subtle);
+}
+.qp-shortcut-rows > div:last-child {
+  border-bottom: 0;
+}
+
+/* QuietMenu：统一弹层菜单。 */
+.qp-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-panel);
+  box-shadow: var(--qp-shadow-overlay);
+}
+
+.qp-menu-popover {
+  position: absolute;
+  z-index: 40;
+}
+.qp-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--qp-text-primary);
+  font-size: var(--qp-font-size-body);
+  text-align: left;
+}
+.qp-menu-item:disabled {
+  color: var(--qp-text-disabled);
+  cursor: not-allowed;
+}
+.qp-menu-item-highlight:not(:disabled) {
+  background-color: var(--qp-bg-control-hover);
+}
+.qp-menu-item-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--qp-text-secondary);
 }
 
 /* Quiet Pro Badges */
@@ -283,7 +472,7 @@
   height: 38px;
   padding: 0 12px;
   border-radius: var(--qp-radius-control);
-  border: 1px solid var(--qp-border-strong);
+  border: 1px solid var(--qp-border-default);
   background-color: var(--qp-bg-control);
   color: var(--qp-text-primary);
   font-size: var(--qp-font-size-body);
@@ -294,6 +483,16 @@
 .qp-select-trigger:hover:not(:disabled) {
   background-color: var(--qp-bg-control-hover);
   border-color: var(--qp-accent-default);
+}
+
+/* 工作台配列下拉：与修饰键工具条同高，避免撑高工具行。 */
+.qp-layout-select .qp-select-trigger {
+  width: 180px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  font-size: var(--qp-font-size-caption);
+  font-weight: var(--qp-font-weight-medium);
 }
 
 .qp-select-menu {
@@ -339,6 +538,18 @@
   background-color: var(--qp-accent-muted);
   color: var(--qp-accent-default);
   font-weight: var(--qp-font-weight-medium);
+}
+
+/* 键盘高亮：与 hover 共用浅底，左侧细色条标识当前键盘焦点项。 */
+.qp-select-option-highlight {
+  background-color: var(--qp-bg-control-hover);
+  box-shadow: inset 2px 0 0 var(--qp-accent-default);
+}
+
+.qp-select-footer {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--qp-border-subtle);
 }
 
 .qp-select-action-btn {
@@ -447,6 +658,23 @@
   padding: 12px;
   overflow-x: auto;
   flex-shrink: 0;
+}
+
+/* 舞台右上角工具条：与键帽画布同处面板内，右对齐且不遮挡按键。 */
+.qp-keyboard-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 22px;
+  margin-bottom: 8px;
+}
+
+.qp-keyboard-toolbar-label {
+  color: var(--qp-text-secondary);
+  font-size: var(--qp-font-size-caption);
+  font-weight: var(--qp-font-weight-medium);
+  white-space: nowrap;
 }
 
 .qp-keyboard-canvas {
@@ -580,6 +808,13 @@
   overflow: hidden;
 }
 
+/* 空层时面板收敛为单行提示，不再占据整块纵向空间。 */
+.qp-overview-panel-empty {
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 10px 18px;
+}
+
 .qp-overview-scroll {
   flex: 1 1 0%;
   min-height: 0;
@@ -649,9 +884,9 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: 72px;
+  width: 92px;
   flex-shrink: 0;
-  padding: 14px 8px;
+  padding: 14px 6px;
   border-right: 1px solid var(--qp-border-subtle);
   background-color: var(--qp-bg-panel);
 }
@@ -662,7 +897,8 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  width: 56px;
+  width: 100%;
+  max-width: 80px;
   height: 48px;
   padding: 4px;
   border: 0;
@@ -671,6 +907,7 @@
   color: var(--qp-text-secondary);
   font-size: var(--qp-font-size-caption);
   font-weight: var(--qp-font-weight-medium);
+  white-space: nowrap;
 }
 
 .qp-nav-btn:hover {
@@ -682,6 +919,73 @@
   background-color: var(--qp-accent-muted);
   color: var(--qp-accent-default);
   font-weight: var(--qp-font-weight-emphasis);
+}
+
+/* 设置页水平导航项：图标文字同行左对齐，固定宽不溢出，选中浅底 + 左侧细色条。 */
+.qp-settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: var(--qp-radius-control);
+  background-color: transparent;
+  color: var(--qp-text-secondary);
+  font-size: var(--qp-font-size-body);
+  font-weight: var(--qp-font-weight-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+.qp-settings-nav-item:hover {
+  background-color: var(--qp-bg-control-hover);
+  color: var(--qp-text-primary);
+}
+.qp-settings-nav-item-active {
+  position: relative;
+  background-color: var(--qp-accent-muted);
+  color: var(--qp-accent-default);
+  font-weight: var(--qp-font-weight-emphasis);
+}
+.qp-settings-nav-item-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 2px;
+  background-color: var(--qp-accent-default);
+}
+
+/* 字体表格行：名称 / 字体选择 / 字号三列对齐。 */
+.qp-font-row {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr) 88px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--qp-border-subtle);
+}
+.qp-font-row:last-child {
+  border-bottom: 0;
+}
+.qp-font-row-header {
+  padding-top: 2px;
+  padding-bottom: 6px;
+  font-size: var(--qp-font-size-caption);
+  font-weight: var(--qp-font-weight-medium);
+  color: var(--qp-text-tertiary);
+}
+.qp-font-row-name {
+  font-size: var(--qp-font-size-body);
+  font-weight: var(--qp-font-weight-medium);
+  color: var(--qp-text-primary);
+}
+.qp-font-row-size {
+  width: 100%;
 }
 
 .qp-inspector-rail {
@@ -706,10 +1010,135 @@
     height: 44px;
   }
 
+  /* 窄窗只保留图标，由双语 Tooltip 承担名称，避免 Workbench / Settings 被截断。 */
+  .qp-nav-btn > span {
+    display: none;
+  }
+
   .qp-inspector-rail {
     width: 256px;
     padding: 16px 14px;
   }
+}
+
+/* Global Search Modal */
+.qp-global-search-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 16px;
+  background-color: var(--qp-backdrop);
+}
+
+.qp-global-search-dialog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 720px;
+  max-height: 76vh;
+  overflow: hidden;
+  border-radius: var(--qp-radius-panel);
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-panel);
+  box-shadow: var(--qp-shadow-overlay);
+}
+
+.qp-global-search-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--qp-border-subtle);
+}
+
+.qp-global-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.qp-global-search-warning {
+  padding: 6px 14px;
+  color: var(--qp-status-warning);
+  background-color: var(--qp-status-warning-bg);
+}
+
+.qp-global-search-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.qp-global-search-section + .qp-global-search-section {
+  margin-top: 10px;
+  border-top: 1px solid var(--qp-border-subtle);
+  padding-top: 8px;
+}
+
+.qp-global-search-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 6px;
+  color: var(--qp-text-secondary);
+  font-size: var(--qp-font-size-caption);
+  font-weight: var(--qp-font-weight-medium);
+}
+
+.qp-global-search-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--qp-radius-control);
+  background-color: transparent;
+  color: var(--qp-text-primary);
+  text-align: left;
+  font-size: var(--qp-font-size-body);
+}
+
+.qp-global-search-row-active {
+  background-color: var(--qp-bg-control-hover);
+  box-shadow: inset 2px 0 0 var(--qp-accent-default);
+}
+
+.qp-global-search-row-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.qp-global-search-more {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--qp-radius-control);
+  background-color: transparent;
+  color: var(--qp-accent-default);
+  font-size: var(--qp-font-size-caption);
+  font-weight: var(--qp-font-weight-medium);
+  text-align: left;
+}
+
+.qp-global-search-more:hover {
+  background-color: var(--qp-bg-control-hover);
+}
+
+.qp-global-search-empty {
+  padding: 32px 12px;
+  color: var(--qp-text-tertiary);
+  text-align: center;
+  font-size: var(--qp-font-size-body);
 }
 
 /* Alert banners */
