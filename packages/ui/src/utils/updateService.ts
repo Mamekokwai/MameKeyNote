@@ -1,6 +1,6 @@
 const UPDATE_CONFIG_KEY = "mamekeynote.update_config.v1";
 
-export const APP_VERSION = "0.2.4";
+export const APP_VERSION = "0.2.5";
 export const APP_BRAND_NAME = "MameKeyNote";
 export const APP_SUBTITLE = "快捷键可视化记录工具";
 
