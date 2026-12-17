@@ -1,4 +1,4 @@
-import { Check, Trash2 } from "lucide-react";
+import { Check, RotateCcw, Trash2 } from "lucide-react";
 import {
   formatLayerLabel,
   formatShortcut,
@@ -8,6 +8,10 @@ import {
 } from "@mamekeynote/core";
 import { QuietButton, QuietInput, QuietTooltip } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
+import {
+  CATEGORY_COLOR_SWATCHES,
+  getCategoryColorVars,
+} from "../utils/categoryColor.js";
 import type { SaveStatus } from "./TopBar.js";
 
 export interface BindingSidebarProps {
@@ -16,6 +20,9 @@ export interface BindingSidebarProps {
   binding: Binding | undefined;
   saveStatus: SaveStatus;
   disabled?: boolean;
+  categoryColors?: Readonly<Record<string, string>>;
+  themeVariant?: "light" | "dark";
+  onChangeCategoryColor?: (category: string, hexColor: string | null) => void;
   onChangeBinding: (next: {
     action: string;
     category: string;
@@ -68,6 +75,9 @@ export function BindingSidebar({
   binding,
   saveStatus,
   disabled = false,
+  categoryColors,
+  themeVariant = "light",
+  onChangeCategoryColor,
   onChangeBinding,
   onDeleteBinding,
 }: BindingSidebarProps) {
@@ -136,6 +146,81 @@ export function BindingSidebar({
               })
             }
           />
+
+          {onChangeCategoryColor && category.trim().length > 0 ? (() => {
+            const trimmedCat = category.trim();
+            const activeHex = categoryColors?.[trimmedCat];
+            const previewColors = getCategoryColorVars(
+              trimmedCat,
+              categoryColors,
+              themeVariant,
+            );
+            return (
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="qp-field-label m-0">
+                    {t("分类颜色", "Category Color")}
+                  </span>
+                  {activeHex ? (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onChangeCategoryColor(trimmedCat, null)}
+                      className="qp-btn qp-btn-ghost h-5 px-1.5 text-[11px]"
+                    >
+                      <RotateCcw size={11} aria-hidden="true" />
+                      <span>{t("自动", "Auto")}</span>
+                    </button>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {CATEGORY_COLOR_SWATCHES.map((swatch) => {
+                    const isSelected = activeHex === swatch;
+                    return (
+                      <button
+                        key={swatch}
+                        type="button"
+                        disabled={disabled}
+                        aria-label={`${trimmedCat} ${swatch}`}
+                        aria-pressed={isSelected}
+                        onClick={() => onChangeCategoryColor(trimmedCat, swatch)}
+                        className="h-5 w-5 cursor-pointer rounded-full border p-0"
+                        style={{
+                          backgroundColor: swatch,
+                          borderColor: isSelected
+                            ? "var(--qp-text-primary)"
+                            : "transparent",
+                          boxShadow: isSelected
+                            ? "0 0 0 2px var(--qp-bg-panel), 0 0 0 3.5px var(--qp-accent-default)"
+                            : undefined,
+                        }}
+                      />
+                    );
+                  })}
+                  <label
+                    className="inline-flex h-5 cursor-pointer items-center gap-1 rounded border px-1.5 text-[11px]"
+                    style={{
+                      borderColor: "var(--qp-border-default)",
+                      color: previewColors.fgVar,
+                      backgroundColor: previewColors.bgVar,
+                    }}
+                    title={t("自定义色值", "Custom color")}
+                  >
+                    <input
+                      type="color"
+                      disabled={disabled}
+                      aria-label={t("自定义分类颜色", "Custom category color")}
+                      value={activeHex ?? "#2f5fa7"}
+                      onChange={(e) =>
+                        onChangeCategoryColor(trimmedCat, e.target.value)
+                      }
+                      className="h-3.5 w-3.5 cursor-pointer border-0 bg-transparent p-0"
+                    />
+                  </label>
+                </div>
+              </div>
+            );
+          })() : null}
 
           <div className="qp-field">
             <label htmlFor="mkn-binding-note" className="qp-field-label">

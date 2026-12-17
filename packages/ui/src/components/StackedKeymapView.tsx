@@ -19,7 +19,10 @@ import {
   formatLayerLabel,
   formatShortcut,
   getBindingsForLayer,
+  getContrastTextColor,
   getLayerKey,
+  isKeyHeldAsModifier,
+  isValidHexColor,
   normalizeModifiers,
   renderKeymapSvg,
   resolveKeymapLayout,
@@ -778,12 +781,24 @@ export function StackedKeymapView({
                         }}
                       >
                         {geom.visibleKeys.map((keyDef) => {
-                          const isHeldMod = Boolean(
-                            keyDef.modifier && heldModSet.has(keyDef.modifier),
+                          const isHeldMod = isKeyHeldAsModifier(
+                            keyDef,
+                            heldModSet,
                           );
                           const binding = isHeldMod
                             ? undefined
                             : bindingByCode.get(keyDef.code);
+                          const customHex = binding
+                            ? keymap.categoryColors?.[binding.category.trim()]
+                            : undefined;
+                          const boundCustomStyle: CSSProperties | undefined =
+                            customHex && isValidHexColor(customHex)
+                              ? {
+                                  backgroundColor: customHex,
+                                  borderColor: customHex,
+                                  color: getContrastTextColor(customHex),
+                                }
+                              : undefined;
                           const isMatched = Boolean(
                             matchedCodes?.has(keyDef.code),
                           );
@@ -873,6 +888,7 @@ export function StackedKeymapView({
                                 data-search-match={isMatched ? "true" : "false"}
                                 title={tooltipText}
                                 className={classes.join(" ")}
+                                style={boundCustomStyle}
                                 onClick={(e) => {
                                   if (isHeldMod) return;
                                   setHighlighted({

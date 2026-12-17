@@ -1,12 +1,15 @@
 import { TFile, type App } from "obsidian";
 import {
+  addCustomModifier,
   bindingsEqual,
   findBinding,
+  isStandardModifier,
   KeymapValidationError,
   normalizeModifiers,
   parseKeymapJson,
   removeBinding,
   serializeKeymap,
+  setCategoryColor,
   upsertBinding,
   type Binding,
   type Keymap,
@@ -78,10 +81,19 @@ export async function mutateVaultBinding(
         );
       }
 
+      let workingKeymap = latestKeymap;
+      if (mutation.next.kind === "upsert") {
+        for (const mod of normalizedMods) {
+          if (!isStandardModifier(mod)) {
+            workingKeymap = addCustomModifier(workingKeymap, mod);
+          }
+        }
+      }
+
       const nextKeymap =
         mutation.next.kind === "delete"
-          ? removeBinding(latestKeymap, normalizedMods, mutation.code)
-          : upsertBinding(latestKeymap, {
+          ? removeBinding(workingKeymap, normalizedMods, mutation.code)
+          : upsertBinding(workingKeymap, {
               mods: normalizedMods,
               code: mutation.code,
               action: mutation.next.action,
@@ -122,5 +134,27 @@ export async function mutateVaultBinding(
         message: `写入失败（已保留你的输入）：${detail}`,
       },
     };
+  }
+}
+
+export async function mutateVaultCategoryColor(
+  app: App,
+  filePath: string,
+  category: string,
+  hexColor: string | null,
+): Promise<Keymap | null> {
+  const abstractFile = app.vault.getAbstractFileByPath(filePath);
+  if (!(abstractFile instanceof TFile)) return null;
+  let updated: Keymap | null = null;
+  try {
+    await app.vault.process(abstractFile, (latestRaw) => {
+      const latestKeymap = parseKeymapJson(latestRaw);
+      const nextKeymap = setCategoryColor(latestKeymap, category, hexColor);
+      updated = nextKeymap;
+      return serializeKeymap(nextKeymap);
+    });
+    return updated;
+  } catch {
+    return null;
   }
 }

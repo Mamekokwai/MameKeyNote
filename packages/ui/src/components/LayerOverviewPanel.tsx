@@ -18,6 +18,8 @@ export interface LayerOverviewPanelProps {
   selectedCode: string | null;
   compactList?: boolean;
   listColumns?: number;
+  categoryColors?: Readonly<Record<string, string>>;
+  themeVariant?: "light" | "dark";
   onSelectKey: (code: string) => void;
 }
 
@@ -28,6 +30,8 @@ export function LayerOverviewPanel({
   selectedCode,
   compactList = true,
   listColumns = DEFAULT_LIST_COLUMNS,
+  categoryColors,
+  themeVariant = "light",
   onSelectKey,
 }: LayerOverviewPanelProps) {
   const locale = useLocale();
@@ -79,7 +83,11 @@ export function LayerOverviewPanel({
               const isOrphan = !keyDef;
               const keyLabel = keyDef?.label ?? binding.code;
               const shortcutText = formatShortcut(binding.mods, keyLabel);
-              const catColors = getCategoryColorVars(binding.category);
+              const catColors = getCategoryColorVars(
+                binding.category,
+                categoryColors,
+                themeVariant,
+              );
               const isSelected = selectedCode === binding.code;
               const actionText = binding.action || t("（未命名操作）", "(Untitled)");
 

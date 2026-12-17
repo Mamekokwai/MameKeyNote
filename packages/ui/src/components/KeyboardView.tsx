@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import {
   formatKeycapActionLines,
   getLayerKey,
+  isKeyHeldAsModifier,
   type Binding,
   type KeyboardLayout,
   type Modifier,
@@ -18,6 +19,8 @@ export interface KeyboardViewProps {
   onSelectKey: (code: string) => void;
   disabled?: boolean;
   fourCharMode?: boolean;
+  categoryColors?: Readonly<Record<string, string>>;
+  themeVariant?: "light" | "dark";
 }
 
 export function KeyboardView({
@@ -29,6 +32,8 @@ export function KeyboardView({
   onSelectKey,
   disabled = false,
   fourCharMode = false,
+  categoryColors,
+  themeVariant = "light",
 }: KeyboardViewProps) {
   const activeLayerKey = getLayerKey(activeMods);
   const activeModSet = new Set(activeMods);
@@ -70,9 +75,7 @@ export function KeyboardView({
           const isOtherMatch = Boolean(
             otherMatchLayers && otherMatchLayers.length > 0,
           );
-          const isActiveModKey = Boolean(
-            keyDef.modifier && activeModSet.has(keyDef.modifier),
-          );
+          const isActiveModKey = isKeyHeldAsModifier(keyDef, activeModSet);
 
           const stateClasses: string[] = ["qp-keycap"];
           if (isSelected) {
@@ -87,7 +90,11 @@ export function KeyboardView({
 
           let keyStyle: CSSProperties | undefined;
           if (binding) {
-            const catColors = getCategoryColorVars(binding.category);
+            const catColors = getCategoryColorVars(
+              binding.category,
+              categoryColors,
+              themeVariant,
+            );
             keyStyle = {
               backgroundColor: catColors.bgVar,
               color: catColors.fgVar,

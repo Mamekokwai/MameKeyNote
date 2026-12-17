@@ -3,6 +3,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { Plus } from "lucide-react";
 import { MarkdownRenderChild, normalizePath, Platform, TFile, type App } from "obsidian";
 import {
+  collectCustomModifiers,
+  CUSTOM_MODIFIER_PRESETS,
+  formatModifierLabel,
+  isValidCustomModifierCode,
   MODIFIER_ORDER,
   normalizeModifiers,
   parseCodeBlockContent,
@@ -31,7 +35,7 @@ import {
   ensureDataDirExists,
   loadVaultCustomLayouts,
 } from "./vaultManager.js";
-import { mutateVaultBinding } from "./vaultStore.js";
+import { mutateVaultBinding, mutateVaultCategoryColor } from "./vaultStore.js";
 
 async function savePngFallbackToVault(
   app: App,
@@ -266,8 +270,14 @@ export function ReferenceBlockView({
           onClick={(e) => e.stopPropagation()}
         >
           <div className="mkn-embed-add-layer-bar">
-            <span>选择修饰键组合：</span>
-            {MODIFIER_ORDER.map((mod) => {
+            <span>{t("选择修饰键组合：", "Select modifier combo:")}</span>
+            {Array.from(
+              new Set<Modifier>([
+                ...MODIFIER_ORDER,
+                ...collectCustomModifiers(keymap),
+                ...CUSTOM_MODIFIER_PRESETS,
+              ]),
+            ).map((mod) => {
               const active = comboDraft.includes(mod);
               return (
                 <button
@@ -279,16 +289,34 @@ export function ReferenceBlockView({
                     active ? "mkn-embed-mod-chip-active" : ""
                   }`}
                 >
-                  {mod}
+                  {formatModifierLabel(mod)}
                 </button>
               );
             })}
             <button
               type="button"
+              className="mkn-embed-btn"
+              title={t("按下实体键作为自定义修饰键", "Press a key to add as custom modifier")}
+              onKeyDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (
+                  e.code !== "Escape" &&
+                  !["ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"].includes(e.code) &&
+                  isValidCustomModifierCode(e.code)
+                ) {
+                  handleToggleComboMod(e.code);
+                }
+              }}
+            >
+              {t("聚焦后按键录入", "Focus & press key")}
+            </button>
+            <button
+              type="button"
               className="mkn-embed-btn mkn-embed-btn-primary"
               onClick={handleConfirmAddLayer}
             >
-              添加空键盘
+              {t("添加空键盘", "Add empty keyboard")}
             </button>
             <button
               type="button"
@@ -298,7 +326,7 @@ export function ReferenceBlockView({
                 setComboDraft([]);
               }}
             >
-              取消
+              {t("取消", "Cancel")}
             </button>
           </div>
         </div>
@@ -311,7 +339,15 @@ export function ReferenceBlockView({
           layer={activeEdit.layer}
           keyDef={activeEdit.keyDef}
           initialBinding={activeEdit.baseBinding}
+          categoryColors={keymap.categoryColors}
           isMobile={Platform.isMobile}
+          onChangeCategoryColor={(cat, hex) => {
+            void mutateVaultCategoryColor(app, filePath, cat, hex).then(
+              (updated) => {
+                if (updated) setKeymap(updated);
+              },
+            );
+          }}
           onClose={() => setActiveEdit(null)}
           onDiscardAndRefresh={() => void loadFile()}
           onSave={async (payload, options) => {

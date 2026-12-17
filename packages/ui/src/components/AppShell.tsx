@@ -8,6 +8,8 @@ import {
 } from "react";
 import { Info, Keyboard, Moon, Settings, Sun } from "lucide-react";
 import {
+  addCustomModifier,
+  collectCustomModifiers,
   collectSortedLayers,
   createEmptyKeymap,
   duplicateKeymap,
@@ -20,10 +22,12 @@ import {
   listLayouts,
   normalizeModifiers,
   removeBinding,
+  removeCustomModifier,
   renderKeymapSvg,
   resolveKeymapLayout,
   resolveUniqueFileName,
   searchBindings,
+  setCategoryColor,
   StorageConflictError,
   upsertBinding,
   validateNewAppName,
@@ -475,6 +479,41 @@ export function AppShell({
         : normalizeModifiers([...prev, mod]),
     );
   }, []);
+
+  const handleAddCustomModifier = useCallback(
+    (code: string) => {
+      if (!keymap || !currentAppFile) return;
+      const nextKeymap = addCustomModifier(keymap, code);
+      if (nextKeymap === keymap) return;
+      setKeymap(nextKeymap);
+      setActiveMods(normalizeModifiers([code]));
+      scheduleAutoSave(currentAppFile, nextKeymap);
+    },
+    [currentAppFile, keymap, scheduleAutoSave],
+  );
+
+  const handleRemoveCustomModifier = useCallback(
+    (code: string) => {
+      if (!keymap || !currentAppFile) return;
+      const nextKeymap = removeCustomModifier(keymap, code);
+      if (nextKeymap === keymap) return;
+      setKeymap(nextKeymap);
+      setActiveMods((prev) => prev.filter((m) => m !== code));
+      scheduleAutoSave(currentAppFile, nextKeymap);
+    },
+    [currentAppFile, keymap, scheduleAutoSave],
+  );
+
+  const handleChangeCategoryColor = useCallback(
+    (category: string, hexColor: string | null) => {
+      if (!keymap || !currentAppFile) return;
+      const nextKeymap = setCategoryColor(keymap, category, hexColor);
+      if (nextKeymap === keymap) return;
+      setKeymap(nextKeymap);
+      scheduleAutoSave(currentAppFile, nextKeymap);
+    },
+    [currentAppFile, keymap, scheduleAutoSave],
+  );
 
   const handleDeleteBinding = useCallback(() => {
     if (!keymap || !currentAppFile || !selectedCode || isCorruptedRef.current) {
@@ -1230,11 +1269,18 @@ export function AppShell({
                   <ModifierBar
                     activeMods={activeMods}
                     allBindings={keymap?.bindings ?? []}
+                    customModifiers={keymap ? collectCustomModifiers(keymap) : []}
+                    categoryColors={keymap?.categoryColors}
+                    themeVariant={themePrefs.variant}
+                    layout={layout}
                     onToggleMod={handleToggleMod}
                     onSelectLayer={(mods) =>
                       setActiveMods(normalizeModifiers(mods))
                     }
                     onClearMods={() => setActiveMods([])}
+                    onAddCustomModifier={handleAddCustomModifier}
+                    onRemoveCustomModifier={handleRemoveCustomModifier}
+                    onChangeCategoryColor={handleChangeCategoryColor}
                     disabled={isInteractionDisabled}
                   />
                 </div>
@@ -1282,6 +1328,8 @@ export function AppShell({
                     onSelectKey={setSelectedCode}
                     disabled={isInteractionDisabled}
                     fourCharMode={deviceSettings.fourCharMode}
+                    categoryColors={keymap.categoryColors}
+                    themeVariant={themePrefs.variant}
                   />
 
                   <LayerOverviewPanel
@@ -1291,6 +1339,8 @@ export function AppShell({
                     selectedCode={selectedCode}
                     compactList={deviceSettings.compactList}
                     listColumns={deviceSettings.listColumns}
+                    categoryColors={keymap.categoryColors}
+                    themeVariant={themePrefs.variant}
                     onSelectKey={setSelectedCode}
                   />
                 </>
@@ -1316,6 +1366,9 @@ export function AppShell({
               binding={selectedBinding}
               saveStatus={saveStatus}
               disabled={isInteractionDisabled}
+              categoryColors={keymap?.categoryColors}
+              themeVariant={themePrefs.variant}
+              onChangeCategoryColor={handleChangeCategoryColor}
               onChangeBinding={handleChangeBinding}
               onDeleteBinding={handleDeleteBinding}
             />

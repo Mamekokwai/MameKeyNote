@@ -7,13 +7,14 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { Trash2, X } from "lucide-react";
+import { RotateCcw, Trash2, X } from "lucide-react";
 import {
   formatShortcut,
   type Binding,
   type KeyDef,
   type Modifier,
 } from "@mamekeynote/core";
+import { CATEGORY_COLOR_SWATCHES } from "../utils/categoryColor.js";
 
 export interface PopoverSavePayload {
   readonly action: string;
@@ -40,7 +41,12 @@ export interface KeyBindingPopoverProps {
   readonly layer: readonly Modifier[];
   readonly keyDef: KeyDef;
   readonly initialBinding: Binding | undefined;
+  readonly categoryColors?: Readonly<Record<string, string>>;
   readonly isMobile?: boolean;
+  readonly onChangeCategoryColor?: (
+    category: string,
+    hexColor: string | null,
+  ) => void;
   readonly onSave: (
     payload: PopoverSavePayload,
     options: { force?: boolean },
@@ -57,7 +63,9 @@ export function KeyBindingPopover({
   layer,
   keyDef,
   initialBinding,
+  categoryColors,
   isMobile,
+  onChangeCategoryColor,
   onSave,
   onDelete,
   onClose,
@@ -332,6 +340,55 @@ export function KeyBindingPopover({
           className="mkn-popover-input"
         />
       </label>
+
+      {onChangeCategoryColor && category.trim().length > 0 ? (() => {
+        const trimmedCat = category.trim();
+        const activeHex = categoryColors?.[trimmedCat];
+        return (
+          <div className="mkn-popover-field">
+            <div className="mkn-popover-color-head">
+              <span className="mkn-popover-label">分类颜色</span>
+              {activeHex ? (
+                <button
+                  type="button"
+                  disabled={saving}
+                  className="mkn-embed-btn"
+                  onClick={() => onChangeCategoryColor(trimmedCat, null)}
+                >
+                  <RotateCcw size={10} aria-hidden="true" />
+                  <span>自动</span>
+                </button>
+              ) : null}
+            </div>
+            <div className="mkn-popover-swatches">
+              {CATEGORY_COLOR_SWATCHES.map((swatch) => (
+                <button
+                  key={swatch}
+                  type="button"
+                  disabled={saving}
+                  aria-label={`${trimmedCat} ${swatch}`}
+                  aria-pressed={activeHex === swatch}
+                  onClick={() => onChangeCategoryColor(trimmedCat, swatch)}
+                  className={`mkn-popover-swatch ${
+                    activeHex === swatch ? "mkn-popover-swatch-active" : ""
+                  }`}
+                  style={{ backgroundColor: swatch }}
+                />
+              ))}
+              <input
+                type="color"
+                disabled={saving}
+                aria-label="自定义分类颜色"
+                value={activeHex ?? "#2f5fa7"}
+                onChange={(e) =>
+                  onChangeCategoryColor(trimmedCat, e.target.value)
+                }
+                className="mkn-popover-color-input"
+              />
+            </div>
+          </div>
+        );
+      })() : null}
 
       <label className="mkn-popover-field">
         <span className="mkn-popover-label">备注</span>

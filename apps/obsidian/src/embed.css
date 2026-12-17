@@ -865,3 +865,41 @@ button.mkn-font-picker-item:hover {
   background-color: var(--qp-status-danger-bg);
   color: var(--qp-status-danger);
 }
+
+.mkn-popover-color-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mkn-popover-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mkn-popover-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+}
+
+.mkn-popover-swatch-active {
+  border-color: var(--qp-text-primary);
+  box-shadow: 0 0 0 2px var(--qp-bg-panel), 0 0 0 3.5px var(--mkn-accent);
+}
+
+.mkn-popover-color-input {
+  width: 22px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--qp-border-default);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
