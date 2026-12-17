@@ -17,7 +17,6 @@ import {
   findKeyDef,
   formatLayerLabel,
   generateInlineCodeBlock,
-  generateReferenceCodeBlock,
   getBindingsForLayer,
   listLayouts,
   normalizeModifiers,
@@ -39,7 +38,6 @@ import {
 } from "@mamekeynote/core";
 import { AboutView } from "./AboutView.js";
 import { BindingSidebar } from "./BindingSidebar.js";
-import { CopyFallbackModal } from "./CopyFallbackModal.js";
 import {
   ExportImageModal,
   type ExportImageParams,
@@ -75,6 +73,7 @@ import { matchesShortcut, useShortcuts } from "../utils/shortcutStore.js";
 import type {
   UpdateChannelConfig,
   UpdateCheckResult,
+  UpdateInstaller,
 } from "../utils/updateService.js";
 
 export type AppViewTab = "workbench" | "settings" | "about";
@@ -135,6 +134,8 @@ export interface AppShellProps {
   listSystemFonts?: () => Promise<string[]>;
   /** 可选自定义更新检查器（默认使用 GitHub Releases fetch 检查） */
   onCheckUpdate?: (config: UpdateChannelConfig) => Promise<UpdateCheckResult>;
+  /** 桌面端注入的应用内安装器；未注入时只显示下载链接 */
+  installer?: UpdateInstaller;
   /**
    * 供宿主壳（如 Tauri 桌面端）注册窗口关闭前的落盘钩子。
    * 返回 true 表示可安全关闭，返回 false 表示保存失败或冲突需阻止关闭。
@@ -168,6 +169,7 @@ export function AppShell({
   saveCustomLayout,
   listSystemFonts,
   onCheckUpdate,
+  installer,
   onRegisterBeforeClose,
   onRegisterAutoMerged,
 }: AppShellProps) {
@@ -193,13 +195,6 @@ export function AppShell({
   const [copyNotice, setCopyNotice] = useState<{
     tone: "ready" | "warning" | "danger";
     message: string;
-    suggestInline?: boolean;
-  } | null>(null);
-  const [copyFallback, setCopyFallback] = useState<{
-    reason: string;
-    currentLayerOnly: boolean;
-    busy: boolean;
-    conflictDir?: string | null;
   } | null>(null);
   const [exportImageOpen, setExportImageOpen] = useState(false);
   const [exportImageBusy, setExportImageBusy] = useState(false);
@@ -904,57 +899,13 @@ export function AppShell({
   }, []);
 
   const handleCopyCodeBlock = useCallback(
-    async (mode: CopyCodeBlockMode, currentLayerOnly: boolean) => {
-      if (!keymap || !currentAppFile) {
+    async (_mode: CopyCodeBlockMode, currentLayerOnly: boolean) => {
+      if (!keymap) {
         return;
       }
       setCopyNotice(null);
 
       try {
-        if (mode === "reference") {
-          const flushed = await flushPendingSave();
-          if (!flushed) {
-            setCopyNotice({
-              tone: "danger",
-              message: "复制引用前保存失败，请先解决保存错误或外部修改冲突",
-            });
-            return;
-          }
-
-          if (!resolveObsidianPath) {
-            setCopyNotice({
-              tone: "warning",
-              message:
-                "当前环境未配置 Obsidian 仓库路径解析，请改用「复制内嵌」。",
-              suggestInline: true,
-            });
-            return;
-          }
-
-          const pathRes = await resolveObsidianPath(currentAppFile);
-          if (!pathRes.ok) {
-            setCopyFallback({
-              reason: pathRes.reason,
-              currentLayerOnly,
-              busy: false,
-            });
-            return;
-          }
-
-          const codeBlock = generateReferenceCodeBlock({
-            file: pathRes.relativePath,
-            layer: currentLayerOnly ? activeMods : undefined,
-          });
-          await writeClipboardText(codeBlock);
-          setCopyNotice({
-            tone: "ready",
-            message: `已复制引用代码块（${pathRes.relativePath}${
-              currentLayerOnly ? " · 仅当前层" : ""
-            }）到剪贴板`,
-          });
-          return;
-        }
-
         // 内嵌写法直接使用界面最新数据（若使用自定义配列则一并带上）
         const activeCustomLayout =
           keymap.layout !== "ansi-87"
@@ -979,14 +930,7 @@ export function AppShell({
         });
       }
     },
-    [
-      activeMods,
-      currentAppFile,
-      flushPendingSave,
-      keymap,
-      resolveObsidianPath,
-      writeClipboardText,
-    ],
+    [activeMods, customLayouts, keymap, writeClipboardText],
   );
 
   const resolvedLayout = useMemo(
@@ -1236,15 +1180,6 @@ export function AppShell({
                 >
                   <span className="min-w-0 flex-1">{copyNotice.message}</span>
                   <div className="flex shrink-0 items-center gap-2">
-                    {copyNotice.suggestInline ? (
-                      <QuietButton
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => void handleCopyCodeBlock("inline", false)}
-                      >
-                        {t("改用复制内嵌", "Copy Inline Instead")}
-                      </QuietButton>
-                    ) : null}
                     <QuietButton
                       size="sm"
                       variant="ghost"
@@ -1313,6 +1248,26 @@ export function AppShell({
                     >
                       {t("导入 KLE", "Import KLE")}
                     </QuietButton>
+                    <QuietTooltip
+                      label={t(
+                        "隐藏无绑定的功能键、导航与方向键区，放大主键盘",
+                        "Hide unused function/nav/arrow keys and enlarge the main keyboard",
+                      )}
+                    >
+                      <QuietButton
+                        size="sm"
+                        variant={deviceSettings.compactMode ? "primary" : "ghost"}
+                        disabled={isInteractionDisabled}
+                        aria-pressed={deviceSettings.compactMode}
+                        onClick={() =>
+                          handleUpdateDeviceSettings({
+                            compactMode: !deviceSettings.compactMode,
+                          })
+                        }
+                      >
+                        {t("紧凑", "Compact")}
+                      </QuietButton>
+                    </QuietTooltip>
                   </div>
                 ) : null}
               </div>
@@ -1329,6 +1284,7 @@ export function AppShell({
                     disabled={isInteractionDisabled}
                     fourCharMode={deviceSettings.fourCharMode}
                     categoryColors={keymap.categoryColors}
+                    compactMode={deviceSettings.compactMode}
                     themeVariant={themePrefs.variant}
                   />
 
@@ -1392,7 +1348,7 @@ export function AppShell({
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5">
-            <AboutView onCheckUpdate={onCheckUpdate} />
+            <AboutView onCheckUpdate={onCheckUpdate} installer={installer} />
           </div>
         )}
       </div>
@@ -1655,141 +1611,6 @@ export function AppShell({
         />
       ) : null}
 
-      {copyFallback && keymap && currentAppFile ? (
-        <CopyFallbackModal
-          reason={copyFallback.reason}
-          busy={copyFallback.busy}
-          conflictDir={copyFallback.conflictDir ?? null}
-          canPickVaultDir={Boolean(saveToPickedVaultDir)}
-          canExportFile={Boolean(exportKeymapToFile)}
-          onClose={() => setCopyFallback(null)}
-          onCopyInline={() => {
-            const layerOnly = copyFallback.currentLayerOnly;
-            setCopyFallback(null);
-            void handleCopyCodeBlock("inline", layerOnly);
-          }}
-          onPickVaultDir={() => {
-            if (!saveToPickedVaultDir) return;
-            const layerOnly = copyFallback.currentLayerOnly;
-            setCopyFallback((prev) =>
-              prev ? { ...prev, busy: true, conflictDir: null } : null,
-            );
-            void saveToPickedVaultDir(currentAppFile, keymap, {
-              conflictPolicy: "check",
-            })
-              .then(async (res) => {
-                if (!res) {
-                  setCopyFallback((prev) =>
-                    prev ? { ...prev, busy: false } : null,
-                  );
-                  return;
-                }
-                if (!res.ok) {
-                  setCopyFallback({
-                    reason: res.reason,
-                    currentLayerOnly: layerOnly,
-                    busy: false,
-                    conflictDir: res.conflictDir ?? null,
-                  });
-                  return;
-                }
-                const block = generateReferenceCodeBlock({
-                  file: res.relativePath,
-                  layer: layerOnly ? activeMods : undefined,
-                });
-                await writeClipboardText(block);
-                setCopyFallback(null);
-                setCopyNotice({
-                  tone: "ready",
-                  message: `已保存至仓库并复制引用代码块（${res.relativePath}）`,
-                });
-              })
-              .catch((error) => {
-                const detail =
-                  error instanceof Error ? error.message : String(error);
-                setCopyFallback(null);
-                setCopyNotice({
-                  tone: "danger",
-                  message: `保存至仓库失败：${detail}`,
-                });
-              });
-          }}
-          onResolveVaultConflict={(policy) => {
-            if (!saveToPickedVaultDir || !copyFallback.conflictDir) return;
-            const layerOnly = copyFallback.currentLayerOnly;
-            const dirPath = copyFallback.conflictDir;
-            setCopyFallback((prev) => (prev ? { ...prev, busy: true } : null));
-            void saveToPickedVaultDir(currentAppFile, keymap, {
-              dirPath,
-              conflictPolicy: policy,
-            })
-              .then(async (res) => {
-                if (!res) {
-                  setCopyFallback((prev) =>
-                    prev ? { ...prev, busy: false } : null,
-                  );
-                  return;
-                }
-                if (!res.ok) {
-                  setCopyFallback({
-                    reason: res.reason,
-                    currentLayerOnly: layerOnly,
-                    busy: false,
-                    conflictDir: res.conflictDir ?? null,
-                  });
-                  return;
-                }
-                const block = generateReferenceCodeBlock({
-                  file: res.relativePath,
-                  layer: layerOnly ? activeMods : undefined,
-                });
-                await writeClipboardText(block);
-                setCopyFallback(null);
-                setCopyNotice({
-                  tone: "ready",
-                  message: `已保存至仓库并复制引用代码块（${res.relativePath}）`,
-                });
-              })
-              .catch((error) => {
-                const detail =
-                  error instanceof Error ? error.message : String(error);
-                setCopyFallback(null);
-                setCopyNotice({
-                  tone: "danger",
-                  message: `保存至仓库失败：${detail}`,
-                });
-              });
-          }}
-          onExportFile={() => {
-            if (!exportKeymapToFile) return;
-            setCopyFallback((prev) => (prev ? { ...prev, busy: true } : null));
-            void exportKeymapToFile(currentAppFile, keymap)
-              .then((savedPath) => {
-                if (!savedPath) {
-                  // 用户取消原生保存框时保持弹窗打开，与选择目录体验一致
-                  setCopyFallback((prev) =>
-                    prev ? { ...prev, busy: false } : null,
-                  );
-                  return;
-                }
-                setCopyFallback(null);
-                setCopyNotice({
-                  tone: "ready",
-                  message: `已导出快捷键文件至：${savedPath}`,
-                });
-              })
-              .catch((error) => {
-                const detail =
-                  error instanceof Error ? error.message : String(error);
-                setCopyFallback(null);
-                setCopyNotice({
-                  tone: "danger",
-                  message: `导出文件失败：${detail}`,
-                });
-              });
-          }}
-        />
-      ) : null}
     </div>
     </LocaleContext.Provider>
   );

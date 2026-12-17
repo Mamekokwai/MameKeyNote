@@ -59,6 +59,38 @@ export type UpdateFetcher = (
   init?: RequestInit,
 ) => Promise<Response>;
 
+/** 应用内下载的进度阶段。 */
+export type UpdateInstallPhase =
+  | "downloading"
+  | "verifying"
+  | "installing"
+  | "done";
+
+export interface UpdateInstallProgress {
+  readonly phase: UpdateInstallPhase;
+  readonly downloaded: number;
+  readonly total: number;
+  /** 0–100；大小未知时为 -1。 */
+  readonly percent: number;
+}
+
+/**
+ * 应用内更新安装器：由宿主（桌面端）注入，packages/ui 保持零 Tauri 依赖。
+ * Web / Obsidian 环境不注入，退化为直接打开下载链接。
+ */
+export interface UpdateInstaller {
+  /**
+   * 下载并静默安装指定安装包。实现方须校验 sha256 后再安装。
+   * @returns 正常返回表示已触发安装；抛出异常表示失败，错误信息用于展示。
+   */
+  install(input: {
+    readonly url: string;
+    readonly sha256: string;
+    readonly fileName: string;
+    onProgress?: (progress: UpdateInstallProgress) => void;
+  }): Promise<void>;
+}
+
 export function loadUpdateConfig(): UpdateChannelConfig {
   const defaults: UpdateChannelConfig = {
     releaseRepo: "Mamekokwai/MameKeyNote",

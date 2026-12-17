@@ -16,6 +16,7 @@ import {
   saveToPickedVaultDirDesktop,
 } from "./platform/obsidianPathService.js";
 import { isTauriRuntime, TauriStorage } from "./platform/tauriStorage.js";
+import { desktopUpdateInstaller } from "./platform/updateService.js";
 import { registerCloseGuard } from "./platform/windowService.js";
 
 export function App() {
@@ -76,6 +77,7 @@ export function App() {
       loadCustomLayouts={loadCustomLayoutsDesktop}
       saveCustomLayout={saveCustomLayoutDesktop}
       listSystemFonts={listSystemFontsDesktop}
+      installer={desktopUpdateInstaller}
       onRegisterBeforeClose={handleRegisterBeforeClose}
       onRegisterAutoMerged={handleRegisterAutoMerged}
     />

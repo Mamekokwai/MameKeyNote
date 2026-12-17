@@ -5,8 +5,6 @@ import {
   ExternalLink,
   Github,
   HeartHandshake,
-  Keyboard,
-  Layers,
   MessageSquare,
   RefreshCw,
   ShieldCheck,
@@ -25,11 +23,14 @@ import {
   APP_SUBTITLE,
   APP_VERSION,
   checkForAppUpdate,
+  DESKTOP_INSTALLER,
   loadUpdateConfig,
   saveUpdateConfig,
   type UpdateChannel,
   type UpdateChannelConfig,
   type UpdateCheckResult,
+  type UpdateInstallProgress,
+  type UpdateInstaller,
 } from "../utils/updateService.js";
 
 const PROJECT_REPOSITORY_URL = "https://github.com/Mamekokwai/MameKeyNote";
@@ -44,9 +45,11 @@ export interface AboutViewProps {
   readonly onCheckUpdate?: (
     config: UpdateChannelConfig,
   ) => Promise<UpdateCheckResult>;
+  /** 桌面端注入的应用内安装器；Web / Obsidian 不传则只显示下载链接。 */
+  readonly installer?: UpdateInstaller;
 }
 
-export function AboutView({ onCheckUpdate }: AboutViewProps) {
+export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const [config, setConfig] = useState<UpdateChannelConfig>(() =>
@@ -56,6 +59,11 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
   const [checking, setChecking] = useState(false);
   const [configSavedHint, setConfigSavedHint] = useState<string | null>(null);
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
+  const [installing, setInstalling] = useState(false);
+  const [installProgress, setInstallProgress] =
+    useState<UpdateInstallProgress | null>(null);
+  const [installError, setInstallError] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [supportDialogOpen, setSupportDialogOpen] = useState(false);
 
   useEffect(() => {
@@ -102,6 +110,26 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
     }
   };
 
+  const handleInstallUpdate = async () => {
+    if (!installer || !result?.downloadUrl || !result.sha256 || installing) return;
+    setInstalling(true);
+    setInstallError(null);
+    setInstallProgress(null);
+    try {
+      await installer.install({
+        url: result.downloadUrl,
+        sha256: result.sha256,
+        fileName: DESKTOP_INSTALLER.windowsFileName,
+        onProgress: setInstallProgress,
+      });
+      setInstallProgress({ phase: "done", downloaded: 0, total: 0, percent: 100 });
+    } catch (error) {
+      setInstallError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setInstalling(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <header className="qp-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -111,8 +139,8 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
         </div>
         <span className="qp-caption">
           {t(
-            "本地优先 · 零数据库 · 可复用架构",
-            "Local-first · Zero database · Reusable architecture",
+            "本地优先 · 数据由你掌控",
+            "Local-first · Your data stays yours",
           )}
         </span>
       </header>
@@ -120,98 +148,32 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         {/* Left Column: Product info & v1 scope */}
         <div className="flex min-w-0 flex-col gap-4">
-          <QuietSubpanel title="软件信息与架构边界">
+          <QuietSubpanel title={t("关于 MameKeyNote", "About MameKeyNote")}>
             <div className="flex flex-col gap-3 text-xs leading-relaxed">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="qp-section-title">{APP_BRAND_NAME}</span>
                 <QuietBadge tone="neutral">v{APP_VERSION}</QuietBadge>
                 <span className="qp-caption">{APP_SUBTITLE}</span>
               </div>
-
-              <div className="qp-subpanel-inset flex items-start gap-2.5">
-                <Keyboard
-                  size={16}
-                  className="mt-0.5 shrink-0"
-                  style={{ color: "var(--qp-accent-default)" }}
-                />
-                <div className="min-w-0">
-                  <div className="font-semibold">可视化 ANSI-87 键盘记录</div>
-                  <p className="qp-caption mt-0.5 mb-0">
-                    按软件独立保存为标准 JSON 文件，支持修饰键分层、跨层搜索与一键跳转定位。
-                  </p>
-                </div>
+              <p className="qp-caption m-0">
+                {t(
+                  "在键盘图上点击按键，记录每个软件的操作名与备注，支持修饰键分层、快速搜索和一键导出高清图片。数据以 JSON 保存在你指定的目录，也可以作为 Obsidian 插件在笔记里直接使用。",
+                  "Record actions on a visual keyboard per app, with modifier layers, search, and crisp image export. Data is stored as JSON in your own folder and works as an Obsidian plugin too.",
+                )}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <a href={PROJECT_REPOSITORY_URL} target="_blank" rel="noreferrer" className="qp-btn qp-btn-secondary qp-btn-sm no-underline">
+                  <Github size={13} aria-hidden="true" />
+                  <span>GitHub</span>
+                </a>
+                <a href={PROJECT_ISSUES_URL} target="_blank" rel="noreferrer" className="qp-btn qp-btn-secondary qp-btn-sm no-underline">
+                  <MessageSquare size={13} aria-hidden="true" />
+                  <span>{t("问题反馈", "Feedback")}</span>
+                </a>
+                <QuietButton size="sm" variant="primary" icon={<HeartHandshake size={13} />} onClick={() => setSupportDialogOpen(true)}>
+                  {t("赞助项目", "Sponsor")}
+                </QuietButton>
               </div>
-
-              <div className="qp-subpanel-inset flex items-start gap-2.5">
-                <Layers
-                  size={16}
-                  className="mt-0.5 shrink-0"
-                  style={{ color: "var(--qp-accent-default)" }}
-                />
-                <div className="min-w-0">
-                  <div className="font-semibold">为 Obsidian 插件预留分层</div>
-                  <p className="qp-caption mt-0.5 mb-0">
-                    核心逻辑（packages/core）零 DOM 依赖，界面层（packages/ui）零 Tauri 依赖且关闭 Tailwind preflight。
-                  </p>
-                </div>
-              </div>
-
-              <div className="qp-subpanel-inset flex items-start gap-2.5">
-                <ShieldCheck
-                  size={16}
-                  className="mt-0.5 shrink-0"
-                  style={{ color: "var(--qp-status-ready)" }}
-                />
-                <div className="min-w-0">
-                  <div className="font-semibold">数据安全保护</div>
-                  <p className="qp-caption mt-0.5 mb-0">
-                    采用临时文件原子替换写入；保存前检测外部修改并提示选择重新载入或覆盖；损坏文件只读保护绝不覆盖。
-                  </p>
-                </div>
-              </div>
-            </div>
-          </QuietSubpanel>
-
-          <QuietSubpanel title="功能范围与项目支持">
-            <ul className="m-0 flex flex-col gap-2 pl-4 text-xs leading-relaxed">
-              <li>
-                内置 ANSI 87 键（TKL）配列，支持导入 KLE 自定义配列（ISO 回车、旋转键、装饰键）并双端共享。
-              </li>
-              <li>
-                支持纯核心 SVG / PNG 图片复制与导出（1x / 2x / 3x、浅色与深色背景），以及设备级独立字体设置。
-              </li>
-              <li>
-                Obsidian 插件支持独立管理软件文件、引用/内嵌代码块与双向安全合并；暂不支持连续按键（和弦）与鼠标操作。
-              </li>
-            </ul>
-
-            <div className="mt-3 flex flex-wrap items-center gap-2 pt-2">
-              <a
-                href={PROJECT_REPOSITORY_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
-              >
-                <Github size={13} aria-hidden="true" />
-                <span>GitHub Star</span>
-              </a>
-              <a
-                href={PROJECT_ISSUES_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
-              >
-                <MessageSquare size={13} aria-hidden="true" />
-                <span>{t("问题反馈", "Feedback")}</span>
-              </a>
-              <QuietButton
-                size="sm"
-                variant="primary"
-                icon={<HeartHandshake size={13} />}
-                onClick={() => setSupportDialogOpen(true)}
-              >
-                {t("赞助项目", "Sponsor")}
-              </QuietButton>
             </div>
           </QuietSubpanel>
         </div>
@@ -219,7 +181,7 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
         {/* Right Column: GitHub Releases Update Check */}
         <div className="flex min-w-0 flex-col gap-4">
           <QuietSubpanel
-            title="软件更新（GitHub Releases 公开仓库）"
+            title={t("检查更新", "Check for Updates")}
             action={
               <QuietButton
                 size="sm"
@@ -239,7 +201,7 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
                     当前安装版本：v{APP_VERSION}
                   </span>
                   <span className="qp-caption">
-                    通过 GitHub Releases API 比对最新版本，支持私有开发仓构建后推送至公开分发仓。
+                    {t("从官网下载最新版本，GitHub 作为备用。", "Download the latest from our site, with GitHub as a mirror.")}
                   </span>
                 </div>
                 <QuietSegmented<UpdateChannel>
@@ -257,34 +219,40 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
                 />
               </div>
 
-              <div className="flex flex-wrap items-end gap-2">
-                <QuietInput
-                  label="公开分发仓库（格式 owner/repo）"
-                  placeholder="例如：owner/mamekeynote-releases（暂未配置可留空）"
-                  value={repoInput}
-                  onChange={(e) => {
-                    setRepoInput(e.target.value);
-                    setConfigSavedHint(null);
-                  }}
-                  className="min-w-[200px] flex-1"
-                />
-                <QuietButton
-                  size="md"
-                  variant="secondary"
-                  onClick={handleSaveConfig}
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  aria-expanded={advancedOpen}
+                  onClick={() => setAdvancedOpen((v) => !v)}
+                  className="qp-btn qp-btn-ghost qp-btn-sm flex items-center gap-1.5 self-start"
                 >
-                  保存配置
-                </QuietButton>
+                  {advancedOpen ? "▾" : "▸"} {t("高级：更新源设置", "Advanced: update source")}
+                </button>
+                {advancedOpen ? (
+                  <>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <QuietInput
+                        label="公开分发仓库（格式 owner/repo）"
+                        placeholder="例如：owner/mamekeynote-releases（暂未配置可留空）"
+                        value={repoInput}
+                        onChange={(e) => {
+                          setRepoInput(e.target.value);
+                          setConfigSavedHint(null);
+                        }}
+                        className="min-w-[200px] flex-1"
+                      />
+                      <QuietButton size="md" variant="secondary" onClick={handleSaveConfig}>
+                        保存配置
+                      </QuietButton>
+                    </div>
+                    {configSavedHint ? (
+                      <div className="qp-caption" style={{ color: "var(--qp-status-ready)" }}>
+                        {configSavedHint}
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
               </div>
-
-              {configSavedHint ? (
-                <div
-                  className="qp-caption"
-                  style={{ color: "var(--qp-status-ready)" }}
-                >
-                  {configSavedHint}
-                </div>
-              ) : null}
 
               {result ? (
                 <div
@@ -364,6 +332,60 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
                           <code className="qp-mono break-all select-all">{result.sha256}</code>
                         </div>
                       ) : null}
+
+                      {installer ? (
+                        <div className="flex flex-col gap-1.5">
+                          <QuietButton
+                            size="sm"
+                            variant="primary"
+                            loading={installing}
+                            disabled={installing || result.status !== "available"}
+                            icon={<Download size={12} />}
+                            onClick={() => void handleInstallUpdate()}
+                          >
+                            {result.status === "available"
+                              ? t("下载并安装（自动）", "Download & install")
+                              : t("已是最新版本", "Up to date")}
+                          </QuietButton>
+                          {installProgress ? (
+                            <div className="qp-caption m-0 flex flex-col gap-1">
+                              <span>
+                                {installProgress.phase === "downloading"
+                                  ? t("正在下载安装包…", "Downloading installer…")
+                                  : installProgress.phase === "verifying"
+                                    ? t("正在校验 SHA256…", "Verifying SHA256…")
+                                    : installProgress.phase === "installing"
+                                      ? t("正在安装，完成后将自动重启…", "Installing, will restart shortly…")
+                                      : t("安装已启动，应用即将重启。", "Install started, restarting soon.")}
+                              </span>
+                              {installProgress.phase === "downloading" &&
+                              installProgress.percent >= 0 ? (
+                                <div
+                                  role="progressbar"
+                                  aria-valuenow={installProgress.percent}
+                                  aria-valuemin={0}
+                                  aria-valuemax={100}
+                                  className="qp-subpanel-inset"
+                                  style={{ height: 6, padding: 0, overflow: "hidden" }}
+                                >
+                                  <div
+                                    style={{
+                                      width: `${installProgress.percent}%`,
+                                      height: "100%",
+                                      backgroundColor: "var(--qp-accent-default)",
+                                    }}
+                                  />
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : null}
+                          {installError ? (
+                            <div role="alert" className="qp-caption m-0" style={{ color: "var(--qp-status-danger)" }}>
+                              {installError}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -405,54 +427,67 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <section className="qp-subpanel-inset flex flex-col items-center gap-2.5 p-3">
-                <div className="flex items-center gap-2">
-                  <img
-                    src={WECHAT_REWARD_MARK_URL}
-                    alt=""
-                    aria-hidden="true"
-                    draggable={false}
-                    className="h-4 w-4 object-contain"
-                  />
-                  <h4 className="m-0 text-xs font-semibold">微信赞赏</h4>
-                </div>
-                <div className="overflow-hidden rounded-lg p-1.5">
-                  <img
-                    src={WECHAT_REWARD_IMAGE_URL}
-                    alt="微信赞赏码，扫码支持 MameKeyNote"
-                    draggable={false}
-                    className="block max-h-48 w-auto max-w-full rounded object-contain"
-                  />
-                </div>
-              </section>
+            <div className="mkn-sponsor-wrap">
+              <div className="mkn-sponsor-grid">
+                {(() => {
+                  const wechatCard = (
+                    <article key="wechat" className="mkn-sponsor-card">
+                      <div className="flex items-center justify-center gap-2">
+                        <img
+                          src={WECHAT_REWARD_MARK_URL}
+                          alt=""
+                          aria-hidden="true"
+                          draggable={false}
+                          className="h-4 w-4 object-contain"
+                        />
+                        <h4 className="m-0 text-sm font-semibold">
+                          {t("微信赞赏", "WeChat Reward")}
+                        </h4>
+                      </div>
+                      <div className="mkn-sponsor-qr-frame">
+                        <img
+                          src={WECHAT_REWARD_IMAGE_URL}
+                          alt={t("微信赞赏码，扫码支持 MameKeyNote", "WeChat reward QR code")}
+                          draggable={false}
+                          className="mkn-sponsor-qr"
+                        />
+                      </div>
+                      <p className="qp-caption m-0">
+                        {t("微信扫码赞赏", "Scan with WeChat")}
+                      </p>
+                    </article>
+                  );
 
-              <section className="qp-subpanel-inset flex flex-col justify-between gap-3 p-3">
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2">
-                    <img
-                      src={KOFI_MARK_URL}
-                      alt=""
-                      aria-hidden="true"
-                      draggable={false}
-                      className="h-4 w-4 object-contain"
-                    />
-                    <h4 className="m-0 text-xs font-semibold">Ko-fi</h4>
-                  </div>
-                  <p className="qp-caption m-0 leading-relaxed">
-                    如果 MameKeyNote 帮到了你，也可以在 Ko-fi 上请我喝一杯咖啡。
-                  </p>
-                </div>
-                <a
-                  href={KOFI_SUPPORT_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="qp-btn qp-btn-primary qp-btn-sm justify-center no-underline"
-                >
-                  <ExternalLink size={12} aria-hidden="true" />
-                  <span>Open Ko-fi</span>
-                </a>
-              </section>
+                  const kofiCard = (
+                    <article key="kofi" className="mkn-sponsor-card">
+                      <h4 className="m-0 text-sm font-semibold">Ko-fi</h4>
+                      <img
+                        src={KOFI_MARK_URL}
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        className="mkn-sponsor-kofi-icon"
+                      />
+                      <p className="qp-caption m-0">
+                        {t("在 Ko-fi 上请作者喝一杯咖啡", "Buy the author a coffee on Ko-fi")}
+                      </p>
+                      <a
+                        href={KOFI_SUPPORT_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mkn-sponsor-kofi-btn"
+                      >
+                        <ExternalLink size={14} aria-hidden="true" />
+                        <span>{t("前往 Ko-fi 支持", "Support on Ko-fi")}</span>
+                      </a>
+                    </article>
+                  );
+
+                  return locale === "en"
+                    ? [kofiCard, wechatCard]
+                    : [wechatCard, kofiCard];
+                })()}
+              </div>
             </div>
           </div>
         </div>

@@ -1,3 +1,5 @@
+mod updater;
+
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -618,6 +620,7 @@ pub fn run() {
             list_custom_layouts,
             save_custom_layout,
             list_system_fonts,
+            updater::download_and_install_update,
         ])
         .run(tauri::generate_context!())
         .expect("启动 MameKeyNote 桌面端失败");
