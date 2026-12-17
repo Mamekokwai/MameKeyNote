@@ -1450,20 +1450,20 @@ export function AppShell({
                     stageToolbar={
                       <QuietTooltip
                         label={t(
-                          "隐藏无绑定的功能键、导航与方向键区，放大主键盘",
-                          "Hide unused function/nav/arrow keys and enlarge the main keyboard",
+                          "显示完整键盘配列（包含未绑定的功能键、导航与方向键区）",
+                          "Show the full keyboard layout including unused function, nav, and arrow keys",
                         )}
                       >
                         <span className="flex items-center gap-1.5">
                           <span className="qp-keyboard-toolbar-label">
-                            {t("紧凑", "Compact")}
+                            {t("全配列", "Full layout")}
                           </span>
                           <QuietSwitch
-                            checked={deviceSettings.compactMode}
+                            checked={!deviceSettings.compactMode}
                             disabled={isInteractionDisabled}
-                            label={t("紧凑模式", "Compact mode")}
+                            label={t("全配列", "Full layout")}
                             onChange={(next) =>
-                              handleUpdateDeviceSettings({ compactMode: next })
+                              handleUpdateDeviceSettings({ compactMode: !next })
                             }
                           />
                         </span>

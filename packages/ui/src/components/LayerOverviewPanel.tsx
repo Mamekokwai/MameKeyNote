@@ -69,7 +69,7 @@ export function LayerOverviewPanel({
           <div
             className={
               compactList
-                ? "flex flex-wrap gap-1.5"
+                ? "qp-overview-bubble-list"
                 : "grid gap-x-4 gap-y-1"
             }
             style={
@@ -93,7 +93,42 @@ export function LayerOverviewPanel({
               const isSelected = selectedCode === binding.code;
               const actionText = binding.action || t("（未命名操作）", "(Untitled)");
 
-              return (
+              return compactList ? (
+                <button
+                  key={binding.code}
+                  type="button"
+                  onClick={() => onSelectKey(binding.code)}
+                  title={`${actionText} — ${shortcutText}${
+                    isOrphan ? t(" [当前配列无此键]", " [Not in layout]") : ""
+                  }${binding.category ? ` [${binding.category}]` : ""}`}
+                  className={`qp-overview-bubble ${
+                    isSelected ? "qp-overview-bubble-selected" : ""
+                  }`}
+                >
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: catColors.fgVar }}
+                    aria-hidden="true"
+                  />
+                  <span className="qp-overview-bubble-key">
+                    {keyLabel}
+                  </span>
+                  <span className="qp-overview-bubble-action">
+                    {actionText}
+                  </span>
+                  {isOrphan ? (
+                    <span
+                      className="shrink-0 rounded px-1 py-0.5 text-[10px]"
+                      style={{
+                        backgroundColor: "var(--qp-status-warning-bg)",
+                        color: "var(--qp-status-warning-fg)",
+                      }}
+                    >
+                      {t("当前配列无此键", "Not in layout")}
+                    </span>
+                  ) : null}
+                </button>
+              ) : (
                 <button
                   key={binding.code}
                   type="button"

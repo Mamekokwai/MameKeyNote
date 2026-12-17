@@ -704,10 +704,10 @@ describe("AppShell UI", () => {
     ).toBeInTheDocument();
     expect(layoutTrigger).toHaveAttribute("aria-expanded", "false");
 
-    const compactSwitch = screen.getByRole("switch", { name: "紧凑模式" });
-    expect(compactSwitch).toHaveAttribute("aria-checked", "true");
-    await user.click(compactSwitch);
-    expect(compactSwitch).toHaveAttribute("aria-checked", "false");
+    const fullLayoutSwitch = screen.getByRole("switch", { name: "全配列" });
+    expect(fullLayoutSwitch).toHaveAttribute("aria-checked", "false");
+    await user.click(fullLayoutSwitch);
+    expect(fullLayoutSwitch).toHaveAttribute("aria-checked", "true");
     const persistedRaw = window.localStorage?.getItem(
       "mamekeynote.device-settings.v1:desktop",
     );
