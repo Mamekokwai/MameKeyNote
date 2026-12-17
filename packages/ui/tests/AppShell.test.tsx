@@ -459,11 +459,11 @@ describe("AppShell UI", () => {
     );
     expect(directResult.status).toBe("available");
     expect(directResult.latestVersion).toBe("0.3.0");
-    // 下载源来自最新 Release 的 assets，而非客户端内置的 0.2.5 常量。
-    expect(directResult.downloadUrl).toBe(
+    // 下载源优先走 Release 资产直链，官网 downloads 作为备用。
+    expect(directResult.downloadUrl).toBe(installerDirectUrl);
+    expect(directResult.fallbackUrl).toBe(
       `https://mamekeynote.nywerya.xyz/downloads/${encodeURIComponent(installerName)}`,
     );
-    expect(directResult.fallbackUrl).toBe(installerDirectUrl);
     expect(directResult.sha256).toBe("a".repeat(64));
     expect(directResult.installerFileName).toBe(installerName);
 
@@ -499,7 +499,7 @@ describe("AppShell UI", () => {
   });
 
   it("resolveInstallerFromRelease derives installer file name and falls back by version", () => {
-    // 命中真实安装包资产：返回资产文件名与文件级直链。
+    // 命中真实安装包资产：返回资产直链与文件名。
     const withAsset = resolveInstallerFromRelease(
       {
         tag_name: "v0.4.0",
@@ -515,10 +515,12 @@ describe("AppShell UI", () => {
       "0.4.0",
     );
     expect(withAsset.installerFileName).toBe("MameKeyNote_0.4.0_x64-setup.exe");
-    expect(withAsset.downloadUrl).toContain("MameKeyNote_0.4.0_x64-setup.exe");
+    expect(withAsset.downloadUrl).toBe(
+      "https://github.com/demo/repo/releases/download/v0.4.0/MameKeyNote_0.4.0_x64-setup.exe",
+    );
     expect(withAsset.sha256).toBe("b".repeat(64));
 
-    // 无安装包资产：按版本推导文件名，校验值留空。
+    // 无安装包资产：回退 Release 页面，文件名按版本推导，校验值留空。
     const withoutAsset = resolveInstallerFromRelease(
       {
         tag_name: "v0.4.1",
@@ -528,7 +530,7 @@ describe("AppShell UI", () => {
     );
     expect(withoutAsset.installerFileName).toBe("MameKeyNote_0.4.1_x64-setup.exe");
     expect(withoutAsset.sha256).toBe("");
-    expect(withoutAsset.fallbackUrl).toBe("https://github.com/demo/repo/releases/tag/v0.4.1");
+    expect(withoutAsset.downloadUrl).toBe("https://github.com/demo/repo/releases/tag/v0.4.1");
   });
 
   it("supports renaming and deleting software from the software dropdown", async () => {

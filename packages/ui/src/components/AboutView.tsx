@@ -202,7 +202,7 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
                     {t("：", ": ")}v{APP_VERSION}
                   </span>
                   <span className="qp-caption">
-                    {t("从官网下载最新版本，GitHub 作为备用。", "Download the latest from our site, with GitHub as a mirror.")}
+                    {t("从 GitHub Releases 下载安装包。", "Download the installer from GitHub Releases.")}
                   </span>
                 </div>
                 <QuietSegmented<UpdateChannel>
@@ -302,38 +302,7 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
                   ) : null}
 
                   {result.downloadUrl ? (
-                    <div className="flex flex-col gap-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <a
-                          href={result.downloadUrl}
-                          download
-                          className="qp-btn qp-btn-primary qp-btn-sm"
-                          style={{ textDecoration: "none" }}
-                        >
-                          <Download size={12} />
-                          {t("下载 Windows 安装包", "Download Windows installer")}
-                        </a>
-                        {result.fallbackUrl ? (
-                          <a
-                            href={result.fallbackUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="qp-btn qp-btn-secondary qp-btn-sm"
-                            style={{ textDecoration: "none" }}
-                          >
-                            <Github size={12} />
-                            {t("GitHub 备用", "GitHub mirror")}
-                          </a>
-                        ) : null}
-                      </div>
-                      {result.sha256 ? (
-                        <div className="qp-caption m-0 flex flex-wrap items-center gap-1.5">
-                          <ShieldCheck size={12} aria-hidden="true" />
-                          <span>SHA256</span>
-                          <code className="qp-mono break-all select-all">{result.sha256}</code>
-                        </div>
-                      ) : null}
-
+                    <div className="flex flex-col gap-2">
                       {installer ? (
                         <div className="flex flex-col gap-1.5">
                           <QuietButton
@@ -345,19 +314,21 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
                             onClick={() => void handleInstallUpdate()}
                           >
                             {result.status === "available"
-                              ? t("下载并安装（自动）", "Download & install")
+                              ? t("更新", "Update")
                               : t("已是最新版本", "Up to date")}
                           </QuietButton>
                           {installProgress ? (
                             <div className="qp-caption m-0 flex flex-col gap-1">
                               <span>
                                 {installProgress.phase === "downloading"
-                                  ? t("正在下载安装包…", "Downloading installer…")
+                                  ? installProgress.percent >= 0
+                                    ? `${t("正在下载更新…", "Downloading update…")} ${installProgress.percent}%`
+                                    : t("正在下载更新…", "Downloading update…")
                                   : installProgress.phase === "verifying"
-                                    ? t("正在校验 SHA256…", "Verifying SHA256…")
+                                    ? t("正在校验文件…", "Verifying package…")
                                     : installProgress.phase === "installing"
-                                      ? t("正在安装，完成后将自动重启…", "Installing, will restart shortly…")
-                                      : t("安装已启动，应用即将重启。", "Install started, restarting soon.")}
+                                      ? t("正在静默安装并启动…", "Installing silently and launching…")
+                                      : t("更新已启动，正在打开新版本。", "Update started, launching now.")}
                               </span>
                               {installProgress.phase === "downloading" &&
                               installProgress.percent >= 0 ? (
@@ -385,6 +356,27 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
                               {installError}
                             </div>
                           ) : null}
+                        </div>
+                      ) : (
+                        <QuietButton
+                          size="sm"
+                          variant="primary"
+                          disabled={result.status !== "available"}
+                          icon={<Download size={12} />}
+                          onClick={() => {
+                            window.open(result.downloadUrl, "_blank", "noopener,noreferrer");
+                          }}
+                        >
+                          {result.status === "available"
+                            ? t("更新", "Update")
+                            : t("已是最新版本", "Up to date")}
+                        </QuietButton>
+                      )}
+                      {result.sha256 ? (
+                        <div className="qp-caption m-0 flex flex-wrap items-center gap-1.5">
+                          <ShieldCheck size={12} aria-hidden="true" />
+                          <span>SHA256</span>
+                          <code className="qp-mono break-all select-all">{result.sha256}</code>
                         </div>
                       ) : null}
                     </div>

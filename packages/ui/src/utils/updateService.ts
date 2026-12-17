@@ -186,8 +186,8 @@ export function resolveInstallerFromRelease(
       ? normalizedDigest
       : "";
     return {
-      downloadUrl: officialDownloadUrl(installer.name),
-      fallbackUrl: installer.browser_download_url,
+      downloadUrl: installer.browser_download_url,
+      fallbackUrl: officialDownloadUrl(installer.name),
       sha256,
       installerFileName: installer.name,
     };
@@ -195,8 +195,8 @@ export function resolveInstallerFromRelease(
 
   const fallbackName = `MameKeyNote_${latestTag}_x64-setup.exe`;
   return {
-    downloadUrl: officialDownloadUrl(fallbackName),
-    fallbackUrl: data.html_url,
+    downloadUrl: data.html_url ?? officialDownloadUrl(fallbackName),
+    fallbackUrl: undefined,
     sha256: "",
     installerFileName: fallbackName,
   };
