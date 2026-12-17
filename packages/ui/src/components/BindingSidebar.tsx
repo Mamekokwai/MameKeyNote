@@ -95,13 +95,10 @@ export function BindingSidebar({
     >
       {!selectedKey ? (
         <div className="flex flex-1 flex-col items-center justify-center text-center">
-          <p className="qp-group-title m-0">
-            {t("点击键盘上的任意按键", "Click any key on the keyboard")}
-          </p>
-          <p className="qp-caption mt-1.5 mb-0">
+          <p className="qp-caption m-0 max-w-[22ch]">
             {t(
-              `为「${formatLayerLabel(activeMods, locale)}」编辑或删除快捷键说明`,
-              `Edit or delete shortcut bindings for ${formatLayerLabel(activeMods, locale)}`,
+              `选择键帽，编辑「${formatLayerLabel(activeMods, locale)}」快捷键`,
+              `Select a key to edit ${formatLayerLabel(activeMods, locale)} shortcuts`,
             )}
           </p>
         </div>

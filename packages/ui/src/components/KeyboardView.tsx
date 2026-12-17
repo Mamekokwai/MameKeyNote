@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   formatKeycapActionLines,
   getLayerKey,
@@ -10,6 +10,7 @@ import {
   type SearchMatch,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
+import { pickText, useLocale } from "../i18n/index.js";
 
 export interface KeyboardViewProps {
   layout: KeyboardLayout;
@@ -25,6 +26,10 @@ export interface KeyboardViewProps {
   showCategoryColors?: boolean;
   /** 紧凑模式：裁剪无绑定的 F 区/导航区/方向键区并等比放大。 */
   compactMode?: boolean;
+  /** 是否显示键帽副符号（如 ! @ #），默认隐藏。 */
+  showSubLabels?: boolean;
+  /** 舞台右上角工具条插槽（如紧凑模式开关）。 */
+  stageToolbar?: ReactNode;
   themeVariant?: "light" | "dark";
 }
 
@@ -53,6 +58,7 @@ interface Geometry {
   readonly keys: readonly KeyDef[];
   readonly width: number;
   readonly height: number;
+  readonly xOffset: number;
   readonly yOffset: number;
 }
 
@@ -61,9 +67,14 @@ function boundsOf(
   keys: readonly KeyDef[],
   fallbackWidth: number,
   fallbackHeight: number,
-): Pick<Geometry, "width" | "height" | "yOffset"> {
+): Pick<Geometry, "width" | "height" | "xOffset" | "yOffset"> {
   if (keys.length === 0) {
-    return { width: fallbackWidth, height: fallbackHeight, yOffset: 0 };
+    return {
+      width: fallbackWidth,
+      height: fallbackHeight,
+      xOffset: 0,
+      yOffset: 0,
+    };
   }
   let minX = Infinity;
   let minY = Infinity;
@@ -78,6 +89,7 @@ function boundsOf(
   return {
     width: maxX - minX || fallbackWidth,
     height: maxY - minY || fallbackHeight,
+    xOffset: minX,
     yOffset: minY,
   };
 }
@@ -124,7 +136,11 @@ export function KeyboardView({
   themeVariant = "light",
   showCategoryColors = false,
   compactMode = false,
+  showSubLabels = false,
+  stageToolbar,
 }: KeyboardViewProps) {
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
   const activeLayerKey = getLayerKey(activeMods);
   const activeModSet = new Set(activeMods);
 
@@ -151,13 +167,16 @@ export function KeyboardView({
 
   return (
     <div className="qp-keyboard-stage">
+      {stageToolbar ? (
+        <div className="qp-keyboard-toolbar">{stageToolbar}</div>
+      ) : null}
       <div
         className="qp-keyboard-canvas"
         style={{
           aspectRatio: `${geom.width} / ${geom.height}`,
         }}
         role="group"
-        aria-label={`${layout.name}${compactMode ? "（紧凑）" : ""} 键盘图`}
+        aria-label={`${layout.name}${compactMode ? t("（紧凑）", " (compact)") : ""} ${t("键盘图", "keyboard")}`}
       >
         {geom.keys.map((keyDef) => {
           const binding = bindingByCode.get(keyDef.code);
@@ -202,7 +221,7 @@ export function KeyboardView({
           }
 
           const fullTitle = binding
-            ? `${keyDef.label} (${keyDef.code})：${binding.action || "（未命名操作）"}${
+            ? `${keyDef.label} (${keyDef.code})${t("：", ": ")}${binding.action || t("（未命名操作）", "(Untitled action)")}${
                 binding.category ? ` [${binding.category}]` : ""
               }${binding.note ? `\n${binding.note}` : ""}`
             : `${keyDef.label} (${keyDef.code})`;
@@ -223,7 +242,7 @@ export function KeyboardView({
               key={`${keyDef.code}-${keyDef.x}-${keyDef.y}`}
               className="absolute p-[2px]"
               style={{
-                left: `${(keyDef.x / geom.width) * 100}%`,
+                left: `${((keyDef.x - geom.xOffset) / geom.width) * 100}%`,
                 top: `${((keyDef.y - geom.yOffset) / geom.height) * 100}%`,
                 width: `${(keyDef.w / geom.width) * 100}%`,
                 height: `${(keyDef.h / geom.height) * 100}%`,
@@ -273,7 +292,7 @@ export function KeyboardView({
 
                   {binding ? (() => {
                     const actionLayout = formatKeycapActionLines(
-                      binding.action || "（未命名）",
+                      binding.action || t("（未命名）", "(Untitled)"),
                       fourCharMode,
                     );
                     if (actionLayout.twoLine && actionLayout.lines.length >= 2) {
@@ -286,12 +305,12 @@ export function KeyboardView({
                     }
                     return (
                       <span className="qp-keycap-action truncate">
-                        {actionLayout.lines[0] ?? "（未命名）"}
+                        {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
                       </span>
                     );
-                  })() : (
-                    <span className="qp-keycap-sublabel">{keyDef.subLabel ?? ""}</span>
-                  )}
+                  })() : showSubLabels && keyDef.subLabel ? (
+                    <span className="qp-keycap-sublabel">{keyDef.subLabel}</span>
+                  ) : null}
                 </button>
               )}
             </div>

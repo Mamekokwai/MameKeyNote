@@ -198,7 +198,8 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-col">
                   <span className="qp-body font-medium">
-                    {t("当前安装版本", "Installed version")}：v{APP_VERSION}
+                    {t("当前安装版本", "Installed version")}
+                    {t("：", ": ")}v{APP_VERSION}
                   </span>
                   <span className="qp-caption">
                     {t("从官网下载最新版本，GitHub 作为备用。", "Download the latest from our site, with GitHub as a mirror.")}

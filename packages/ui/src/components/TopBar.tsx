@@ -15,6 +15,7 @@ import {
   QuietBadge,
   QuietButton,
   QuietInput,
+  QuietMenu,
   QuietSelect,
   QuietTooltip,
 } from "../shared/index.js";
@@ -54,6 +55,7 @@ export interface TopBarProps {
     currentLayerOnly: boolean,
   ) => Promise<void>;
   onOpenExportImage?: () => void;
+  onOpenGlobalSearch?: () => void;
   onSearchQueryChange: (nextQuery: string) => void;
   onSelectSearchMatch: (match: SearchMatch) => void;
 }
@@ -78,6 +80,7 @@ export function TopBar({
   onDeleteApp,
   onCopyCodeBlock,
   onOpenExportImage,
+  onOpenGlobalSearch,
   onSearchQueryChange,
   onSelectSearchMatch,
 }: TopBarProps) {
@@ -96,15 +99,8 @@ export function TopBar({
         setCopyMenuOpen(false);
       }
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setCopyMenuOpen(false);
-    };
     window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
+    return () => window.removeEventListener("mousedown", onPointerDown);
   }, [copyMenuOpen]);
   const [newAppName, setNewAppName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
@@ -280,6 +276,23 @@ export function TopBar({
           ) : null}
         </div>
 
+        {onOpenGlobalSearch ? (
+          <QuietTooltip
+            label={t("打开全局搜索 (Ctrl+K)", "Open global search (Ctrl+K)")}
+            actionId="app.globalSearch"
+          >
+            <QuietButton
+              variant="secondary"
+              size="md"
+              icon={<Search size={14} />}
+              aria-label={t("打开全局搜索", "Open global search")}
+              disabled={searchDisabled}
+              onClick={onOpenGlobalSearch}
+              className="shrink-0 px-2.5"
+            />
+          </QuietTooltip>
+        ) : null}
+
         {canCopyCodeBlock && onCopyCodeBlock ? (
           <div ref={copyMenuRef} className="relative flex shrink-0 items-center">
             <QuietButton
@@ -297,34 +310,26 @@ export function TopBar({
             </QuietButton>
 
             {copyMenuOpen ? (
-              <div
-                role="menu"
-                aria-label={t("更多操作", "More actions")}
-                className="qp-select-menu top-full right-0 left-auto mt-1 min-w-[176px]"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="qp-select-option"
-                  onClick={() => {
-                    setCopyMenuOpen(false);
-                    void onCopyCodeBlock("inline", false);
-                  }}
-                >
-                  {t("复制内嵌（全部层）", "Copy Inline (All layers)")}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="qp-select-option"
-                  onClick={() => {
-                    setCopyMenuOpen(false);
-                    void onCopyCodeBlock("inline", true);
-                  }}
-                >
-                  {t("复制内嵌（仅当前层）", "Copy Inline (Current layer)")}
-                </button>
-              </div>
+              <QuietMenu
+                ariaLabel={t("更多操作", "More actions")}
+                className="qp-menu-popover top-full right-0 left-auto mt-1"
+                onClose={() => setCopyMenuOpen(false)}
+                items={[
+                  {
+                    key: "all-layers",
+                    label: t("复制内嵌（全部层）", "Copy Inline (All layers)"),
+                    onSelect: () => void onCopyCodeBlock("inline", false),
+                  },
+                  {
+                    key: "current-layer",
+                    label: t(
+                      "复制内嵌（仅当前层）",
+                      "Copy Inline (Current layer)",
+                    ),
+                    onSelect: () => void onCopyCodeBlock("inline", true),
+                  },
+                ]}
+              />
             ) : null}
           </div>
         ) : null}

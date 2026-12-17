@@ -40,7 +40,9 @@ export function LayerOverviewPanel({
 
   return (
     <section
-      className="qp-overview-panel"
+      className={`qp-overview-panel ${
+        layerBindings.length === 0 ? "qp-overview-panel-empty" : ""
+      }`.trim()}
       aria-label={t("本层快捷键总览", "Shortcuts in current layer")}
     >
       <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
@@ -57,10 +59,10 @@ export function LayerOverviewPanel({
 
       <div className="qp-overview-scroll">
         {layerBindings.length === 0 ? (
-          <div className="qp-caption flex h-full min-h-[56px] items-center justify-center">
+          <div className="qp-caption flex min-h-0 items-center justify-center py-1 text-center">
             {t(
-              "当前层暂无快捷键，点击上方键盘任意按键即可录入",
-              "No shortcuts in this layer. Click any key above to add one.",
+              "本层暂无快捷键，选择上方键帽即可录入",
+              "No shortcuts in this layer. Select a key above to add one.",
             )}
           </div>
         ) : (

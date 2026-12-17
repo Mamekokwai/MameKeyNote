@@ -402,9 +402,8 @@ describe("AppShell UI", () => {
       document.documentElement.style.getPropertyValue("--qp-accent-default"),
     ).toBe(deriveThemeTokens("dark", "catppuccin")["--qp-accent-default"]);
 
-    // 快捷键分组默认收起：切到快捷键分类并展开
+    // 快捷键分组默认展开：直接切到快捷键分类即可录制
     await user.click(screen.getByRole("button", { name: "快捷键" }));
-    await user.click(screen.getByRole("button", { name: "展开" }));
 
     // Record custom shortcut for app.newSoftware -> Ctrl+Shift+N
     const recordBtn = screen.getByRole("button", {
@@ -680,6 +679,40 @@ describe("AppShell UI", () => {
       if (originalStorage) {
         Object.defineProperty(window, "localStorage", originalStorage);
       }
+    }
+  });
+
+  it("配列下拉在菜单底部提供导入 KLE，紧凑开关位于舞台工具条", async () => {
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({
+      SolidWorks: SOLIDWORKS_KEYMAP,
+    });
+
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    const layoutTrigger = screen.getByRole("combobox", {
+      name: "切换键盘配列",
+    });
+    expect(layoutTrigger).toHaveTextContent("ANSI 87 键 (TKL)");
+    await user.click(layoutTrigger);
+    expect(screen.getByRole("button", { name: "导入 KLE" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "导入 KLE" }));
+
+    expect(
+      await screen.findByRole("dialog", { name: "导入 KLE 配列" }),
+    ).toBeInTheDocument();
+    expect(layoutTrigger).toHaveAttribute("aria-expanded", "false");
+
+    const compactSwitch = screen.getByRole("switch", { name: "紧凑模式" });
+    expect(compactSwitch).toHaveAttribute("aria-checked", "true");
+    await user.click(compactSwitch);
+    expect(compactSwitch).toHaveAttribute("aria-checked", "false");
+    const persistedRaw = window.localStorage?.getItem(
+      "mamekeynote.device-settings.v1:desktop",
+    );
+    if (persistedRaw) {
+      expect(JSON.parse(persistedRaw).compactMode).toBe(false);
     }
   });
 

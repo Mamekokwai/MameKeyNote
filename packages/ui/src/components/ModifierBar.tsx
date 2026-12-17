@@ -68,6 +68,8 @@ export function ModifierBar({
 }: ModifierBarProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
+  const countTitle = (count: number) =>
+    t(`${count} 条绑定`, `${count} ${count === 1 ? "binding" : "bindings"}`);
   const activeSet = new Set(activeMods);
   const activeLayerKey = getLayerKey(activeMods);
 
@@ -164,7 +166,12 @@ export function ModifierBar({
             aria-pressed={activeMods.length === 0}
           >
             <span>{t("默认", "Base")}</span>
-            <span className="qp-mono opacity-80">{baseCount}</span>
+            <span
+              className="qp-mono opacity-80"
+              title={countTitle(baseCount)}
+            >
+              {baseCount}
+            </span>
           </QuietButton>
         </QuietTooltip>
 
@@ -188,7 +195,12 @@ export function ModifierBar({
                 aria-pressed={isActive}
               >
                 <span>{mod}</span>
-                <span className="qp-mono opacity-80">{count}</span>
+                <span
+                  className="qp-mono opacity-80"
+                  title={countTitle(count)}
+                >
+                  {count}
+                </span>
               </QuietButton>
             </QuietTooltip>
           );
@@ -211,7 +223,12 @@ export function ModifierBar({
                 className={canRemove ? "rounded-r-none border-r-0" : undefined}
               >
                 <span>{label}</span>
-                <span className="qp-mono opacity-80">{count}</span>
+                <span
+                  className="qp-mono opacity-80"
+                  title={countTitle(count)}
+                >
+                  {count}
+                </span>
               </QuietButton>
               {canRemove ? (
                 <button
@@ -241,7 +258,12 @@ export function ModifierBar({
               aria-pressed={isCurrent}
             >
               <span>{combo.label}</span>
-              <span className="qp-mono opacity-80">{combo.count}</span>
+              <span
+                className="qp-mono opacity-80"
+                title={countTitle(combo.count)}
+              >
+                {combo.count}
+              </span>
             </QuietButton>
           );
         })}

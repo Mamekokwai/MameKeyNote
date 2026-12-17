@@ -163,6 +163,73 @@ describe("KeyboardView", () => {
     expect(document.querySelector('[data-key-code="KeyA"]')).not.toBeNull();
   });
 
+  it("键帽副符号默认隐藏，开启后才以弱化灰色渲染", () => {
+    const layout: KeyboardLayout = {
+      id: "kle-sublabel",
+      name: "Sublabel KLE",
+      source: "kle",
+      width: 2,
+      height: 1,
+      keys: [
+        {
+          code: "Digit1",
+          label: "1",
+          subLabel: "!",
+          x: 0,
+          y: 0,
+          w: 1,
+          h: 1,
+        },
+      ],
+    };
+    const props = {
+      layout,
+      activeMods: [],
+      layerBindings: [],
+      selectedCode: null,
+      searchMatches: [],
+      onSelectKey: vi.fn(),
+    };
+    const view = render(<KeyboardView {...props} />);
+    expect(document.querySelector(".qp-keycap-sublabel")).toBeNull();
+
+    view.rerender(<KeyboardView {...props} showSubLabels />);
+    const sub = document.querySelector(".qp-keycap-sublabel");
+    expect(sub).toHaveTextContent("!");
+  });
+
+  it("包围盒扣除 minX，左侧起点不与画布错位", () => {
+    const layout: KeyboardLayout = {
+      id: "kle-offset",
+      name: "Offset KLE",
+      source: "kle",
+      width: 6,
+      height: 2,
+      keys: [
+        makeKey("Digit1", 3, 1),
+        makeKey("Digit2", 4, 1),
+      ],
+    };
+    render(
+      <KeyboardView
+        layout={layout}
+        activeMods={[]}
+        layerBindings={[]}
+        selectedCode={null}
+        searchMatches={[]}
+        onSelectKey={vi.fn()}
+      />,
+    );
+    const canvas = screen.getByRole("group") as HTMLElement;
+    // 包围盒宽 2u、高 1u；首键 x=3 必须映射为 left 0%，而不是 150%。
+    expect(canvas.style.aspectRatio).toBe("2 / 1");
+    const key = document.querySelector(
+      '[data-key-code="Digit1"]',
+    )!.parentElement as HTMLElement;
+    expect(key.style.left).toBe("0%");
+    expect(key.style.top).toBe("0%");
+  });
+
   it("画布尺寸随可见按键动态计算而非写死 15u", () => {
     render(
       <KeyboardView

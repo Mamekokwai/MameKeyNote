@@ -6,9 +6,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Info, Keyboard, Moon, Settings, Sun } from "lucide-react";
+import { Info, Keyboard, Moon, Search, Settings, Sun } from "lucide-react";
 import {
   addCustomModifier,
+  GlobalSearchIndex,
+  type GlobalSearchAppResult,
+  type GlobalSearchBindingResult,
   collectCustomModifiers,
   collectSortedLayers,
   createEmptyKeymap,
@@ -37,6 +40,7 @@ import {
   type Storage,
 } from "@mamekeynote/core";
 import { AboutView } from "./AboutView.js";
+import { GlobalSearchModal } from "./GlobalSearchModal.js";
 import { BindingSidebar } from "./BindingSidebar.js";
 import {
   ExportImageModal,
@@ -48,7 +52,12 @@ import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
 import { SettingsView } from "./SettingsView.js";
 import { TopBar, type CopyCodeBlockMode, type SaveStatus } from "./TopBar.js";
-import { QuietButton, QuietTooltip } from "../shared/index.js";
+import {
+  QuietButton,
+  QuietSelect,
+  QuietSwitch,
+  QuietTooltip,
+} from "../shared/index.js";
 import {
   applyThemePreferences,
   loadThemePreferences,
@@ -63,6 +72,10 @@ import {
   saveDeviceSettings,
   type DeviceSettings,
 } from "../utils/deviceSettings.js";
+import {
+  findSettingsCatalogItem,
+  type SettingsSection,
+} from "../utils/settingsCatalog.js";
 import {
   blobToUint8Array,
   copyPngBlobToClipboard,
@@ -198,6 +211,20 @@ export function AppShell({
   } | null>(null);
   const [exportImageOpen, setExportImageOpen] = useState(false);
   const [exportImageBusy, setExportImageBusy] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [globalSearchSection, setGlobalSearchSection] =
+    useState<SettingsSection>("appearance");
+  const [highlightedSettingId, setHighlightedSettingId] = useState<
+    string | null
+  >(null);
+  const globalSearchIndexRef = useRef<GlobalSearchIndex | null>(null);
+  if (!globalSearchIndexRef.current) {
+    globalSearchIndexRef.current = new GlobalSearchIndex(storage);
+  }
+  const openGlobalSearch = useCallback(() => {
+    void globalSearchIndexRef.current?.ensureBuilt();
+    setGlobalSearchOpen(true);
+  }, []);
   const [deviceSettings, setDeviceSettings] = useState<DeviceSettings>(() =>
     loadDeviceSettings("desktop"),
   );
@@ -294,6 +321,7 @@ export function AppShell({
         ) {
           pendingSaveRef.current = null;
         }
+        globalSearchIndexRef.current?.upsertApp(target.fileName, target.keymap);
         setSaveStatus("saved");
         return true;
       } catch (error) {
@@ -376,6 +404,7 @@ export function AppShell({
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         isCorruptedRef.current = true;
+        globalSearchIndexRef.current?.markCorrupted(fileName);
         setKeymap(null);
         setLoadError(
           `读取「${fileName}.json」失败，已进入只读保护模式且不会自动覆盖原文件：${detail}`,
@@ -387,6 +416,7 @@ export function AppShell({
   );
 
   const refreshDirectoryAndApps = useCallback(async () => {
+    globalSearchIndexRef.current?.invalidate();
     if (storage.getDataDir) {
       try {
         const dir = await storage.getDataDir();
@@ -540,6 +570,15 @@ export function AppShell({
         window.setTimeout(() => searchInputRef.current?.focus(), 0);
         return;
       }
+      if (matchesShortcut(e, shortcuts["app.globalSearch"])) {
+        e.preventDefault();
+        if (globalSearchOpen) {
+          setGlobalSearchOpen(false);
+        } else {
+          openGlobalSearch();
+        }
+        return;
+      }
       if (matchesShortcut(e, shortcuts["app.openWorkbench"])) {
         e.preventDefault();
         setActiveTab("workbench");
@@ -588,7 +627,14 @@ export function AppShell({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [flushPendingSave, handleDeleteBinding, handleToggleMod, shortcuts]);
+  }, [
+    flushPendingSave,
+    globalSearchOpen,
+    handleDeleteBinding,
+    handleToggleMod,
+    openGlobalSearch,
+    shortcuts,
+  ]);
 
   const handleSelectApp = useCallback(
     async (nextFileName: string) => {
@@ -623,6 +669,7 @@ export function AppShell({
         const detail = error instanceof Error ? error.message : String(error);
         return `创建软件失败：${detail}`;
       }
+      globalSearchIndexRef.current?.upsertApp(validation.fileName, nextKeymap);
 
       const updatedApps = [...apps, validation.fileName].sort((a, b) =>
         a.localeCompare(b, "zh-Hans-CN"),
@@ -681,6 +728,11 @@ export function AppShell({
         const detail = error instanceof Error ? error.message : String(error);
         return `重命名失败：${detail}`;
       }
+      globalSearchIndexRef.current?.renameApp(
+        oldFileName,
+        validation.fileName,
+        updatedKeymap,
+      );
 
       const updatedApps = [...otherApps, validation.fileName].sort((a, b) =>
         a.localeCompare(b, "zh-Hans-CN"),
@@ -726,6 +778,7 @@ export function AppShell({
         setSaveError(`复制软件失败：${detail}`);
         return detail;
       }
+      globalSearchIndexRef.current?.upsertApp(newFileName, copied);
 
       const updatedApps = [...apps, newFileName].sort((a, b) =>
         a.localeCompare(b, "zh-Hans-CN"),
@@ -771,6 +824,7 @@ export function AppShell({
         const detail = error instanceof Error ? error.message : String(error);
         return `删除失败：${detail}`;
       }
+      globalSearchIndexRef.current?.removeApp(fileName);
 
       const nextApps = apps.filter((item) => item !== fileName);
       setApps(nextApps);
@@ -990,6 +1044,115 @@ export function AppShell({
     [deviceSettings.locale],
   );
   const t = (zh: string, en: string) => pickText(resolvedLocale, zh, en);
+  const layoutOptions = useMemo(
+    () =>
+      availableLayouts.map((item) => ({
+        value: item.id,
+        label:
+          item.id === "ansi-87"
+            ? t("ANSI 87 键 (TKL)", "ANSI 87-Key (TKL)")
+            : item.name,
+      })),
+    // t 由 resolvedLocale 决定，显式依赖 locale 避免闭包缓存旧文案。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [availableLayouts, resolvedLocale],
+  );
+
+  const handleOpenBindingResult = useCallback(
+    async (result: GlobalSearchBindingResult) => {
+      const ok = await flushPendingSave();
+      if (!ok) return;
+      await handleSelectApp(result.appFile);
+      setActiveTab("workbench");
+      setActiveMods(normalizeModifiers(result.mods));
+      setSelectedCode(result.code);
+      setSearchQuery("");
+    },
+    [flushPendingSave, handleSelectApp],
+  );
+
+  const handleOpenAppResult = useCallback(
+    async (result: GlobalSearchAppResult) => {
+      const ok = await flushPendingSave();
+      if (!ok) return;
+      await handleSelectApp(result.fileName);
+      setActiveTab("workbench");
+    },
+    [flushPendingSave, handleSelectApp],
+  );
+
+  const handleOpenSetting = useCallback((id: string) => {
+    const item = findSettingsCatalogItem(id);
+    if (!item) return;
+    setActiveTab("settings");
+    setGlobalSearchSection(item.section);
+    setHighlightedSettingId(null);
+    window.setTimeout(() => setHighlightedSettingId(id), 0);
+  }, []);
+
+  const handleRunCommand = useCallback(
+    (id: string) => {
+      switch (id) {
+        case "command.newApp":
+          setActiveTab("workbench");
+          setSearchQuery("");
+          setIsCreatingApp(true);
+          break;
+        case "command.exportImage":
+          setExportImageOpen(true);
+          break;
+        case "command.copyInlineAll":
+          void handleCopyCodeBlock("inline", false);
+          break;
+        case "command.copyInlineCurrent":
+          void handleCopyCodeBlock("inline", true);
+          break;
+        case "command.toggleTheme":
+          setThemePrefs((prev) => ({
+            ...prev,
+            variant: prev.variant === "light" ? "dark" : "light",
+          }));
+          break;
+        case "command.toggleLocale":
+          handleUpdateDeviceSettings({
+            locale: resolvedLocale === "en" ? "zh" : "en",
+          });
+          break;
+        case "command.importKle":
+          setActiveTab("workbench");
+          setKleImportOpen(true);
+          break;
+        case "command.checkUpdate":
+          setActiveTab("about");
+          break;
+        default:
+          break;
+      }
+    },
+    [handleCopyCodeBlock, handleUpdateDeviceSettings, resolvedLocale],
+  );
+
+  const handleOpenPage = useCallback((id: string) => {
+    if (id === "page.workbench") {
+      setActiveTab("workbench");
+      return;
+    }
+    if (id === "page.about") {
+      setActiveTab("about");
+      return;
+    }
+    const section = id.replace("page.settings.", "") as SettingsSection;
+    if (
+      section === "appearance" ||
+      section === "data" ||
+      section === "fonts" ||
+      section === "shortcuts"
+    ) {
+      setGlobalSearchSection(section);
+      setHighlightedSettingId(null);
+      setActiveTab("settings");
+    }
+  }, []);
 
   const isInteractionDisabled = !keymap || Boolean(loadError);
 
@@ -1002,9 +1165,30 @@ export function AppShell({
       {titleBar}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Left Navigation Rail (72px, 60px on narrow windows) */}
-        <nav className="qp-nav-rail" aria-label="主导航">
-          <QuietTooltip label="键盘工作台" actionId="app.openWorkbench">
+        {/* Left Navigation Rail (84px, 60px on narrow windows) */}
+        <nav
+          className="qp-nav-rail"
+          aria-label={t("主导航", "Main navigation")}
+        >
+          <QuietTooltip
+            label={t("打开全局搜索 (Ctrl+K)", "Open global search (Ctrl+K)")}
+            actionId="app.globalSearch"
+          >
+            <button
+              type="button"
+              aria-label={t("打开全局搜索", "Open global search")}
+              onClick={openGlobalSearch}
+              className="qp-nav-btn"
+            >
+              <Search size={18} aria-hidden="true" />
+              <span>{t("搜索", "Search")}</span>
+            </button>
+          </QuietTooltip>
+
+          <QuietTooltip
+            label={t("键盘工作台", "Keyboard workbench")}
+            actionId="app.openWorkbench"
+          >
             <button
               type="button"
               aria-current={activeTab === "workbench" ? "page" : undefined}
@@ -1050,14 +1234,14 @@ export function AppShell({
             <QuietTooltip
               label={
                 themePrefs.variant === "light"
-                  ? "切换到深色模式"
-                  : "切换到浅色模式"
+                  ? t("切换到深色模式", "Switch to dark mode")
+                  : t("切换到浅色模式", "Switch to light mode")
               }
               actionId="app.toggleTheme"
             >
               <button
                 type="button"
-                aria-label="切换浅色或深色外观"
+                aria-label={t("切换浅色或深色外观", "Toggle light or dark appearance")}
                 onClick={() =>
                   handleChangeVariant(
                     themePrefs.variant === "light" ? "dark" : "light",
@@ -1104,6 +1288,7 @@ export function AppShell({
                 onDeleteApp={handleDeleteApp}
                 onCopyCodeBlock={handleCopyCodeBlock}
                 onOpenExportImage={() => setExportImageOpen(true)}
+                onOpenGlobalSearch={openGlobalSearch}
                 onSearchQueryChange={setSearchQuery}
                 onSelectSearchMatch={handleSelectSearchMatch}
               />
@@ -1219,54 +1404,30 @@ export function AppShell({
                   />
                 </div>
                 {keymap ? (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <select
-                      aria-label={t("切换键盘配列", "Switch keyboard layout")}
+                  <div className="shrink-0">
+                    <QuietSelect
+                      className="qp-layout-select"
+                      ariaLabel={t("切换键盘配列", "Switch keyboard layout")}
                       disabled={isInteractionDisabled}
                       value={
-                        availableLayouts.some((l) => l.id === keymap.layout)
+                        layoutOptions.some((o) => o.value === keymap.layout)
                           ? keymap.layout
                           : "ansi-87"
                       }
-                      onChange={(e) => handleSwitchLayout(e.target.value)}
-                      className="qp-input h-7 py-0 pr-6 pl-2 text-xs"
-                    >
-                      {availableLayouts.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.id === "ansi-87"
-                            ? t("ANSI 87 键 (TKL)", "ANSI 87-Key (TKL)")
-                            : l.name}
-                        </option>
-                      ))}
-                    </select>
-                    <QuietButton
-                      size="sm"
-                      variant="ghost"
-                      disabled={isInteractionDisabled}
-                      onClick={() => setKleImportOpen(true)}
-                    >
-                      {t("导入 KLE", "Import KLE")}
-                    </QuietButton>
-                    <QuietTooltip
-                      label={t(
-                        "隐藏无绑定的功能键、导航与方向键区，放大主键盘",
-                        "Hide unused function/nav/arrow keys and enlarge the main keyboard",
-                      )}
-                    >
-                      <QuietButton
-                        size="sm"
-                        variant={deviceSettings.compactMode ? "primary" : "ghost"}
-                        disabled={isInteractionDisabled}
-                        aria-pressed={deviceSettings.compactMode}
-                        onClick={() =>
-                          handleUpdateDeviceSettings({
-                            compactMode: !deviceSettings.compactMode,
-                          })
-                        }
-                      >
-                        {t("紧凑", "Compact")}
-                      </QuietButton>
-                    </QuietTooltip>
+                      options={layoutOptions}
+                      onChange={handleSwitchLayout}
+                      footerSlot={
+                        <QuietButton
+                          size="sm"
+                          variant="ghost"
+                          disabled={isInteractionDisabled}
+                          onClick={() => setKleImportOpen(true)}
+                          className="w-full justify-start"
+                        >
+                          {t("导入 KLE", "Import KLE")}
+                        </QuietButton>
+                      }
+                    />
                   </div>
                 ) : null}
               </div>
@@ -1284,7 +1445,30 @@ export function AppShell({
                     fourCharMode={deviceSettings.fourCharMode}
                     categoryColors={keymap.categoryColors}
                     compactMode={deviceSettings.compactMode}
+                    showSubLabels={deviceSettings.showSubLabels}
                     themeVariant={themePrefs.variant}
+                    stageToolbar={
+                      <QuietTooltip
+                        label={t(
+                          "隐藏无绑定的功能键、导航与方向键区，放大主键盘",
+                          "Hide unused function/nav/arrow keys and enlarge the main keyboard",
+                        )}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <span className="qp-keyboard-toolbar-label">
+                            {t("紧凑", "Compact")}
+                          </span>
+                          <QuietSwitch
+                            checked={deviceSettings.compactMode}
+                            disabled={isInteractionDisabled}
+                            label={t("紧凑模式", "Compact mode")}
+                            onChange={(next) =>
+                              handleUpdateDeviceSettings({ compactMode: next })
+                            }
+                          />
+                        </span>
+                      </QuietTooltip>
+                    }
                   />
 
                   <LayerOverviewPanel
@@ -1343,6 +1527,9 @@ export function AppShell({
               onChangeDeviceSettings={handleUpdateDeviceSettings}
               onResetDeviceSettings={handleResetDeviceSettings}
               listSystemFonts={listSystemFonts}
+              activeSection={globalSearchSection}
+              onSectionChange={setGlobalSearchSection}
+              highlightedSettingId={highlightedSettingId}
             />
           </div>
         ) : (
@@ -1609,6 +1796,18 @@ export function AppShell({
           }}
         />
       ) : null}
+
+      <GlobalSearchModal
+        open={globalSearchOpen}
+        onClose={() => setGlobalSearchOpen(false)}
+        index={globalSearchIndexRef.current}
+        layoutsById={customLayouts}
+        onOpenBinding={(result) => void handleOpenBindingResult(result)}
+        onOpenApp={(result) => void handleOpenAppResult(result)}
+        onOpenSetting={handleOpenSetting}
+        onRunCommand={handleRunCommand}
+        onOpenPage={handleOpenPage}
+      />
 
     </div>
     </LocaleContext.Provider>
