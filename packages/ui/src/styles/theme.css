@@ -459,19 +459,26 @@
 .qp-keycap {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  align-items: center;
   width: 100%;
   height: 100%;
   overflow: hidden;
   border-radius: var(--qp-radius-button);
-  border: 1px solid var(--qp-border-strong);
+  border: 1px solid var(--qp-border-default);
   background-color: var(--qp-bg-panel);
   color: var(--qp-text-primary);
-  padding: 3px 5px;
-  text-align: left;
+  padding: 3px 4px;
+  text-align: center;
   transition:
     border-color var(--qp-motion-fast) var(--qp-motion-ease),
     background-color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+/* 有绑定：主色浅底 + 深色文字（图2 视觉，状态色只用于「有绑定」与「选中」） */
+.qp-keycap-bound {
+  background-color: var(--qp-accent-muted);
+  border-color: var(--qp-accent-default);
+  color: var(--qp-text-primary);
 }
 
 .qp-keycap:hover:not(:disabled) {
@@ -486,7 +493,7 @@
 
 .qp-keycap-selected {
   border-color: var(--qp-accent-default);
-  box-shadow: inset 0 0 0 1px var(--qp-accent-default);
+  box-shadow: inset 0 0 0 2px var(--qp-accent-default);
   z-index: 10;
 }
 
@@ -498,6 +505,46 @@
 
 .qp-keycap-match-other {
   border-color: var(--qp-status-ready);
+}
+
+/* 图2 键帽文字：键名左上、操作名居中、最多两行、超长省略 */
+.qp-keycap-label {
+  align-self: flex-start;
+  max-width: 100%;
+  font-size: var(--qp-font-size-caption);
+  font-weight: 600;
+  line-height: 1.1;
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qp-keycap-action {
+  display: flex;
+  width: 100%;
+  margin-top: auto;
+  justify-content: center;
+  font-size: var(--qp-font-size-caption);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.qp-keycap-action-two-line {
+  flex-direction: column;
+  align-items: center;
+}
+
+.qp-keycap-sublabel {
+  margin-top: auto;
+  max-width: 100%;
+  font-size: 9px;
+  line-height: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--qp-text-tertiary);
 }
 
 /* Layer Overview Panel */
@@ -669,4 +716,100 @@
   border-color: var(--qp-status-warning);
   background-color: var(--qp-status-warning-bg);
   color: var(--qp-status-warning);
+}
+
+/* 赞助区卡片：官网与桌面端「关于」共用，保证双端视觉一致 */
+.mkn-sponsor-wrap {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.mkn-sponsor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  width: 100%;
+  align-items: stretch;
+}
+
+@media (max-width: 639px) {
+  .mkn-sponsor-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mkn-sponsor-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px;
+  border-radius: 16px;
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-app);
+  text-align: center;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.mkn-sponsor-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--qp-border-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mkn-sponsor-card {
+    transition: none;
+  }
+
+  .mkn-sponsor-card:hover {
+    transform: none;
+  }
+}
+
+/* 二维码底色始终为纯白，深浅主题下均可清晰扫码 */
+.mkn-sponsor-qr-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  border-radius: 12px;
+  background-color: white;
+  border: 1px solid var(--qp-border-subtle);
+}
+
+.mkn-sponsor-qr {
+  display: block;
+  width: 180px;
+  height: auto;
+  border-radius: 6px;
+}
+
+.mkn-sponsor-kofi-icon {
+  display: block;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.mkn-sponsor-kofi-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 24px;
+  border-radius: 10px;
+  background-color: var(--qp-accent-default);
+  color: var(--qp-text-on-accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.14s ease;
+}
+
+.mkn-sponsor-kofi-btn:hover {
+  background-color: var(--qp-accent-hover);
 }

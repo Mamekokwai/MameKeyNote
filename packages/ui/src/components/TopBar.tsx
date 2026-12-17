@@ -286,53 +286,22 @@ export function TopBar({
               variant="secondary"
               size="md"
               icon={<Copy size={14} />}
-              disabled={searchDisabled}
-              onClick={() => void onCopyCodeBlock("reference", false)}
-              className="rounded-r-none border-r-0"
-            >
-              {t("复制引用", "Copy Ref")}
-            </QuietButton>
-            <QuietButton
-              variant="secondary"
-              size="md"
-              aria-label={t("更多复制选项", "More copy options")}
+              aria-label={t("更多操作", "More actions")}
               aria-expanded={copyMenuOpen}
               aria-haspopup="menu"
               disabled={searchDisabled}
               onClick={() => setCopyMenuOpen((prev) => !prev)}
-              className="rounded-l-none px-2"
             >
-              <ChevronDown size={14} aria-hidden="true" />
+              {t("更多", "More")}
+              <ChevronDown size={13} aria-hidden="true" />
             </QuietButton>
 
             {copyMenuOpen ? (
               <div
                 role="menu"
-                aria-label={t("复制代码块选项", "Code block copy options")}
+                aria-label={t("更多操作", "More actions")}
                 className="qp-select-menu top-full right-0 left-auto mt-1 min-w-[176px]"
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="qp-select-option"
-                  onClick={() => {
-                    setCopyMenuOpen(false);
-                    void onCopyCodeBlock("reference", false);
-                  }}
-                >
-                  {t("复制引用（全部层）", "Copy Reference (All layers)")}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="qp-select-option"
-                  onClick={() => {
-                    setCopyMenuOpen(false);
-                    void onCopyCodeBlock("reference", true);
-                  }}
-                >
-                  {t("复制引用（仅当前层）", "Copy Reference (Current layer)")}
-                </button>
                 <button
                   type="button"
                   role="menuitem"
