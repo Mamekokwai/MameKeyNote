@@ -125,7 +125,7 @@ pub async fn download_and_install_update(
     let expected = parse_sha256(&sha256)?;
 
     let client = reqwest::Client::builder()
-        .user_agent("MameKeyNote-Updater/0.2.6")
+        .user_agent("MameKeyNote-Updater/0.2.7")
         .timeout(Duration::from_secs(300))
         .build()
         .map_err(|e| format!("初始化下载客户端失败：{e}"))?;

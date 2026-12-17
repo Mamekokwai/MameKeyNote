@@ -1,6 +1,6 @@
 const UPDATE_CONFIG_KEY = "mamekeynote.update_config.v1";
 
-export const APP_VERSION = "0.2.6";
+export const APP_VERSION = "0.2.7";
 export const APP_BRAND_NAME = "MameKeyNote";
 export const APP_SUBTITLE = "快捷键可视化记录工具";
 
@@ -13,8 +13,8 @@ export const OFFICIAL_DOWNLOAD_BASE_URL =
  * 文件名带版本号、旧版本保留在官网 downloads/ 以便回滚。
  */
 export const DESKTOP_INSTALLER = {
-  version: "0.2.6",
-  windowsFileName: "MameKeyNote_0.2.6_x64-setup.exe",
+  version: "0.2.7",
+  windowsFileName: "MameKeyNote_0.2.7_x64-setup.exe",
   sha256: "fd14293232cf0b0bbb29a74a2f92b4bebdaacca563ff4ed7b2432939be959929",
 } as const;
 

@@ -45,6 +45,7 @@
   - Codex：`Codex <codex@agent.local>`
   - Cursor：`Cursor <cursor@agent.local>`
   - Gemini CLI：`Gemini CLI <gemini-cli@agent.local>`
+  - Hunyuan / WorkBuddy：`Hunyuan Hy <hunyuan-hy@agent.local>`（执行任务时须同时遵守根目录 [`HUNYUAN.md`](./HUNYUAN.md) 专属守则）
 - **人类提交不受影响**：用户本人在 IDE 或终端手动提交时继续使用个人 Git 配置。
 
 ---
