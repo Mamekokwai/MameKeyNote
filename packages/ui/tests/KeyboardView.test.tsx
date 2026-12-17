@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type {
+  Binding,
+  KeyboardLayout,
+  KeyDef,
+  SearchMatch,
+} from "@mamekeynote/core";
+import { KeyboardView } from "../src/index.js";
+
+afterEach(() => {
+  cleanup();
+});
+
+function makeKey(code: string, x: number, y: number): KeyDef {
+  return { code, label: code, x, y, w: 1, h: 1 };
+}
+
+/** 自定义 KLE 小配列：首行从 y=0 起（数字行，非 F 行），无右侧导航区。 */
+const SMALL_KLE_LAYOUT: KeyboardLayout = {
+  id: "kle-small",
+  name: "Small KLE",
+  source: "kle",
+  width: 4,
+  height: 2,
+  keys: [
+    makeKey("Digit1", 0, 0),
+    makeKey("Digit2", 1, 0),
+    makeKey("KeyA", 0, 1),
+    makeKey("KeyB", 1, 1),
+  ],
+};
+
+function binding(code: string, category: string): Binding {
+  return { mods: [], code, action: "动作", note: "", category };
+}
+
+describe("KeyboardView", () => {
+  it("紧凑模式不裁剪自定义 KLE 小布局的全部按键", () => {
+    const bindings = [binding("Digit1", "文件")];
+    render(
+      <KeyboardView
+        layout={SMALL_KLE_LAYOUT}
+        activeMods={[]}
+        layerBindings={bindings}
+        selectedCode={null}
+        searchMatches={[]}
+        onSelectKey={vi.fn()}
+        compactMode
+      />,
+    );
+    // 四个键全部保留：F 行判据（y<1）不得误伤首行数字键。
+    for (const code of ["Digit1", "Digit2", "KeyA", "KeyB"]) {
+      expect(
+        document.querySelector(`[data-key-code="${code}"]`),
+      ).not.toBeNull();
+    }
+  });
+
+  it("用户显式自定义的分类色在关闭分类着色时仍生效", () => {
+    const customHex = "#be123c";
+    render(
+      <KeyboardView
+        layout={SMALL_KLE_LAYOUT}
+        activeMods={[]}
+        layerBindings={[binding("Digit1", "自定义类")]}
+        selectedCode={null}
+        searchMatches={[]}
+        onSelectKey={vi.fn()}
+        categoryColors={{ "自定义类": customHex }}
+        showCategoryColors={false}
+      />,
+    );
+    const cap = document.querySelector(
+      '[data-key-code="Digit1"]',
+    ) as HTMLElement | null;
+    expect(cap).not.toBeNull();
+    // getCategoryColorVars 对浅色自定义色输出 rgba(r, g, b, 0.14)。
+    expect(cap!.style.backgroundColor).toContain("rgba(190, 18, 60");
+  });
+
+  it("关闭分类着色且无自定义色时保持主色浅底（无内联背景色）", () => {
+    render(
+      <KeyboardView
+        layout={SMALL_KLE_LAYOUT}
+        activeMods={[]}
+        layerBindings={[binding("Digit1", "文件")]}
+        selectedCode={null}
+        searchMatches={[]}
+        onSelectKey={vi.fn()}
+        showCategoryColors={false}
+      />,
+    );
+    const cap = document.querySelector(
+      '[data-key-code="Digit1"]',
+    ) as HTMLElement | null;
+    expect(cap!.style.backgroundColor).toBe("");
+    expect(cap!.classList.contains("qp-keycap-bound")).toBe(true);
+  });
+
+  it("跨层搜索命中时显示层提示徽章", () => {
+    const match: SearchMatch = {
+      binding: binding("Digit1", "文件"),
+      layerKey: "Ctrl",
+      layerLabel: "Ctrl",
+      keyLabel: "Digit1",
+      matchedFields: ["action"],
+    };
+    render(
+      <KeyboardView
+        layout={SMALL_KLE_LAYOUT}
+        activeMods={[]}
+        layerBindings={[binding("Digit1", "文件")]}
+        selectedCode={null}
+        searchMatches={[match]}
+        onSelectKey={vi.fn()}
+      />,
+    );
+    const cap = document.querySelector(
+      '[data-key-code="Digit1"]',
+    ) as HTMLElement | null;
+    expect(cap!.getAttribute("data-search-match")).toBe("other");
+    const badge = cap!.querySelector(".qp-keycap-other-badge");
+    expect(badge).not.toBeNull();
+    expect(badge).toHaveTextContent("Ctrl");
+    expect(badge).toHaveAttribute("title", "Ctrl");
+  });
+
+  it("紧凑模式裁剪标准布局的无绑定 F 区", () => {
+    const fullLayout: KeyboardLayout = {
+      id: "ansi-test",
+      name: "TKL",
+      width: 18.25,
+      height: 6.25,
+      keys: [
+        makeKey("Escape", 0, 0),
+        makeKey("F1", 2, 0),
+        makeKey("PrintScreen", 15.25, 0),
+        makeKey("Digit1", 0, 1.25),
+        makeKey("KeyA", 0, 2.25),
+      ],
+    };
+    render(
+      <KeyboardView
+        layout={fullLayout}
+        activeMods={[]}
+        layerBindings={[binding("Digit1", "文件")]}
+        selectedCode={null}
+        searchMatches={[]}
+        onSelectKey={vi.fn()}
+        compactMode
+      />,
+    );
+    // F 区与右侧导航区无绑定 -> 被裁；主区按键保留。
+    expect(document.querySelector('[data-key-code="Escape"]')).toBeNull();
+    expect(document.querySelector('[data-key-code="F1"]')).toBeNull();
+    expect(document.querySelector('[data-key-code="PrintScreen"]')).toBeNull();
+    expect(
+      document.querySelector('[data-key-code="Digit1"]'),
+    ).not.toBeNull();
+    expect(document.querySelector('[data-key-code="KeyA"]')).not.toBeNull();
+  });
+
+  it("画布尺寸随可见按键动态计算而非写死 15u", () => {
+    render(
+      <KeyboardView
+        layout={SMALL_KLE_LAYOUT}
+        activeMods={[]}
+        layerBindings={[]}
+        selectedCode={null}
+        searchMatches={[]}
+        onSelectKey={vi.fn()}
+        compactMode
+      />,
+    );
+    const canvas = screen.getByRole("group") as HTMLElement;
+    // 小布局包围盒宽 2u、高 2u，aspectRatio 应为 "2 / 2" 而非 "15 / ..."。
+    expect(canvas.style.aspectRatio).toBe("2 / 2");
+  });
+});

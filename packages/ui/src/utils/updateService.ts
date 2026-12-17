@@ -1,6 +1,6 @@
 const UPDATE_CONFIG_KEY = "mamekeynote.update_config.v1";
 
-export const APP_VERSION = "0.2.5";
+export const APP_VERSION = "0.2.6";
 export const APP_BRAND_NAME = "MameKeyNote";
 export const APP_SUBTITLE = "快捷键可视化记录工具";
 
@@ -13,9 +13,9 @@ export const OFFICIAL_DOWNLOAD_BASE_URL =
  * 文件名带版本号、旧版本保留在官网 downloads/ 以便回滚。
  */
 export const DESKTOP_INSTALLER = {
-  version: "0.2.5",
-  windowsFileName: "MameKeyNote_0.2.5_x64-setup.exe",
-  sha256: "d726cd55aa7aeed2f59e9f31c40cb76b9f8233c5aec4ecad2a4e75df34822dde",
+  version: "0.2.6",
+  windowsFileName: "MameKeyNote_0.2.6_x64-setup.exe",
+  sha256: "fd14293232cf0b0bbb29a74a2f92b4bebdaacca563ff4ed7b2432939be959929",
 } as const;
 
 /** 拼接官网安装包下载地址。 */
@@ -51,6 +51,8 @@ export interface UpdateCheckResult {
   readonly fallbackUrl?: string;
   /** 官网安装包的 SHA256 校验值。 */
   readonly sha256?: string;
+  /** 最新 Release 实际匹配到的安装包文件名。 */
+  readonly installerFileName?: string;
   readonly message: string;
 }
 
@@ -138,7 +140,7 @@ export function compareSemver(a: string, b: string): number {
   return 0;
 }
 
-interface GitHubReleaseResponse {
+export interface GitHubReleaseResponse {
   readonly tag_name?: string;
   readonly html_url?: string;
   readonly published_at?: string;
@@ -147,7 +149,57 @@ interface GitHubReleaseResponse {
   readonly assets?: readonly {
     readonly name: string;
     readonly browser_download_url: string;
+    /** GitHub API 实际返回形如 `sha256:<64位十六进制>`。 */
+    readonly digest?: string;
   }[];
+}
+
+/** 由最新 Release 推导出的安装包下载地址与校验信息。 */
+export interface ReleaseInstallerInfo {
+  readonly downloadUrl: string;
+  readonly fallbackUrl: string | undefined;
+  readonly sha256: string;
+  /** 实际匹配到的安装包文件名，供应用内安装器命名使用。 */
+  readonly installerFileName: string;
+}
+
+const SHA256_PATTERN = /^[0-9a-fA-F]{64}$/;
+const INSTALLER_ASSET_PATTERN = /^MameKeyNote_.*-setup\.exe$/i;
+
+/**
+ * 从最新 Release 的 assets 推导 Windows 安装包地址与 SHA256。
+ * 优先官网 downloads/ 作为下载源、精确到文件的 GitHub 直链作为备用；
+ * 找不到安装包时退化为按版本号拼接文件名，并留空校验值（仅支持手动下载）。
+ */
+export function resolveInstallerFromRelease(
+  data: GitHubReleaseResponse,
+  latestTag: string,
+): ReleaseInstallerInfo {
+  const assets = data.assets ?? [];
+  const installer =
+    assets.find((asset) => INSTALLER_ASSET_PATTERN.test(asset.name)) ??
+    assets.find((asset) => /\.exe$/i.test(asset.name));
+
+  if (installer) {
+    const normalizedDigest = (installer.digest ?? "").replace(/^sha256:/i, "");
+    const sha256 = SHA256_PATTERN.test(normalizedDigest)
+      ? normalizedDigest
+      : "";
+    return {
+      downloadUrl: officialDownloadUrl(installer.name),
+      fallbackUrl: installer.browser_download_url,
+      sha256,
+      installerFileName: installer.name,
+    };
+  }
+
+  const fallbackName = `MameKeyNote_${latestTag}_x64-setup.exe`;
+  return {
+    downloadUrl: officialDownloadUrl(fallbackName),
+    fallbackUrl: data.html_url,
+    sha256: "",
+    installerFileName: fallbackName,
+  };
 }
 
 /**
@@ -217,9 +269,8 @@ export async function checkForAppUpdate(
     }
 
     const latestTag = data.tag_name.replace(/^v/i, "").trim() || APP_VERSION;
-    // 官网为首选下载源，GitHub Release 页作为备用链接。
-    const downloadUrl = officialDownloadUrl(DESKTOP_INSTALLER.windowsFileName);
-    const fallbackUrl = data.html_url;
+    // 下载地址与校验值均从最新 Release 的 assets 推导，而非客户端内置常量。
+    const installer = resolveInstallerFromRelease(data, latestTag);
 
     if (compareSemver(latestTag, APP_VERSION) > 0) {
       return {
@@ -228,9 +279,10 @@ export async function checkForAppUpdate(
         latestVersion: latestTag,
         publishedAt: data.published_at,
         releaseNotes: data.body?.trim() || "包含功能优化与问题修复。",
-        downloadUrl,
-        fallbackUrl,
-        sha256: DESKTOP_INSTALLER.sha256,
+        downloadUrl: installer.downloadUrl,
+        fallbackUrl: installer.fallbackUrl,
+        sha256: installer.sha256,
+        installerFileName: installer.installerFileName,
         message: `发现新版本 v${latestTag}，可前往下载安装包更新。`,
       };
     }
@@ -240,9 +292,10 @@ export async function checkForAppUpdate(
       currentVersion: APP_VERSION,
       latestVersion: latestTag,
       publishedAt: data.published_at,
-      downloadUrl,
-      fallbackUrl,
-      sha256: DESKTOP_INSTALLER.sha256,
+      downloadUrl: installer.downloadUrl,
+      fallbackUrl: installer.fallbackUrl,
+      sha256: installer.sha256,
+      installerFileName: installer.installerFileName,
       message: `当前 v${APP_VERSION} 已是最新版本（线上最新 v${latestTag}）。`,
     };
   } catch (error) {

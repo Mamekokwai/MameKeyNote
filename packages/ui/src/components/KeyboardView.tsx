@@ -38,6 +38,17 @@ function isArrowZoneKey(key: KeyDef): boolean {
   return key.x >= 15.25 && key.y >= 4.25;
 }
 
+/**
+ * 是否为可安全紧凑裁剪的标准全尺寸 / TKL 布局。
+ * 内置标准配列，或实际存在右侧导航 / 方向区（x >= 15.25）才做裁剪。
+ * 注意：不能用 y < 1 作判据——自定义 KLE 小配列首行常从 y=0 起（数字行而非 F 行），
+ * 那样会把数字行误当 F 区裁掉。右侧区是 TKL / 全尺寸独有特征，可可靠区分。
+ */
+function isCompactableLayout(layout: KeyboardLayout): boolean {
+  if (layout.source === "builtin") return true;
+  return layout.keys.some((k) => k.x >= 15.25);
+}
+
 interface Geometry {
   readonly keys: readonly KeyDef[];
   readonly width: number;
@@ -45,20 +56,46 @@ interface Geometry {
   readonly yOffset: number;
 }
 
-/** 紧凑模式按是否有绑定裁剪边角区块，重新计算包围盒以便等比放大。 */
+/** 由可见按键的真实坐标动态计算包围盒，避免写死宽度 / 偏移导致小布局被裁。 */
+function boundsOf(
+  keys: readonly KeyDef[],
+  fallbackWidth: number,
+  fallbackHeight: number,
+): Pick<Geometry, "width" | "height" | "yOffset"> {
+  if (keys.length === 0) {
+    return { width: fallbackWidth, height: fallbackHeight, yOffset: 0 };
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const k of keys) {
+    minX = Math.min(minX, k.x);
+    minY = Math.min(minY, k.y);
+    maxX = Math.max(maxX, k.x + k.w);
+    maxY = Math.max(maxY, k.y + k.h);
+  }
+  return {
+    width: maxX - minX || fallbackWidth,
+    height: maxY - minY || fallbackHeight,
+    yOffset: minY,
+  };
+}
+
+/** 紧凑模式按是否有绑定裁剪边角区块，包围盒始终由可见按键动态计算。 */
 function computeGeometry(
   layout: KeyboardLayout,
   boundCodes: ReadonlySet<string>,
   compact: boolean,
 ): Geometry {
   const { keys, width: fullWidth, height: fullHeight } = layout;
-  if (!compact) {
-    return { keys, width: fullWidth, height: fullHeight, yOffset: 0 };
+  if (!compact || !isCompactableLayout(layout)) {
+    return { keys, ...boundsOf(keys, fullWidth, fullHeight) };
   }
+
   const hasFunc = keys.some((k) => isFuncRowKey(k) && boundCodes.has(k.code));
   const hasNav = keys.some((k) => isNavZoneKey(k) && boundCodes.has(k.code));
   const hasArrow = keys.some((k) => isArrowZoneKey(k) && boundCodes.has(k.code));
-  const showRight = hasNav || hasArrow;
 
   const visible = keys.filter((k) => {
     if (isFuncRowKey(k)) {
@@ -71,13 +108,7 @@ function computeGeometry(
     return true;
   });
 
-  const yOffset = hasFunc ? 0 : 1.25;
-  return {
-    keys: visible,
-    width: showRight ? fullWidth : 15,
-    height: fullHeight - yOffset,
-    yOffset,
-  };
+  return { keys: visible, ...boundsOf(visible, fullWidth, fullHeight) };
 }
 
 export function KeyboardView({
@@ -153,16 +184,21 @@ export function KeyboardView({
           }
 
           let keyStyle: CSSProperties | undefined;
-          if (binding && showCategoryColors) {
+          if (binding) {
             const catColors = getCategoryColorVars(
               binding.category,
               categoryColors,
               themeVariant,
             );
-            keyStyle = {
-              backgroundColor: catColors.bgVar,
-              color: catColors.fgVar,
-            };
+            // 用户显式自定义了分类色，或主动开启了分类着色时才上色；
+            // 否则保持统一主色浅底，不因默认分类色而破坏状态区分。
+            const hasCustomColor = Boolean(catColors.customHex);
+            if (showCategoryColors || hasCustomColor) {
+              keyStyle = {
+                backgroundColor: catColors.bgVar,
+                color: catColors.fgVar,
+              };
+            }
           }
 
           const fullTitle = binding
@@ -225,6 +261,15 @@ export function KeyboardView({
                   <span className="qp-keycap-label" title={keyDef.label}>
                     {keyDef.label}
                   </span>
+
+                  {isOtherMatch && otherMatchLayers ? (
+                    <span
+                      className="qp-keycap-other-badge"
+                      title={otherMatchLayers.join("、")}
+                    >
+                      {otherMatchLayers[0]}
+                    </span>
+                  ) : null}
 
                   {binding ? (() => {
                     const actionLayout = formatKeycapActionLines(

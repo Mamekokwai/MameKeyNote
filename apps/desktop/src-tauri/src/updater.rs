@@ -72,16 +72,23 @@ fn validate_installer_name(name: &str) -> Result<&str, String> {
     Ok(trimmed)
 }
 
-fn install_silent(installer: &PathBuf, app_pid: u32) -> Result<(), String> {
+fn install_silent(
+    installer: &PathBuf,
+    app_pid: u32,
+    current_exe: &PathBuf,
+) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
 
-        // 等待当前进程退出后再静默安装，避免 NSIS 覆盖正在运行的 exe 失败。
+        // 等待当前进程退出后再静默安装，避免 NSIS 覆盖正在运行的 exe 失败；
+        // 安装完成后重新拉起新版本，兑现界面「完成后将自动重启」的提示。
         let path_literal = installer.to_string_lossy().replace('\'', "''");
+        let exe_literal = current_exe.to_string_lossy().replace('\'', "''");
         let script = format!(
             "Wait-Process -Id {app_pid} -ErrorAction SilentlyContinue; \
-             Start-Process -FilePath '{path_literal}' -ArgumentList '/S' -Wait"
+             Start-Process -FilePath '{path_literal}' -ArgumentList '/S' -Wait; \
+             if (Test-Path '{exe_literal}') {{ Start-Process -FilePath '{exe_literal}' }}"
         );
         let utf16: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
         let encoded = base64::engine::general_purpose::STANDARD.encode(utf16);
@@ -102,7 +109,7 @@ fn install_silent(installer: &PathBuf, app_pid: u32) -> Result<(), String> {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (installer, app_pid);
+        let _ = (installer, app_pid, current_exe);
         Err("应用内安装目前仅支持 Windows".to_string())
     }
 }
@@ -118,7 +125,7 @@ pub async fn download_and_install_update(
     let expected = parse_sha256(&sha256)?;
 
     let client = reqwest::Client::builder()
-        .user_agent("MameKeyNote-Updater/0.2.5")
+        .user_agent("MameKeyNote-Updater/0.2.6")
         .timeout(Duration::from_secs(300))
         .build()
         .map_err(|e| format!("初始化下载客户端失败：{e}"))?;
@@ -186,7 +193,9 @@ pub async fn download_and_install_update(
     }
 
     emit_progress(&app, "installing", downloaded, total, 100);
-    install_silent(&target, std::process::id())?;
+    let current_exe = std::env::current_exe()
+        .map_err(|e| format!("无法获取当前程序路径：{e}"))?;
+    install_silent(&target, std::process::id(), &current_exe)?;
     emit_progress(&app, "done", downloaded, total, 100);
 
     // 交由 PowerShell 脚本等待本进程退出后再安装，这里主动关闭应用。

@@ -87,8 +87,8 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
     saveUpdateConfig(next);
     setConfigSavedHint(
       next.releaseRepo
-        ? `已保存更新源仓库：${next.releaseRepo}`
-        : "已清空分发仓库配置",
+        ? t(`已保存更新源仓库：${next.releaseRepo}`, `Update source saved: ${next.releaseRepo}`)
+        : t("已清空分发仓库配置", "Distribution repository configuration cleared"),
     );
   };
 
@@ -119,7 +119,7 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
       await installer.install({
         url: result.downloadUrl,
         sha256: result.sha256,
-        fileName: DESKTOP_INSTALLER.windowsFileName,
+        fileName: result.installerFileName ?? DESKTOP_INSTALLER.windowsFileName,
         onProgress: setInstallProgress,
       });
       setInstallProgress({ phase: "done", downloaded: 0, total: 0, percent: 100 });
@@ -190,7 +190,7 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
                 icon={<RefreshCw size={12} />}
                 onClick={() => void handleCheckUpdate()}
               >
-                检查更新
+                {t("检查更新", "Check for Updates")}
               </QuietButton>
             }
           >
@@ -198,14 +198,14 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-col">
                   <span className="qp-body font-medium">
-                    当前安装版本：v{APP_VERSION}
+                    {t("当前安装版本", "Installed version")}：v{APP_VERSION}
                   </span>
                   <span className="qp-caption">
                     {t("从官网下载最新版本，GitHub 作为备用。", "Download the latest from our site, with GitHub as a mirror.")}
                   </span>
                 </div>
                 <QuietSegmented<UpdateChannel>
-                  ariaLabel="更新通道"
+                  ariaLabel={t("更新通道", "Update channel")}
                   value={config.channel}
                   onChange={(channel) => {
                     const next = { ...config, channel };
@@ -213,8 +213,8 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
                     saveUpdateConfig(next);
                   }}
                   options={[
-                    { value: "stable", label: "稳定版" },
-                    { value: "beta", label: "测试版" },
+                    { value: "stable", label: t("稳定版", "Stable") },
+                    { value: "beta", label: t("测试版", "Beta") },
                   ]}
                 />
               </div>
@@ -232,8 +232,8 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
                   <>
                     <div className="flex flex-wrap items-end gap-2">
                       <QuietInput
-                        label="公开分发仓库（格式 owner/repo）"
-                        placeholder="例如：owner/mamekeynote-releases（暂未配置可留空）"
+                        label={t("公开分发仓库（格式 owner/repo）", "Public release repo (owner/repo)")}
+                        placeholder={t("例如：owner/mamekeynote-releases（暂未配置可留空）", "e.g. owner/mamekeynote-releases (leave blank if unconfigured)")}
                         value={repoInput}
                         onChange={(e) => {
                           setRepoInput(e.target.value);
@@ -242,7 +242,7 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
                         className="min-w-[200px] flex-1"
                       />
                       <QuietButton size="md" variant="secondary" onClick={handleSaveConfig}>
-                        保存配置
+                        {t("保存配置", "Save config")}
                       </QuietButton>
                     </div>
                     {configSavedHint ? (
@@ -406,20 +406,23 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="赞助项目"
+            aria-label={t("赞助项目", "Sponsor")}
             className="qp-panel flex w-full max-w-lg flex-col gap-4 p-5"
             style={{ boxShadow: "var(--qp-shadow-overlay)" }}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="qp-section-title m-0">赞助项目</h2>
+                <h2 className="qp-section-title m-0">{t("赞助项目", "Sponsor")}</h2>
                 <p className="qp-caption mt-1 mb-0">
-                  MameKeyNote 是免费的开源工具，赞助完全自愿，不影响任何功能。
+                  {t(
+                    "MameKeyNote 是免费的开源工具，赞助完全自愿，不影响任何功能。",
+                    "MameKeyNote is free and open source. Sponsoring is entirely voluntary and does not affect any feature.",
+                  )}
                 </p>
               </div>
               <button
                 type="button"
-                aria-label="关闭赞助弹窗"
+                aria-label={t("关闭赞助弹窗", "Close sponsor dialog")}
                 onClick={() => setSupportDialogOpen(false)}
                 className="qp-btn qp-btn-ghost qp-btn-sm px-1.5"
               >

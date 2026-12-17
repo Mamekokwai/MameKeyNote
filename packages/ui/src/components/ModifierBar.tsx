@@ -31,7 +31,6 @@ export interface ModifierBarProps {
   onClearMods: () => void;
   onAddCustomModifier?: (code: string) => void;
   onRemoveCustomModifier?: (code: string) => void;
-  onChangeCategoryColor?: (category: string, hexColor: string | null) => void;
   disabled?: boolean;
 }
 
@@ -65,7 +64,6 @@ export function ModifierBar({
   onClearMods,
   onAddCustomModifier,
   onRemoveCustomModifier,
-  onChangeCategoryColor,
   disabled = false,
 }: ModifierBarProps) {
   const locale = useLocale();

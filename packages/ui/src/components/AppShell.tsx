@@ -1215,7 +1215,6 @@ export function AppShell({
                     onClearMods={() => setActiveMods([])}
                     onAddCustomModifier={handleAddCustomModifier}
                     onRemoveCustomModifier={handleRemoveCustomModifier}
-                    onChangeCategoryColor={handleChangeCategoryColor}
                     disabled={isInteractionDisabled}
                   />
                 </div>

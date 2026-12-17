@@ -25,6 +25,7 @@ import {
   deriveThemeTokens,
   getCategoryColorVars,
   loadDeviceSettings,
+  resolveInstallerFromRelease,
   resetAllShortcuts,
   resetDeviceSettings,
   saveDeviceSettings,
@@ -433,6 +434,9 @@ describe("AppShell UI", () => {
     expect(compareSemver("0.3.0", "0.2.0")).toBeGreaterThan(0);
     expect(compareSemver("v0.2.0", "0.2.0")).toBe(0);
 
+    const installerName = "MameKeyNote_0.3.0_x64-setup.exe";
+    const installerDirectUrl =
+      "https://github.com/demo/mamekeynote-releases/releases/download/v0.3.0/MameKeyNote_0.3.0_x64-setup.exe";
     const mockFetch = vi.fn(async () => ({
       ok: true,
       status: 200,
@@ -440,6 +444,13 @@ describe("AppShell UI", () => {
         tag_name: "v0.3.0",
         html_url: "https://github.com/demo/mamekeynote-releases/releases/tag/v0.3.0",
         body: "新增按键录制与分类着色",
+        assets: [
+          {
+            name: installerName,
+            browser_download_url: installerDirectUrl,
+            digest: `sha256:${"a".repeat(64)}`,
+          },
+        ],
       }),
     })) as unknown as typeof fetch;
 
@@ -449,6 +460,13 @@ describe("AppShell UI", () => {
     );
     expect(directResult.status).toBe("available");
     expect(directResult.latestVersion).toBe("0.3.0");
+    // 下载源来自最新 Release 的 assets，而非客户端内置的 0.2.5 常量。
+    expect(directResult.downloadUrl).toBe(
+      `https://mamekeynote.nywerya.xyz/downloads/${encodeURIComponent(installerName)}`,
+    );
+    expect(directResult.fallbackUrl).toBe(installerDirectUrl);
+    expect(directResult.sha256).toBe("a".repeat(64));
+    expect(directResult.installerFileName).toBe(installerName);
 
     const user = userEvent.setup();
     const { storage } = createMemoryStorage({ SolidWorks: SOLIDWORKS_KEYMAP });
@@ -479,6 +497,39 @@ describe("AppShell UI", () => {
     const sponsorDialog = await screen.findByRole("dialog", { name: "赞助项目" });
     expect(sponsorDialog).toHaveTextContent("微信赞赏");
     expect(sponsorDialog).toHaveTextContent("Ko-fi");
+  });
+
+  it("resolveInstallerFromRelease derives installer file name and falls back by version", () => {
+    // 命中真实安装包资产：返回资产文件名与文件级直链。
+    const withAsset = resolveInstallerFromRelease(
+      {
+        tag_name: "v0.4.0",
+        html_url: "https://github.com/demo/repo/releases/tag/v0.4.0",
+        assets: [
+          {
+            name: "MameKeyNote_0.4.0_x64-setup.exe",
+            browser_download_url: "https://github.com/demo/repo/releases/download/v0.4.0/MameKeyNote_0.4.0_x64-setup.exe",
+            digest: `sha256:${"b".repeat(64)}`,
+          },
+        ],
+      },
+      "0.4.0",
+    );
+    expect(withAsset.installerFileName).toBe("MameKeyNote_0.4.0_x64-setup.exe");
+    expect(withAsset.downloadUrl).toContain("MameKeyNote_0.4.0_x64-setup.exe");
+    expect(withAsset.sha256).toBe("b".repeat(64));
+
+    // 无安装包资产：按版本推导文件名，校验值留空。
+    const withoutAsset = resolveInstallerFromRelease(
+      {
+        tag_name: "v0.4.1",
+        html_url: "https://github.com/demo/repo/releases/tag/v0.4.1",
+      },
+      "0.4.1",
+    );
+    expect(withoutAsset.installerFileName).toBe("MameKeyNote_0.4.1_x64-setup.exe");
+    expect(withoutAsset.sha256).toBe("");
+    expect(withoutAsset.fallbackUrl).toBe("https://github.com/demo/repo/releases/tag/v0.4.1");
   });
 
   it("supports renaming and deleting software from the software dropdown", async () => {
