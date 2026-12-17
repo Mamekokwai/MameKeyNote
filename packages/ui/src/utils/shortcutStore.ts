@@ -4,6 +4,7 @@ const STORAGE_KEY = "mamekeynote.app-shortcuts.v1";
 
 export type AppShortcutActionId =
   | "app.search"
+  | "app.globalSearch"
   | "app.newSoftware"
   | "app.saveNow"
   | "app.deleteBinding"
@@ -45,6 +46,13 @@ export const APP_SHORTCUT_ACTIONS: readonly AppShortcutActionMeta[] = [
     labelEn: "Focus shortcut search",
     group: "编辑与文件",
     defaultCombo: "Ctrl+F",
+  },
+  {
+    id: "app.globalSearch",
+    label: "打开全局搜索",
+    labelEn: "Open global search",
+    group: "导航与视图",
+    defaultCombo: "Ctrl+K",
   },
   {
     id: "app.newSoftware",
