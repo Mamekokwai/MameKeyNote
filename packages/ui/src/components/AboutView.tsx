@@ -333,17 +333,37 @@ export function AboutView({ onCheckUpdate }: AboutViewProps) {
                   ) : null}
 
                   {result.downloadUrl ? (
-                    <div>
-                      <a
-                        href={result.downloadUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="qp-btn qp-btn-secondary qp-btn-sm"
-                        style={{ textDecoration: "none" }}
-                      >
-                        <ExternalLink size={12} />
-                        前往下载页面
-                      </a>
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={result.downloadUrl}
+                          download
+                          className="qp-btn qp-btn-primary qp-btn-sm"
+                          style={{ textDecoration: "none" }}
+                        >
+                          <Download size={12} />
+                          {t("下载 Windows 安装包", "Download Windows installer")}
+                        </a>
+                        {result.fallbackUrl ? (
+                          <a
+                            href={result.fallbackUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="qp-btn qp-btn-secondary qp-btn-sm"
+                            style={{ textDecoration: "none" }}
+                          >
+                            <Github size={12} />
+                            {t("GitHub 备用", "GitHub mirror")}
+                          </a>
+                        ) : null}
+                      </div>
+                      {result.sha256 ? (
+                        <div className="qp-caption m-0 flex flex-wrap items-center gap-1.5">
+                          <ShieldCheck size={12} aria-hidden="true" />
+                          <span>SHA256</span>
+                          <code className="qp-mono break-all select-all">{result.sha256}</code>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>

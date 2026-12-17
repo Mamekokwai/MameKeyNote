@@ -4,6 +4,25 @@ export const APP_VERSION = "0.2.5";
 export const APP_BRAND_NAME = "MameKeyNote";
 export const APP_SUBTITLE = "快捷键可视化记录工具";
 
+/** 官网稳定下载地址前缀：独立于 releases 部署目录，不随站点发布切换。 */
+export const OFFICIAL_DOWNLOAD_BASE_URL =
+  "https://mamekeynote.nywerya.xyz/downloads";
+
+/**
+ * 当前桌面端 Windows 安装包信息，随每次发布同步更新。
+ * 文件名带版本号、旧版本保留在官网 downloads/ 以便回滚。
+ */
+export const DESKTOP_INSTALLER = {
+  version: "0.2.5",
+  windowsFileName: "MameKeyNote_0.2.5_x64-setup.exe",
+  sha256: "d726cd55aa7aeed2f59e9f31c40cb76b9f8233c5aec4ecad2a4e75df34822dde",
+} as const;
+
+/** 拼接官网安装包下载地址。 */
+export function officialDownloadUrl(fileName: string): string {
+  return `${OFFICIAL_DOWNLOAD_BASE_URL}/${encodeURIComponent(fileName)}`;
+}
+
 export type UpdateChannel = "stable" | "beta";
 
 export interface UpdateChannelConfig {
@@ -26,7 +45,12 @@ export interface UpdateCheckResult {
   readonly latestVersion?: string;
   readonly publishedAt?: string;
   readonly releaseNotes?: string;
+  /** 官网安装包的稳定下载地址（优先）。 */
   readonly downloadUrl?: string;
+  /** GitHub Release 页面，作为官网不可达时的备用链接。 */
+  readonly fallbackUrl?: string;
+  /** 官网安装包的 SHA256 校验值。 */
+  readonly sha256?: string;
   readonly message: string;
 }
 
@@ -161,10 +185,9 @@ export async function checkForAppUpdate(
     }
 
     const latestTag = data.tag_name.replace(/^v/i, "").trim() || APP_VERSION;
-    const installerAsset = data.assets?.find((a) =>
-      /\.(?:msi|exe|dmg|AppImage|deb|rpm)$/i.test(a.name),
-    );
-    const downloadUrl = installerAsset?.browser_download_url ?? data.html_url;
+    // 官网为首选下载源，GitHub Release 页作为备用链接。
+    const downloadUrl = officialDownloadUrl(DESKTOP_INSTALLER.windowsFileName);
+    const fallbackUrl = data.html_url;
 
     if (compareSemver(latestTag, APP_VERSION) > 0) {
       return {
@@ -174,6 +197,8 @@ export async function checkForAppUpdate(
         publishedAt: data.published_at,
         releaseNotes: data.body?.trim() || "包含功能优化与问题修复。",
         downloadUrl,
+        fallbackUrl,
+        sha256: DESKTOP_INSTALLER.sha256,
         message: `发现新版本 v${latestTag}，可前往下载安装包更新。`,
       };
     }
@@ -183,6 +208,9 @@ export async function checkForAppUpdate(
       currentVersion: APP_VERSION,
       latestVersion: latestTag,
       publishedAt: data.published_at,
+      downloadUrl,
+      fallbackUrl,
+      sha256: DESKTOP_INSTALLER.sha256,
       message: `当前 v${APP_VERSION} 已是最新版本（线上最新 v${latestTag}）。`,
     };
   } catch (error) {

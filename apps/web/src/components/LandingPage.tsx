@@ -34,7 +34,9 @@ import {
 } from "@mamekeynote/core";
 import {
   APP_VERSION,
+  DESKTOP_INSTALLER,
   KeyBindingPopover,
+  officialDownloadUrl,
   pickText,
   QuietBadge,
   QuietButton,
@@ -48,10 +50,12 @@ import {
   type DemoAppId,
 } from "../storage/webStorage.js";
 
-const DESKTOP_VERSION = "0.2.1";
+const DESKTOP_VERSION = DESKTOP_INSTALLER.version;
 const REPO_URL = "https://github.com/Mamekokwai/MameKeyNote";
 const RELEASE_TAG_URL = `${REPO_URL}/releases/tag/${APP_VERSION}`;
-const WIN_DOWNLOAD_URL = `${REPO_URL}/releases/download/${DESKTOP_VERSION}/MameKeyNote_${DESKTOP_VERSION}_x64-setup.exe`;
+// 官网稳定下载地址优先，GitHub Release 作为备用。
+const WIN_DOWNLOAD_URL = officialDownloadUrl(DESKTOP_INSTALLER.windowsFileName);
+const WIN_FALLBACK_URL = `${REPO_URL}/releases/download/${DESKTOP_VERSION}/${DESKTOP_INSTALLER.windowsFileName}`;
 const OBSIDIAN_COMMUNITY_URL = "https://community.obsidian.md/plugins/mamekeynote";
 const KOFI_URL = "https://ko-fi.com/nywerya";
 const PIC_BASE = "https://pic.nywerya.xyz/pic/%E6%B3%A8%E9%87%8A";
@@ -495,25 +499,39 @@ export function LandingPage({
                   />
                 </button>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <a
-                  href={WIN_DOWNLOAD_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="qp-btn qp-btn-primary qp-btn-sm no-underline"
-                >
-                  <Download size={13} aria-hidden="true" />
-                  <span>{t("下载 Windows 安装包 (.exe)", "Download Windows (.exe)")}</span>
-                </a>
-                <a
-                  href={RELEASE_TAG_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
-                >
-                  <ExternalLink size={13} aria-hidden="true" />
-                  <span>{t("查看全部发行版", "All Releases")}</span>
-                </a>
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={WIN_DOWNLOAD_URL}
+                    download
+                    className="qp-btn qp-btn-primary qp-btn-sm no-underline"
+                  >
+                    <Download size={13} aria-hidden="true" />
+                    <span>{t("下载 Windows 安装包 (.exe)", "Download Windows (.exe)")}</span>
+                  </a>
+                  <a
+                    href={WIN_FALLBACK_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
+                  >
+                    <Github size={13} aria-hidden="true" />
+                    <span>{t("GitHub 备用", "GitHub mirror")}</span>
+                  </a>
+                  <a
+                    href={RELEASE_TAG_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="qp-btn qp-btn-ghost qp-btn-sm no-underline"
+                  >
+                    <ExternalLink size={13} aria-hidden="true" />
+                    <span>{t("全部发行版", "All Releases")}</span>
+                  </a>
+                </div>
+                <p className="qp-caption m-0 flex flex-wrap items-center gap-1.5">
+                  <span>SHA256</span>
+                  <code className="qp-mono break-all select-all">{DESKTOP_INSTALLER.sha256}</code>
+                </p>
               </div>
             </article>
 
