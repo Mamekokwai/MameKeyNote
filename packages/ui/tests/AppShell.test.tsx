@@ -313,8 +313,9 @@ describe("AppShell UI", () => {
     await user.type(screen.getByLabelText("操作名 (action)"), "全选测试");
     const callsBeforeDirSwitch = saveSpy.mock.calls.length;
 
-    // Data directory setting now lives in SettingsView
+    // Data directory setting now lives in SettingsView > Data section
     await user.click(screen.getByRole("button", { name: "设置" }));
+    await user.click(screen.getByRole("button", { name: "数据" }));
     await user.click(screen.getByRole("button", { name: "选择数据目录" }));
     await waitFor(() => {
       expect(saveSpy.mock.calls.length).toBeGreaterThan(callsBeforeDirSwitch);
@@ -391,12 +392,18 @@ describe("AppShell UI", () => {
     await user.click(within(appearanceGroup).getByRole("radio", { name: "深色" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
 
+    // 主题色卡收在折叠区，先展开
+    await user.click(screen.getByRole("button", { name: /主题配色/ }));
     const catppuccinBtn = screen.getByRole("button", { name: "Catppuccin" });
     await user.click(catppuccinBtn);
     expect(catppuccinBtn).toHaveAttribute("aria-pressed", "true");
     expect(
       document.documentElement.style.getPropertyValue("--qp-accent-default"),
     ).toBe(deriveThemeTokens("dark", "catppuccin")["--qp-accent-default"]);
+
+    // 快捷键分组默认收起：切到快捷键分类并展开
+    await user.click(screen.getByRole("button", { name: "快捷键" }));
+    await user.click(screen.getByRole("button", { name: "展开" }));
 
     // Record custom shortcut for app.newSoftware -> Ctrl+Shift+N
     const recordBtn = screen.getByRole("button", {
@@ -458,6 +465,7 @@ describe("AppShell UI", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "关于" }));
+    await user.click(screen.getByRole("button", { name: /高级：更新源设置/ }));
     const repoInput = screen.getByLabelText("公开分发仓库（格式 owner/repo）");
     await user.clear(repoInput);
     await user.type(repoInput, "demo/mamekeynote-releases");
@@ -516,7 +524,7 @@ describe("AppShell UI", () => {
     });
   });
 
-  it("copies reference codeblock after flushing pending save, handles missing .obsidian, and copies inline latest data", async () => {
+  it("copies latest inline codeblock from the More menu", async () => {
     const user = userEvent.setup();
     const writeTextSpy = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", {
@@ -524,52 +532,22 @@ describe("AppShell UI", () => {
       configurable: true,
     });
 
-    const { storage, saveSpy } = createMemoryStorage({
+    const { storage } = createMemoryStorage({
       SolidWorks: SOLIDWORKS_KEYMAP,
     });
-    const resolvePath = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true as const,
-        relativePath: "快捷键/SolidWorks.json",
-      })
-      .mockResolvedValueOnce({
-        ok: false as const,
-        reason: "未找到 .obsidian 文件夹",
-      });
 
-    render(
-      <AppShell
-        storage={storage}
-        autoSaveDelayMs={60_000}
-        resolveObsidianPath={resolvePath}
-      />,
-    );
+    render(<AppShell storage={storage} autoSaveDelayMs={60_000} />);
     await screen.findByRole("region", { name: "本层快捷键总览" });
 
-    // Make an unsaved edit -> click 复制引用 -> must flush save first!
+    // 编辑后不保存，复制内嵌应直接使用内存中的最新数据
     const keyF = document.querySelector('button[data-key-code="KeyF"]');
     await user.click(keyF!);
     await user.type(screen.getByLabelText("操作名 (action)"), "Pro");
-    expect(saveSpy).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "复制引用" }));
-    await waitFor(() => {
-      expect(saveSpy).toHaveBeenCalled();
-      expect(writeTextSpy).toHaveBeenCalledWith(
-        "```mamehotkey\nfile: 快捷键/SolidWorks.json\n```",
-      );
-    });
-
-    // Second click when .obsidian not found -> opens 3-choice CopyFallbackModal
-    await user.click(screen.getByRole("button", { name: "复制引用" }));
-    const dialog = await screen.findByRole("dialog", {
-      name: "未找到 Obsidian 仓库目录",
-    });
-    expect(dialog).toHaveTextContent("未找到 .obsidian 文件夹");
-
-    // Click "改为复制内嵌" -> copies latest in-memory JSON fenced block
-    await user.click(within(dialog).getByRole("button", { name: /改为复制内嵌/ }));
+    await user.click(screen.getByRole("button", { name: "更多操作" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: "复制内嵌（全部层）" }),
+    );
     await waitFor(() => {
       const lastCopied = String(writeTextSpy.mock.calls.at(-1)?.[0] ?? "");
       expect(lastCopied).toContain("```mamehotkey\n{");
@@ -577,38 +555,15 @@ describe("AppShell UI", () => {
     });
   });
 
-  it("supports duplicating software from the software dropdown and CopyFallbackModal vault/export actions", async () => {
+  it("supports duplicating software from the software dropdown", async () => {
     const user = userEvent.setup();
-    const writeTextSpy = vi.fn(async (_text: string) => {});
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: writeTextSpy },
-      configurable: true,
-    });
-
     const { storage, saveSpy } = createMemoryStorage({
       SolidWorks: SOLIDWORKS_KEYMAP,
     });
-    const saveToVaultSpy = vi.fn(async () => ({
-      ok: true as const,
-      relativePath: "快捷键/SolidWorks.json",
-    }));
-    const exportSpy = vi.fn(async () => "D:\\Backup\\SolidWorks.json");
 
-    render(
-      <AppShell
-        storage={storage}
-        autoSaveDelayMs={20}
-        resolveObsidianPath={async () => ({
-          ok: false,
-          reason: "不在仓库内",
-        })}
-        saveToPickedVaultDir={saveToVaultSpy}
-        exportKeymapToFile={exportSpy}
-      />,
-    );
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
     await screen.findByRole("region", { name: "本层快捷键总览" });
 
-    // Duplicate SolidWorks from dropdown
     await user.click(screen.getByRole("combobox", { name: "选择软件" }));
     await user.click(screen.getByRole("button", { name: "复制软件：SolidWorks" }));
     await waitFor(() => {
@@ -619,32 +574,6 @@ describe("AppShell UI", () => {
       expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent(
         "SolidWorks (2)",
       );
-    });
-
-    // Open CopyFallbackModal and test vault dir pick + export file
-    await user.click(screen.getByRole("button", { name: "复制引用" }));
-    const dialog1 = await screen.findByRole("dialog", {
-      name: "未找到 Obsidian 仓库目录",
-    });
-    await user.click(
-      within(dialog1).getByRole("button", { name: /指定其他保存目录/ }),
-    );
-    await waitFor(() => {
-      expect(saveToVaultSpy).toHaveBeenCalled();
-      expect(writeTextSpy).toHaveBeenCalledWith(
-        "```mamehotkey\nfile: 快捷键/SolidWorks.json\n```",
-      );
-    });
-
-    await user.click(screen.getByRole("button", { name: "复制引用" }));
-    const dialog2 = await screen.findByRole("dialog", {
-      name: "未找到 Obsidian 仓库目录",
-    });
-    await user.click(
-      within(dialog2).getByRole("button", { name: /导出文件到任意位置/ }),
-    );
-    await waitFor(() => {
-      expect(exportSpy).toHaveBeenCalled();
     });
   });
 

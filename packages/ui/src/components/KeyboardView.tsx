@@ -5,6 +5,7 @@ import {
   isKeyHeldAsModifier,
   type Binding,
   type KeyboardLayout,
+  type KeyDef,
   type Modifier,
   type SearchMatch,
 } from "@mamekeynote/core";
@@ -20,7 +21,63 @@ export interface KeyboardViewProps {
   disabled?: boolean;
   fourCharMode?: boolean;
   categoryColors?: Readonly<Record<string, string>>;
+  /** 是否用分类颜色着色键帽；关闭时有绑定键统一用主色浅底。默认关闭。 */
+  showCategoryColors?: boolean;
+  /** 紧凑模式：裁剪无绑定的 F 区/导航区/方向键区并等比放大。 */
+  compactMode?: boolean;
   themeVariant?: "light" | "dark";
+}
+
+function isFuncRowKey(key: KeyDef): boolean {
+  return key.y < 1;
+}
+function isNavZoneKey(key: KeyDef): boolean {
+  return key.x >= 15.25 && key.y <= 2.25;
+}
+function isArrowZoneKey(key: KeyDef): boolean {
+  return key.x >= 15.25 && key.y >= 4.25;
+}
+
+interface Geometry {
+  readonly keys: readonly KeyDef[];
+  readonly width: number;
+  readonly height: number;
+  readonly yOffset: number;
+}
+
+/** 紧凑模式按是否有绑定裁剪边角区块，重新计算包围盒以便等比放大。 */
+function computeGeometry(
+  layout: KeyboardLayout,
+  boundCodes: ReadonlySet<string>,
+  compact: boolean,
+): Geometry {
+  const { keys, width: fullWidth, height: fullHeight } = layout;
+  if (!compact) {
+    return { keys, width: fullWidth, height: fullHeight, yOffset: 0 };
+  }
+  const hasFunc = keys.some((k) => isFuncRowKey(k) && boundCodes.has(k.code));
+  const hasNav = keys.some((k) => isNavZoneKey(k) && boundCodes.has(k.code));
+  const hasArrow = keys.some((k) => isArrowZoneKey(k) && boundCodes.has(k.code));
+  const showRight = hasNav || hasArrow;
+
+  const visible = keys.filter((k) => {
+    if (isFuncRowKey(k)) {
+      if (!hasFunc) return false;
+      if (k.x >= 15.25 && !hasNav) return false;
+      return true;
+    }
+    if (isNavZoneKey(k)) return hasNav;
+    if (isArrowZoneKey(k)) return hasArrow;
+    return true;
+  });
+
+  const yOffset = hasFunc ? 0 : 1.25;
+  return {
+    keys: visible,
+    width: showRight ? fullWidth : 15,
+    height: fullHeight - yOffset,
+    yOffset,
+  };
 }
 
 export function KeyboardView({
@@ -34,6 +91,8 @@ export function KeyboardView({
   fourCharMode = false,
   categoryColors,
   themeVariant = "light",
+  showCategoryColors = false,
+  compactMode = false,
 }: KeyboardViewProps) {
   const activeLayerKey = getLayerKey(activeMods);
   const activeModSet = new Set(activeMods);
@@ -57,17 +116,19 @@ export function KeyboardView({
     }
   }
 
+  const geom = computeGeometry(layout, new Set(bindingByCode.keys()), compactMode);
+
   return (
     <div className="qp-keyboard-stage">
       <div
         className="qp-keyboard-canvas"
         style={{
-          aspectRatio: `${layout.width} / ${layout.height}`,
+          aspectRatio: `${geom.width} / ${geom.height}`,
         }}
         role="group"
-        aria-label={`${layout.name} 键盘图`}
+        aria-label={`${layout.name}${compactMode ? "（紧凑）" : ""} 键盘图`}
       >
-        {layout.keys.map((keyDef) => {
+        {geom.keys.map((keyDef) => {
           const binding = bindingByCode.get(keyDef.code);
           const isSelected = selectedCode === keyDef.code;
           const isCurrentMatch = currentLayerMatchCodes.has(keyDef.code);
@@ -78,6 +139,9 @@ export function KeyboardView({
           const isActiveModKey = isKeyHeldAsModifier(keyDef, activeModSet);
 
           const stateClasses: string[] = ["qp-keycap"];
+          if (binding) {
+            stateClasses.push("qp-keycap-bound");
+          }
           if (isSelected) {
             stateClasses.push("qp-keycap-selected");
           } else if (isCurrentMatch) {
@@ -89,7 +153,7 @@ export function KeyboardView({
           }
 
           let keyStyle: CSSProperties | undefined;
-          if (binding) {
+          if (binding && showCategoryColors) {
             const catColors = getCategoryColorVars(
               binding.category,
               categoryColors,
@@ -123,10 +187,10 @@ export function KeyboardView({
               key={`${keyDef.code}-${keyDef.x}-${keyDef.y}`}
               className="absolute p-[2px]"
               style={{
-                left: `${(keyDef.x / layout.width) * 100}%`,
-                top: `${(keyDef.y / layout.height) * 100}%`,
-                width: `${(keyDef.w / layout.width) * 100}%`,
-                height: `${(keyDef.h / layout.height) * 100}%`,
+                left: `${(keyDef.x / geom.width) * 100}%`,
+                top: `${((keyDef.y - geom.yOffset) / geom.height) * 100}%`,
+                width: `${(keyDef.w / geom.width) * 100}%`,
+                height: `${(keyDef.h / geom.height) * 100}%`,
                 transform: hasRot ? `rotate(${keyDef.r}deg)` : undefined,
                 transformOrigin: hasRot ? `${originX} ${originY}` : undefined,
               }}
@@ -140,73 +204,50 @@ export function KeyboardView({
                   <span className="truncate">{keyDef.label}</span>
                 </div>
               ) : (
-              <button
-                type="button"
-                disabled={disabled}
-                data-key-code={keyDef.code}
-                data-has-binding={binding ? "true" : "false"}
-                data-search-match={
-                  isCurrentMatch
-                    ? "current"
-                    : isOtherMatch
-                      ? "other"
-                      : "none"
-                }
-                aria-pressed={isSelected}
-                title={fullTitle}
-                onClick={() => onSelectKey(keyDef.code)}
-                className={stateClasses.join(" ")}
-                style={keyStyle}
-              >
-                <div className="flex w-full items-start justify-between gap-0.5">
-                  <span className="truncate text-[10px] font-medium leading-none opacity-85">
+                <button
+                  type="button"
+                  disabled={disabled}
+                  data-key-code={keyDef.code}
+                  data-has-binding={binding ? "true" : "false"}
+                  data-search-match={
+                    isCurrentMatch
+                      ? "current"
+                      : isOtherMatch
+                        ? "other"
+                        : "none"
+                  }
+                  aria-pressed={isSelected}
+                  title={fullTitle}
+                  onClick={() => onSelectKey(keyDef.code)}
+                  className={stateClasses.join(" ")}
+                  style={keyStyle}
+                >
+                  <span className="qp-keycap-label" title={keyDef.label}>
                     {keyDef.label}
                   </span>
-                  {isOtherMatch && otherMatchLayers ? (
-                    <span
-                      className="max-w-[65%] truncate rounded px-1 py-[1px] text-[8px] font-medium leading-none"
-                      style={{
-                        backgroundColor: "var(--qp-status-ready)",
-                        color: "var(--qp-text-on-accent)",
-                      }}
-                      title={`其他层匹配：${otherMatchLayers.join(" / ")}`}
-                    >
-                      {otherMatchLayers[0]}
-                    </span>
-                  ) : null}
-                </div>
 
-                {binding ? (() => {
-                  const actionLayout = formatKeycapActionLines(
-                    binding.action || "（未命名）",
-                    fourCharMode,
-                  );
-                  if (actionLayout.twoLine && actionLayout.lines.length >= 2) {
+                  {binding ? (() => {
+                    const actionLayout = formatKeycapActionLines(
+                      binding.action || "（未命名）",
+                      fourCharMode,
+                    );
+                    if (actionLayout.twoLine && actionLayout.lines.length >= 2) {
+                      return (
+                        <span className="qp-keycap-action qp-keycap-action-two-line">
+                          <span className="truncate">{actionLayout.lines[0]}</span>
+                          <span className="truncate">{actionLayout.lines[1]}</span>
+                        </span>
+                      );
+                    }
                     return (
-                      <span className="flex w-full flex-col items-center justify-end text-center text-[10px] font-semibold leading-[1.15]">
-                        <span className="max-w-full truncate">
-                          {actionLayout.lines[0]}
-                        </span>
-                        <span className="max-w-full truncate">
-                          {actionLayout.lines[1]}
-                        </span>
+                      <span className="qp-keycap-action truncate">
+                        {actionLayout.lines[0] ?? "（未命名）"}
                       </span>
                     );
-                  }
-                  return (
-                    <span className="w-full truncate text-[11px] font-semibold leading-tight">
-                      {actionLayout.lines[0] ?? "（未命名）"}
-                    </span>
-                  );
-                })() : (
-                  <span
-                    className="truncate text-[9px] leading-none"
-                    style={{ color: "var(--qp-text-tertiary)" }}
-                  >
-                    {keyDef.subLabel ?? ""}
-                  </span>
-                )}
-              </button>
+                  })() : (
+                    <span className="qp-keycap-sublabel">{keyDef.subLabel ?? ""}</span>
+                  )}
+                </button>
               )}
             </div>
           );

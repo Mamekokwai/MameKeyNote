@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, RotateCcw, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import {
   CUSTOM_MODIFIER_PRESETS,
   formatLayerLabel,
@@ -16,10 +16,7 @@ import {
 } from "@mamekeynote/core";
 import { QuietButton, QuietTooltip } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
-import {
-  CATEGORY_COLOR_SWATCHES,
-  getCategoryColorVars,
-} from "../utils/categoryColor.js";
+import { getCategoryColorVars } from "../utils/categoryColor.js";
 import type { AppShortcutActionId } from "../utils/shortcutStore.js";
 
 export interface ModifierBarProps {
@@ -78,29 +75,21 @@ export function ModifierBar({
 
   const [addModOpen, setAddModOpen] = useState(false);
   const [recordingMod, setRecordingMod] = useState(false);
-  const [editingColorCat, setEditingColorCat] = useState<string | null>(null);
+  const [legendOpen, setLegendOpen] = useState(true);
   const addModRef = useRef<HTMLDivElement | null>(null);
-  const colorPopoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!addModOpen && !editingColorCat) return;
+    if (!addModOpen) return;
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (addModOpen && addModRef.current && !addModRef.current.contains(target)) {
         setAddModOpen(false);
         setRecordingMod(false);
       }
-      if (
-        editingColorCat &&
-        colorPopoverRef.current &&
-        !colorPopoverRef.current.contains(target)
-      ) {
-        setEditingColorCat(null);
-      }
     };
     window.addEventListener("mousedown", onMouseDown);
     return () => window.removeEventListener("mousedown", onMouseDown);
-  }, [addModOpen, editingColorCat]);
+  }, [addModOpen]);
 
   useEffect(() => {
     if (!recordingMod || !onAddCustomModifier) return;
@@ -326,106 +315,46 @@ export function ModifierBar({
         {formatLayerLabel(activeMods, locale, layout)}
       </span>
 
-      {/* Category Color Legend (click any chip to customize its color) */}
+      {/* 分类图例：小圆点 + 名称，可折叠；配色在右侧编辑栏调整，弹层不再遮挡键盘 */}
       {categories.length > 0 ? (
-        <div
-          className="ml-auto flex flex-wrap items-center gap-2.5"
-          aria-label={t("分类图例", "Category legend")}
-        >
-          {categories.map((cat) => {
-            const colors = getCategoryColorVars(cat, categoryColors, themeVariant);
-            const activeHex = categoryColors?.[cat];
-            const isEditing = editingColorCat === cat;
-            return (
-              <div
-                key={cat}
-                ref={isEditing ? colorPopoverRef : undefined}
-                className="relative inline-flex items-center"
-              >
-                <button
-                  type="button"
-                  disabled={disabled || !onChangeCategoryColor}
-                  onClick={() =>
-                    setEditingColorCat((prev) => (prev === cat ? null : cat))
-                  }
-                  title={
-                    onChangeCategoryColor
-                      ? t(`点击自定义「${cat}」颜色`, `Click to customize "${cat}" color`)
-                      : cat
-                  }
-                  className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-xs font-medium"
-                  style={{
-                    color: colors.fgVar,
-                    backgroundColor: "transparent",
-                    border: "none",
-                  }}
-                >
+        <div className="ml-auto flex items-center gap-1.5">
+          <QuietButton
+            size="sm"
+            variant="ghost"
+            aria-expanded={legendOpen}
+            onClick={() => setLegendOpen((prev) => !prev)}
+          >
+            {t("分类", "Categories")}
+          </QuietButton>
+          {legendOpen ? (
+            <div
+              className="flex flex-wrap items-center gap-2"
+              aria-label={t("分类图例", "Category legend")}
+            >
+              {categories.map((cat) => {
+                const colors = getCategoryColorVars(
+                  cat,
+                  categoryColors,
+                  themeVariant,
+                );
+                return (
                   <span
-                    className="inline-block h-2.5 w-2.5 rounded-[3px]"
-                    style={{
-                      backgroundColor: colors.bgVar,
-                      border: `1px solid ${colors.fgVar}`,
-                    }}
-                    aria-hidden="true"
-                  />
-                  <span>{cat}</span>
-                </button>
-
-                {isEditing && onChangeCategoryColor ? (
-                  <div
-                    role="dialog"
-                    aria-label={t(`设置「${cat}」颜色`, `Set color for ${cat}`)}
-                    className="qp-select-menu top-full right-0 left-auto z-30 mt-1 flex w-56 flex-col gap-2 p-2.5"
+                    key={cat}
+                    className="inline-flex items-center gap-1 text-xs font-medium"
+                    style={{ color: "var(--qp-text-secondary)" }}
+                    title={cat}
                   >
-                    <div className="flex items-center justify-between gap-2 text-xs font-medium">
-                      <span className="truncate">{cat}</span>
-                      {activeHex ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onChangeCategoryColor(cat, null);
-                            setEditingColorCat(null);
-                          }}
-                          className="qp-btn qp-btn-ghost h-5 px-1.5 text-[11px]"
-                        >
-                          <RotateCcw size={11} aria-hidden="true" />
-                          <span>{t("自动", "Auto")}</span>
-                        </button>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {CATEGORY_COLOR_SWATCHES.map((swatch) => (
-                        <button
-                          key={swatch}
-                          type="button"
-                          aria-label={`${cat} ${swatch}`}
-                          onClick={() => {
-                            onChangeCategoryColor(cat, swatch);
-                            setEditingColorCat(null);
-                          }}
-                          className="h-5 w-5 cursor-pointer rounded-full border p-0"
-                          style={{
-                            backgroundColor: swatch,
-                            borderColor:
-                              activeHex === swatch
-                                ? "var(--qp-text-primary)"
-                                : "transparent",
-                          }}
-                        />
-                      ))}
-                      <input
-                        type="color"
-                        aria-label={t(`自定义「${cat}」色值`, `Custom hex for ${cat}`)}
-                        value={activeHex ?? "#2f5fa7"}
-                        onChange={(e) => onChangeCategoryColor(cat, e.target.value)}
-                        className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
-                      />
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
+                    <span
+                      className="inline-block h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: colors.bgVar }}
+                      aria-hidden="true"
+                    />
+                    <span className="max-w-[8ch] truncate">{cat}</span>
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
