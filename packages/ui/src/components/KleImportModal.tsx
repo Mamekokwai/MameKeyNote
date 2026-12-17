@@ -9,7 +9,8 @@ import {
   type KeyDef,
   type KleImportDraft,
 } from "@mamekeynote/core";
-import { QuietButton, QuietInput } from "../shared/index.js";
+import { QuietButton, QuietInput, QuietSwitch } from "../shared/index.js";
+import { pickText, useLocale } from "../i18n/index.js";
 
 export interface KleImportModalProps {
   readonly busy?: boolean;
@@ -27,6 +28,8 @@ export function KleImportModal({
   onClose,
   showApplyCheckbox = true,
 }: KleImportModalProps) {
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
   const [rawJson, setRawJson] = useState("");
   const [layoutName, setLayoutName] = useState("");
   const [draft, setDraft] = useState<KleImportDraft | null>(null);
@@ -148,32 +151,35 @@ export function KleImportModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="导入 KLE 配列"
+        aria-label={t("导入 KLE 配列", "Import KLE layout")}
         className="qp-panel flex max-h-[90vh] w-full max-w-4xl flex-col gap-3 overflow-y-auto p-5"
         style={{ boxShadow: "var(--qp-shadow-overlay)" }}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="qp-section-title m-0">导入 KLE 配列（keyboard-layout-editor.com）</h2>
+            <h2 className="qp-section-title m-0">{t("导入 KLE 配列（keyboard-layout-editor.com）", "Import KLE layout (keyboard-layout-editor.com)")}</h2>
             <p className="qp-caption mt-1 mb-0">
-              自动解析几何坐标、ISO 回车、旋转与装饰键，忽略原外观颜色；未识别或重复键可点击后按实体键录入。
+              {t(
+                "自动解析几何坐标、ISO 回车、旋转与装饰键，忽略原外观颜色；未识别或重复键可点击后按实体键录入。",
+                "Auto-parses geometry, ISO enter, rotation and decals; original colors are ignored. Click unmatched or duplicate keys to record physical keys.",
+              )}
             </p>
           </div>
           <button
             type="button"
-            aria-label="关闭弹窗"
+            aria-label={t("关闭弹窗", "Close dialog")}
             disabled={busy}
             onClick={onClose}
             className="qp-btn qp-btn-ghost qp-btn-sm px-1.5"
           >
-            <X size={15} />
+            <X size={15} aria-hidden="true" />
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="qp-btn qp-btn-secondary qp-btn-sm cursor-pointer">
             <Upload size={13} aria-hidden="true" />
-            <span>选择 KLE JSON 文件</span>
+            <span>{t("选择 KLE JSON 文件", "Choose KLE JSON file")}</span>
             <input
               type="file"
               accept=".json,application/json"
@@ -183,8 +189,8 @@ export function KleImportModal({
           </label>
           <div className="min-w-[200px] flex-1">
             <QuietInput
-              aria-label="配列名称"
-              placeholder="输入配列名称（保存至 layouts 子目录）"
+              aria-label={t("配列名称", "Layout name")}
+              placeholder={t("输入配列名称（保存至 layouts 子目录）", "Layout name (saved to layouts folder)")}
               value={layoutName}
               onChange={(e) => {
                 setLayoutName(e.target.value);
@@ -197,11 +203,14 @@ export function KleImportModal({
         </div>
 
         <textarea
-          aria-label="粘贴 KLE JSON"
+          aria-label={t("粘贴 KLE JSON", "Paste KLE JSON")}
           rows={3}
           value={rawJson}
           onChange={(e) => handleParse(e.target.value)}
-          placeholder='也可以直接粘贴从 keyboard-layout-editor.com 下载的 JSON 内容，例如：[["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]'
+          placeholder={t(
+            '也可以直接粘贴从 keyboard-layout-editor.com 下载的 JSON 内容，例如：[["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]',
+            'Or paste JSON downloaded from keyboard-layout-editor.com, e.g.: [["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]',
+          )}
           className="qp-textarea font-mono text-xs"
         />
 
@@ -215,7 +224,7 @@ export function KleImportModal({
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span>
-                共解析 <strong>{draft.keys.length}</strong> 键 · 未识别{" "}
+                {t("共解析 ", "Parsed ")}<strong>{draft.keys.length}</strong>{t(" 键 · 未识别 ", " keys · unmatched ")}
                 <strong
                   style={{
                     color:
@@ -225,8 +234,8 @@ export function KleImportModal({
                   }}
                 >
                   {unmatchedCount}
-                </strong>{" "}
-                · 重复 code{" "}
+                </strong>
+                {t(" · 重复 code ", " · duplicate codes ")}
                 <strong
                   style={{
                     color:
@@ -239,14 +248,14 @@ export function KleImportModal({
                 </strong>
               </span>
               <span className="qp-caption">
-                点击任意按键可手动指定 KeyboardEvent.code 或按实体键录入
+                {t("点击任意按键可手动指定 KeyboardEvent.code 或按实体键录入", "Click any key to set KeyboardEvent.code or record a physical key")}
               </span>
             </div>
 
             {/* Interactive Geometry Preview */}
             <div
               className="qp-subpanel-inset overflow-x-auto p-3"
-              aria-label="KLE 配列预览"
+              aria-label={t("KLE 配列预览", "KLE layout preview")}
             >
               <div
                 className="relative mx-auto"
@@ -296,7 +305,7 @@ export function KleImportModal({
                         setSelectedIndex(item.index);
                         setRecordingPhysical(false);
                       }}
-                      title={`${k.label} → ${k.code || "未识别"}`}
+                      title={`${k.label} → ${k.code || t("未识别", "unmatched")}`}
                       style={{
                         position: "absolute",
                         left: `${leftPct}%`,
@@ -327,7 +336,7 @@ export function KleImportModal({
                           className="max-w-full truncate text-[9px]"
                           style={{ color: "var(--qp-text-muted)" }}
                         >
-                          {k.d ? "装饰" : k.code || "未识别"}
+                          {k.d ? t("装饰", "decal") : k.code || t("未识别", "unmatched")}
                         </span>
                       </span>
                     </button>
@@ -339,7 +348,7 @@ export function KleImportModal({
             {selectedKey ? (
               <div className="qp-subpanel-inset flex flex-wrap items-end gap-2.5 p-3">
                 <div className="min-w-[140px] flex-1">
-                  <label className="qp-label mb-1 block">键帽显示名</label>
+                  <label className="qp-label mb-1 block">{t("键帽显示名", "Keycap label")}</label>
                   <QuietInput
                     value={selectedKey.keyDef.label}
                     onChange={(e) =>
@@ -353,7 +362,7 @@ export function KleImportModal({
                   </label>
                   <QuietInput
                     value={selectedKey.keyDef.code}
-                    placeholder="如 KeyA / Enter / F13"
+                    placeholder={t("如 KeyA / Enter / F13", "e.g. KeyA / Enter / F13")}
                     disabled={Boolean(selectedKey.keyDef.d)}
                     onChange={(e) =>
                       updateKeyAt(selectedKey.index, { code: e.target.value })
@@ -367,18 +376,20 @@ export function KleImportModal({
                   onClick={() => setRecordingPhysical((prev) => !prev)}
                 >
                   <Keyboard size={13} aria-hidden="true" />
-                  {recordingPhysical ? "请按实体键（Esc 取消）" : "按实体键录入"}
+                  {recordingPhysical
+                    ? t("请按实体键（Esc 取消）", "Press a key (Esc to cancel)")
+                    : t("按实体键录入", "Record physical key")}
                 </QuietButton>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
-                  <input
-                    type="checkbox"
+                <div className="flex items-center gap-2 pb-1">
+                  <QuietSwitch
                     checked={Boolean(selectedKey.keyDef.d)}
-                    onChange={(e) =>
-                      updateKeyAt(selectedKey.index, { d: e.target.checked })
+                    label={t("装饰键", "Decal key")}
+                    onChange={(next) =>
+                      updateKeyAt(selectedKey.index, { d: next })
                     }
                   />
-                  <span>装饰键</span>
-                </label>
+                  <span className="text-xs">{t("装饰键", "Decal key")}</span>
+                </div>
               </div>
             ) : null}
           </>
@@ -386,21 +397,23 @@ export function KleImportModal({
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           {showApplyCheckbox ? (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
-              <input
-                type="checkbox"
+            <div className="flex items-center gap-2">
+              <QuietSwitch
                 checked={applyToCurrent}
-                onChange={(e) => setApplyToCurrent(e.target.checked)}
+                label={t("保存后立即切换当前软件使用此配列", "Apply layout to current app after saving")}
+                onChange={setApplyToCurrent}
               />
-              <span>保存后立即切换当前软件使用此配列</span>
-            </label>
+              <span className="text-xs">
+                {t("保存后立即切换当前软件使用此配列", "Apply layout to current app after saving")}
+              </span>
+            </div>
           ) : (
             <span />
           )}
 
           <div className="flex items-center gap-2">
             <QuietButton size="sm" variant="ghost" disabled={busy} onClick={onClose}>
-              取消
+              {t("取消", "Cancel")}
             </QuietButton>
             <QuietButton
               size="sm"
@@ -411,7 +424,9 @@ export function KleImportModal({
                 void onSaveLayout(draft.layout, applyToCurrent);
               }}
             >
-              {hasBlockingIssues ? "请先修正未识别或重复键" : "保存配列"}
+              {hasBlockingIssues
+                ? t("请先修正未识别或重复键", "Fix unmatched or duplicate keys first")
+                : t("保存配列", "Save layout")}
             </QuietButton>
           </div>
         </div>

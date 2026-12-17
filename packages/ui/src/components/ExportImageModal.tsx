@@ -1,10 +1,16 @@
 import { useState } from "react";
 import { Copy, Download, FileCode, X } from "lucide-react";
-import { QuietButton, QuietSegmented } from "../shared/index.js";
+import {
+  QuietButton,
+  QuietSegmented,
+  QuietSettingRow,
+  QuietSwitch,
+} from "../shared/index.js";
 import type {
   ExportImageScale,
   ExportImageTheme,
 } from "../utils/deviceSettings.js";
+import { pickText, useLocale } from "../i18n/index.js";
 
 export type ExportLayerScope = "all-bound" | "current-only";
 
@@ -39,6 +45,8 @@ export function ExportImageModal({
   onExportSvg,
   onClose,
 }: ExportImageModalProps) {
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
   const [scale, setScale] = useState<ExportImageScale>(initialScale);
   const [theme, setTheme] = useState<ExportImageTheme>(initialTheme);
   const [scope, setScope] = useState<ExportLayerScope>("all-bound");
@@ -66,87 +74,95 @@ export function ExportImageModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="复制与导出图片"
+        aria-label={t("复制与导出图片", "Copy & export image")}
         className="qp-panel flex w-full max-w-md flex-col gap-4 p-5"
         style={{ boxShadow: "var(--qp-shadow-overlay)" }}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="qp-section-title m-0">复制与导出图片</h2>
+            <h2 className="qp-section-title m-0">{t("复制与导出图片", "Copy & export image")}</h2>
             <p className="qp-caption mt-1 mb-0">
-              直接由快捷键数据生成纯净矢量图（{appName}），不包含按钮与搜索栏。
+              {t("直接由快捷键数据生成纯净矢量图（", "Generate a clean vector image from shortcut data (")}
+              {appName}
+              {t("），不包含按钮与搜索栏。", "), without buttons or search bars.")}
             </p>
           </div>
           <button
             type="button"
-            aria-label="关闭弹窗"
+            aria-label={t("关闭弹窗", "Close dialog")}
             disabled={busy}
             onClick={onClose}
             className="qp-btn qp-btn-ghost qp-btn-sm px-1.5"
           >
-            <X size={15} />
+            <X size={15} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-medium">导出倍率（PNG）</span>
-            <QuietSegmented<string>
-              ariaLabel="导出倍率"
-              value={String(scale)}
-              onChange={(v) => setScale(Number(v) as ExportImageScale)}
-              options={[
-                { value: "1", label: "1x" },
-                { value: "2", label: "2x" },
-                { value: "3", label: "3x" },
-              ]}
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-medium">图片背景</span>
-            <QuietSegmented<ExportImageTheme>
-              ariaLabel="图片背景"
-              value={theme}
-              onChange={setTheme}
-              options={[
-                { value: "light", label: "浅色" },
-                { value: "dark", label: "深色" },
-              ]}
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-medium">包含修饰键层</span>
-            <QuietSegmented<ExportLayerScope>
-              ariaLabel="导出范围"
-              value={scope}
-              onChange={setScope}
-              options={[
-                { value: "all-bound", label: "全部有绑定层" },
-                { value: "current-only", label: `仅 ${currentLayerLabel}` },
-              ]}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
-            <label className="inline-flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
+        <div className="flex flex-col gap-1">
+          <QuietSettingRow
+            title={t("导出倍率（PNG）", "Export scale (PNG)")}
+            control={
+              <QuietSegmented<string>
+                ariaLabel={t("导出倍率", "Export scale")}
+                value={String(scale)}
+                onChange={(v) => setScale(Number(v) as ExportImageScale)}
+                options={[
+                  { value: "1", label: "1x" },
+                  { value: "2", label: "2x" },
+                  { value: "3", label: "3x" },
+                ]}
+              />
+            }
+          />
+          <QuietSettingRow
+            title={t("图片背景", "Image background")}
+            control={
+              <QuietSegmented<ExportImageTheme>
+                ariaLabel={t("图片背景", "Image background")}
+                value={theme}
+                onChange={setTheme}
+                options={[
+                  { value: "light", label: t("浅色", "Light") },
+                  { value: "dark", label: t("深色", "Dark") },
+                ]}
+              />
+            }
+          />
+          <QuietSettingRow
+            title={t("包含修饰键层", "Include modifier layers")}
+            control={
+              <QuietSegmented<ExportLayerScope>
+                ariaLabel={t("导出范围", "Export scope")}
+                value={scope}
+                onChange={setScope}
+                options={[
+                  { value: "all-bound", label: t("全部有绑定层", "All bound layers") },
+                  { value: "current-only", label: `${t("仅", "Only")} ${currentLayerLabel}` },
+                ]}
+              />
+            }
+          />
+          <QuietSettingRow
+            title={t("包含快捷键列表", "Include shortcut list")}
+            control={
+              <QuietSwitch
                 checked={includeList}
-                onChange={(e) => setIncludeList(e.target.checked)}
+                label={t("包含键盘下方快捷键列表", "Include shortcut list below keyboard")}
+                onChange={setIncludeList}
               />
-              <span>包含键盘下方快捷键列表</span>
-            </label>
-            <label className="inline-flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
+            }
+          />
+          <QuietSettingRow
+            title={t("紧凑键盘", "Compact keyboard")}
+            description={t("隐藏空区块", "Hide unused key zones")}
+            control={
+              <QuietSwitch
                 checked={compactMode}
-                onChange={(e) => setCompactMode(e.target.checked)}
+                label={t("紧凑键盘（隐藏空区块）", "Compact keyboard (hide unused zones)")}
+                onChange={setCompactMode}
               />
-              <span>紧凑键盘（隐藏空区块）</span>
-            </label>
-          </div>
+            }
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -157,7 +173,7 @@ export function ExportImageModal({
             onClick={() => onExportSvg(params)}
           >
             <FileCode size={13} aria-hidden="true" />
-            导出 SVG
+            {t("导出 SVG", "Export SVG")}
           </QuietButton>
           <QuietButton
             size="sm"
@@ -166,7 +182,7 @@ export function ExportImageModal({
             onClick={() => onExportPng(params)}
           >
             <Download size={13} aria-hidden="true" />
-            导出 PNG
+            {t("导出 PNG", "Export PNG")}
           </QuietButton>
           <QuietButton
             size="sm"
@@ -175,7 +191,7 @@ export function ExportImageModal({
             onClick={() => onCopyPng(params)}
           >
             <Copy size={13} aria-hidden="true" />
-            复制图片
+            {t("复制图片", "Copy image")}
           </QuietButton>
         </div>
       </div>

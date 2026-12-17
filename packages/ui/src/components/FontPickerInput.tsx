@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { QuietInput } from "../shared/index.js";
+import { pickText, useLocale } from "../i18n/index.js";
 
 export interface FontPickerInputProps {
   readonly ariaLabel: string;
@@ -21,6 +22,8 @@ export function FontPickerInput({
   placeholder,
   onChange,
 }: FontPickerInputProps) {
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -70,7 +73,7 @@ export function FontPickerInput({
           {value ? (
             <button
               type="button"
-              aria-label={`清空${ariaLabel}`}
+              aria-label={t(`清空${ariaLabel}`, `Clear ${ariaLabel}`)}
               onClick={() => onChange("")}
               className="qp-btn qp-btn-ghost h-5 w-5 p-0"
             >
@@ -80,7 +83,7 @@ export function FontPickerInput({
           {fonts.length > 0 ? (
             <button
               type="button"
-              aria-label={`展开${ariaLabel}列表`}
+              aria-label={t(`展开${ariaLabel}列表`, `Expand ${ariaLabel} list`)}
               aria-expanded={open}
               onClick={() => setOpen((prev) => !prev)}
               className="qp-btn qp-btn-ghost h-5 w-5 p-0"
@@ -94,7 +97,7 @@ export function FontPickerInput({
       {open && fonts.length > 0 ? (
         <div
           role="listbox"
-          aria-label={`${ariaLabel}候选列表`}
+          aria-label={t(`${ariaLabel}候选列表`, `${ariaLabel} candidates`)}
           className="qp-select-menu top-full right-0 left-0 z-40 mt-1 max-h-56 overflow-y-auto"
         >
           <button
@@ -107,11 +110,11 @@ export function FontPickerInput({
             }}
             className="qp-select-option text-xs"
           >
-            默认字体（自动回退）
+            {t("默认字体（自动回退）", "Default font (auto fallback)")}
           </button>
           {filtered.length === 0 ? (
             <div className="qp-caption px-2.5 py-2">
-              无匹配系统字体，可直接回车保留手动输入
+              {t("无匹配系统字体，可直接回车保留手动输入", "No matching system font; press Enter to keep manual input")}
             </div>
           ) : (
             filtered.map((font) => (
