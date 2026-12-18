@@ -15,7 +15,7 @@ export const OFFICIAL_DOWNLOAD_BASE_URL =
 export const DESKTOP_INSTALLER = {
   version: "0.2.7",
   windowsFileName: "MameKeyNote_0.2.7_x64-setup.exe",
-  sha256: "8cab64437b1eea04a1e1f7b691d2d2481801ae60dcebeda529bc692d1799a345",
+  sha256: "37e019c8a31c7f9aa33335f1766b6540140b3d352589cf9ebe2105bee5f34ba7",
 } as const;
 
 /** 拼接官网安装包下载地址。 */
@@ -87,6 +87,7 @@ export interface UpdateInstaller {
    */
   install(input: {
     readonly url: string;
+    readonly fallbackUrl?: string;
     readonly sha256: string;
     readonly fileName: string;
     onProgress?: (progress: UpdateInstallProgress) => void;

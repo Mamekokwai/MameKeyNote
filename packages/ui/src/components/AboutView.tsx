@@ -111,13 +111,23 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
   };
 
   const handleInstallUpdate = async () => {
-    if (!installer || !result?.downloadUrl || !result.sha256 || installing) return;
+    if (!installer || !result?.downloadUrl || installing) return;
+    if (!result.sha256) {
+      setInstallError(
+        t(
+          "当前发布版本缺少校验信息，暂无法自动安装。",
+          "Missing checksum for this release; automatic install is unavailable.",
+        ),
+      );
+      return;
+    }
     setInstalling(true);
     setInstallError(null);
-    setInstallProgress(null);
+    setInstallProgress({ phase: "downloading", downloaded: 0, total: 0, percent: 0 });
     try {
       await installer.install({
         url: result.downloadUrl,
+        fallbackUrl: result.fallbackUrl,
         sha256: result.sha256,
         fileName: result.installerFileName ?? DESKTOP_INSTALLER.windowsFileName,
         onProgress: setInstallProgress,
@@ -202,7 +212,7 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
                     {t("：", ": ")}v{APP_VERSION}
                   </span>
                   <span className="qp-caption">
-                    {t("从 GitHub Releases 下载安装包。", "Download the installer from GitHub Releases.")}
+                    {t("自动下载校验并静默安装新版本。", "Downloads, verifies, and installs updates silently.")}
                   </span>
                 </div>
                 <QuietSegmented<UpdateChannel>

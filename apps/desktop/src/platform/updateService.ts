@@ -31,7 +31,7 @@ function normalizePhase(raw: string): UpdateInstallPhase {
  * Rust 侧负责下载、SHA256 校验与 Windows 静默安装，本层只发起命令并转发进度。
  */
 export const desktopUpdateInstaller: UpdateInstaller = {
-  async install({ url, sha256, fileName, onProgress }) {
+  async install({ url, fallbackUrl, sha256, fileName, onProgress }) {
     if (!isTauriRuntime()) {
       throw new Error("应用内安装仅在桌面端可用，请在浏览器中手动下载。");
     }
@@ -50,10 +50,12 @@ export const desktopUpdateInstaller: UpdateInstaller = {
     );
 
     try {
+      // Tauri v2 命令参数默认 camelCase，必须与 Rust 端 file_name / fallback_url 对应。
       await invoke<void>("download_and_install_update", {
         url,
+        fallbackUrl: fallbackUrl ?? null,
         sha256,
-        file_name: fileName,
+        fileName,
       });
     } finally {
       unlisten();

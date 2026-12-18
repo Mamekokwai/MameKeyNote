@@ -114,10 +114,39 @@ fn install_silent(
     }
 }
 
+async fn fetch_installer_response(
+    client: &reqwest::Client,
+    url: &str,
+    fallback_url: Option<&str>,
+) -> Result<reqwest::Response, String> {
+    let mut candidates = vec![url];
+    if let Some(fb) = fallback_url {
+        let trimmed = fb.trim();
+        if !trimmed.is_empty() && trimmed != url {
+            candidates.push(trimmed);
+        }
+    }
+
+    let mut last_err = String::new();
+    for candidate in candidates {
+        match client.get(candidate).send().await {
+            Ok(resp) if resp.status().is_success() => return Ok(resp),
+            Ok(resp) => {
+                last_err = format!("下载失败，服务器返回 {}", resp.status());
+            }
+            Err(e) => {
+                last_err = format!("下载安装包失败：{e}");
+            }
+        }
+    }
+    Err(last_err)
+}
+
 #[tauri::command]
 pub async fn download_and_install_update(
     app: AppHandle,
     url: String,
+    fallback_url: Option<String>,
     sha256: String,
     file_name: String,
 ) -> Result<(), String> {
@@ -130,14 +159,8 @@ pub async fn download_and_install_update(
         .build()
         .map_err(|e| format!("初始化下载客户端失败：{e}"))?;
 
-    let response = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("下载安装包失败：{e}"))?;
-    if !response.status().is_success() {
-        return Err(format!("下载失败，服务器返回 {}", response.status()));
-    }
+    let response =
+        fetch_installer_response(&client, &url, fallback_url.as_deref()).await?;
 
     let total = response.content_length().unwrap_or(0);
     if total > MAX_INSTALLER_BYTES {
