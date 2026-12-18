@@ -1,13 +1,18 @@
-const ILLEGAL_FILENAME_CHARS = /[<>:"/\\|?*\u0000-\u001f]/g;
+const ILLEGAL_FILENAME_CHARS = /[<>:"/\\|?*]/g;
 const WINDOWS_RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const MAX_FILENAME_LENGTH = 100;
+
+function replaceControlChars(input: string): string {
+  return Array.from(input, (ch) => (ch.charCodeAt(0) <= 0x1f ? "_" : ch)).join(
+    "",
+  );
+}
 
 /**
  * 将软件名转换为跨平台安全的文件名（不含 .json 扩展名），支持中文与 Unicode 字符。
  */
 export function sanitizeAppFileName(rawName: string): string {
-  let sanitized = rawName
-    .trim()
+  let sanitized = replaceControlChars(rawName.trim())
     .replace(ILLEGAL_FILENAME_CHARS, "_")
     .replace(/\s+/g, " ")
     .replace(/_+/g, "_")

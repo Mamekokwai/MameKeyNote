@@ -488,7 +488,7 @@ export function parseKleJson(
   let startIndex = 0;
 
   // 第一项若为元数据对象（如 { name: "...", author: "..." }）
-  const first = parsed[0];
+  const first: unknown = parsed[0];
   if (first && typeof first === "object" && !Array.isArray(first)) {
     const meta = first as Record<string, unknown>;
     if (typeof meta["name"] === "string" && meta["name"].trim().length > 0) {
@@ -507,7 +507,7 @@ export function parseKleJson(
   const rawEntries: Array<{ keyDef: KeyDef; rawLegend: string }> = [];
 
   for (let rowIdx = startIndex; rowIdx < parsed.length; rowIdx += 1) {
-    const row = parsed[rowIdx];
+    const row: unknown = parsed[rowIdx];
     if (!Array.isArray(row)) {
       throw new KleParseError(`KLE 第 ${rowIdx + 1} 项不是有效的按键行数组`);
     }
@@ -712,7 +712,7 @@ export function parseCustomLayoutJson(raw: string): KeyboardLayout {
     const mod =
       typeof k["modifier"] === "string" &&
       (MODIFIER_ORDER as readonly string[]).includes(k["modifier"])
-        ? (k["modifier"] as Modifier)
+        ? k["modifier"]
         : inferModifierFromCode(k["code"]);
 
     return {

@@ -146,7 +146,8 @@ export function formatModifierLabel(
     const found = layout.keys.find((k) => k.code === mod);
     if (found?.label) return found.label;
   }
-  if (FRIENDLY_MOD_LABELS[mod]) return FRIENDLY_MOD_LABELS[mod]!;
+  const friendly = FRIENDLY_MOD_LABELS[mod];
+  if (friendly) return friendly;
   if (mod.startsWith("Key") && mod.length === 4) return mod.slice(3);
   if (mod.startsWith("Digit") && mod.length === 6) return mod.slice(5);
   return mod;
