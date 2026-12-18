@@ -5,6 +5,7 @@ export default defineConfig({
     include: [
       "packages/core/tests/**/*.test.ts",
       "packages/ui/tests/**/*.test.tsx",
+      "scripts/__tests__/**/*.test.ts",
     ],
     environmentOptions: {
       jsdom: {
