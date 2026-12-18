@@ -111,7 +111,7 @@ export function QuietSelect<T extends string = string>({
     };
     window.addEventListener("mousedown", onPointerDown);
     return () => window.removeEventListener("mousedown", onPointerDown);
-  }, [open, searchable]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, searchable]); // eslint-disable-line react-hooks/exhaustive-deps -- 仅在展开或切换可搜索态时绑定外部点击关闭与聚焦
 
   // 过滤结果变化时把高亮夹在合法范围内。
   useEffect(() => {

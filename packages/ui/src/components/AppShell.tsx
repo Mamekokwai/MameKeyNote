@@ -1053,8 +1053,7 @@ export function AppShell({
             ? t("ANSI 87 键 (TKL)", "ANSI 87-Key (TKL)")
             : item.name,
       })),
-    // t 由 resolvedLocale 决定，显式依赖 locale 避免闭包缓存旧文案。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- t 由 resolvedLocale 决定，显式依赖 locale 避免闭包缓存旧文案
     [availableLayouts, resolvedLocale],
   );
 

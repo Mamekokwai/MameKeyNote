@@ -36,10 +36,9 @@ export function QuietMenu({
     return firstEnabled >= 0 ? firstEnabled : 0;
   });
 
-  // 仅在挂载时聚焦一次；父组件传内联 items 时不要因重渲染抢焦点/重置高亮。
   useEffect(() => {
     rootRef.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅在挂载时聚焦一次，避免父组件传内联 items 重渲染抢焦点
   }, []);
 
   const move = (delta: number) => {
