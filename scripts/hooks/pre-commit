@@ -1,0 +1,29 @@
+#!/usr/bin/env sh
+set -e
+
+unstaged=$(git -c core.quotepath=false diff --name-only -- \
+    "config/ssot.yaml" \
+    "config/ssot.schema.json" \
+    "scripts/sync-ssot.mjs" \
+    "scripts/check-obsidian-release.mjs" \
+    "packages/core/src/generated/appMeta.ts" \
+    "apps/desktop/src-tauri/src/generated_meta.rs" \
+    "package.json" \
+    "apps/desktop/package.json" \
+    "apps/obsidian/package.json" \
+    "apps/web/package.json" \
+    "packages/core/package.json" \
+    "packages/ui/package.json" \
+    "manifest.json" \
+    "apps/obsidian/manifest.json" \
+    "versions.json" \
+    "apps/desktop/src-tauri/tauri.conf.json" \
+    "apps/desktop/src-tauri/Cargo.toml")
+
+if [ -n "$unstaged" ]; then
+    printf >&2 "[门禁拦截] 以下 SSOT 门禁覆盖文件存在未暂存改动（暂存区与工作区不一致），请先 git add 或还原后再提交：\n"
+    printf >&2 "%s\n" "$unstaged" | sed 's/^/  - /' >&2
+    exit 1
+fi
+
+exec pnpm run check:all

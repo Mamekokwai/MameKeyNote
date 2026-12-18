@@ -62,4 +62,10 @@
    - 多列网格卡片子项必须声明 `min-w-0` 并配合 `truncate`，防止长文本撑破布局。
 6. **WebView2 拖拽规范**：凡涉及列表/卡片/元素拖拽排序，一律使用 Pointer Events（`onPointerDown/Move/Up`），禁止依赖 HTML5 Drag & Drop。
 7. **文本编码与卫生**：严禁在仓库中生成 `*.bak` 或临时脚本；所有文档、源码与配置文件统一使用 **UTF-8（无 BOM）** 与 LF 换行保存。
-8. **质量门禁**：提交前运行 `pnpm run check:all`（串行执行类型检查、架构边界扫描、Quiet Pro 样式债扫描与全量单元测试）。
+8. **单一事实源（SSOT）铁律**：
+   - 版本号、Obsidian 清单元数据、品牌与下载/赞助链接的唯一权威源为 `config/ssot.yaml`（契约：`config/ssot.schema.json`）；改元数据只改该文件，再运行 `pnpm run sync:ssot` 同步派生产物。
+   - **严禁手改生成产物**：`packages/core/src/generated/appMeta.ts`、`apps/desktop/src-tauri/src/generated_meta.rs` 及同步的各端 `version` / `manifest.json` 均由生成器维护。
+   - 叙述类文档只写流程与理由，不重复抄写版本号或地址表，直接指向 `config/ssot.yaml`。
+9. **质量门禁与提交钩子**：
+   - 提交前必须运行 `pnpm run check:all`（串行执行 SSOT 漂移校验、Obsidian 审核检查、类型检查、架构边界扫描、Quiet Pro 样式债扫描与全量单元测试）；发版前另跑 `pnpm run check:ssot:release`。
+   - 安装本地提交钩子：`cp scripts/hooks/pre-commit .git/hooks/pre-commit`（拦截 SSOT 覆盖文件未暂存改动并运行 `pnpm run check:all`）。
