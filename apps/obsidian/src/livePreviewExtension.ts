@@ -144,20 +144,19 @@ class MameHotkeyLiveWidget extends WidgetType {
   }
 
   override toDOM(view: EditorView): HTMLElement {
-    const host = document.createElement("div");
-    host.className = "mkn-live-widget-host";
-
-    const bodyEl = document.createElement("div");
-    bodyEl.className = "mkn-live-widget-body";
-    host.appendChild(bodyEl);
+    const host = createDiv({ cls: "mkn-live-widget-host" });
+    const bodyEl = host.createDiv({ cls: "mkn-live-widget-body" });
 
     // 仅鼠标悬停在面板内部时于右上角显现 `</>` 源码编辑按钮
-    const editBtn = document.createElement("button");
-    editBtn.type = "button";
-    editBtn.className = "mkn-live-source-btn";
-    editBtn.setAttribute("aria-label", "编辑代码块源码");
-    editBtn.setAttribute("title", "编辑代码块源码");
-    editBtn.textContent = "</>";
+    const editBtn = host.createEl("button", {
+      cls: "mkn-live-source-btn",
+      text: "</>",
+      attr: {
+        type: "button",
+        "aria-label": "编辑代码块源码",
+        title: "编辑代码块源码",
+      },
+    });
     editBtn.addEventListener("mousedown", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -171,7 +170,6 @@ class MameHotkeyLiveWidget extends WidgetType {
       });
       view.focus();
     });
-    host.appendChild(editBtn);
 
     this.root = createRoot(bodyEl);
     this.root.render(renderMameHotkeyTree(this.app, this.body));
