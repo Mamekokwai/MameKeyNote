@@ -226,7 +226,6 @@ export function renderDeviceSettingsPanel(
         slider
           .setLimits(MIN_LIST_COLUMNS, MAX_LIST_COLUMNS, 1)
           .setValue(clampListColumns(settings.listColumns))
-          .setDynamicTooltip()
           .onChange((val) => {
             updateObsidianDeviceSettings(app, {
               listColumns: clampListColumns(val),

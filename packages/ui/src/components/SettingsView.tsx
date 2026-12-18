@@ -250,7 +250,7 @@ export function SettingsView({
             checked={Boolean(deviceSettings[key])}
             label={title}
             onChange={(next) =>
-              onChangeDeviceSettings({ [key]: next } as Partial<DeviceSettings>)
+              onChangeDeviceSettings({ [key]: next })
             }
           />
         }

@@ -62,7 +62,7 @@ export function applyThemePreferences(
   for (const [key, value] of Object.entries(GEOMETRY_TOKENS)) {
     root.style.setProperty(key, value);
   }
-  for (const [key, value] of Object.entries(colorTokens)) {
-    root.style.setProperty(key, value);
+  for (const key of Object.keys(colorTokens) as Array<keyof typeof colorTokens>) {
+    root.style.setProperty(key, colorTokens[key]);
   }
 }

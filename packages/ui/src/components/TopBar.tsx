@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type Ref } from "react";
+import { useEffect, useRef, useState, type Ref, type SyntheticEvent } from "react";
 import {
   ChevronDown,
   Copy,
@@ -118,7 +118,7 @@ export function TopBar({
   const appOptions = apps.map((appFile) => ({ value: appFile, label: appFile }));
   const hasQuery = searchQuery.trim().length > 0;
 
-  async function handleCreateSubmit(event: FormEvent) {
+  async function handleCreateSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     setCreateError(null);
     setIsSubmitting(true);
@@ -135,7 +135,7 @@ export function TopBar({
     }
   }
 
-  async function handleRenameSubmit(event: FormEvent) {
+  async function handleRenameSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!renamingFile || !onRenameApp) return;
     setRenameError(null);
@@ -370,7 +370,7 @@ export function TopBar({
       {/* Inline New App Creation Form */}
       {isCreating ? (
         <form
-          onSubmit={handleCreateSubmit}
+          onSubmit={(e) => void handleCreateSubmit(e)}
           className="qp-panel flex flex-wrap items-end gap-2 p-2.5"
         >
           <QuietInput
@@ -402,7 +402,7 @@ export function TopBar({
       {/* Inline Rename App Form */}
       {renamingFile ? (
         <form
-          onSubmit={handleRenameSubmit}
+          onSubmit={(e) => void handleRenameSubmit(e)}
           className="qp-panel flex flex-wrap items-end gap-2 p-2.5"
         >
           <QuietInput

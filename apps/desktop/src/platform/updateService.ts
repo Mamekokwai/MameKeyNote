@@ -3,7 +3,6 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   UpdateInstaller,
   UpdateInstallPhase,
-  UpdateInstallProgress,
 } from "@mamekeynote/ui";
 import { isTauriRuntime } from "./tauriStorage.js";
 

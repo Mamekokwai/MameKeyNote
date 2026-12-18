@@ -269,7 +269,7 @@ export function AppShell({
   }, [refreshCustomLayouts, dataDir]);
 
   const pendingSaveRef = useRef<PendingSave | null>(null);
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const debounceTimerRef = useRef<number | null>(null);
   const inFlightSaveRef = useRef<Promise<boolean> | null>(null);
   const isCorruptedRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -289,7 +289,7 @@ export function AppShell({
 
   const clearDebounceTimer = useCallback(() => {
     if (debounceTimerRef.current !== null) {
-      clearTimeout(debounceTimerRef.current);
+      window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
   }, []);
@@ -377,7 +377,7 @@ export function AppShell({
       setConflictMessage(null);
 
       clearDebounceTimer();
-      debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = window.setTimeout(() => {
         debounceTimerRef.current = null;
         void flushPendingSave();
       }, autoSaveDelayMs);
@@ -488,7 +488,6 @@ export function AppShell({
       if (pendingSaveRef.current) {
         void flushPendingSave();
         event.preventDefault();
-        event.returnValue = "";
       }
     }
     window.addEventListener("beforeunload", handleBeforeUnload);
@@ -1275,9 +1274,9 @@ export function AppShell({
                 searchDisabled={isInteractionDisabled}
                 searchInputRef={searchInputRef}
                 isCreating={isCreatingApp}
-                canRenameApp={Boolean(storage.rename)}
+                canRenameApp={typeof storage.rename === "function"}
                 canDuplicateApp={true}
-                canDeleteApp={Boolean(storage.remove)}
+                canDeleteApp={typeof storage.remove === "function"}
                 canCopyCodeBlock={Boolean(keymap)}
                 onToggleCreating={setIsCreatingApp}
                 onSelectApp={(name) => void handleSelectApp(name)}
@@ -1519,8 +1518,8 @@ export function AppShell({
               onChangeVariant={handleChangeVariant}
               onChangeScheme={handleChangeScheme}
               dataDir={dataDir}
-              canChooseDataDir={Boolean(storage.chooseDataDir)}
-              canResetDataDir={Boolean(storage.resetDataDir)}
+              canChooseDataDir={typeof storage.chooseDataDir === "function"}
+              canResetDataDir={typeof storage.resetDataDir === "function"}
               onChooseDataDir={() => void handleChooseDataDir()}
               onResetDataDir={() => void handleResetDataDir()}
               deviceSettings={deviceSettings}

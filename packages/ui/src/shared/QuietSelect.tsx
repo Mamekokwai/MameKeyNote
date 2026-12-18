@@ -154,8 +154,9 @@ export function QuietSelect<T extends string = string>({
       setHighlight(next);
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      if (open && filteredOptions[highlight]) {
-        onChange(filteredOptions[highlight]!.value);
+      const active = filteredOptions[highlight];
+      if (open && active) {
+        onChange(active.value);
         closeMenu();
       } else {
         toggleOpen();

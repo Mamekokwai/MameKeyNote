@@ -414,8 +414,8 @@ export function StackedKeymapView({
     }
   };
 
-  const embedFontVars = useMemo(() => {
-    const vars: Record<string, string> = {};
+  const embedFontVars = useMemo((): CSSProperties => {
+    const vars: CSSProperties & Record<string, string> = {};
     if (keyLabelFont?.family) {
       vars["--mkn-font-key-label"] = keyLabelFont.family;
     }
@@ -434,7 +434,7 @@ export function StackedKeymapView({
     if (listFont?.sizePx) {
       vars["--mkn-size-list"] = `${listFont.sizePx}px`;
     }
-    return vars as CSSProperties;
+    return vars;
   }, [keyActionFont, keyLabelFont, listFont]);
 
   return (

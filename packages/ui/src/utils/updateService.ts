@@ -230,7 +230,7 @@ export async function checkForAppUpdate(
   }
 
   const controller = new AbortController();
-  const timer = globalThis.setTimeout(() => controller.abort(), 7000);
+  const timer = window.setTimeout(() => controller.abort(), 7000);
   try {
     const endpoint =
       config.channel === "beta"
@@ -306,6 +306,6 @@ export async function checkForAppUpdate(
       message: `检查更新失败：${detail}`,
     };
   } finally {
-    globalThis.clearTimeout(timer);
+    window.clearTimeout(timer);
   }
 }
