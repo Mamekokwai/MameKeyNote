@@ -5,7 +5,6 @@ import {
   Download,
   ExternalLink,
   FileJson,
-  Github,
   Globe,
   HeartHandshake,
   Image as ImageIcon,
@@ -39,6 +38,7 @@ import {
 import {
   APP_VERSION,
   DESKTOP_INSTALLER,
+  GitHubIcon,
   KeyBindingPopover,
   officialDownloadUrl,
   pickText,
@@ -320,7 +320,7 @@ export function LandingPage({
               rel="noreferrer"
               className="qp-btn qp-btn-ghost qp-btn-md no-underline"
             >
-              <Github size={14} aria-hidden="true" />
+              <GitHubIcon size={14} />
               <span>GitHub</span>
             </a>
           </div>
@@ -518,7 +518,7 @@ export function LandingPage({
                     rel="noreferrer"
                     className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
                   >
-                    <Github size={13} aria-hidden="true" />
+                    <GitHubIcon size={13} />
                     <span>{t("GitHub 备用", "GitHub mirror")}</span>
                   </a>
                   <a

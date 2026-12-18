@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
-  Github,
   HeartHandshake,
   MessageSquare,
   RefreshCw,
@@ -11,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  GitHubIcon,
   QuietBadge,
   QuietButton,
   QuietInput,
@@ -174,7 +174,7 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <a href={PROJECT_REPOSITORY_URL} target="_blank" rel="noreferrer" className="qp-btn qp-btn-secondary qp-btn-sm no-underline">
-                  <Github size={13} aria-hidden="true" />
+                  <GitHubIcon size={13} />
                   <span>GitHub</span>
                 </a>
                 <a href={PROJECT_ISSUES_URL} target="_blank" rel="noreferrer" className="qp-btn qp-btn-secondary qp-btn-sm no-underline">
