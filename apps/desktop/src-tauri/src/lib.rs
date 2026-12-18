@@ -1,3 +1,4 @@
+mod generated_meta;
 mod updater;
 
 use serde::{Deserialize, Serialize};

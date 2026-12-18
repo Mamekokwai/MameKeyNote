@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MameKeyNote SSOT Metadata Schema",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "version",
+    "minAppVersion",
+    "brand",
+    "obsidian",
+    "repository",
+    "website",
+    "support",
+    "desktopInstaller"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "minAppVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "brand": {
+      "type": "object",
+      "required": ["name", "subtitle"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "subtitle": { "type": "string", "minLength": 1 }
+      }
+    },
+    "obsidian": {
+      "type": "object",
+      "required": ["id", "name", "description", "communityUrl", "isDesktopOnly"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 },
+        "communityUrl": { "type": "string", "pattern": "^https://" },
+        "isDesktopOnly": { "type": "boolean" }
+      }
+    },
+    "repository": {
+      "type": "object",
+      "required": ["owner", "repo", "authorUrl", "url", "issuesUrl", "userAgentPrefix"],
+      "additionalProperties": false,
+      "properties": {
+        "owner": { "type": "string", "minLength": 1 },
+        "repo": { "type": "string", "minLength": 1 },
+        "authorUrl": { "type": "string", "pattern": "^https://" },
+        "url": { "type": "string", "pattern": "^https://" },
+        "issuesUrl": { "type": "string", "pattern": "^https://" },
+        "userAgentPrefix": { "type": "string", "minLength": 1 }
+      }
+    },
+    "website": {
+      "type": "object",
+      "required": ["domain", "url", "officialDownloadBaseUrl"],
+      "additionalProperties": false,
+      "properties": {
+        "domain": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "pattern": "^https://" },
+        "officialDownloadBaseUrl": { "type": "string", "pattern": "^https://" }
+      }
+    },
+    "support": {
+      "type": "object",
+      "required": ["kofiUrl", "fundingUrl"],
+      "additionalProperties": false,
+      "properties": {
+        "kofiUrl": { "type": "string", "pattern": "^https://" },
+        "fundingUrl": { "type": "string", "pattern": "^https://" }
+      }
+    },
+    "desktopInstaller": {
+      "type": "object",
+      "required": ["filePattern", "version", "windowsFileName", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "filePattern": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+        "windowsFileName": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^(|[0-9a-fA-F]{64})$" }
+      }
+    }
+  }
+}

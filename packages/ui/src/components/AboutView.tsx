@@ -19,6 +19,11 @@ import {
 } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
 import {
+  KOFI_SUPPORT_URL,
+  PROJECT_ISSUES_URL,
+  PROJECT_REPOSITORY_URL,
+} from "@mamekeynote/core";
+import {
   APP_BRAND_NAME,
   APP_SUBTITLE,
   APP_VERSION,
@@ -33,10 +38,6 @@ import {
   type UpdateInstaller,
 } from "../utils/updateService.js";
 
-const PROJECT_REPOSITORY_URL = "https://github.com/Mamekokwai/MameKeyNote";
-const PROJECT_ISSUES_URL =
-  "https://github.com/Mamekokwai/MameKeyNote/issues/new/choose";
-const KOFI_SUPPORT_URL = "https://ko-fi.com/nywerya";
 const WECHAT_REWARD_IMAGE_URL = "/wechat-reward.png";
 const WECHAT_REWARD_MARK_URL = "/wechat-mark.png";
 const KOFI_MARK_URL = "/kofi-mark.avif";

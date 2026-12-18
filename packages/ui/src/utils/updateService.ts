@@ -1,22 +1,21 @@
+import {
+  APP_BRAND_NAME,
+  APP_SUBTITLE,
+  APP_VERSION,
+  DESKTOP_INSTALLER,
+  OFFICIAL_DOWNLOAD_BASE_URL,
+  PROJECT_REPO_SLUG,
+} from "@mamekeynote/core";
+
+export {
+  APP_BRAND_NAME,
+  APP_SUBTITLE,
+  APP_VERSION,
+  DESKTOP_INSTALLER,
+  OFFICIAL_DOWNLOAD_BASE_URL,
+};
+
 const UPDATE_CONFIG_KEY = "mamekeynote.update_config.v1";
-
-export const APP_VERSION = "0.2.7";
-export const APP_BRAND_NAME = "MameKeyNote";
-export const APP_SUBTITLE = "快捷键可视化记录工具";
-
-/** 官网稳定下载地址前缀：独立于 releases 部署目录，不随站点发布切换。 */
-export const OFFICIAL_DOWNLOAD_BASE_URL =
-  "https://mamekeynote.nywerya.xyz/downloads";
-
-/**
- * 当前桌面端 Windows 安装包信息，随每次发布同步更新。
- * 文件名带版本号、旧版本保留在官网 downloads/ 以便回滚。
- */
-export const DESKTOP_INSTALLER = {
-  version: "0.2.7",
-  windowsFileName: "MameKeyNote_0.2.7_x64-setup.exe",
-  sha256: "37e019c8a31c7f9aa33335f1766b6540140b3d352589cf9ebe2105bee5f34ba7",
-} as const;
 
 /** 拼接官网安装包下载地址。 */
 export function officialDownloadUrl(fileName: string): string {
@@ -96,7 +95,7 @@ export interface UpdateInstaller {
 
 export function loadUpdateConfig(): UpdateChannelConfig {
   const defaults: UpdateChannelConfig = {
-    releaseRepo: "Mamekokwai/MameKeyNote",
+    releaseRepo: PROJECT_REPO_SLUG,
     channel: "stable",
   };
   if (typeof localStorage === "undefined") return defaults;

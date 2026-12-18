@@ -1,0 +1,51 @@
+# MameKeyNote 单一事实源（SSOT）
+# 唯一权威来源：修改版本或公共元数据时只改本文件，然后运行 `pnpm run sync:ssot`。
+# 严禁手动编辑派生产物（packages/core/src/generated/appMeta.ts、
+# apps/desktop/src-tauri/src/generated_meta.rs 以及同步的 manifest/package 版本字段）。
+
+schemaVersion: 1
+
+# 全局发布版本与 Obsidian 最低兼容版本
+version: "0.2.7"
+minAppVersion: "1.6.6"
+
+# 品牌信息
+brand:
+  name: "MameKeyNote"
+  subtitle: "快捷键可视化记录工具"
+
+# Obsidian 社区插件清单（同步至 manifest.json 与 apps/obsidian/manifest.json）
+obsidian:
+  id: "mamekeynote"
+  name: "MameKeyNote"
+  description: "Visualize, edit, and export keyboard shortcut maps with modifier layers, KLE custom layouts, and PNG output."
+  communityUrl: "https://community.obsidian.md/plugins/mamekeynote"
+  isDesktopOnly: false
+
+# 代码仓库与桌面更新客户端标识
+repository:
+  owner: "Mamekokwai"
+  repo: "MameKeyNote"
+  authorUrl: "https://github.com/Mamekokwai"
+  url: "https://github.com/Mamekokwai/MameKeyNote"
+  issuesUrl: "https://github.com/Mamekokwai/MameKeyNote/issues/new/choose"
+  userAgentPrefix: "MameKeyNote-Updater"
+
+# 官网与稳定下载地址
+website:
+  domain: "mamekeynote.nywerya.xyz"
+  url: "https://mamekeynote.nywerya.xyz"
+  officialDownloadBaseUrl: "https://mamekeynote.nywerya.xyz/downloads"
+
+# 赞助链接
+support:
+  kofiUrl: "https://ko-fi.com/nywerya"
+  fundingUrl: "https://ko-fi.com/nywerya"
+
+# Windows 桌面端安装包元信息
+# 开发期升版尚未出包时 sha256 可留空 ""；正式发版前须回填 64 位 SHA256 并通过 --release 校验。
+desktopInstaller:
+  filePattern: "MameKeyNote_{version}_x64-setup.exe"
+  version: "0.2.7"
+  windowsFileName: "MameKeyNote_0.2.7_x64-setup.exe"
+  sha256: "37e019c8a31c7f9aa33335f1766b6540140b3d352589cf9ebe2105bee5f34ba7"

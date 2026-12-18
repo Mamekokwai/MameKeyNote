@@ -24,8 +24,12 @@ import {
   formatLayerLabel,
   getBindingsForLayer,
   getLayerKey,
+  KOFI_SUPPORT_URL,
+  OBSIDIAN_COMMUNITY_URL,
+  PROJECT_REPOSITORY_URL,
   removeBinding,
   upsertBinding,
+  WEBSITE_DOMAIN,
   type Binding,
   type KeyDef,
   type Keymap,
@@ -51,13 +55,12 @@ import {
 } from "../storage/webStorage.js";
 
 const DESKTOP_VERSION = DESKTOP_INSTALLER.version;
-const REPO_URL = "https://github.com/Mamekokwai/MameKeyNote";
+const REPO_URL = PROJECT_REPOSITORY_URL;
 const RELEASE_TAG_URL = `${REPO_URL}/releases/tag/${APP_VERSION}`;
 // 官网稳定下载地址优先，GitHub Release 作为备用。
 const WIN_DOWNLOAD_URL = officialDownloadUrl(DESKTOP_INSTALLER.windowsFileName);
 const WIN_FALLBACK_URL = `${REPO_URL}/releases/download/${DESKTOP_VERSION}/${DESKTOP_INSTALLER.windowsFileName}`;
-const OBSIDIAN_COMMUNITY_URL = "https://community.obsidian.md/plugins/mamekeynote";
-const KOFI_URL = "https://ko-fi.com/nywerya";
+const KOFI_URL = KOFI_SUPPORT_URL;
 const PIC_BASE = "https://pic.nywerya.xyz/pic/%E6%B3%A8%E9%87%8A";
 
 export interface LandingPageProps {
@@ -853,7 +856,7 @@ export function LandingPage({
       >
         <div className="mkn-web-container flex flex-wrap items-center justify-between gap-2">
           <span>
-            MameKeyNote v{APP_VERSION} · MIT License · mamekeynote.nywerya.xyz
+            MameKeyNote v{APP_VERSION} · MIT License · {WEBSITE_DOMAIN}
           </span>
           <div className="flex items-center gap-4">
             <button
