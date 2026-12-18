@@ -15,7 +15,7 @@ export const OFFICIAL_DOWNLOAD_BASE_URL =
 export const DESKTOP_INSTALLER = {
   version: "0.2.7",
   windowsFileName: "MameKeyNote_0.2.7_x64-setup.exe",
-  sha256: "fd14293232cf0b0bbb29a74a2f92b4bebdaacca563ff4ed7b2432939be959929",
+  sha256: "8cab64437b1eea04a1e1f7b691d2d2481801ae60dcebeda529bc692d1799a345",
 } as const;
 
 /** 拼接官网安装包下载地址。 */

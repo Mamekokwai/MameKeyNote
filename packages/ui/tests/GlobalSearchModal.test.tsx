@@ -138,18 +138,14 @@ describe("GlobalSearchModal", () => {
   });
 
   it("无结果时给出明确空状态", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const index = new GlobalSearchIndex(memoryStorage({ 导出工具: KEYMAP }));
     const { setOpen } = mountModal({ index });
     setOpen(true);
-    await user.type(
-      screen.getByRole("searchbox", { name: "全局搜索输入" }),
-      "zzzznotfoundqqqq",
-    );
-    await waitFor(
-      () => expect(screen.getByText("没有找到匹配结果")).toBeInTheDocument(),
-      { timeout: 5000 },
-    );
+    const input = screen.getByRole("searchbox", { name: "全局搜索输入" });
+    await user.click(input);
+    await user.paste("zzzznotfoundqqqq");
+    expect(await screen.findByText("没有找到匹配结果")).toBeInTheDocument();
   });
 });
 
