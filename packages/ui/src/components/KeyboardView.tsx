@@ -134,7 +134,7 @@ export function KeyboardView({
   fourCharMode = false,
   categoryColors,
   themeVariant = "light",
-  showCategoryColors = false,
+  showCategoryColors = true,
   compactMode = false,
   showSubLabels = false,
   stageToolbar,
@@ -209,10 +209,11 @@ export function KeyboardView({
               categoryColors,
               themeVariant,
             );
-            // 用户显式自定义了分类色，或主动开启了分类着色时才上色；
-            // 否则保持统一主色浅底，不因默认分类色而破坏状态区分。
+            // 默认按分类语义色着色（优先用户自定义色）；显式关闭 showCategoryColors 时
+            // 仅保留用户自定义色，其余回落为统一主色浅底。
             const hasCustomColor = Boolean(catColors.customHex);
-            if (showCategoryColors || hasCustomColor) {
+            const hasCategory = binding.category.trim().length > 0;
+            if (hasCustomColor || (showCategoryColors && hasCategory)) {
               keyStyle = {
                 backgroundColor: catColors.bgVar,
                 color: catColors.fgVar,

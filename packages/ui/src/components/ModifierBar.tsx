@@ -366,7 +366,7 @@ export function ModifierBar({
                   >
                     <span
                       className="inline-block h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: colors.bgVar }}
+                      style={{ backgroundColor: colors.fgVar }}
                       aria-hidden="true"
                     />
                     <span className="max-w-[8ch] truncate">{cat}</span>

@@ -1444,6 +1444,7 @@ export function AppShell({
                     disabled={isInteractionDisabled}
                     fourCharMode={deviceSettings.fourCharMode}
                     categoryColors={keymap.categoryColors}
+                    showCategoryColors
                     compactMode={deviceSettings.compactMode}
                     showSubLabels={deviceSettings.showSubLabels}
                     themeVariant={themePrefs.variant}

@@ -81,6 +81,25 @@ describe("KeyboardView", () => {
     expect(cap!.style.backgroundColor).toContain("rgba(190, 18, 60");
   });
 
+  it("默认开启分类着色，有分类的绑定按键渲染对应分类色变量", () => {
+    render(
+      <KeyboardView
+        layout={SMALL_KLE_LAYOUT}
+        activeMods={[]}
+        layerBindings={[binding("Digit1", "草图")]}
+        selectedCode={null}
+        searchMatches={[]}
+        onSelectKey={vi.fn()}
+      />,
+    );
+    const cap = document.querySelector(
+      '[data-key-code="Digit1"]',
+    ) as HTMLElement | null;
+    expect(cap).not.toBeNull();
+    expect(cap!.style.backgroundColor).toBe("var(--qp-cat-3-bg)");
+    expect(cap!.style.color).toBe("var(--qp-cat-3-fg)");
+  });
+
   it("关闭分类着色且无自定义色时保持主色浅底（无内联背景色）", () => {
     render(
       <KeyboardView
