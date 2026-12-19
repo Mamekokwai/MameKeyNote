@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -39,19 +41,34 @@ import {
   type SearchMatch,
   type Storage,
 } from "@mamekeynote/core";
-import { AboutView } from "./AboutView.js";
-import { GlobalSearchModal } from "./GlobalSearchModal.js";
 import { BindingSidebar } from "./BindingSidebar.js";
-import {
-  ExportImageModal,
-  type ExportImageParams,
-} from "./ExportImageModal.js";
+import type { ExportImageParams } from "./ExportImageModal.js";
 import { KeyboardView } from "./KeyboardView.js";
-import { KleImportModal } from "./KleImportModal.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
-import { SettingsView } from "./SettingsView.js";
 import { TopBar, type CopyCodeBlockMode, type SaveStatus } from "./TopBar.js";
+
+const LazyAboutView = /*#__PURE__*/ lazy(() =>
+  import("./AboutView.js").then((mod) => ({ default: mod.AboutView })),
+);
+const LazySettingsView = /*#__PURE__*/ lazy(() =>
+  import("./SettingsView.js").then((mod) => ({ default: mod.SettingsView })),
+);
+const LazyExportImageModal = /*#__PURE__*/ lazy(() =>
+  import("./ExportImageModal.js").then((mod) => ({
+    default: mod.ExportImageModal,
+  })),
+);
+const LazyKleImportModal = /*#__PURE__*/ lazy(() =>
+  import("./KleImportModal.js").then((mod) => ({
+    default: mod.KleImportModal,
+  })),
+);
+const LazyGlobalSearchModal = /*#__PURE__*/ lazy(() =>
+  import("./GlobalSearchModal.js").then((mod) => ({
+    default: mod.GlobalSearchModal,
+  })),
+);
 import {
   QuietButton,
   QuietSelect,
@@ -1524,33 +1541,38 @@ export function AppShell({
           </>
         ) : activeTab === "settings" ? (
           <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5">
-            <SettingsView
-              themePrefs={themePrefs}
-              onChangeVariant={handleChangeVariant}
-              onChangeScheme={handleChangeScheme}
-              dataDir={dataDir}
-              canChooseDataDir={typeof storage.chooseDataDir === "function"}
-              canResetDataDir={typeof storage.resetDataDir === "function"}
-              onChooseDataDir={() => void handleChooseDataDir()}
-              onResetDataDir={() => void handleResetDataDir()}
-              deviceSettings={deviceSettings}
-              onChangeDeviceSettings={handleUpdateDeviceSettings}
-              onResetDeviceSettings={handleResetDeviceSettings}
-              listSystemFonts={listSystemFonts}
-              activeSection={globalSearchSection}
-              onSectionChange={setGlobalSearchSection}
-              highlightedSettingId={highlightedSettingId}
-            />
+            <Suspense fallback={null}>
+              <LazySettingsView
+                themePrefs={themePrefs}
+                onChangeVariant={handleChangeVariant}
+                onChangeScheme={handleChangeScheme}
+                dataDir={dataDir}
+                canChooseDataDir={typeof storage.chooseDataDir === "function"}
+                canResetDataDir={typeof storage.resetDataDir === "function"}
+                onChooseDataDir={() => void handleChooseDataDir()}
+                onResetDataDir={() => void handleResetDataDir()}
+                deviceSettings={deviceSettings}
+                onChangeDeviceSettings={handleUpdateDeviceSettings}
+                onResetDeviceSettings={handleResetDeviceSettings}
+                listSystemFonts={listSystemFonts}
+                activeSection={globalSearchSection}
+                onSectionChange={setGlobalSearchSection}
+                highlightedSettingId={highlightedSettingId}
+              />
+            </Suspense>
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5">
-            <AboutView onCheckUpdate={onCheckUpdate} installer={installer} />
+            <Suspense fallback={null}>
+              <LazyAboutView onCheckUpdate={onCheckUpdate} installer={installer} />
+            </Suspense>
           </div>
         )}
       </div>
 
       {kleImportOpen ? (
-        <KleImportModal
+        <Suspense fallback={null}>
+          <LazyKleImportModal
           busy={kleImportBusy}
           onClose={() => setKleImportOpen(false)}
           onSaveLayout={async (importedLayout, applyToCurrent) => {
@@ -1593,10 +1615,12 @@ export function AppShell({
             }
           }}
         />
+        </Suspense>
       ) : null}
 
       {exportImageOpen && keymap && currentAppFile ? (
-        <ExportImageModal
+        <Suspense fallback={null}>
+          <LazyExportImageModal
           appName={keymap.app}
           currentLayerLabel={formatLayerLabel(activeMods)}
           initialScale={deviceSettings.exportScale}
@@ -1805,19 +1829,24 @@ export function AppShell({
               .finally(() => setExportImageBusy(false));
           }}
         />
+        </Suspense>
       ) : null}
 
-      <GlobalSearchModal
-        open={globalSearchOpen}
-        onClose={() => setGlobalSearchOpen(false)}
-        index={globalSearchIndexRef.current}
-        layoutsById={customLayouts}
-        onOpenBinding={(result) => void handleOpenBindingResult(result)}
-        onOpenApp={(result) => void handleOpenAppResult(result)}
-        onOpenSetting={handleOpenSetting}
-        onRunCommand={handleRunCommand}
-        onOpenPage={handleOpenPage}
-      />
+      {globalSearchOpen ? (
+        <Suspense fallback={null}>
+          <LazyGlobalSearchModal
+            open={globalSearchOpen}
+            onClose={() => setGlobalSearchOpen(false)}
+            index={globalSearchIndexRef.current}
+            layoutsById={customLayouts}
+            onOpenBinding={(result) => void handleOpenBindingResult(result)}
+            onOpenApp={(result) => void handleOpenAppResult(result)}
+            onOpenSetting={handleOpenSetting}
+            onRunCommand={handleRunCommand}
+            onOpenPage={handleOpenPage}
+          />
+        </Suspense>
+      ) : null}
 
     </div>
     </LocaleContext.Provider>
