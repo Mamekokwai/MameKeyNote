@@ -32,6 +32,7 @@ import {
 } from "../src/index.js";
 
 beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   Object.defineProperty(navigator, "language", {
     value: "zh-CN",
     configurable: true,
@@ -44,6 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 function createMemoryStorage(
