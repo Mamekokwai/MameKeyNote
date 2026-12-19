@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
   clampListColumns,
   DEFAULT_LIST_COLUMNS,
@@ -23,7 +24,7 @@ export interface LayerOverviewPanelProps {
   onSelectKey: (code: string) => void;
 }
 
-export function LayerOverviewPanel({
+export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   layout,
   activeMods,
   layerBindings,
@@ -172,4 +173,4 @@ export function LayerOverviewPanel({
       </div>
     </section>
   );
-}
+});

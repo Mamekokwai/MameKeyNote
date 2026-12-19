@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 import {
   formatKeycapActionLines,
   getLayerKey,
@@ -123,7 +123,7 @@ function computeGeometry(
   return { keys: visible, ...boundsOf(visible, fullWidth, fullHeight) };
 }
 
-export function KeyboardView({
+export const KeyboardView = memo(function KeyboardView({
   layout,
   activeMods,
   layerBindings,
@@ -141,29 +141,41 @@ export function KeyboardView({
 }: KeyboardViewProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
-  const activeLayerKey = getLayerKey(activeMods);
-  const activeModSet = new Set(activeMods);
+  const activeLayerKey = useMemo(() => getLayerKey(activeMods), [activeMods]);
+  const activeModSet = useMemo(() => new Set(activeMods), [activeMods]);
 
-  const bindingByCode = new Map<string, Binding>();
-  for (const binding of layerBindings) {
-    bindingByCode.set(binding.code, binding);
-  }
-
-  const currentLayerMatchCodes = new Set<string>();
-  const otherLayerMatchesByCode = new Map<string, string[]>();
-  for (const match of searchMatches) {
-    if (match.layerKey === activeLayerKey) {
-      currentLayerMatchCodes.add(match.binding.code);
-    } else {
-      const existing = otherLayerMatchesByCode.get(match.binding.code) ?? [];
-      if (!existing.includes(match.layerLabel)) {
-        existing.push(match.layerLabel);
-      }
-      otherLayerMatchesByCode.set(match.binding.code, existing);
+  const bindingByCode = useMemo(() => {
+    const map = new Map<string, Binding>();
+    for (const binding of layerBindings) {
+      map.set(binding.code, binding);
     }
-  }
+    return map;
+  }, [layerBindings]);
 
-  const geom = computeGeometry(layout, new Set(bindingByCode.keys()), compactMode);
+  const { currentLayerMatchCodes, otherLayerMatchesByCode } = useMemo(() => {
+    const current = new Set<string>();
+    const other = new Map<string, string[]>();
+    for (const match of searchMatches) {
+      if (match.layerKey === activeLayerKey) {
+        current.add(match.binding.code);
+      } else {
+        const existing = other.get(match.binding.code) ?? [];
+        if (!existing.includes(match.layerLabel)) {
+          existing.push(match.layerLabel);
+        }
+        other.set(match.binding.code, existing);
+      }
+    }
+    return {
+      currentLayerMatchCodes: current,
+      otherLayerMatchesByCode: other,
+    };
+  }, [searchMatches, activeLayerKey]);
+
+  const geom = useMemo(
+    () => computeGeometry(layout, new Set(bindingByCode.keys()), compactMode),
+    [layout, bindingByCode, compactMode],
+  );
 
   return (
     <div className="qp-keyboard-stage">
@@ -320,4 +332,4 @@ export function KeyboardView({
       </div>
     </div>
   );
-}
+});

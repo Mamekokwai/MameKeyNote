@@ -1154,6 +1154,38 @@ export function AppShell({
 
   const isInteractionDisabled = !keymap || Boolean(loadError);
 
+  const keyboardStageToolbar = useMemo(
+    () => (
+      <QuietTooltip
+        label={pickText(
+          resolvedLocale,
+          "显示完整键盘配列（包含未绑定的功能键、导航与方向键区）",
+          "Show the full keyboard layout including unused function, nav, and arrow keys",
+        )}
+      >
+        <span className="flex items-center gap-1.5">
+          <span className="qp-keyboard-toolbar-label">
+            {pickText(resolvedLocale, "全配列", "Full layout")}
+          </span>
+          <QuietSwitch
+            checked={!deviceSettings.compactMode}
+            disabled={isInteractionDisabled}
+            label={pickText(resolvedLocale, "全配列", "Full layout")}
+            onChange={(next) =>
+              handleUpdateDeviceSettings({ compactMode: !next })
+            }
+          />
+        </span>
+      </QuietTooltip>
+    ),
+    [
+      resolvedLocale,
+      deviceSettings.compactMode,
+      isInteractionDisabled,
+      handleUpdateDeviceSettings,
+    ],
+  );
+
   return (
     <LocaleContext.Provider value={resolvedLocale}>
     <div
@@ -1446,28 +1478,7 @@ export function AppShell({
                     compactMode={deviceSettings.compactMode}
                     showSubLabels={deviceSettings.showSubLabels}
                     themeVariant={themePrefs.variant}
-                    stageToolbar={
-                      <QuietTooltip
-                        label={t(
-                          "显示完整键盘配列（包含未绑定的功能键、导航与方向键区）",
-                          "Show the full keyboard layout including unused function, nav, and arrow keys",
-                        )}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <span className="qp-keyboard-toolbar-label">
-                            {t("全配列", "Full layout")}
-                          </span>
-                          <QuietSwitch
-                            checked={!deviceSettings.compactMode}
-                            disabled={isInteractionDisabled}
-                            label={t("全配列", "Full layout")}
-                            onChange={(next) =>
-                              handleUpdateDeviceSettings({ compactMode: !next })
-                            }
-                          />
-                        </span>
-                      </QuietTooltip>
-                    }
+                    stageToolbar={keyboardStageToolbar}
                   />
 
                   <LayerOverviewPanel
