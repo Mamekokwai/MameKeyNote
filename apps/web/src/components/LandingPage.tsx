@@ -102,11 +102,22 @@ export function LandingPage({
   // 切换示例软件或中英文语言时，重新加载对应语言的完整默认演示数据（不记忆旧编辑）
   useEffect(() => {
     setDemoKeymap(getDemoKeymap(demoApp, locale));
-    setDemoFourChar(true);
+    setDemoFourChar(locale === "zh");
     setActiveEdit(null);
     setSelectedLayerKey("__all__");
     setStackedView(true);
   }, [demoApp, locale]);
+
+  useEffect(() => {
+    if (!lightboxImg) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setLightboxImg(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxImg]);
 
   const sortedLayers = useMemo(
     () => collectSortedLayers(demoKeymap),
@@ -252,6 +263,7 @@ export function LandingPage({
       </header>
 
       {/* Compact Hero + Above-the-Fold Live Demo Preview */}
+      <main>
       <section className="mkn-web-grid-bg border-b pt-7 pb-10 md:pt-9 md:pb-12" style={{ borderColor: "var(--qp-border-subtle)" }}>
         <div className="mkn-web-container flex flex-col items-center text-center">
           <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
@@ -845,6 +857,7 @@ export function LandingPage({
           </div>
         </div>
       </section>
+      </main>
 
       {/* Footer */}
       <footer
@@ -915,8 +928,11 @@ export function LandingPage({
       {/* Screenshot Lightbox */}
       {lightboxImg ? (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxImg.alt}
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ backgroundColor: "rgba(0, 0, 0, 0.72)" }}
+          style={{ backgroundColor: "var(--qp-backdrop)" }}
           onClick={() => setLightboxImg(null)}
         >
           <div
@@ -925,6 +941,7 @@ export function LandingPage({
           >
             <button
               type="button"
+              autoFocus
               aria-label={t("关闭大图预览", "Close preview")}
               onClick={() => setLightboxImg(null)}
               className="qp-btn qp-btn-secondary qp-btn-sm absolute -top-3 -right-3 z-10 rounded-full px-1.5"

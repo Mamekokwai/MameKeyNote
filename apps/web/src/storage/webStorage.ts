@@ -418,6 +418,7 @@ export function triggerBrowserDownload(
   a.href = url;
   a.download = fileName;
   a.click();
-  URL.revokeObjectURL(url);
+  // 延迟释放对象 URL，避免部分浏览器尚未开始读取 Blob 时即被回收导致下载中断
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   return fileName;
 }
