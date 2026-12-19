@@ -4,11 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  QuietErrorBoundary,
   QuietKbd,
   QuietSection,
   QuietSelect,
   QuietSettingRow,
   QuietSwitch,
+  QuietTooltip,
 } from "../src/index.js";
 import { LocaleContext } from "../src/i18n/index.js";
 
@@ -126,5 +128,59 @@ describe("QuietSection / QuietSettingRow / QuietKbd", () => {
     expect(screen.getByRole("button", { name: "Reset" })).toBeInTheDocument();
     expect(screen.getByText("Size")).toBeInTheDocument();
     expect(screen.getByText("Ctrl+K").tagName).toBe("KBD");
+  });
+});
+
+describe("QuietTooltip", () => {
+  it("renders tooltip with single dynamic shortcut badge and dismisses on Escape", async () => {
+    render(
+      <QuietTooltip
+        label="打开全局搜索"
+        actionId="app.globalSearch"
+        placement="right"
+        delayMs={0}
+      >
+        <button type="button">搜索</button>
+      </QuietTooltip>,
+    );
+
+    const trigger = screen.getByRole("button", { name: "搜索" });
+    fireEvent.mouseEnter(trigger);
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent("打开全局搜索");
+    expect(tip).toHaveTextContent("Ctrl+K");
+    expect(tip.textContent?.match(/Ctrl\+K/g)?.length).toBe(1);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe("QuietErrorBoundary", () => {
+  it("catches render error, displays recovery actions, and resets cleanly", async () => {
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let shouldThrow = true;
+    function Bomb() {
+      if (shouldThrow) {
+        throw new Error("boom-test-error");
+      }
+      return <div>recovered-ok</div>;
+    }
+
+    render(
+      <QuietErrorBoundary>
+        <Bomb />
+      </QuietErrorBoundary>,
+    );
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("boom-test-error");
+
+    shouldThrow = false;
+    fireEvent.click(screen.getByRole("button", { name: /重试恢复|Try again/ }));
+    expect(await screen.findByText("recovered-ok")).toBeInTheDocument();
+    consoleSpy.mockRestore();
   });
 });

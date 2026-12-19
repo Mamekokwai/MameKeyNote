@@ -16,13 +16,14 @@ export interface QuietTooltipProps {
   readonly label: string;
   readonly actionId?: AppShortcutActionId;
   readonly extraHint?: string;
-  readonly placement?: "top" | "bottom";
+  readonly placement?: "top" | "bottom" | "right";
   readonly delayMs?: number;
   readonly className?: string;
   readonly children: ReactNode;
 }
 
 const VIEWPORT_MARGIN = 8;
+const TOOLTIP_GAP = 7;
 
 export function QuietTooltip({
   label,
@@ -42,7 +43,8 @@ export function QuietTooltip({
   const [coords, setCoords] = useState<{
     readonly left: number;
     readonly top: number;
-  }>({ left: 0, top: 0 });
+    readonly ready: boolean;
+  }>({ left: 0, top: 0, ready: false });
 
   const boundCombo = actionId ? shortcuts[actionId] : undefined;
 
@@ -55,8 +57,32 @@ export function QuietTooltip({
 
   useEffect(() => clearTimer, []);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!visible) return;
+    const dismiss = () => {
+      clearTimer();
+      setVisible(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        dismiss();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [visible]);
+
+  useLayoutEffect(() => {
+    if (!visible) {
+      setCoords((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+      return;
+    }
     const trigger = triggerRef.current;
     const tip = tooltipRef.current;
     if (!trigger || !tip) return;
@@ -64,37 +90,63 @@ export function QuietTooltip({
     const tRect = trigger.getBoundingClientRect();
     const tipRect = tip.getBoundingClientRect();
 
-    let place: "top" | "bottom" = placement;
-    if (
-      place === "bottom" &&
-      tRect.bottom + 7 + tipRect.height > window.innerHeight - VIEWPORT_MARGIN
-    ) {
-      place = "top";
-    } else if (
-      place === "top" &&
-      tRect.top - 7 - tipRect.height < VIEWPORT_MARGIN
-    ) {
-      place = "bottom";
+    let clampedLeft: number;
+    let clampedTop: number;
+
+    if (placement === "right") {
+      const rightLeft = tRect.right + TOOLTIP_GAP;
+      const fitsRight =
+        rightLeft + tipRect.width <= window.innerWidth - VIEWPORT_MARGIN;
+      const rawLeft = fitsRight
+        ? rightLeft
+        : tRect.left - TOOLTIP_GAP - tipRect.width;
+      const maxLeft = Math.max(
+        VIEWPORT_MARGIN,
+        window.innerWidth - tipRect.width - VIEWPORT_MARGIN,
+      );
+      clampedLeft = Math.min(maxLeft, Math.max(VIEWPORT_MARGIN, rawLeft));
+
+      const centeredTop = tRect.top + tRect.height / 2 - tipRect.height / 2;
+      const maxTop = Math.max(
+        VIEWPORT_MARGIN,
+        window.innerHeight - tipRect.height - VIEWPORT_MARGIN,
+      );
+      clampedTop = Math.min(maxTop, Math.max(VIEWPORT_MARGIN, centeredTop));
+    } else {
+      let place: "top" | "bottom" = placement;
+      if (
+        place === "bottom" &&
+        tRect.bottom + TOOLTIP_GAP + tipRect.height >
+          window.innerHeight - VIEWPORT_MARGIN
+      ) {
+        place = "top";
+      } else if (
+        place === "top" &&
+        tRect.top - TOOLTIP_GAP - tipRect.height < VIEWPORT_MARGIN
+      ) {
+        place = "bottom";
+      }
+
+      const centeredLeft = tRect.left + tRect.width / 2 - tipRect.width / 2;
+      const maxLeft = Math.max(
+        VIEWPORT_MARGIN,
+        window.innerWidth - tipRect.width - VIEWPORT_MARGIN,
+      );
+      clampedLeft = Math.min(maxLeft, Math.max(VIEWPORT_MARGIN, centeredLeft));
+      clampedTop =
+        place === "top"
+          ? Math.max(VIEWPORT_MARGIN, tRect.top - TOOLTIP_GAP - tipRect.height)
+          : Math.min(
+              window.innerHeight - tipRect.height - VIEWPORT_MARGIN,
+              tRect.bottom + TOOLTIP_GAP,
+            );
     }
 
-    const centeredLeft = tRect.left + tRect.width / 2 - tipRect.width / 2;
-    const maxLeft = Math.max(
-      VIEWPORT_MARGIN,
-      window.innerWidth - tipRect.width - VIEWPORT_MARGIN,
-    );
-    const clampedLeft = Math.min(
-      maxLeft,
-      Math.max(VIEWPORT_MARGIN, centeredLeft),
-    );
-    const top =
-      place === "top"
-        ? Math.max(VIEWPORT_MARGIN, tRect.top - 7 - tipRect.height)
-        : Math.min(
-            window.innerHeight - tipRect.height - VIEWPORT_MARGIN,
-            tRect.bottom + 7,
-          );
-
-    setCoords({ left: Math.round(clampedLeft), top: Math.round(top) });
+    setCoords({
+      left: Math.round(clampedLeft),
+      top: Math.round(clampedTop),
+      ready: true,
+    });
   }, [visible, label, boundCombo, extraHint, placement]);
 
   const show = () => {
@@ -130,7 +182,11 @@ export function QuietTooltip({
               ref={tooltipRef}
               role="tooltip"
               className="qp-tooltip"
-              style={{ left: coords.left, top: coords.top }}
+              style={{
+                left: coords.left,
+                top: coords.top,
+                visibility: coords.ready ? "visible" : "hidden",
+              }}
             >
               <span className="qp-tooltip-label">{label}</span>
               {actionId ? (

@@ -964,8 +964,9 @@ export function AppShell({
           aria-label={t("主导航", "Main navigation")}
         >
           <QuietTooltip
-            label={t("打开全局搜索 (Ctrl+K)", "Open global search (Ctrl+K)")}
+            label={t("打开全局搜索", "Open global search")}
             actionId="app.globalSearch"
+            placement="right"
           >
             <button
               type="button"
@@ -981,6 +982,7 @@ export function AppShell({
           <QuietTooltip
             label={t("键盘工作台", "Keyboard workbench")}
             actionId="app.openWorkbench"
+            placement="right"
           >
             <button
               type="button"
@@ -995,7 +997,11 @@ export function AppShell({
             </button>
           </QuietTooltip>
 
-          <QuietTooltip label={t("设置与主题", "Settings & Theme")} actionId="app.openSettings">
+          <QuietTooltip
+            label={t("设置与主题", "Settings & Theme")}
+            actionId="app.openSettings"
+            placement="right"
+          >
             <button
               type="button"
               aria-current={activeTab === "settings" ? "page" : undefined}
@@ -1009,7 +1015,7 @@ export function AppShell({
             </button>
           </QuietTooltip>
 
-          <QuietTooltip label={t("关于与更新", "About & Updates")}>
+          <QuietTooltip label={t("关于与更新", "About & Updates")} placement="right">
             <button
               type="button"
               aria-current={activeTab === "about" ? "page" : undefined}
@@ -1031,6 +1037,7 @@ export function AppShell({
                   : t("切换到浅色模式", "Switch to light mode")
               }
               actionId="app.toggleTheme"
+              placement="right"
             >
               <button
                 type="button"
