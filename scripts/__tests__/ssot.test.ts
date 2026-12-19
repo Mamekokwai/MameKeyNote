@@ -63,6 +63,10 @@ function makeTempRepo(yamlOverride?: string): string {
     "apps/desktop/src-tauri/Cargo.toml",
     '[package]\nname = "mamekeynote-desktop"\nversion = "0.2.7"\n',
   );
+  write(
+    "apps/desktop/src-tauri/Cargo.lock",
+    '[[package]]\nname = "mamekeynote-desktop"\nversion = "0.2.7"\n',
+  );
   return root;
 }
 
@@ -135,6 +139,16 @@ describe("SSOT 严格 YAML 解析与契约校验", () => {
 
     const checkAfter = syncSsot({ rootDir: root, checkOnly: true, release: true });
     expect(checkAfter.drifts).toEqual([]);
+
+    // 模拟发版前 Cargo.lock 仍停留在旧版本：日常 --check 放行，--release 拦截
+    fs.writeFileSync(
+      path.join(root, "apps/desktop/src-tauri/Cargo.lock"),
+      '[[package]]\nname = "mamekeynote-desktop"\nversion = "0.2.6"\n',
+      "utf8",
+    );
+    expect(syncSsot({ rootDir: root, checkOnly: true, release: false }).drifts).toEqual([]);
+    const lockDrift = syncSsot({ rootDir: root, checkOnly: true, release: true }).drifts;
+    expect(lockDrift.some((d) => d.relPath === "apps/desktop/src-tauri/Cargo.lock")).toBe(true);
   });
 
   it("当前真实仓库通过 SSOT 与 Obsidian 审核检查且零漂移", () => {

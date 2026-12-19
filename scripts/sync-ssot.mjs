@@ -374,6 +374,36 @@ function replaceCargoPackageVersion(raw, targetVersion) {
   return lines.join("\n");
 }
 
+export function readCargoLockPackageVersion(raw, packageName) {
+  const lines = raw.split("\n");
+  let inPackage = false;
+  let currentName = null;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed === "[[package]]") {
+      inPackage = true;
+      currentName = null;
+      continue;
+    }
+    if (trimmed.startsWith("[")) {
+      inPackage = false;
+      currentName = null;
+      continue;
+    }
+    if (!inPackage) continue;
+    const nameMatch = trimmed.match(/^name\s*=\s*"([^"]+)"/);
+    if (nameMatch) {
+      currentName = nameMatch[1];
+      continue;
+    }
+    const verMatch = trimmed.match(/^version\s*=\s*"([^"]+)"/);
+    if (verMatch && currentName === packageName) {
+      return verMatch[1];
+    }
+  }
+  return null;
+}
+
 /**
  * 计划并执行（或仅校验）全部 SSOT 派生产物。
  * 全量在内存中构建完成并通过校验后，才执行原子替换写入。
@@ -474,6 +504,26 @@ export function syncSsot({
   const cargoRaw = readUtf8Normalized(path.join(rootDir, cargoRel));
   const cargoExpected = replaceCargoPackageVersion(cargoRaw, ssot.version);
   planFile(cargoRel, cargoExpected, `Cargo.toml [package].version != ${ssot.version}`);
+
+  // 7) 发版模式（--release）下强校验 Cargo.lock 中的桌面端包版本（只读校验，由 cargo build 更新）
+  if (release) {
+    const lockRel = "apps/desktop/src-tauri/Cargo.lock";
+    const lockFull = path.join(rootDir, lockRel);
+    if (!fs.existsSync(lockFull)) {
+      drifts.push({ relPath: lockRel, reason: "发版模式缺少 Cargo.lock" });
+    } else {
+      const lockVer = readCargoLockPackageVersion(
+        readUtf8Normalized(lockFull),
+        "mamekeynote-desktop",
+      );
+      if (lockVer !== ssot.version) {
+        drifts.push({
+          relPath: lockRel,
+          reason: `Cargo.lock mamekeynote-desktop version=${lockVer ?? "missing"} != ${ssot.version}（请运行构建同步 Cargo.lock）`,
+        });
+      }
+    }
+  }
 
   if (checkOnly) {
     return { ssot, drifts, written: 0 };
