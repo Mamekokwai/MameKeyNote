@@ -21,6 +21,46 @@ export async function isWindowMaximized(): Promise<boolean> {
   return getCurrentWindow().isMaximized();
 }
 
+/** 监听窗口尺寸变化，同步最大化/还原状态（兼容系统贴边与 Win+Up 快捷键）。 */
+export function subscribeWindowMaximized(
+  onChange: (maximized: boolean) => void,
+): () => void {
+  if (!isTauriRuntime()) return () => {};
+  const win = getCurrentWindow();
+  let disposed = false;
+  let unlisten: (() => void) | null = null;
+
+  const sync = () => {
+    void win
+      .isMaximized()
+      .then((next) => {
+        if (!disposed) onChange(next);
+      })
+      .catch(() => {});
+  };
+
+  sync();
+  void win
+    .onResized(() => {
+      sync();
+    })
+    .then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    })
+    .catch(() => {});
+
+  return () => {
+    disposed = true;
+    if (unlisten) {
+      unlisten();
+    }
+  };
+}
+
 export async function requestCloseWindow(
   beforeClose?: () => Promise<boolean>,
 ): Promise<void> {
