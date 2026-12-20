@@ -1,7 +1,7 @@
 // AUTO-GENERATED FROM config/ssot.yaml — DO NOT EDIT MANUALLY.
 // 修改元数据请编辑 config/ssot.yaml，然后运行 `pnpm run sync:ssot`。
 
-export const APP_VERSION = "0.2.7" as const;
+export const APP_VERSION = "0.2.8" as const;
 export const APP_MIN_OBSIDIAN_VERSION = "1.6.6" as const;
 export const APP_BRAND_NAME = "MameKeyNote" as const;
 export const APP_SUBTITLE = "快捷键可视化记录工具" as const;
@@ -17,7 +17,7 @@ export const WEBSITE_URL = "https://mamekeynote.nywerya.xyz" as const;
 export const OFFICIAL_DOWNLOAD_BASE_URL = "https://mamekeynote.nywerya.xyz/downloads" as const;
 
 export const DESKTOP_INSTALLER = {
-  version: "0.2.7",
-  windowsFileName: "MameKeyNote_0.2.7_x64-setup.exe",
-  sha256: "37e019c8a31c7f9aa33335f1766b6540140b3d352589cf9ebe2105bee5f34ba7",
+  version: "0.2.8",
+  windowsFileName: "MameKeyNote_0.2.8_x64-setup.exe",
+  sha256: "a3314ba8d37cdf64b2da0e6ea021d27076de049dcb74269e23285756c78a8443",
 } as const;
