@@ -196,3 +196,25 @@ export function formatShortcut(
   }
   return `${normalized.map((m) => formatModifierLabel(m, layout)).join(" + ")} + ${keyLabel}`;
 }
+
+/**
+ * 格式化本层快捷键列表项的按键徽章：
+ * - 默认层（无修饰键）始终显示按键名，如 `A`；
+ * - 修饰键层在 `omitModifierPrefix = true` 时省略前置修饰键，统一显示 `+ A`（无论是 `Ctrl + A` 还是 `Ctrl + Alt + A`），大幅节省横向空间；
+ * - `omitModifierPrefix = false` 时回退完整 `formatShortcut`。
+ */
+export function formatLayerShortcut(
+  mods: readonly Modifier[],
+  keyLabel: string,
+  omitModifierPrefix = true,
+  layout?: KeyboardLayout,
+): string {
+  const normalized = normalizeModifiers(mods);
+  if (normalized.length === 0) {
+    return keyLabel;
+  }
+  if (omitModifierPrefix) {
+    return `+ ${keyLabel}`;
+  }
+  return formatShortcut(normalized, keyLabel, layout);
+}

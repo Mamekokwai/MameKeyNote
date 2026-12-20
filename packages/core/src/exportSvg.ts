@@ -4,7 +4,7 @@ import { collectSortedLayers } from "./layers.js";
 import { findKeyDef, getLayoutOrDefault } from "./layouts/index.js";
 import {
   formatLayerLabel,
-  formatShortcut,
+  formatLayerShortcut,
   getContrastTextColor,
   isKeyHeldAsModifier,
   isValidHexColor,
@@ -19,16 +19,41 @@ import type {
 } from "./types.js";
 
 export type ExportSvgTheme = "light" | "dark";
+export type KeycapVisualStyle = "flat" | "sculpted" | "outlined";
+export type BoundKeyVisualStyle = "solid" | "tinted" | "accent-bar";
+export type ListItemVisualStyle = "pill" | "card" | "minimal";
 
 export const MIN_LIST_COLUMNS = 1;
 export const MAX_LIST_COLUMNS = 6;
 export const DEFAULT_LIST_COLUMNS = 2;
+
+export const MIN_KEYCAP_RADIUS = 2;
+export const MAX_KEYCAP_RADIUS = 12;
+export const DEFAULT_KEYCAP_RADIUS = 6;
+
+export const MIN_KEY_GAP = 1;
+export const MAX_KEY_GAP = 5;
+export const DEFAULT_KEY_GAP = 2;
 
 export function clampListColumns(value: number | undefined): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return DEFAULT_LIST_COLUMNS;
   }
   return Math.max(MIN_LIST_COLUMNS, Math.min(MAX_LIST_COLUMNS, Math.round(value)));
+}
+
+export function clampKeycapRadius(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_KEYCAP_RADIUS;
+  }
+  return Math.max(MIN_KEYCAP_RADIUS, Math.min(MAX_KEYCAP_RADIUS, Math.round(value)));
+}
+
+export function clampKeyGap(value: number | undefined): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_KEY_GAP;
+  }
+  return Math.max(MIN_KEY_GAP, Math.min(MAX_KEY_GAP, Math.round(value)));
 }
 
 export type TextWidthMeasurer = (
@@ -71,6 +96,20 @@ export interface ExportSvgOptions {
   readonly theme?: ExportSvgTheme;
   /** 字体与字号配置（预留给阶段 4 同步生效） */
   readonly fonts?: ExportSvgFonts;
+  /** 组合键层列表中是否省略前置修饰键（如 Ctrl+A 显示为 + A） */
+  readonly omitModifierPrefix?: boolean;
+  /** 键帽视觉造型（扁平 / 拟真机械键帽 / 极简线框） */
+  readonly keycapStyle?: KeycapVisualStyle;
+  /** 已绑定键填充样式（实心 / 浅底描边 / 侧边色条） */
+  readonly boundKeyStyle?: BoundKeyVisualStyle;
+  /** 键帽圆角（2–12 px，默认 6） */
+  readonly keycapRadius?: number;
+  /** 按键间距档位（1–5，默认 2） */
+  readonly keyGap?: number;
+  /** 快捷键列表卡片样式（胶囊 / 卡片 / 极简） */
+  readonly listItemStyle?: ListItemVisualStyle;
+  /** 列表项是否展示分类色圆点 */
+  readonly showCategoryDot?: boolean;
   /** 外部注入的文字宽度测量函数（core 零 DOM 依赖） */
   readonly measureTextWidth?: TextWidthMeasurer;
 }
@@ -391,9 +430,18 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     locale = "zh",
     theme = "light",
     fonts,
+    omitModifierPrefix = false,
+    keycapStyle = "flat",
+    boundKeyStyle = "solid",
+    keycapRadius,
+    keyGap,
+    listItemStyle = "card",
+    showCategoryDot = false,
     measureTextWidth,
   } = options;
   const resolvedListColumns = clampListColumns(listColumns);
+  const resolvedKeycapRadius = clampKeycapRadius(keycapRadius);
+  const resolvedKeyGap = clampKeyGap(keyGap);
 
   const layout = options.layout ?? getLayoutOrDefault(keymap.layout);
   const palette = theme === "dark" ? DARK_PALETTE : LIGHT_PALETTE;
@@ -412,8 +460,8 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
   );
   const listFamily = formatFontFamily(fonts?.list?.family, DEFAULT_SANS_FONT);
 
-  const baseKeyLabelSize = fonts?.keyLabel?.sizePx ?? 10;
-  const baseKeyActionSize = fonts?.keyAction?.sizePx ?? 11;
+  const baseKeyLabelSize = fonts?.keyLabel?.sizePx ?? 14;
+  const baseKeyActionSize = fonts?.keyAction?.sizePx ?? 10;
   const listFontSize = fonts?.list?.sizePx ?? 12;
 
   const CANVAS_WIDTH = 960;
@@ -423,7 +471,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
   const HEADER_HEIGHT = 34;
   const SECTION_TITLE_HEIGHT = 24;
   const LAYER_GAP = 22;
-  const KEY_GAP = 4;
+  const KEY_GAP = resolvedKeyGap * 2;
   const LIST_COL_GAP = 10;
   const LIST_ROW_HEIGHT = 30;
   const LIST_ROW_GAP = 6;
@@ -504,17 +552,34 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       const binding =
         isDecal || isHeldMod ? undefined : bindingByCode.get(key.code);
 
-      let fill = palette.keyBg;
+      let fill = keycapStyle === "outlined" ? "none" : palette.keyBg;
       let stroke = palette.keyBorder;
       let labelFill = palette.keyText;
       let actionFill = palette.boundText;
+      let accentColor = palette.boundBg;
+      let tintOverlayFill: string | null = null;
+      let accentBarColor: string | null = null;
       if (isDecal) {
         fill = "none";
         stroke = palette.keyBorder;
         labelFill = palette.subtitle;
       } else if (binding) {
         const customHex = keymap.categoryColors?.[binding.category.trim()];
-        if (customHex && isValidHexColor(customHex)) {
+        accentColor =
+          customHex && isValidHexColor(customHex) ? customHex : palette.boundBg;
+        if (boundKeyStyle === "tinted") {
+          fill = palette.keyBg;
+          tintOverlayFill = accentColor;
+          stroke = accentColor;
+          labelFill = palette.subtitle;
+          actionFill = palette.title;
+        } else if (boundKeyStyle === "accent-bar") {
+          fill = keycapStyle === "outlined" ? "none" : palette.keyBg;
+          stroke = palette.keyBorder;
+          accentBarColor = accentColor;
+          labelFill = palette.subtitle;
+          actionFill = palette.title;
+        } else if (customHex && isValidHexColor(customHex)) {
           fill = customHex;
           stroke = customHex;
           const contrast = getContrastTextColor(customHex);
@@ -553,6 +618,9 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         );
       }
 
+      const rx = Math.min(resolvedKeycapRadius, Math.floor(Math.min(w, h) / 2));
+      const strokeWidth = isHeldMod || boundKeyStyle === "tinted" && binding ? "1.5" : keycapStyle === "outlined" ? "1.25" : "1";
+
       const hasSecondary =
         key.x2 !== undefined ||
         key.y2 !== undefined ||
@@ -564,13 +632,38 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         const w2 = Math.max(12, (key.w2 ?? key.w) * unitPx - KEY_GAP);
         const h2 = Math.max(12, (key.h2 ?? key.h) * unitPx - KEY_GAP);
         elements.push(
-          `<rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${w2.toFixed(1)}" height="${h2.toFixed(1)}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isHeldMod ? "1.5" : "1"}"/>`,
+          `<rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${w2.toFixed(1)}" height="${h2.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"/>`,
         );
       }
 
-      elements.push(
-        `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${isHeldMod ? "1.5" : "1"}"${isDecal ? ' stroke-dasharray="3 2"' : ""}/>`,
-      );
+      if (keycapStyle === "sculpted" && !isDecal) {
+        // 拟真机械键帽底座阴影裙边 + 抬升顶面
+        elements.push(
+          `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${stroke}" stroke="${stroke}" stroke-width="1"/>`,
+        );
+        const topH = Math.max(10, h - 3.5);
+        const topRx = Math.max(1, rx - 1);
+        elements.push(
+          `<rect x="${(x + 1).toFixed(1)}" y="${(y + 0.5).toFixed(1)}" width="${Math.max(10, w - 2).toFixed(1)}" height="${topH.toFixed(1)}" rx="${topRx}" fill="${fill}"/>`,
+        );
+      } else {
+        elements.push(
+          `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"${isDecal ? ' stroke-dasharray="3 2"' : ""}/>`,
+        );
+      }
+
+      if (tintOverlayFill) {
+        elements.push(
+          `<rect x="${(x + 0.75).toFixed(1)}" y="${(y + 0.75).toFixed(1)}" width="${Math.max(10, w - 1.5).toFixed(1)}" height="${Math.max(10, (keycapStyle === "sculpted" ? h - 4 : h - 1.5)).toFixed(1)}" rx="${Math.max(1, rx - 1)}" fill="${tintOverlayFill}" fill-opacity="${theme === "dark" ? "0.24" : "0.14"}"/>`,
+        );
+      }
+
+      if (accentBarColor) {
+        const barY = keycapStyle === "sculpted" ? y + h - 6.5 : y + h - 4;
+        elements.push(
+          `<rect x="${(x + 4).toFixed(1)}" y="${barY.toFixed(1)}" width="${Math.max(6, w - 8).toFixed(1)}" height="3" rx="1.5" fill="${accentBarColor}"/>`,
+        );
+      }
 
       if (binding) {
         // 已绑定键：左上角显示键帽名，中下半区显示操作名（支持四字双排模式）
@@ -636,11 +729,52 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
 
     cursorY += Math.ceil(kbHeightPx) + 10;
 
-    // 可选本层快捷键列表（跟随视图模式与紧凑/列对齐设置）
+    // 可选本层快捷键列表（跟随视图模式与紧凑/列对齐/列表样式设置）
     if (includeList && layerBindings.length > 0) {
       const badgeFontSize = Math.max(10, listFontSize - 1);
       const calcWidth = (s: string, size: number, family: string) =>
         measureTextWidth ? measureTextWidth(s, size, family) : estimateTextWidth(s, size);
+      const itemRx = listItemStyle === "pill" ? 15 : 6;
+      const badgeRx = listItemStyle === "pill" ? 10 : 4;
+      const dotExtraW = showCategoryDot ? 11 : 0;
+
+      const resolveDotColor = (b: Binding): string => {
+        const customHex = keymap.categoryColors?.[b.category.trim()];
+        return customHex && isValidHexColor(customHex) ? customHex : palette.boundBg;
+      };
+
+      const pushListItem = (
+        itemX: number,
+        itemY: number,
+        itemW: number,
+        badgeW: number,
+        badgeText: string,
+        fittedDetail: string,
+        b: Binding,
+      ) => {
+        if (listItemStyle !== "minimal") {
+          elements.push(
+            `<rect x="${itemX.toFixed(1)}" y="${itemY.toFixed(1)}" width="${itemW.toFixed(1)}" height="${LIST_ROW_HEIGHT}" rx="${itemRx}" fill="${palette.listBg}" stroke="${palette.listBorder}" stroke-width="1"/>`,
+          );
+        }
+        const dotOffset = showCategoryDot ? 11 : 0;
+        if (showCategoryDot) {
+          elements.push(
+            `<circle cx="${(itemX + 10).toFixed(1)}" cy="${(itemY + LIST_ROW_HEIGHT / 2).toFixed(1)}" r="3.2" fill="${resolveDotColor(b)}"/>`,
+          );
+        }
+        const badgeX = itemX + 5 + dotOffset;
+        elements.push(
+          `<rect x="${badgeX.toFixed(1)}" y="${(itemY + 4).toFixed(1)}" width="${badgeW.toFixed(1)}" height="${LIST_ROW_HEIGHT - 8}" rx="${badgeRx}" fill="${palette.listKeyBg}"/>`,
+        );
+        elements.push(
+          `<text x="${(badgeX + badgeW / 2).toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + badgeFontSize * 0.34).toFixed(1)}" text-anchor="middle" fill="${palette.listKeyText}" font-family="${escapeXml(keyLabelFamily)}" font-size="${badgeFontSize}" font-weight="600">${escapeXml(badgeText)}</text>`,
+        );
+        const textStartX = badgeX + badgeW + 9;
+        elements.push(
+          `<text x="${textStartX.toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + listFontSize * 0.35).toFixed(1)}" fill="${palette.listAction}" font-family="${escapeXml(listFamily)}" font-size="${listFontSize}" font-weight="500">${escapeXml(fittedDetail)}</text>`,
+        );
+      };
 
       if (compactList) {
         let curX = PADDING_X;
@@ -648,7 +782,12 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
 
         for (const b of layerBindings) {
           const keyDef = findKeyDef(layout, b.code);
-          const shortcutStr = formatShortcut(b.mods, keyDef?.label ?? b.code);
+          const shortcutStr = formatLayerShortcut(
+            b.mods,
+            keyDef?.label ?? b.code,
+            omitModifierPrefix,
+            layout,
+          );
           const badgeText = truncateTextToWidth(
             shortcutStr,
             132,
@@ -658,7 +797,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           );
           const badgeW = Math.min(
             144,
-            Math.max(36, Math.ceil(calcWidth(badgeText, badgeFontSize, keyLabelFamily) + 14)),
+            Math.max(32, Math.ceil(calcWidth(badgeText, badgeFontSize, keyLabelFamily) + 14)),
           );
           const detailText =
             showNotes && b.note.trim().length > 0
@@ -669,7 +808,10 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           );
           const itemW = Math.min(
             INNER_WIDTH,
-            Math.max(badgeW + 32, 5 + badgeW + 9 + naturalDetailW + 12),
+            Math.max(
+              badgeW + dotExtraW + 32,
+              5 + dotExtraW + badgeW + 9 + naturalDetailW + 12,
+            ),
           );
 
           if (curX > PADDING_X && curX + itemW > PADDING_X + INNER_WIDTH) {
@@ -679,8 +821,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
 
           const itemX = curX;
           const itemY = cursorY + rowIdx * (LIST_ROW_HEIGHT + LIST_ROW_GAP);
-          const textStartX = itemX + badgeW + 14;
-          const availTextW = Math.max(24, itemW - badgeW - 22);
+          const availTextW = Math.max(24, itemW - badgeW - dotExtraW - 22);
           const fittedDetail = truncateTextToWidth(
             detailText,
             availTextW,
@@ -689,19 +830,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
             measureTextWidth,
           );
 
-          elements.push(
-            `<rect x="${itemX.toFixed(1)}" y="${itemY.toFixed(1)}" width="${itemW.toFixed(1)}" height="${LIST_ROW_HEIGHT}" rx="6" fill="${palette.listBg}" stroke="${palette.listBorder}" stroke-width="1"/>`,
-          );
-          elements.push(
-            `<rect x="${(itemX + 5).toFixed(1)}" y="${(itemY + 4).toFixed(1)}" width="${badgeW.toFixed(1)}" height="${LIST_ROW_HEIGHT - 8}" rx="4" fill="${palette.listKeyBg}"/>`,
-          );
-          elements.push(
-            `<text x="${(itemX + 5 + badgeW / 2).toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + badgeFontSize * 0.34).toFixed(1)}" text-anchor="middle" fill="${palette.listKeyText}" font-family="${escapeXml(keyLabelFamily)}" font-size="${badgeFontSize}" font-weight="600">${escapeXml(badgeText)}</text>`,
-          );
-          elements.push(
-            `<text x="${textStartX.toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + listFontSize * 0.35).toFixed(1)}" fill="${palette.listAction}" font-family="${escapeXml(listFamily)}" font-size="${listFontSize}" font-weight="500">${escapeXml(fittedDetail)}</text>`,
-          );
-
+          pushListItem(itemX, itemY, itemW, badgeW, badgeText, fittedDetail, b);
           curX += itemW + LIST_COL_GAP;
         }
 
@@ -710,7 +839,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         const cols = resolvedListColumns;
         const colWidth = (INNER_WIDTH - LIST_COL_GAP * (cols - 1)) / cols;
         const rows = Math.ceil(layerBindings.length / cols);
-        const maxBadgeW = Math.min(144, Math.max(42, Math.floor(colWidth * 0.45)));
+        const maxBadgeW = Math.min(144, Math.max(38, Math.floor(colWidth * 0.45)));
 
         for (let idx = 0; idx < layerBindings.length; idx += 1) {
           const b = layerBindings[idx]!;
@@ -720,7 +849,12 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           const itemY = cursorY + row * (LIST_ROW_HEIGHT + LIST_ROW_GAP);
 
           const keyDef = findKeyDef(layout, b.code);
-          const shortcutStr = formatShortcut(b.mods, keyDef?.label ?? b.code);
+          const shortcutStr = formatLayerShortcut(
+            b.mods,
+            keyDef?.label ?? b.code,
+            omitModifierPrefix,
+            layout,
+          );
           const badgeText = truncateTextToWidth(
             shortcutStr,
             Math.max(28, maxBadgeW - 12),
@@ -730,11 +864,10 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           );
           const badgeW = Math.min(
             maxBadgeW,
-            Math.max(38, Math.ceil(calcWidth(badgeText, badgeFontSize, keyLabelFamily) + 14)),
+            Math.max(34, Math.ceil(calcWidth(badgeText, badgeFontSize, keyLabelFamily) + 14)),
           );
 
-          const textStartX = itemX + badgeW + 12;
-          const availTextW = Math.max(24, colWidth - badgeW - 18);
+          const availTextW = Math.max(24, colWidth - badgeW - dotExtraW - 18);
           const detailText =
             showNotes && b.note.trim().length > 0
               ? `${b.action} · ${b.note.trim()}`
@@ -747,18 +880,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
             measureTextWidth,
           );
 
-          elements.push(
-            `<rect x="${itemX.toFixed(1)}" y="${itemY.toFixed(1)}" width="${colWidth.toFixed(1)}" height="${LIST_ROW_HEIGHT}" rx="6" fill="${palette.listBg}" stroke="${palette.listBorder}" stroke-width="1"/>`,
-          );
-          elements.push(
-            `<rect x="${(itemX + 5).toFixed(1)}" y="${(itemY + 4).toFixed(1)}" width="${badgeW.toFixed(1)}" height="${LIST_ROW_HEIGHT - 8}" rx="4" fill="${palette.listKeyBg}"/>`,
-          );
-          elements.push(
-            `<text x="${(itemX + 5 + badgeW / 2).toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + badgeFontSize * 0.34).toFixed(1)}" text-anchor="middle" fill="${palette.listKeyText}" font-family="${escapeXml(keyLabelFamily)}" font-size="${badgeFontSize}" font-weight="600">${escapeXml(badgeText)}</text>`,
-          );
-          elements.push(
-            `<text x="${textStartX.toFixed(1)}" y="${(itemY + LIST_ROW_HEIGHT / 2 + listFontSize * 0.35).toFixed(1)}" fill="${palette.listAction}" font-family="${escapeXml(listFamily)}" font-size="${listFontSize}" font-weight="500">${escapeXml(fittedDetail)}</text>`,
-          );
+          pushListItem(itemX, itemY, colWidth, badgeW, badgeText, fittedDetail, b);
         }
 
         cursorY += rows * (LIST_ROW_HEIGHT + LIST_ROW_GAP);

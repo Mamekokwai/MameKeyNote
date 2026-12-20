@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  clampKeycapRadius,
+  clampKeyGap,
   clampListColumns,
   escapeXml,
   estimateTextWidth,
@@ -226,5 +228,42 @@ describe("exportSvg (pure core SVG renderer)", () => {
     expect(res.svg).toContain("Space · 1 条");
     expect(res.svg).toContain("Space + L");
     expect(res.svg).toContain('fill="#d97706"');
+  });
+
+  it("supports omitModifierPrefix and personalized keycap/list visual styles in SVG export", () => {
+    expect(clampKeycapRadius(0)).toBe(2);
+    expect(clampKeycapRadius(99)).toBe(12);
+    expect(clampKeyGap(0)).toBe(1);
+    expect(clampKeyGap(99)).toBe(5);
+
+    const sculpted = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [["Ctrl"], ["Ctrl", "Shift"]],
+      includeList: true,
+      omitModifierPrefix: true,
+      keycapStyle: "sculpted",
+      boundKeyStyle: "accent-bar",
+      keycapRadius: 10,
+      keyGap: 3,
+      listItemStyle: "pill",
+      showCategoryDot: true,
+    });
+
+    expect(sculpted.svg).toContain(">+ S</text>");
+    expect(sculpted.svg).toContain(">+ E</text>");
+    expect(sculpted.svg).not.toContain(">Ctrl + S</text>");
+    expect(sculpted.svg).toContain('rx="10"');
+    expect(sculpted.svg).toContain('rx="15"');
+    expect(sculpted.svg).toContain("<circle ");
+
+    const tinted = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [["Ctrl"]],
+      includeList: true,
+      keycapStyle: "outlined",
+      boundKeyStyle: "tinted",
+      listItemStyle: "minimal",
+    });
+    expect(tinted.svg).toContain('fill-opacity="0.14"');
   });
 });
