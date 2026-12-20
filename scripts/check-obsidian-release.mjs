@@ -124,10 +124,38 @@ export function checkObsidianRelease({
   };
 }
 
+function printHelp() {
+  console.log(`用法: node scripts/check-obsidian-release.mjs [--release-dir <dir>] [--help]
+
+选项:
+  --release-dir <dir>  校验指定目录仅包含 Obsidian 插件资产（main.js / manifest.json / styles.css）
+  -h, --help           显示帮助信息`);
+}
+
 function main() {
-  const releaseDirArgIdx = process.argv.indexOf("--release-dir");
-  const releaseDir =
-    releaseDirArgIdx >= 0 ? process.argv[releaseDirArgIdx + 1] : null;
+  const rawArgs = process.argv.slice(2);
+  let releaseDir = null;
+  for (let i = 0; i < rawArgs.length; i += 1) {
+    const arg = rawArgs[i];
+    if (arg === "--help" || arg === "-h") {
+      printHelp();
+      return;
+    }
+    if (arg === "--release-dir") {
+      const next = rawArgs[i + 1];
+      if (!next || next.startsWith("-")) {
+        console.error("[check:obsidian] --release-dir 缺少目录路径参数");
+        printHelp();
+        process.exit(2);
+      }
+      releaseDir = next;
+      i += 1;
+      continue;
+    }
+    console.error(`[check:obsidian] 未知参数：${arg}`);
+    printHelp();
+    process.exit(2);
+  }
 
   const res = checkObsidianRelease({ releaseDir });
   if (res.errors.length > 0) {

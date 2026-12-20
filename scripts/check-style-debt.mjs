@@ -2,6 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+const CLI_ARGS = process.argv.slice(2);
+if (CLI_ARGS.includes("--help") || CLI_ARGS.includes("-h")) {
+  console.log(`用法: node scripts/check-style-debt.mjs [--help]
+
+检查 Quiet Pro 视觉红线：禁止 backdrop-filter / 毛玻璃，以及业务样式表中硬编码十六进制色值。`);
+  process.exit(0);
+}
+if (CLI_ARGS.length > 0) {
+  console.error(`[check:style-debt] 未知参数：${CLI_ARGS.join(", ")}`);
+  process.exit(2);
+}
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function walkStyleFiles(dir, out = []) {

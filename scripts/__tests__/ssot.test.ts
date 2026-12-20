@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -189,5 +190,32 @@ describe("SSOT 严格 YAML 解析与契约校验", () => {
 
     const res = checkObsidianRelease({ rootDir: root, releaseDir });
     expect(res.errors.some((e) => e.includes("MameKeyNote_0.2.7_x64-setup.exe"))).toBe(true);
+  });
+
+  it("工程脚本 CLI 支持 --help 并拒绝未知参数防止静默写盘", () => {
+    for (const scriptRel of [
+      "scripts/sync-ssot.mjs",
+      "scripts/check-arch.mjs",
+      "scripts/check-style-debt.mjs",
+      "scripts/check-obsidian-release.mjs",
+    ]) {
+      const scriptPath = path.join(REPO_ROOT, scriptRel);
+      const helpOut = execFileSync(process.execPath, [scriptPath, "--help"], {
+        encoding: "utf8",
+      });
+      expect(helpOut).toContain("用法:");
+
+      let failed = false;
+      try {
+        execFileSync(process.execPath, [scriptPath, "--unknown-flag-xyz"], {
+          encoding: "utf8",
+          stdio: "pipe",
+        });
+      } catch (err) {
+        failed = true;
+        expect((err as { status?: number }).status).toBe(2);
+      }
+      expect(failed).toBe(true);
+    }
   });
 });

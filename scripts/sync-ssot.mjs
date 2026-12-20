@@ -535,8 +535,29 @@ export function syncSsot({
   return { ssot, drifts, written: plannedWrites.length };
 }
 
+function printHelp() {
+  console.log(`用法: node scripts/sync-ssot.mjs [--check] [--release] [--help]
+
+选项:
+  --check     仅校验 config/ssot.yaml 与各派生产物是否一致（只读，有漂移退出码 1）
+  --release   发版级强校验（校验 desktopInstaller.sha256 非空与 Cargo.lock 版本同步）
+  -h, --help  显示帮助信息`);
+}
+
 function main() {
-  const args = new Set(process.argv.slice(2));
+  const rawArgs = process.argv.slice(2);
+  const allowed = new Set(["--check", "--release", "--help", "-h"]);
+  const unknown = rawArgs.filter((arg) => !allowed.has(arg));
+  if (unknown.length > 0) {
+    console.error(`[sync:ssot] 未知参数：${unknown.join(", ")}`);
+    printHelp();
+    process.exit(2);
+  }
+  const args = new Set(rawArgs);
+  if (args.has("--help") || args.has("-h")) {
+    printHelp();
+    return;
+  }
   const checkOnly = args.has("--check");
   const release = args.has("--release");
 
