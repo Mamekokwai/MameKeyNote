@@ -49,11 +49,13 @@
 
 ---
 
-## 6. GitHub 推送与 Release 提速规范
+## 6. GitHub 推送与 Release 提速规范（严守 Obsidian 防下架铁律）
+
+> **最高红线（触犯者「死刑」）**：须严格遵守 `AGENTS.md` 第 6 节《Obsidian 社区插件发布防下架铁律》，**发布时绝对不能导致插件被 Obsidian 审核判 `Failed` 或下架**。
 
 1. **授权与代理**：仅当用户明确要求推送或发版时才执行远端操作；访问 GitHub（`git push` / `gh` / REST API）前在当前 Shell 显式设置 `HTTP_PROXY` 与 `HTTPS_PROXY` 指向本机代理端口（默认 `7897`）。
-2. **避开 GraphQL EOF 坑**：在代理环境下 `gh release create` 易触发 GraphQL EOF；创建 Release 优先直接调用 GitHub REST API 创建空 Release（若已有 untagged 草稿先清理），再执行 `gh release upload <tag> ... --clobber` 上传资产。
-3. **精准上传 4 资产**：正式版 Release 仅上传 `apps/obsidian/manifest.json`、`apps/obsidian/main.js`、`apps/obsidian/styles.css` 与 `apps/desktop/src-tauri/target/release/bundle/nsis/MameKeyNote_<版本>_x64-setup.exe`；核对 Release 中 exe 的 `digest` 与本地 `sha256sum` / `certutil` 交叉核验值一致。
+2. **禁止手工直传 Release，统一走 Tag 自动发布**：严禁通过手工调用 REST API 或 `gh release upload` 向 GitHub Release 传包（会破坏 Obsidian 审核的 `Build verification` 复现校验或误传无关文件）；正式版一律推送**无 `v` 前缀**语义化 Tag（与 `config/ssot.yaml` 一致），由 `.github/workflows/release.yml` 自动校验、打包并发布。
+3. **绝对禁止上传 `.exe` 到 GitHub Release（仅允许 Obsidian 三件套）**：GitHub Releases 资产**有且仅允许**包含 `main.js`、`manifest.json`、`styles.css`（桌面端 `MameKeyNote_<版本>_x64-setup.exe` 与 `.sha256` 一律仅部署至官网 `/var/www/mamekeynote/downloads/`，严禁混入 GitHub Release）。
 4. **提交身份**：遵循 `AGENTS.md` 第 4 节，使用 `git -c user.name="Hunyuan Hy" -c user.email="hunyuan-hy@agent.local" commit -m "..."`。
 
 ---
@@ -64,6 +66,6 @@
 - [ ] 工作区 `git status` 无 `.workbuddy/`、无临时截图、无 `.tar.gz` 残留；
 - [ ] 新增/修改逻辑无硬编码动态值、无死 prop、无遗漏 `t(zh, en)` 双语；
 - [ ] 对应单测已补充，且 `pnpm run check:all` 全量通过；
-- [ ] 涉及发版时，本地插件、官网首页、源站 exe 与 Release 资产均校验一致。
+- [ ] 涉及发版时，本地插件、官网首页、源站 exe 均校验一致，且 GitHub Release 仅含 Obsidian 三件套并通过 `AGENTS.md` 第 6 节防下架铁律核查（`check:ssot:release` + `pack:obsidian`）。
 
 **汇报格式**：仅输出简洁结果清单（完成项、门禁文件数/用例数、关键 SHA256/HTTP 状态码、Git 提交哈希与 Release 链接），不输出冗长试错过程或内心独白。

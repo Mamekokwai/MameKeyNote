@@ -69,3 +69,27 @@
 9. **质量门禁与提交钩子**：
    - 提交前必须运行 `pnpm run check:all`（串行执行 SSOT 漂移校验、Obsidian 审核检查、类型检查、架构边界扫描、Quiet Pro 样式债扫描与全量单元测试）；发版前另跑 `pnpm run check:ssot:release`。
    - 安装本地提交钩子：`cp scripts/hooks/pre-commit .git/hooks/pre-commit`（拦截 SSOT 覆盖文件未暂存改动并运行 `pnpm run check:all`）。
+
+---
+
+## 6. Obsidian 社区插件发布防下架铁律（最高优先级，触犯者「死刑」）
+
+> **不可妥协底线**：任何发布行为**绝对不能**导致插件被 Obsidian 官方审核判定 `Failed` 或从社区插件市场下架。本节优先级高于一切临时变通方案，**触犯任意一条即视为严重发布事故（「死刑」）**，所有人类维护者与 AI Agent 均须无条件执行。
+
+1. **GitHub Release 资产绝对隔离（严禁混放桌面端包）**：
+   - GitHub Releases 资产**有且仅允许**包含 Obsidian 插件三件套：`main.js`、`manifest.json`、`styles.css`。
+   - **严禁**向 GitHub Releases 上传 `.exe`、`.msi`、`.zip`、`.dmg`、`.AppImage` 等任何非 Obsidian 插件文件（桌面端安装包一律仅通过官网 `/var/www/mamekeynote/downloads/` 稳定源分发）。
+2. **必须走 Tag 自动构建发布（确保可复现构建）**：
+   - 严禁在 GitHub 网页手工建 Release、严禁把本地手工编译产物直接 `gh release upload` 覆盖远端 Release（防止触发 Obsidian `Build verification` 复现失败）。
+   - 发布必须严格通过 `config/ssot.yaml` + `pnpm run sync:ssot` 对齐版本号后，推送**无 `v` 前缀**的精确语义化 Tag（如 `0.2.8`，严禁 `v0.2.8`），由 `.github/workflows/release.yml` 自动校验、构建并发布三件套。
+3. **Manifest / Versions / Tag 三方严格一致**：
+   - 根目录 `manifest.json`、`apps/obsidian/manifest.json`、`versions.json`、`package.json` 与 Release Tag 的 `version` 及 `minAppVersion` 必须与 `config/ssot.yaml` 逐字一致；`isDesktopOnly` 保持 `false`；`id` / `name` / `description` 严禁包含 `Obsidian` 字样且 `description` 以英文句号结尾。
+4. **Obsidian 源码与样式过审红线（零容忍）**：
+   - `apps/obsidian/src/` 内**严禁**出现：`innerHTML` / `outerHTML` / `insertAdjacentHTML`、`document.createElement`、手写 `createEl("h1"~"h6")`、`console.log`、`vault.adapter` 底层读写、`vault.delete` / `vault.trash`（删除必须走 `fileManager.trashFile`，覆写已有文件必须走 `vault.process`）。
+   - 设置页分组标题必须使用 `new Setting(containerEl).setName(...).setHeading()`，且标题文案**严禁**包含 `settings` 或插件名，英文统一 Sentence case；弹窗标题必须使用 `Modal.setTitle()`；无 `await` 的方法严禁声明 `async`；异步事件回调必须显式处理 Promise（避免 `no-misused-promises`）。
+   - `apps/obsidian` 与其引用的 `packages/core`、`packages/ui` 打包进 `main.js` 的路径内，严禁引入 Node / Electron / Tauri 依赖、外部网络请求或破坏移动端（iOS/Android）的正则后行断言（`(?<=` / `(?<!`）。
+   - `apps/obsidian/src/embed.css` 与 `tokens.css` 的全部选择器必须严格限定在 `.mkn-*` / `.qp-*` 作用域内，严禁污染 Obsidian 全局样式。
+   - 仓库内任意 `eslint-disable*` / `@ts-expect-error` / `@ts-ignore` 注释必须在同行附带非空说明。
+5. **发布前强制三道门禁 + 发布后必验**：
+   - 打 Tag 前必须依次通过 `pnpm run check:all`、`pnpm run check:ssot:release` 与 `pnpm run pack:obsidian` 零报错；
+   - 推送 Tag 后必须确认 `.github/workflows/release.yml` 全绿、GitHub Release 仅含三件套，并复核 Obsidian 社区插件页（`community.obsidian.md/plugins/mamekeynote`）最新 Review 状态为 `Completed`（若出现 `Failed`，立即停发并优先修复至重新 `Completed`）。
