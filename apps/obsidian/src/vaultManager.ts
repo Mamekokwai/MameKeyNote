@@ -289,7 +289,7 @@ export async function saveVaultCustomLayout(
   const content = serializeCustomLayout(layout);
   const existing = app.vault.getAbstractFileByPath(targetPath);
   if (existing instanceof TFile) {
-    await app.vault.modify(existing, content);
+    await app.vault.process(existing, () => content);
   } else {
     await app.vault.create(targetPath, content);
   }

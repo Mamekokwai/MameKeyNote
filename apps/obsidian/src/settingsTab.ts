@@ -59,15 +59,14 @@ export function renderDeviceSettingsPanel(
   const t = (zh: string, en: string) => pickText(locale, zh, en);
 
   new Setting(containerEl)
-    .setName(t("本设备设置", "Device settings"))
+    .setName(t("本设备选项", "Local device"))
+    .setDesc(
+      t(
+        "以下设置按当前设备本地保存，不会写入随仓库同步的 data.json 或快捷键数据文件；图片导出同步生效。",
+        "Stored locally on this device (never written to synced data.json or keymap files). Exported images use the same settings.",
+      ),
+    )
     .setHeading();
-  containerEl.createEl("p", {
-    text: t(
-      "以下设置按当前设备本地保存，不会写入随仓库同步的 data.json 或快捷键数据文件；图片导出同步生效。",
-      "Stored locally on this device (never written to synced data.json or keymap files). Exported images use the same settings.",
-    ),
-    cls: "setting-item-description",
-  });
 
   new Setting(containerEl)
     .setName(t("语言 / Language", "Language / 语言"))
@@ -123,20 +122,22 @@ export function renderDeviceSettingsPanel(
     .addButton((btn) => {
       btn
         .setButtonText(t("创建/检查目录", "Create or check folder"))
-        .onClick(async () => {
-          const current = getObsidianDeviceSettings(app);
-          try {
-            const dir = await ensureDataDirExists(app, current.dataDir);
-            new Notice(
-              t(`数据目录已就绪：${dir}`, `Data directory ready: ${dir}`),
-            );
-          } catch (error) {
-            const detail =
-              error instanceof Error ? error.message : String(error);
-            new Notice(
-              t(`创建目录失败：${detail}`, `Failed to create folder: ${detail}`),
-            );
-          }
+        .onClick(() => {
+          void (async () => {
+            const current = getObsidianDeviceSettings(app);
+            try {
+              const dir = await ensureDataDirExists(app, current.dataDir);
+              new Notice(
+                t(`数据目录已就绪：${dir}`, `Data directory ready: ${dir}`),
+              );
+            } catch (error) {
+              const detail =
+                error instanceof Error ? error.message : String(error);
+              new Notice(
+                t(`创建目录失败：${detail}`, `Failed to create folder: ${detail}`),
+              );
+            }
+          })();
         });
     });
 
@@ -320,7 +321,7 @@ export function renderDeviceSettingsPanel(
         : systemFonts;
 
       const defaultItem = menuEl.createEl("button", {
-        text: "默认字体（自动回退）",
+        text: t("默认字体（自动回退）", "Default font (automatic fallback)"),
         cls: "mkn-font-picker-item",
         attr: { type: "button" },
       });
@@ -338,8 +339,14 @@ export function renderDeviceSettingsPanel(
         menuEl.createEl("div", {
           text:
             systemFonts.length === 0
-              ? "未读取到系统字体，可直接手动输入字体名"
-              : "无匹配字体，可直接保留手动输入",
+              ? t(
+                  "未读取到系统字体，可直接手动输入字体名",
+                  "No system fonts detected; type a font name manually",
+                )
+              : t(
+                  "无匹配字体，可直接保留手动输入",
+                  "No matching fonts; keep your typed font name",
+                ),
           cls: "mkn-font-picker-empty",
         });
         return;
@@ -368,7 +375,9 @@ export function renderDeviceSettingsPanel(
 
     setting.addText((text) => {
       text
-        .setPlaceholder("搜索选择系统字体或手动输入")
+        .setPlaceholder(
+          t("搜索选择系统字体或手动输入", "Search system fonts or type manually"),
+        )
         .setValue(currentFont.family)
         .onChange((val) => {
           const latest = getObsidianDeviceSettings(app)[key];
