@@ -278,7 +278,7 @@ export function TopBar({
 
         {onOpenGlobalSearch ? (
           <QuietTooltip
-            label={t("打开全局搜索 (Ctrl+K)", "Open global search (Ctrl+K)")}
+            label={t("打开全局搜索", "Open global search")}
             actionId="app.globalSearch"
           >
             <QuietButton

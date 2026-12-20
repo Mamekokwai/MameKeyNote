@@ -12,6 +12,129 @@ const ESLINT_DIRECTIVE_RE =
 const TS_DIRECTIVE_RE =
   /\/\/\s*@(?:ts-expect-error|ts-ignore|ts-nocheck)\b([^\n]*)/;
 
+const OBSIDIAN_SOURCE_DIR = "apps/obsidian/src";
+const OBSIDIAN_REDLINE_RULES = [
+  {
+    id: "no-raw-html-dom",
+    pattern: /\b(?:innerHTML|outerHTML|insertAdjacentHTML)\b/,
+    message: "禁止使用 innerHTML / outerHTML / insertAdjacentHTML，请改用安全 DOM API",
+  },
+  {
+    id: "no-document-create-element",
+    pattern: /\bdocument\.createElement\s*\(/,
+    message: "禁止直接调用 document.createElement，请使用 Obsidian createEl / createDiv API",
+  },
+  {
+    id: "no-manual-heading-create-el",
+    pattern: /\bcreateEl\s*\(\s*["'`]h[1-6]["'`]/i,
+    message: "禁止手写 createEl(\"h1\"~\"h6\")，请改用 Setting.setHeading() 或 Modal.setTitle()",
+  },
+  {
+    id: "no-console-log",
+    pattern: /\bconsole\.log\s*\(/,
+    message: "禁止残留 console.log 调试输出",
+  },
+  {
+    id: "no-vault-adapter",
+    pattern: /\bvault\.adapter\b/,
+    message: "禁止直接使用 vault.adapter 底层文件接口，请使用 Vault / FileManager 高层 API",
+  },
+];
+
+/**
+ * 去除 TS/TSX 源码中的单行与块级注释，保留换行符以维持精确行号，避免注释内说明文本触发误报。
+ */
+function stripCommentsPreserveLines(source) {
+  let out = "";
+  let i = 0;
+  let state = "code"; // code | single | double | template | lineComment | blockComment
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (state === "code") {
+      if (ch === "/" && next === "/") {
+        state = "lineComment";
+        out += "  ";
+        i += 2;
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        state = "blockComment";
+        out += "  ";
+        i += 2;
+        continue;
+      }
+      if (ch === "'") state = "single";
+      else if (ch === '"') state = "double";
+      else if (ch === "`") state = "template";
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (state === "lineComment") {
+      if (ch === "\n") {
+        state = "code";
+        out += "\n";
+      } else {
+        out += " ";
+      }
+      i += 1;
+      continue;
+    }
+    if (state === "blockComment") {
+      if (ch === "*" && next === "/") {
+        state = "code";
+        out += "  ";
+        i += 2;
+        continue;
+      }
+      out += ch === "\n" ? "\n" : " ";
+      i += 1;
+      continue;
+    }
+    if (state === "single" || state === "double") {
+      if (ch === "\\") {
+        out += ch + (next ?? "");
+        i += 2;
+        continue;
+      }
+      if ((state === "single" && ch === "'") || (state === "double" && ch === '"')) {
+        state = "code";
+      }
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (state === "template") {
+      if (ch === "\\") {
+        out += ch + (next ?? "");
+        i += 2;
+        continue;
+      }
+      if (ch === "`") {
+        state = "code";
+      }
+      out += ch;
+      i += 1;
+    }
+  }
+  return out;
+}
+
+export function scanObsidianSourceViolations(source, relPath) {
+  const errors = [];
+  const cleaned = stripCommentsPreserveLines(source);
+  const lines = cleaned.split(/\r?\n/);
+  lines.forEach((line, idx) => {
+    for (const rule of OBSIDIAN_REDLINE_RULES) {
+      if (rule.pattern.test(line)) {
+        errors.push(`${relPath}:${idx + 1} [${rule.id}]: ${rule.message}`);
+      }
+    }
+  });
+  return errors;
+}
+
 function walkTsFiles(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -102,6 +225,12 @@ export function checkObsidianRelease({
     }
   }
 
+  for (const full of walkTsFiles(path.join(rootDir, OBSIDIAN_SOURCE_DIR))) {
+    const rel = path.relative(rootDir, full).replace(/\\/g, "/");
+    const content = fs.readFileSync(full, "utf8");
+    errors.push(...scanObsidianSourceViolations(content, rel));
+  }
+
   if (releaseDir) {
     const allowed = new Set(["main.js", "manifest.json", "styles.css"]);
     const actual = fs.existsSync(releaseDir) ? fs.readdirSync(releaseDir) : [];
@@ -124,10 +253,38 @@ export function checkObsidianRelease({
   };
 }
 
+function printHelp() {
+  console.log(`用法: node scripts/check-obsidian-release.mjs [--release-dir <dir>] [--help]
+
+选项:
+  --release-dir <dir>  校验指定目录仅包含 Obsidian 插件资产（main.js / manifest.json / styles.css）
+  -h, --help           显示帮助信息`);
+}
+
 function main() {
-  const releaseDirArgIdx = process.argv.indexOf("--release-dir");
-  const releaseDir =
-    releaseDirArgIdx >= 0 ? process.argv[releaseDirArgIdx + 1] : null;
+  const rawArgs = process.argv.slice(2);
+  let releaseDir = null;
+  for (let i = 0; i < rawArgs.length; i += 1) {
+    const arg = rawArgs[i];
+    if (arg === "--help" || arg === "-h") {
+      printHelp();
+      return;
+    }
+    if (arg === "--release-dir") {
+      const next = rawArgs[i + 1];
+      if (!next || next.startsWith("-")) {
+        console.error("[check:obsidian] --release-dir 缺少目录路径参数");
+        printHelp();
+        process.exit(2);
+      }
+      releaseDir = next;
+      i += 1;
+      continue;
+    }
+    console.error(`[check:obsidian] 未知参数：${arg}`);
+    printHelp();
+    process.exit(2);
+  }
 
   const res = checkObsidianRelease({ releaseDir });
   if (res.errors.length > 0) {

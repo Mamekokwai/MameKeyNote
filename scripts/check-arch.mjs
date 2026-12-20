@@ -2,6 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+const CLI_ARGS = process.argv.slice(2);
+if (CLI_ARGS.includes("--help") || CLI_ARGS.includes("-h")) {
+  console.log(`用法: node scripts/check-arch.mjs [--help]
+
+检查 packages/core、packages/ui、apps/desktop、apps/obsidian 之间的架构边界与单一实现命名规范。`);
+  process.exit(0);
+}
+if (CLI_ARGS.length > 0) {
+  console.error(`[check:arch] 未知参数：${CLI_ARGS.join(", ")}`);
+  process.exit(2);
+}
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function walkFiles(dir, out = []) {

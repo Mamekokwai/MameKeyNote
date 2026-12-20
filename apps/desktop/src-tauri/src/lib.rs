@@ -109,17 +109,33 @@ fn seed_examples_if_empty(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+const WINDOWS_RESERVED_STEMS: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
 fn validate_safe_stem(name: &str) -> Result<String, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
         return Err("文件名不能为空".to_string());
     }
-    if trimmed.contains('/')
+    if trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains('/')
         || trimmed.contains('\\')
         || trimmed.contains("..")
         || trimmed.contains('\0')
+        || trimmed.ends_with('.')
+        || trimmed
+            .chars()
+            .any(|ch| matches!(ch, ':' | '*' | '?' | '"' | '<' | '>' | '|') || ch.is_control())
     {
         return Err(format!("非法的文件名：{trimmed}"));
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    let base_stem = upper.split('.').next().unwrap_or("");
+    if WINDOWS_RESERVED_STEMS.contains(&base_stem) {
+        return Err(format!("不允许使用系统保留文件名：{trimmed}"));
     }
     Ok(trimmed.to_string())
 }
@@ -625,4 +641,100 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("启动 MameKeyNote 桌面端失败");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_temp_dir(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "mamekeynote-test-{label}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).expect("create temp test dir");
+        dir
+    }
+
+    #[test]
+    fn validate_safe_stem_accepts_valid_and_rejects_unsafe_names() {
+        assert_eq!(validate_safe_stem("SolidWorks").unwrap(), "SolidWorks");
+        assert_eq!(validate_safe_stem("  中文软件_1  ").unwrap(), "中文软件_1");
+
+        for bad in [
+            "",
+            "   ",
+            ".",
+            "..",
+            "../evil",
+            "a/b",
+            "a\\b",
+            "app:1",
+            "app*name",
+            "app?name",
+            "app\"name",
+            "app<name>",
+            "app|name",
+            "trailing.",
+            "CON",
+            "nul",
+            "com1.bak",
+            "LPT9",
+        ] {
+            assert!(
+                validate_safe_stem(bad).is_err(),
+                "expected validate_safe_stem({bad:?}) to fail"
+            );
+        }
+    }
+
+    #[test]
+    fn compute_fingerprint_is_deterministic_and_sensitive_to_changes() {
+        let fp1 = compute_fingerprint(b"{\"app\":\"VSCode\"}");
+        let fp2 = compute_fingerprint(b"{\"app\":\"VSCode\"}");
+        let fp3 = compute_fingerprint(b"{\"app\":\"VSCode!\"}");
+        assert_eq!(fp1, fp2);
+        assert_ne!(fp1, fp3);
+    }
+
+    #[test]
+    fn atomic_write_creates_and_replaces_existing_file_cleanly() {
+        let dir = make_temp_dir("atomic");
+        let target = dir.join("Demo.json");
+        atomic_write(&target, b"v1").expect("initial atomic write");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "v1");
+
+        atomic_write(&target, b"v2-updated").expect("overwrite atomic write");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "v2-updated");
+
+        // 不应残留临时文件
+        let left_tmp = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|e| e.file_name().to_string_lossy().contains(".tmp."));
+        assert!(!left_tmp);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_non_conflicting_json_path_appends_incrementing_suffix() {
+        let dir = make_temp_dir("nonconflict");
+        let first = resolve_non_conflicting_json_path(&dir, "Blender");
+        assert_eq!(first.file_name().unwrap(), "Blender.json");
+
+        fs::write(&first, "{}").unwrap();
+        let second = resolve_non_conflicting_json_path(&dir, "Blender");
+        assert_eq!(second.file_name().unwrap(), "Blender (2).json");
+
+        fs::write(&second, "{}").unwrap();
+        let third = resolve_non_conflicting_json_path(&dir, "Blender");
+        assert_eq!(third.file_name().unwrap(), "Blender (3).json");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

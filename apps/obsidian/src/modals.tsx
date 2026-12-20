@@ -44,7 +44,7 @@ export class InsertCodeBlockModal extends Modal {
   private renderBody(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h3", { text: "插入 MameKeyNote 快捷键代码块" });
+    this.setTitle("插入 MameKeyNote 快捷键代码块");
 
     const { dataDir } = getObsidianDeviceSettings(this.app);
     const files = listSoftwareFiles(this.app, dataDir);
@@ -211,7 +211,7 @@ class QuickCreateSoftwareModal extends Modal {
   override onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h3", { text: "新建快捷键软件文件" });
+    this.setTitle("新建快捷键软件文件");
 
     const input = contentEl.createEl("input", {
       type: "text",
@@ -292,7 +292,7 @@ class RenameSoftwareConfirmModal extends Modal {
   private async renderAsync(): Promise<void> {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h3", { text: `重命名软件「${this.entry.stem}」` });
+    this.setTitle(`重命名软件「${this.entry.stem}」`);
 
     const loadingEl = contentEl.createEl("p", {
       text: "正在扫描引用该文件的笔记...",
@@ -403,9 +403,7 @@ class TrashSoftwareConfirmModal extends Modal {
   private async renderAsync(): Promise<void> {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h3", {
-      text: `移入回收站：${this.entry.stem}`,
-    });
+    this.setTitle(`移入回收站：${this.entry.stem}`);
 
     const loadingEl = contentEl.createEl("p", {
       text: "正在检查引用该文件的笔记...",
@@ -507,7 +505,7 @@ export class SoftwareManagerModal extends Modal {
 
     const topBar = contentEl.createDiv({ cls: "mkn-modal-topbar" });
     const titleWrap = topBar.createDiv();
-    titleWrap.createEl("h3", {
+    titleWrap.createDiv({
       text: "MameKeyNote 快捷键管理",
       cls: "mkn-modal-title",
     });

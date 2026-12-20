@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -13,7 +15,6 @@ import {
   type GlobalSearchAppResult,
   type GlobalSearchBindingResult,
   collectCustomModifiers,
-  collectSortedLayers,
   createEmptyKeymap,
   duplicateKeymap,
   findBinding,
@@ -25,12 +26,10 @@ import {
   normalizeModifiers,
   removeBinding,
   removeCustomModifier,
-  renderKeymapSvg,
   resolveKeymapLayout,
   resolveUniqueFileName,
   searchBindings,
   setCategoryColor,
-  StorageConflictError,
   upsertBinding,
   validateNewAppName,
   type KeyboardLayout,
@@ -39,19 +38,33 @@ import {
   type SearchMatch,
   type Storage,
 } from "@mamekeynote/core";
-import { AboutView } from "./AboutView.js";
-import { GlobalSearchModal } from "./GlobalSearchModal.js";
 import { BindingSidebar } from "./BindingSidebar.js";
-import {
-  ExportImageModal,
-  type ExportImageParams,
-} from "./ExportImageModal.js";
 import { KeyboardView } from "./KeyboardView.js";
-import { KleImportModal } from "./KleImportModal.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
-import { SettingsView } from "./SettingsView.js";
-import { TopBar, type CopyCodeBlockMode, type SaveStatus } from "./TopBar.js";
+import { TopBar, type CopyCodeBlockMode } from "./TopBar.js";
+
+const LazyAboutView = /*#__PURE__*/ lazy(() =>
+  import("./AboutView.js").then((mod) => ({ default: mod.AboutView })),
+);
+const LazySettingsView = /*#__PURE__*/ lazy(() =>
+  import("./SettingsView.js").then((mod) => ({ default: mod.SettingsView })),
+);
+const LazyExportImageModal = /*#__PURE__*/ lazy(() =>
+  import("./ExportImageModal.js").then((mod) => ({
+    default: mod.ExportImageModal,
+  })),
+);
+const LazyKleImportModal = /*#__PURE__*/ lazy(() =>
+  import("./KleImportModal.js").then((mod) => ({
+    default: mod.KleImportModal,
+  })),
+);
+const LazyGlobalSearchModal = /*#__PURE__*/ lazy(() =>
+  import("./GlobalSearchModal.js").then((mod) => ({
+    default: mod.GlobalSearchModal,
+  })),
+);
 import {
   QuietButton,
   QuietSelect,
@@ -76,13 +89,13 @@ import {
   findSettingsCatalogItem,
   type SettingsSection,
 } from "../utils/settingsCatalog.js";
+import { useShortcuts } from "../utils/shortcutStore.js";
+import { useAppShortcuts } from "../hooks/useAppShortcuts.js";
 import {
-  blobToUint8Array,
-  copyPngBlobToClipboard,
-  getBrowserTextMeasurer,
-  svgToPngBlob,
-} from "../utils/imageExport.js";
-import { matchesShortcut, useShortcuts } from "../utils/shortcutStore.js";
+  useImageExportActions,
+  type AppNotice,
+} from "../hooks/useImageExportActions.js";
+import { useKeymapPersistence } from "../hooks/useKeymapPersistence.js";
 import type {
   UpdateChannelConfig,
   UpdateCheckResult,
@@ -164,11 +177,6 @@ export interface AppShellProps {
   ) => (() => void) | void;
 }
 
-interface PendingSave {
-  fileName: string;
-  keymap: Keymap;
-}
-
 export function AppShell({
   storage,
   autoSaveDelayMs = 400,
@@ -192,25 +200,13 @@ export function AppShell({
   );
   const shortcuts = useShortcuts();
 
-  const [apps, setApps] = useState<string[]>([]);
-  const [currentAppFile, setCurrentAppFile] = useState<string | null>(null);
-  const [keymap, setKeymap] = useState<Keymap | null>(null);
   const [activeMods, setActiveMods] = useState<Modifier[]>([]);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [dataDir, setDataDir] = useState<string | null>(null);
   const [isCreatingApp, setIsCreatingApp] = useState(false);
 
-  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [conflictMessage, setConflictMessage] = useState<string | null>(null);
-  const [copyNotice, setCopyNotice] = useState<{
-    tone: "ready" | "warning" | "danger";
-    message: string;
-  } | null>(null);
+  const [copyNotice, setCopyNotice] = useState<AppNotice | null>(null);
   const [exportImageOpen, setExportImageOpen] = useState(false);
-  const [exportImageBusy, setExportImageBusy] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [globalSearchSection, setGlobalSearchSection] =
     useState<SettingsSection>("appearance");
@@ -225,6 +221,47 @@ export function AppShell({
     void globalSearchIndexRef.current?.ensureBuilt();
     setGlobalSearchOpen(true);
   }, []);
+  const resetSelection = useCallback(() => {
+    setSelectedCode(null);
+    setSearchQuery("");
+  }, []);
+
+  const {
+    apps,
+    setApps,
+    currentAppFile,
+    setCurrentAppFile,
+    keymap,
+    setKeymap,
+    dataDir,
+    setDataDir,
+    saveStatus,
+    setSaveStatus,
+    loadError,
+    setLoadError,
+    saveError,
+    setSaveError,
+    conflictMessage,
+    setConflictMessage,
+    pendingSaveRef,
+    isCorruptedRef,
+    clearDebounceTimer,
+    flushPendingSave,
+    scheduleAutoSave,
+    loadAppFile,
+    refreshDirectoryAndApps,
+    handleResolveConflictReload,
+    handleResolveConflictOverwrite,
+    handleRetrySave,
+  } = useKeymapPersistence({
+    storage,
+    autoSaveDelayMs,
+    globalSearchIndexRef,
+    onResetSelection: resetSelection,
+    onNotice: setCopyNotice,
+    onRegisterBeforeClose,
+    onRegisterAutoMerged,
+  });
   const [deviceSettings, setDeviceSettings] = useState<DeviceSettings>(() =>
     loadDeviceSettings("desktop"),
   );
@@ -268,10 +305,6 @@ export function AppShell({
     void refreshCustomLayouts();
   }, [refreshCustomLayouts, dataDir]);
 
-  const pendingSaveRef = useRef<PendingSave | null>(null);
-  const debounceTimerRef = useRef<number | null>(null);
-  const inFlightSaveRef = useRef<Promise<boolean> | null>(null);
-  const isCorruptedRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -286,215 +319,6 @@ export function AppShell({
   const handleChangeScheme = useCallback((scheme: ColorScheme) => {
     setThemePrefs((prev) => ({ ...prev, scheme }));
   }, []);
-
-  const clearDebounceTimer = useCallback(() => {
-    if (debounceTimerRef.current !== null) {
-      window.clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-  }, []);
-
-  const executeSave = useCallback(
-    async (
-      target: PendingSave,
-      options: { force?: boolean } = {},
-    ): Promise<boolean> => {
-      if (isCorruptedRef.current) {
-        return false;
-      }
-
-      setSaveStatus("saving");
-      setSaveError(null);
-      setConflictMessage(null);
-
-      try {
-        if (options.force && storage.forceSave) {
-          await storage.forceSave(target.fileName, target.keymap);
-        } else {
-          await storage.save(target.fileName, target.keymap);
-        }
-
-        if (
-          pendingSaveRef.current &&
-          pendingSaveRef.current.fileName === target.fileName &&
-          pendingSaveRef.current.keymap === target.keymap
-        ) {
-          pendingSaveRef.current = null;
-        }
-        globalSearchIndexRef.current?.upsertApp(target.fileName, target.keymap);
-        setSaveStatus("saved");
-        return true;
-      } catch (error) {
-        if (error instanceof StorageConflictError) {
-          setSaveStatus("conflict");
-          setConflictMessage(error.message);
-          return false;
-        }
-
-        const detail = error instanceof Error ? error.message : String(error);
-        setSaveStatus("error");
-        setSaveError(`保存失败：${detail}`);
-        return false;
-      }
-    },
-    [storage],
-  );
-
-  const flushPendingSave = useCallback(async (): Promise<boolean> => {
-    clearDebounceTimer();
-
-    if (inFlightSaveRef.current) {
-      const prevOk = await inFlightSaveRef.current;
-      if (!prevOk) {
-        return false;
-      }
-    }
-
-    const pending = pendingSaveRef.current;
-    if (!pending) {
-      return true;
-    }
-
-    const run = executeSave(pending);
-    inFlightSaveRef.current = run;
-    try {
-      return await run;
-    } finally {
-      if (inFlightSaveRef.current === run) {
-        inFlightSaveRef.current = null;
-      }
-    }
-  }, [clearDebounceTimer, executeSave]);
-
-  const scheduleAutoSave = useCallback(
-    (fileName: string, nextKeymap: Keymap) => {
-      if (isCorruptedRef.current) {
-        return;
-      }
-      pendingSaveRef.current = { fileName, keymap: nextKeymap };
-      setSaveStatus("dirty");
-      setSaveError(null);
-      setConflictMessage(null);
-
-      clearDebounceTimer();
-      debounceTimerRef.current = window.setTimeout(() => {
-        debounceTimerRef.current = null;
-        void flushPendingSave();
-      }, autoSaveDelayMs);
-    },
-    [autoSaveDelayMs, clearDebounceTimer, flushPendingSave],
-  );
-
-  const loadAppFile = useCallback(
-    async (fileName: string) => {
-      clearDebounceTimer();
-      pendingSaveRef.current = null;
-      setCurrentAppFile(fileName);
-      setSelectedCode(null);
-      setSearchQuery("");
-      setLoadError(null);
-      setSaveError(null);
-      setConflictMessage(null);
-      isCorruptedRef.current = false;
-
-      try {
-        const loaded = await storage.load(fileName);
-        setKeymap(loaded);
-        setSaveStatus("idle");
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        isCorruptedRef.current = true;
-        globalSearchIndexRef.current?.markCorrupted(fileName);
-        setKeymap(null);
-        setLoadError(
-          `读取「${fileName}.json」失败，已进入只读保护模式且不会自动覆盖原文件：${detail}`,
-        );
-        setSaveStatus("corrupted");
-      }
-    },
-    [clearDebounceTimer, storage],
-  );
-
-  const refreshDirectoryAndApps = useCallback(async () => {
-    globalSearchIndexRef.current?.invalidate();
-    if (storage.getDataDir) {
-      try {
-        const dir = await storage.getDataDir();
-        setDataDir(dir);
-      } catch {
-        setDataDir(null);
-      }
-    }
-
-    try {
-      const list = await storage.list();
-      setApps(list);
-      if (list.length > 0 && list[0]) {
-        await loadAppFile(list[0]);
-      } else {
-        setCurrentAppFile(null);
-        setKeymap(null);
-        setLoadError(null);
-        setSaveStatus("idle");
-      }
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      setLoadError(`无法读取软件列表：${detail}`);
-      setSaveStatus("error");
-    }
-  }, [loadAppFile, storage]);
-
-  useEffect(() => {
-    void refreshDirectoryAndApps();
-    return () => {
-      clearDebounceTimer();
-    };
-  }, [clearDebounceTimer, refreshDirectoryAndApps]);
-
-  useEffect(() => {
-    if (!onRegisterBeforeClose) {
-      return;
-    }
-    const cleanup = onRegisterBeforeClose(flushPendingSave);
-    return () => {
-      if (typeof cleanup === "function") {
-        cleanup();
-      }
-    };
-  }, [flushPendingSave, onRegisterBeforeClose]);
-
-  useEffect(() => {
-    if (!onRegisterAutoMerged) {
-      return;
-    }
-    const cleanup = onRegisterAutoMerged((fileName, merged) => {
-      if (fileName === currentAppFile) {
-        setKeymap(merged);
-        setCopyNotice({
-          tone: "ready",
-          message: "检测到外部修改了其他按键，已自动无损合并并保存",
-        });
-      }
-    });
-    return () => {
-      if (typeof cleanup === "function") {
-        cleanup();
-      }
-    };
-  }, [currentAppFile, onRegisterAutoMerged]);
-
-  useEffect(() => {
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      if (pendingSaveRef.current) {
-        void flushPendingSave();
-        event.preventDefault();
-      }
-    }
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => {
-      window.removeEventListener("beforeunload", handleBeforeUnload);
-    };
-  }, [flushPendingSave]);
 
   const handleToggleMod = useCallback((mod: Modifier) => {
     setActiveMods((prev) =>
@@ -548,92 +372,36 @@ export function AppShell({
     scheduleAutoSave(currentAppFile, nextKeymap);
   }, [activeMods, currentAppFile, keymap, scheduleAutoSave, selectedCode]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isEditable = Boolean(
-        target &&
-          (target.tagName === "INPUT" ||
-            target.tagName === "TEXTAREA" ||
-            target.isContentEditable),
-      );
+  const handleToggleThemeVariant = useCallback(() => {
+    setThemePrefs((prev) => ({
+      ...prev,
+      variant: prev.variant === "light" ? "dark" : "light",
+    }));
+  }, []);
+  const handleOpenWorkbenchTab = useCallback(() => setActiveTab("workbench"), []);
+  const handleOpenSettingsTab = useCallback(() => setActiveTab("settings"), []);
+  const handleCloseGlobalSearch = useCallback(() => setGlobalSearchOpen(false), []);
+  const handleStartCreateApp = useCallback(() => setIsCreatingApp(true), []);
+  const handleClearActiveMods = useCallback(() => setActiveMods([]), []);
+  const handleSaveNowShortcut = useCallback(() => {
+    void flushPendingSave();
+  }, [flushPendingSave]);
 
-      if (matchesShortcut(e, shortcuts["app.saveNow"])) {
-        e.preventDefault();
-        void flushPendingSave();
-        return;
-      }
-      if (matchesShortcut(e, shortcuts["app.search"])) {
-        e.preventDefault();
-        setActiveTab("workbench");
-        window.setTimeout(() => searchInputRef.current?.focus(), 0);
-        return;
-      }
-      if (matchesShortcut(e, shortcuts["app.globalSearch"])) {
-        e.preventDefault();
-        if (globalSearchOpen) {
-          setGlobalSearchOpen(false);
-        } else {
-          openGlobalSearch();
-        }
-        return;
-      }
-      if (matchesShortcut(e, shortcuts["app.openWorkbench"])) {
-        e.preventDefault();
-        setActiveTab("workbench");
-        return;
-      }
-      if (matchesShortcut(e, shortcuts["app.openSettings"])) {
-        e.preventDefault();
-        setActiveTab("settings");
-        return;
-      }
-      if (matchesShortcut(e, shortcuts["app.toggleTheme"])) {
-        e.preventDefault();
-        setThemePrefs((prev) => ({
-          ...prev,
-          variant: prev.variant === "light" ? "dark" : "light",
-        }));
-        return;
-      }
-
-      if (isEditable) return;
-
-      if (matchesShortcut(e, shortcuts["app.newSoftware"])) {
-        e.preventDefault();
-        setActiveTab("workbench");
-        setIsCreatingApp(true);
-      } else if (matchesShortcut(e, shortcuts["app.clearLayer"])) {
-        e.preventDefault();
-        setActiveMods([]);
-      } else if (matchesShortcut(e, shortcuts["app.toggleCtrl"])) {
-        e.preventDefault();
-        handleToggleMod("Ctrl");
-      } else if (matchesShortcut(e, shortcuts["app.toggleShift"])) {
-        e.preventDefault();
-        handleToggleMod("Shift");
-      } else if (matchesShortcut(e, shortcuts["app.toggleAlt"])) {
-        e.preventDefault();
-        handleToggleMod("Alt");
-      } else if (matchesShortcut(e, shortcuts["app.toggleMeta"])) {
-        e.preventDefault();
-        handleToggleMod("Meta");
-      } else if (matchesShortcut(e, shortcuts["app.deleteBinding"])) {
-        e.preventDefault();
-        handleDeleteBinding();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    flushPendingSave,
-    globalSearchOpen,
-    handleDeleteBinding,
-    handleToggleMod,
-    openGlobalSearch,
+  useAppShortcuts({
     shortcuts,
-  ]);
+    globalSearchOpen,
+    searchInputRef,
+    onSaveNow: handleSaveNowShortcut,
+    onOpenWorkbench: handleOpenWorkbenchTab,
+    onOpenSettings: handleOpenSettingsTab,
+    onOpenGlobalSearch: openGlobalSearch,
+    onCloseGlobalSearch: handleCloseGlobalSearch,
+    onToggleTheme: handleToggleThemeVariant,
+    onStartCreateApp: handleStartCreateApp,
+    onClearLayer: handleClearActiveMods,
+    onToggleMod: handleToggleMod,
+    onDeleteBinding: handleDeleteBinding,
+  });
 
   const handleSelectApp = useCallback(
     async (nextFileName: string) => {
@@ -916,30 +684,6 @@ export function AppShell({
     setSelectedCode(match.binding.code);
   }, []);
 
-  const handleResolveConflictReload = useCallback(async () => {
-    if (!currentAppFile) {
-      return;
-    }
-    await loadAppFile(currentAppFile);
-  }, [currentAppFile, loadAppFile]);
-
-  const handleResolveConflictOverwrite = useCallback(async () => {
-    const pending =
-      pendingSaveRef.current ??
-      (currentAppFile && keymap
-        ? { fileName: currentAppFile, keymap }
-        : null);
-    if (!pending) {
-      return;
-    }
-    clearDebounceTimer();
-    await executeSave(pending, { force: true });
-  }, [clearDebounceTimer, currentAppFile, executeSave, keymap]);
-
-  const handleRetrySave = useCallback(async () => {
-    await flushPendingSave();
-  }, [flushPendingSave]);
-
   const writeClipboardText = useCallback(async (text: string) => {
     if (
       typeof navigator === "undefined" ||
@@ -1154,6 +898,57 @@ export function AppShell({
 
   const isInteractionDisabled = !keymap || Boolean(loadError);
 
+  const handleCloseExportImageModal = useCallback(
+    () => setExportImageOpen(false),
+    [],
+  );
+  const { exportImageBusy, handleCopyPng, handleExportPng, handleExportSvg } =
+    useImageExportActions({
+      keymap,
+      currentAppFile,
+      layout,
+      activeMods,
+      deviceSettings,
+      resolvedLocale,
+      exportPngToFile,
+      exportSvgToFile,
+      onUpdateDeviceSettings: handleUpdateDeviceSettings,
+      onNotice: setCopyNotice,
+      onCloseModal: handleCloseExportImageModal,
+    });
+
+  const keyboardStageToolbar = useMemo(
+    () => (
+      <QuietTooltip
+        label={pickText(
+          resolvedLocale,
+          "显示完整键盘配列（包含未绑定的功能键、导航与方向键区）",
+          "Show the full keyboard layout including unused function, nav, and arrow keys",
+        )}
+      >
+        <span className="flex items-center gap-1.5">
+          <span className="qp-keyboard-toolbar-label">
+            {pickText(resolvedLocale, "全配列", "Full layout")}
+          </span>
+          <QuietSwitch
+            checked={!deviceSettings.compactMode}
+            disabled={isInteractionDisabled}
+            label={pickText(resolvedLocale, "全配列", "Full layout")}
+            onChange={(next) =>
+              handleUpdateDeviceSettings({ compactMode: !next })
+            }
+          />
+        </span>
+      </QuietTooltip>
+    ),
+    [
+      resolvedLocale,
+      deviceSettings.compactMode,
+      isInteractionDisabled,
+      handleUpdateDeviceSettings,
+    ],
+  );
+
   return (
     <LocaleContext.Provider value={resolvedLocale}>
     <div
@@ -1169,8 +964,9 @@ export function AppShell({
           aria-label={t("主导航", "Main navigation")}
         >
           <QuietTooltip
-            label={t("打开全局搜索 (Ctrl+K)", "Open global search (Ctrl+K)")}
+            label={t("打开全局搜索", "Open global search")}
             actionId="app.globalSearch"
+            placement="right"
           >
             <button
               type="button"
@@ -1186,6 +982,7 @@ export function AppShell({
           <QuietTooltip
             label={t("键盘工作台", "Keyboard workbench")}
             actionId="app.openWorkbench"
+            placement="right"
           >
             <button
               type="button"
@@ -1200,7 +997,11 @@ export function AppShell({
             </button>
           </QuietTooltip>
 
-          <QuietTooltip label={t("设置与主题", "Settings & Theme")} actionId="app.openSettings">
+          <QuietTooltip
+            label={t("设置与主题", "Settings & Theme")}
+            actionId="app.openSettings"
+            placement="right"
+          >
             <button
               type="button"
               aria-current={activeTab === "settings" ? "page" : undefined}
@@ -1214,7 +1015,7 @@ export function AppShell({
             </button>
           </QuietTooltip>
 
-          <QuietTooltip label={t("关于与更新", "About & Updates")}>
+          <QuietTooltip label={t("关于与更新", "About & Updates")} placement="right">
             <button
               type="button"
               aria-current={activeTab === "about" ? "page" : undefined}
@@ -1236,6 +1037,7 @@ export function AppShell({
                   : t("切换到浅色模式", "Switch to light mode")
               }
               actionId="app.toggleTheme"
+              placement="right"
             >
               <button
                 type="button"
@@ -1446,28 +1248,7 @@ export function AppShell({
                     compactMode={deviceSettings.compactMode}
                     showSubLabels={deviceSettings.showSubLabels}
                     themeVariant={themePrefs.variant}
-                    stageToolbar={
-                      <QuietTooltip
-                        label={t(
-                          "显示完整键盘配列（包含未绑定的功能键、导航与方向键区）",
-                          "Show the full keyboard layout including unused function, nav, and arrow keys",
-                        )}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <span className="qp-keyboard-toolbar-label">
-                            {t("全配列", "Full layout")}
-                          </span>
-                          <QuietSwitch
-                            checked={!deviceSettings.compactMode}
-                            disabled={isInteractionDisabled}
-                            label={t("全配列", "Full layout")}
-                            onChange={(next) =>
-                              handleUpdateDeviceSettings({ compactMode: !next })
-                            }
-                          />
-                        </span>
-                      </QuietTooltip>
-                    }
+                    stageToolbar={keyboardStageToolbar}
                   />
 
                   <LayerOverviewPanel
@@ -1513,33 +1294,38 @@ export function AppShell({
           </>
         ) : activeTab === "settings" ? (
           <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5">
-            <SettingsView
-              themePrefs={themePrefs}
-              onChangeVariant={handleChangeVariant}
-              onChangeScheme={handleChangeScheme}
-              dataDir={dataDir}
-              canChooseDataDir={typeof storage.chooseDataDir === "function"}
-              canResetDataDir={typeof storage.resetDataDir === "function"}
-              onChooseDataDir={() => void handleChooseDataDir()}
-              onResetDataDir={() => void handleResetDataDir()}
-              deviceSettings={deviceSettings}
-              onChangeDeviceSettings={handleUpdateDeviceSettings}
-              onResetDeviceSettings={handleResetDeviceSettings}
-              listSystemFonts={listSystemFonts}
-              activeSection={globalSearchSection}
-              onSectionChange={setGlobalSearchSection}
-              highlightedSettingId={highlightedSettingId}
-            />
+            <Suspense fallback={null}>
+              <LazySettingsView
+                themePrefs={themePrefs}
+                onChangeVariant={handleChangeVariant}
+                onChangeScheme={handleChangeScheme}
+                dataDir={dataDir}
+                canChooseDataDir={typeof storage.chooseDataDir === "function"}
+                canResetDataDir={typeof storage.resetDataDir === "function"}
+                onChooseDataDir={() => void handleChooseDataDir()}
+                onResetDataDir={() => void handleResetDataDir()}
+                deviceSettings={deviceSettings}
+                onChangeDeviceSettings={handleUpdateDeviceSettings}
+                onResetDeviceSettings={handleResetDeviceSettings}
+                listSystemFonts={listSystemFonts}
+                activeSection={globalSearchSection}
+                onSectionChange={setGlobalSearchSection}
+                highlightedSettingId={highlightedSettingId}
+              />
+            </Suspense>
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5">
-            <AboutView onCheckUpdate={onCheckUpdate} installer={installer} />
+            <Suspense fallback={null}>
+              <LazyAboutView onCheckUpdate={onCheckUpdate} installer={installer} />
+            </Suspense>
           </div>
         )}
       </div>
 
       {kleImportOpen ? (
-        <KleImportModal
+        <Suspense fallback={null}>
+          <LazyKleImportModal
           busy={kleImportBusy}
           onClose={() => setKleImportOpen(false)}
           onSaveLayout={async (importedLayout, applyToCurrent) => {
@@ -1582,231 +1368,40 @@ export function AppShell({
             }
           }}
         />
+        </Suspense>
       ) : null}
 
       {exportImageOpen && keymap && currentAppFile ? (
-        <ExportImageModal
-          appName={keymap.app}
-          currentLayerLabel={formatLayerLabel(activeMods)}
-          initialScale={deviceSettings.exportScale}
-          initialTheme={deviceSettings.exportTheme}
-          busy={exportImageBusy}
-          onClose={() => setExportImageOpen(false)}
-          onCopyPng={(params: ExportImageParams) => {
-            handleUpdateDeviceSettings({
-              exportScale: params.scale,
-              exportTheme: params.theme,
-            });
-            setExportImageBusy(true);
-            const layers =
-              params.scope === "current-only"
-                ? [activeMods]
-                : collectSortedLayers(keymap);
-            const rendered = renderKeymapSvg({
-              keymap,
-              layout,
-              layers,
-              compactMode: params.compactMode,
-              includeList: params.includeList,
-              compactList: deviceSettings.compactList,
-              listColumns: deviceSettings.listColumns,
-              showNotes: deviceSettings.showNotes,
-              fourCharMode: deviceSettings.fourCharMode,
-              locale: resolvedLocale,
-              theme: params.theme,
-              fonts: {
-                keyLabel: deviceSettings.keyLabelFont,
-                keyAction: deviceSettings.keyActionFont,
-                list: deviceSettings.listFont,
-              },
-              measureTextWidth: getBrowserTextMeasurer(),
-            });
-            void svgToPngBlob(
-              rendered.svg,
-              rendered.width,
-              rendered.height,
-              params.scale,
-            )
-              .then(async (blob) => {
-                const ok = await copyPngBlobToClipboard(blob);
-                setExportImageOpen(false);
-                if (ok) {
-                  setCopyNotice({
-                    tone: "ready",
-                    message: `已复制图片到剪贴板（${rendered.layerCount} 层 · ${params.scale}x）`,
-                  });
-                } else {
-                  setCopyNotice({
-                    tone: "warning",
-                    message:
-                      "当前环境不支持剪贴板图片写入，请点击「导出图片 → 导出 PNG」保存文件。",
-                  });
-                }
-              })
-              .catch((error) => {
-                const detail =
-                  error instanceof Error ? error.message : String(error);
-                setCopyNotice({
-                  tone: "danger",
-                  message: `复制图片失败：${detail}`,
-                });
-              })
-              .finally(() => setExportImageBusy(false));
-          }}
-          onExportPng={(params: ExportImageParams) => {
-            handleUpdateDeviceSettings({
-              exportScale: params.scale,
-              exportTheme: params.theme,
-            });
-            setExportImageBusy(true);
-            const layers =
-              params.scope === "current-only"
-                ? [activeMods]
-                : collectSortedLayers(keymap);
-            const rendered = renderKeymapSvg({
-              keymap,
-              layout,
-              layers,
-              compactMode: params.compactMode,
-              includeList: params.includeList,
-              compactList: deviceSettings.compactList,
-              listColumns: deviceSettings.listColumns,
-              showNotes: deviceSettings.showNotes,
-              fourCharMode: deviceSettings.fourCharMode,
-              locale: resolvedLocale,
-              theme: params.theme,
-              fonts: {
-                keyLabel: deviceSettings.keyLabelFont,
-                keyAction: deviceSettings.keyActionFont,
-                list: deviceSettings.listFont,
-              },
-              measureTextWidth: getBrowserTextMeasurer(),
-            });
-            void svgToPngBlob(
-              rendered.svg,
-              rendered.width,
-              rendered.height,
-              params.scale,
-            )
-              .then(async (blob) => {
-                const bytes = await blobToUint8Array(blob);
-                const fileStem = `${currentAppFile}-${params.scale}x`;
-                if (exportPngToFile) {
-                  const savedPath = await exportPngToFile(fileStem, bytes);
-                  if (savedPath) {
-                    setExportImageOpen(false);
-                    setCopyNotice({
-                      tone: "ready",
-                      message: `已导出 PNG 图片至：${savedPath}`,
-                    });
-                  }
-                  return;
-                }
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = `${fileStem}.png`;
-                a.click();
-                URL.revokeObjectURL(url);
-                setExportImageOpen(false);
-                setCopyNotice({
-                  tone: "ready",
-                  message: `已触发下载 ${fileStem}.png`,
-                });
-              })
-              .catch((error) => {
-                const detail =
-                  error instanceof Error ? error.message : String(error);
-                setCopyNotice({
-                  tone: "danger",
-                  message: `导出 PNG 失败：${detail}`,
-                });
-              })
-              .finally(() => setExportImageBusy(false));
-          }}
-          onExportSvg={(params: ExportImageParams) => {
-            handleUpdateDeviceSettings({
-              exportScale: params.scale,
-              exportTheme: params.theme,
-            });
-            setExportImageBusy(true);
-            const layers =
-              params.scope === "current-only"
-                ? [activeMods]
-                : collectSortedLayers(keymap);
-            const rendered = renderKeymapSvg({
-              keymap,
-              layout,
-              layers,
-              compactMode: params.compactMode,
-              includeList: params.includeList,
-              compactList: deviceSettings.compactList,
-              listColumns: deviceSettings.listColumns,
-              showNotes: deviceSettings.showNotes,
-              fourCharMode: deviceSettings.fourCharMode,
-              locale: resolvedLocale,
-              theme: params.theme,
-              fonts: {
-                keyLabel: deviceSettings.keyLabelFont,
-                keyAction: deviceSettings.keyActionFont,
-                list: deviceSettings.listFont,
-              },
-              measureTextWidth: getBrowserTextMeasurer(),
-            });
-            void (async () => {
-              if (exportSvgToFile) {
-                const savedPath = await exportSvgToFile(
-                  currentAppFile,
-                  rendered.svg,
-                );
-                if (savedPath) {
-                  setExportImageOpen(false);
-                  setCopyNotice({
-                    tone: "ready",
-                    message: `已导出 SVG 矢量图至：${savedPath}`,
-                  });
-                }
-                return;
-              }
-              const blob = new Blob([rendered.svg], {
-                type: "image/svg+xml;charset=utf-8",
-              });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `${currentAppFile}.svg`;
-              a.click();
-              URL.revokeObjectURL(url);
-              setExportImageOpen(false);
-              setCopyNotice({
-                tone: "ready",
-                message: `已触发下载 ${currentAppFile}.svg`,
-              });
-            })()
-              .catch((error) => {
-                const detail =
-                  error instanceof Error ? error.message : String(error);
-                setCopyNotice({
-                  tone: "danger",
-                  message: `导出 SVG 失败：${detail}`,
-                });
-              })
-              .finally(() => setExportImageBusy(false));
-          }}
-        />
+        <Suspense fallback={null}>
+          <LazyExportImageModal
+            appName={keymap.app}
+            currentLayerLabel={formatLayerLabel(activeMods)}
+            initialScale={deviceSettings.exportScale}
+            initialTheme={deviceSettings.exportTheme}
+            busy={exportImageBusy}
+            onClose={handleCloseExportImageModal}
+            onCopyPng={handleCopyPng}
+            onExportPng={handleExportPng}
+            onExportSvg={handleExportSvg}
+          />
+        </Suspense>
       ) : null}
 
-      <GlobalSearchModal
-        open={globalSearchOpen}
-        onClose={() => setGlobalSearchOpen(false)}
-        index={globalSearchIndexRef.current}
-        layoutsById={customLayouts}
-        onOpenBinding={(result) => void handleOpenBindingResult(result)}
-        onOpenApp={(result) => void handleOpenAppResult(result)}
-        onOpenSetting={handleOpenSetting}
-        onRunCommand={handleRunCommand}
-        onOpenPage={handleOpenPage}
-      />
+      {globalSearchOpen ? (
+        <Suspense fallback={null}>
+          <LazyGlobalSearchModal
+            open={globalSearchOpen}
+            onClose={() => setGlobalSearchOpen(false)}
+            index={globalSearchIndexRef.current}
+            layoutsById={customLayouts}
+            onOpenBinding={(result) => void handleOpenBindingResult(result)}
+            onOpenApp={(result) => void handleOpenAppResult(result)}
+            onOpenSetting={handleOpenSetting}
+            onRunCommand={handleRunCommand}
+            onOpenPage={handleOpenPage}
+          />
+        </Suspense>
+      ) : null}
 
     </div>
     </LocaleContext.Provider>

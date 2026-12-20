@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Copy, Minus, Square, X } from "lucide-react";
+import { APP_BRAND_NAME, APP_SUBTITLE } from "@mamekeynote/core";
+import { pickText, useLocale } from "@mamekeynote/ui";
 import { isTauriRuntime } from "../platform/tauriStorage.js";
 import {
-  isWindowMaximized,
   minimizeWindow,
   requestCloseWindow,
+  subscribeWindowMaximized,
   toggleMaximizeWindow,
 } from "../platform/windowService.js";
 
@@ -15,10 +17,12 @@ export interface TitleBarProps {
 export function TitleBar({ onBeforeClose }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
   const inTauri = isTauriRuntime();
+  const locale = useLocale();
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
 
   useEffect(() => {
     if (!inTauri) return;
-    void isWindowMaximized().then(setMaximized).catch(() => {});
+    return subscribeWindowMaximized(setMaximized);
   }, [inTauri]);
 
   return (
@@ -43,13 +47,13 @@ export function TitleBar({ onBeforeClose }: TitleBarProps) {
           className="truncate text-xs font-semibold tracking-tight"
           data-tauri-drag-region
         >
-          MameKeyNote
+          {APP_BRAND_NAME}
         </span>
         <span
           className="qp-caption hidden truncate sm:inline"
           data-tauri-drag-region
         >
-          快捷键可视化记录工具
+          {t(APP_SUBTITLE, "Visual Keyboard Shortcut Organizer")}
         </span>
       </div>
 
@@ -57,7 +61,7 @@ export function TitleBar({ onBeforeClose }: TitleBarProps) {
         <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
-            aria-label="最小化窗口"
+            aria-label={t("最小化窗口", "Minimize window")}
             onClick={() => void minimizeWindow()}
             className="qp-titlebar-btn"
           >
@@ -65,7 +69,11 @@ export function TitleBar({ onBeforeClose }: TitleBarProps) {
           </button>
           <button
             type="button"
-            aria-label={maximized ? "还原窗口" : "最大化窗口"}
+            aria-label={
+              maximized
+                ? t("还原窗口", "Restore window")
+                : t("最大化窗口", "Maximize window")
+            }
             onClick={() => void toggleMaximizeWindow().then(setMaximized)}
             className="qp-titlebar-btn"
           >
@@ -77,7 +85,7 @@ export function TitleBar({ onBeforeClose }: TitleBarProps) {
           </button>
           <button
             type="button"
-            aria-label="关闭窗口"
+            aria-label={t("关闭窗口", "Close window")}
             onClick={() => void requestCloseWindow(onBeforeClose)}
             className="qp-titlebar-btn qp-titlebar-btn-close"
           >

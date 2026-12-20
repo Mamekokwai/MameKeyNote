@@ -1,0 +1,67 @@
+name: Release Obsidian Plugin
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-obsidian:
+    name: Verify & Publish Obsidian Release Assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Verify tag matches config/ssot.yaml version
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import { parseStrictYaml } from "./scripts/sync-ssot.mjs";
+            const ssot = parseStrictYaml(fs.readFileSync("config/ssot.yaml", "utf8"));
+            const tag = process.env.GITHUB_REF_NAME || "";
+            if (!/^\d+\.\d+\.\d+$/.test(tag)) {
+              console.error(`Tag "${tag}" 不符合无 v 前缀语义化版本规范 (X.Y.Z)`);
+              process.exit(1);
+            }
+            if (tag !== ssot.version) {
+              console.error(`Tag "${tag}" 与 config/ssot.yaml version "${ssot.version}" 不一致`);
+              process.exit(1);
+            }
+            console.log(`[release] OK: Tag ${tag} 与 config/ssot.yaml 一致`);
+          '
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run full quality gate
+        run: pnpm run check:all
+
+      - name: Pack and verify Obsidian plugin assets
+        run: pnpm run pack:obsidian
+
+      - name: Publish GitHub Release (Obsidian assets only)
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/obsidian-release/main.js
+            dist/obsidian-release/manifest.json
+            dist/obsidian-release/styles.css

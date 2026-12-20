@@ -12,6 +12,14 @@ export default defineConfig({
         url: "http://localhost/",
       },
     },
+    poolOptions: {
+      forks: {
+        execArgv: ["--no-warnings=ExperimentalWarning"],
+      },
+      threads: {
+        execArgv: ["--no-warnings=ExperimentalWarning"],
+      },
+    },
     passWithNoTests: true,
   },
 });

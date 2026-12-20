@@ -225,3 +225,47 @@ pub async fn download_and_install_update(
     app.exit(0);
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_sha256_accepts_plain_and_prefixed_hashes() {
+        let hex = "37e019c8a31c7f9aa33335f1766b6540140b3d352589cf9ebe2105bee5f34ba7";
+        let plain = parse_sha256(hex).expect("plain sha256");
+        let prefixed = parse_sha256(&format!("  sha256:{hex}  ")).expect("prefixed sha256");
+        assert_eq!(plain, prefixed);
+        assert_eq!(plain[0], 0x37);
+        assert_eq!(plain[31], 0xa7);
+    }
+
+    #[test]
+    fn parse_sha256_rejects_invalid_length_and_chars() {
+        assert!(parse_sha256("").is_err());
+        assert!(parse_sha256("abcd").is_err());
+        assert!(parse_sha256(&"g".repeat(64)).is_err());
+    }
+
+    #[test]
+    fn validate_installer_name_enforces_safe_exe_filename() {
+        assert_eq!(
+            validate_installer_name("MameKeyNote_0.2.7_x64-setup.exe").unwrap(),
+            "MameKeyNote_0.2.7_x64-setup.exe"
+        );
+        for bad in [
+            "",
+            "../evil.exe",
+            "sub/app.exe",
+            "sub\\app.exe",
+            "installer.msi",
+            "installer.bat",
+            "a\0b.exe",
+        ] {
+            assert!(
+                validate_installer_name(bad).is_err(),
+                "expected validate_installer_name({bad:?}) to fail"
+            );
+        }
+    }
+}

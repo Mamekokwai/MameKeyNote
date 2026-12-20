@@ -32,6 +32,7 @@ import {
 } from "../src/index.js";
 
 beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   Object.defineProperty(navigator, "language", {
     value: "zh-CN",
     configurable: true,
@@ -44,6 +45,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
 });
 
 function createMemoryStorage(
@@ -316,7 +318,7 @@ describe("AppShell UI", () => {
 
     // Data directory setting now lives in SettingsView > Data section
     await user.click(screen.getByRole("button", { name: "设置" }));
-    await user.click(screen.getByRole("button", { name: "数据" }));
+    await user.click(await screen.findByRole("button", { name: "数据" }));
     await user.click(screen.getByRole("button", { name: "选择数据目录" }));
     await waitFor(() => {
       expect(saveSpy.mock.calls.length).toBeGreaterThan(callsBeforeDirSwitch);
@@ -386,7 +388,7 @@ describe("AppShell UI", () => {
 
     // Navigate to Settings
     await user.click(screen.getByRole("button", { name: "设置" }));
-    expect(screen.getByText("界面外观与主题色卡")).toBeInTheDocument();
+    expect(await screen.findByText("界面外观与主题色卡")).toBeInTheDocument();
 
     // Switch to Dark mode + Catppuccin scheme
     const appearanceGroup = screen.getByRole("radiogroup", { name: "外观模式" });
@@ -482,7 +484,7 @@ describe("AppShell UI", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "关于" }));
-    await user.click(screen.getByRole("button", { name: /高级：更新源设置/ }));
+    await user.click(await screen.findByRole("button", { name: /高级：更新源设置/ }));
     const repoInput = screen.getByLabelText("公开分发仓库（格式 owner/repo）");
     await user.clear(repoInput);
     await user.type(repoInput, "demo/mamekeynote-releases");
