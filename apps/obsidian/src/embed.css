@@ -998,3 +998,79 @@ button.mkn-font-picker-item:hover {
   font-size: 12px;
   resize: vertical;
 }
+
+/* Interactive Practice Mode & Live Key Radar (Obsidian Embed) */
+.mkn-practice-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--mkn-accent);
+  background-color: var(--qp-bg-panel);
+  font-size: 12px;
+}
+
+.mkn-embed-root .qp-practice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mkn-embed-root .qp-practice-title-row,
+.mkn-embed-root .qp-practice-stats,
+.mkn-embed-root .qp-practice-actions,
+.mkn-embed-root .qp-practice-action-row,
+.mkn-embed-root .qp-practice-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mkn-embed-root .qp-practice-icon {
+  color: var(--mkn-accent);
+  flex-shrink: 0;
+}
+
+.mkn-embed-root .qp-practice-label {
+  font-weight: 600;
+  color: var(--qp-text-primary);
+}
+
+.mkn-embed-root .qp-practice-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--qp-border-subtle);
+}
+
+.mkn-embed-root .qp-practice-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.mkn-embed-root .qp-practice-action {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--qp-text-primary);
+}
+
+.mkn-embed-root .qp-practice-sub {
+  font-size: 11px;
+  color: var(--qp-text-secondary);
+}
+
+.mkn-radar-banner {
+  margin-bottom: 8px;
+  border-color: var(--mkn-accent);
+}

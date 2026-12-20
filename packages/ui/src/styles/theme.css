@@ -1482,3 +1482,98 @@
   accent-color: var(--qp-accent-default);
   cursor: pointer;
 }
+
+/* Interactive Practice Session Bar (Workbench & Shared Layout) */
+.qp-practice-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--qp-radius-panel);
+  border: 1px solid var(--qp-accent-default);
+  background-color: var(--qp-bg-panel);
+  flex-shrink: 0;
+}
+
+.qp-practice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.qp-practice-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.qp-practice-icon {
+  color: var(--qp-accent-default);
+  flex-shrink: 0;
+}
+
+.qp-practice-label {
+  font-size: var(--qp-font-size-caption);
+  font-weight: var(--qp-font-weight-emphasis);
+  color: var(--qp-text-primary);
+}
+
+.qp-practice-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.qp-practice-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.qp-practice-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--qp-border-subtle);
+}
+
+.qp-practice-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.qp-practice-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.qp-practice-action {
+  font-size: var(--qp-font-size-section-title);
+  font-weight: var(--qp-font-weight-emphasis);
+  color: var(--qp-text-primary);
+}
+
+.qp-practice-sub {
+  font-size: var(--qp-font-size-caption);
+  color: var(--qp-text-secondary);
+}
+
+.qp-practice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}

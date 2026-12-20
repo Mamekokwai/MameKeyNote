@@ -68,3 +68,14 @@ export * from "./utils/systemFonts.js";
 export * from "./i18n/index.js";
 export * from "./utils/shortcutStore.js";
 export * from "./utils/updateService.js";
+export * from "./utils/practiceEngine.js";
+export {
+  PracticeSessionBar,
+  type PracticeSessionBarProps,
+  type PracticeFeedback,
+} from "./components/PracticeSessionBar.js";
+export {
+  usePracticeSession,
+  type UsePracticeSessionOptions,
+  type PracticeSessionState,
+} from "./hooks/usePracticeSession.js";

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -6,16 +6,20 @@ import {
   List,
   Maximize2,
   Minimize2,
+  Radio,
   Search,
   Settings,
+  Target,
   X,
 } from "lucide-react";
 import {
   clampKeycapRadius,
   clampKeyGap,
   clampListColumns,
+  collectCustomModifiers,
   collectSortedLayers,
   DEFAULT_LIST_COLUMNS,
+  findBinding,
   findKeyDef,
   formatKeycapActionLines,
   formatLayerLabel,
@@ -56,6 +60,12 @@ import {
   getBrowserTextMeasurer,
   svgToPngBlob,
 } from "../utils/imageExport.js";
+import {
+  extractPhysicalCombo,
+  isEditableEventTarget,
+} from "../utils/practiceEngine.js";
+import { usePracticeSession } from "../hooks/usePracticeSession.js";
+import { PracticeSessionBar } from "./PracticeSessionBar.js";
 
 export interface StackedKeyClickContext {
   readonly layer: readonly Modifier[];
@@ -284,6 +294,17 @@ export function StackedKeymapView({
     keyDef: KeyDef;
     binding?: Binding;
   } | null>(null);
+  const [radarActive, setRadarActive] = useState(false);
+  const [radarHit, setRadarHit] = useState<{
+    layerKey: string;
+    code: string;
+    shortcutText: string;
+    action: string | null;
+    category: string;
+    note: string;
+  } | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const heldCustomModsRef = useRef<Set<string>>(new Set());
 
   const resolvedLayout = useMemo(
     () =>
@@ -291,6 +312,93 @@ export function StackedKeymapView({
     [corruptedLayoutErrors, customLayouts, keymap.layout],
   );
   const layout = resolvedLayout.layout;
+
+  const revealLayerByMods = useCallback((mods: readonly Modifier[]) => {
+    const key = getLayerKey(mods);
+    setCollapsedLayers((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const practice = usePracticeSession({
+    keymap,
+    layout,
+    activeMods: filterLayer ?? [],
+    locale,
+    defaultScope: filterLayer ? "current" : "all",
+    onRevealLayer: revealLayerByMods,
+  });
+
+  // 实体键盘实时雷达：开启后按下任意物理组合键，自动展开并高亮对应层键帽与操作说明
+  useEffect(() => {
+    if (!radarActive || practice.active) return;
+    const customModSet = new Set(collectCustomModifiers(keymap));
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isEditableEventTarget(e.target)) return;
+      if (e.code === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setRadarActive(false);
+        setRadarHit(null);
+        return;
+      }
+      if (customModSet.has(e.code)) {
+        heldCustomModsRef.current.add(e.code);
+        return;
+      }
+      const combo = extractPhysicalCombo(e, heldCustomModsRef.current);
+      if (!combo) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+
+      const binding = findBinding(keymap, combo.mods, combo.code);
+      const keyDef = findKeyDef(layout, combo.code);
+      const shortcutText = formatShortcut(
+        combo.mods,
+        keyDef?.label ?? combo.code,
+        layout,
+      );
+      revealLayerByMods(combo.mods);
+      setHighlighted({ layerKey: combo.layerKey, code: combo.code });
+      setRadarHit({
+        layerKey: combo.layerKey,
+        code: combo.code,
+        shortcutText,
+        action: binding?.action ?? null,
+        category: binding?.category ?? "",
+        note: binding?.note ?? "",
+      });
+      const layerAttr = combo.layerKey || "default";
+      const targetSection = rootRef.current?.querySelector<HTMLElement>(
+        `section[data-layer-key="${layerAttr}"]`,
+      );
+      targetSection?.scrollIntoView?.({ block: "nearest" });
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (customModSet.has(e.code)) {
+        heldCustomModsRef.current.delete(e.code);
+      }
+    };
+
+    const onBlur = () => {
+      heldCustomModsRef.current.clear();
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [keymap, layout, practice.active, radarActive, revealLayerByMods]);
 
   const allLayers = useMemo(() => {
     if (filterLayer !== undefined) {
@@ -476,6 +584,7 @@ export function StackedKeymapView({
 
   return (
     <div
+      ref={rootRef}
       className="mkn-embed-root"
       data-keycap-style={keycapStyle}
       data-bound-style={boundKeyStyle}
@@ -582,6 +691,57 @@ export function StackedKeymapView({
                 : t("显示列表", "Show list")}
             </span>
           </button>
+
+          <button
+            type="button"
+            className={`mkn-embed-btn ${
+              radarActive ? "mkn-embed-btn-primary" : ""
+            }`}
+            aria-pressed={radarActive}
+            onClick={() => {
+              if (!radarActive && practice.active) {
+                practice.stop();
+              }
+              setRadarActive((prev) => {
+                if (prev) setRadarHit(null);
+                return !prev;
+              });
+            }}
+            title={t(
+              "开启按键反查：按下任意实体键盘组合键，自动定位高亮对应按键与操作说明（Esc 退出）",
+              "Toggle Key Radar: press any physical shortcut combo to locate and inspect it (Esc exits)",
+            )}
+          >
+            <Radio size={12} aria-hidden="true" />
+            <span>{t("按键反查", "Key radar")}</span>
+          </button>
+
+          {keymap.bindings.length > 0 ? (
+            <button
+              type="button"
+              className={`mkn-embed-btn ${
+                practice.active ? "mkn-embed-btn-primary" : ""
+              }`}
+              aria-pressed={practice.active}
+              onClick={() => {
+                if (practice.active) {
+                  practice.stop();
+                } else {
+                  setRadarActive(false);
+                  setRadarHit(null);
+                  setExportOpen(false);
+                  practice.start(filterLayer ? "current" : "all");
+                }
+              }}
+              title={t(
+                "开启肌肉记忆互动练习：隐藏键帽答案，直接敲击物理键盘作答并统计连击与耗时",
+                "Start muscle-memory practice: hides answers and tests your physical shortcut recall",
+              )}
+            >
+              <Target size={12} aria-hidden="true" />
+              <span>{t("练习", "Practice")}</span>
+            </button>
+          ) : null}
 
           <button
             type="button"
@@ -709,8 +869,90 @@ export function StackedKeymapView({
         </div>
       ) : null}
 
+      {practice.active ? (
+        <PracticeSessionBar
+          variant="embed"
+          locale={locale}
+          totalCount={practice.deck.length}
+          currentIndex={practice.currentIndex}
+          currentItem={practice.currentItem}
+          completed={practice.completed}
+          streak={practice.streak}
+          bestStreak={practice.bestStreak}
+          correctCount={practice.correctCount}
+          attemptCount={practice.attemptCount}
+          avgMs={practice.avgMs}
+          missedCount={practice.missedCount}
+          hintShown={practice.hintShown}
+          feedback={practice.feedback}
+          onHint={practice.requestHint}
+          onSkip={practice.skipCurrent}
+          onRestart={practice.restart}
+          onRetryMissed={practice.retryMissed}
+          onExit={practice.stop}
+        />
+      ) : null}
+
+      {radarActive && !practice.active ? (
+        <div
+          className="mkn-embed-detail mkn-radar-banner"
+          role="status"
+          data-testid="embed-radar-banner"
+        >
+          <div className="mkn-embed-detail-main">
+            <Radio size={13} aria-hidden="true" className="qp-practice-icon" />
+            {radarHit ? (
+              <>
+                <strong className="mkn-embed-detail-shortcut">
+                  {radarHit.shortcutText}
+                </strong>
+                {radarHit.action ? (
+                  <>
+                    <span className="mkn-embed-detail-action">
+                      {radarHit.action}
+                    </span>
+                    {radarHit.category ? (
+                      <span className="mkn-embed-badge">
+                        {radarHit.category}
+                      </span>
+                    ) : null}
+                    {radarHit.note ? (
+                      <span className="mkn-embed-detail-note">
+                        {radarHit.note}
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="mkn-embed-detail-note">
+                    {t("当前软件未绑定此组合键", "Not bound in this keymap")}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="mkn-embed-detail-note">
+                {t(
+                  "实体键盘雷达监听中：按下任意物理组合键立即定位（Esc 退出）",
+                  "Key Radar active: press any physical shortcut combo to locate (Esc exits)",
+                )}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label={t("关闭按键反查", "Close key radar")}
+            onClick={() => {
+              setRadarActive(false);
+              setRadarHit(null);
+            }}
+            className="mkn-embed-icon-btn"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
       {/* Inline-only compact detail strip when user clicks a key */}
-      {!onKeyClick && inspected ? (
+      {!practice.active && !radarActive && !onKeyClick && inspected ? (
         <div className="mkn-embed-detail" role="region" aria-label="按键详情">
           <div className="mkn-embed-detail-main">
             <strong className="mkn-embed-detail-shortcut">
@@ -831,9 +1073,11 @@ export function StackedKeymapView({
                           const binding = isHeldMod
                             ? undefined
                             : bindingByCode.get(keyDef.code);
-                          const customHex = binding
-                            ? keymap.categoryColors?.[binding.category.trim()]
-                            : undefined;
+                          const hideActions = practice.active;
+                          const customHex =
+                            binding && !hideActions
+                              ? keymap.categoryColors?.[binding.category.trim()]
+                              : undefined;
                           const boundCustomStyle: CSSProperties | undefined =
                             customHex && isValidHexColor(customHex)
                               ? boundKeyStyle === "accent-bar"
@@ -851,38 +1095,57 @@ export function StackedKeymapView({
                                       color: getContrastTextColor(customHex),
                                     }
                               : undefined;
-                          const isMatched = Boolean(
-                            matchedCodes?.has(keyDef.code),
-                          );
+                          const isMatched =
+                            !hideActions && Boolean(matchedCodes?.has(keyDef.code));
+                          const isRadarKey =
+                            radarActive &&
+                            radarHit?.layerKey === layerKey &&
+                            radarHit?.code === keyDef.code;
+                          const isHintKey =
+                            practice.active &&
+                            practice.hintKey?.layerKey === layerKey &&
+                            practice.hintKey?.code === keyDef.code;
+                          const isWrongKey =
+                            practice.active &&
+                            practice.wrongKey?.layerKey === layerKey &&
+                            practice.wrongKey?.code === keyDef.code;
                           const isHighlighted =
-                            (highlighted?.layerKey === layerKey &&
+                            !hideActions &&
+                            ((highlighted?.layerKey === layerKey &&
                               highlighted.code === keyDef.code) ||
-                            (inspected &&
-                              getLayerKey(inspected.layer) === layerKey &&
-                              inspected.keyDef.code === keyDef.code);
+                              (inspected &&
+                                getLayerKey(inspected.layer) === layerKey &&
+                                inspected.keyDef.code === keyDef.code));
 
                           const classes = ["mkn-embed-key"];
                           if (isHeldMod) {
                             classes.push("mkn-embed-key-held");
-                          } else if (binding) {
+                          } else if (binding && !hideActions) {
                             classes.push("mkn-embed-key-bound");
                           }
-                          if (isMatched) {
+                          if (isWrongKey) {
+                            classes.push("mkn-embed-key-wrong");
+                          } else if (isHintKey) {
+                            classes.push("mkn-embed-key-hint");
+                          } else if (isRadarKey) {
+                            classes.push("mkn-embed-key-radar");
+                          } else if (isMatched) {
                             classes.push("mkn-embed-key-match");
-                          }
-                          if (isHighlighted) {
+                          } else if (isHighlighted) {
                             classes.push("mkn-embed-key-highlighted");
                           }
 
                           const tooltipText = isHeldMod
                             ? `${keyDef.label}（当前层修饰键）`
-                            : binding
+                            : binding && !hideActions
                               ? `${formatShortcut(layer, keyDef.label)}：${
                                   binding.action || "（未命名操作）"
                                 }${binding.category ? ` [${binding.category}]` : ""}${
                                   binding.note ? `\n${binding.note}` : ""
                                 }`
-                              : `${formatShortcut(layer, keyDef.label)}（未绑定）`;
+                              : hideActions
+                                ? formatShortcut(layer, keyDef.label)
+                                : `${formatShortcut(layer, keyDef.label)}（未绑定）`;
 
                           const isDecal = keyDef.d === true;
                           const hasRot =
@@ -943,6 +1206,10 @@ export function StackedKeymapView({
                                 style={boundCustomStyle}
                                 onClick={(e) => {
                                   if (isHeldMod) return;
+                                  if (practice.active) {
+                                    practice.submitCombo(layer, keyDef.code);
+                                    return;
+                                  }
                                   setHighlighted({
                                     layerKey,
                                     code: keyDef.code,
@@ -968,7 +1235,7 @@ export function StackedKeymapView({
                                 <span className="mkn-embed-key-label">
                                   {keyDef.label}
                                 </span>
-                                {binding ? (() => {
+                                {binding && !hideActions ? (() => {
                                   const actionLayout = formatKeycapActionLines(
                                     binding.action || "（未命名）",
                                     fourCharMode,
@@ -998,8 +1265,8 @@ export function StackedKeymapView({
                       </div>
                     </div>
 
-                    {/* Per-layer full shortcut list below keyboard: click to highlight key */}
-                    {showList && layerBindings.length > 0 ? (
+                    {/* Per-layer full shortcut list below keyboard: hidden during practice so answers stay secret */}
+                    {showList && !practice.active && layerBindings.length > 0 ? (
                       <div
                         className={`mkn-embed-layer-list ${
                           compactList ? "" : "mkn-embed-layer-list-grid"

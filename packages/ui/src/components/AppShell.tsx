@@ -8,7 +8,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Info, Keyboard, Moon, Search, Settings, Sun } from "lucide-react";
+import {
+  Info,
+  Keyboard,
+  Moon,
+  Radio,
+  Search,
+  Settings,
+  Sun,
+  Target,
+} from "lucide-react";
 import {
   addCustomModifier,
   GlobalSearchIndex,
@@ -22,6 +31,7 @@ import {
   formatLayerLabel,
   generateInlineCodeBlock,
   getBindingsForLayer,
+  getLayerKey,
   listLayouts,
   normalizeModifiers,
   removeBinding,
@@ -42,6 +52,7 @@ import { BindingSidebar } from "./BindingSidebar.js";
 import { KeyboardView } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
+import { PracticeSessionBar } from "./PracticeSessionBar.js";
 import { TopBar, type CopyCodeBlockMode } from "./TopBar.js";
 
 const LazyAboutView = /*#__PURE__*/ lazy(() =>
@@ -97,6 +108,13 @@ import {
 } from "../utils/settingsCatalog.js";
 import { useShortcuts } from "../utils/shortcutStore.js";
 import { useAppShortcuts } from "../hooks/useAppShortcuts.js";
+import { usePracticeSession } from "../hooks/usePracticeSession.js";
+import {
+  extractActiveModifiers,
+  extractPhysicalCombo,
+  isEditableEventTarget,
+  STANDARD_MODIFIER_CODES,
+} from "../utils/practiceEngine.js";
 import {
   useImageExportActions,
   type AppNotice,
@@ -213,6 +231,13 @@ export function AppShell({
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreatingApp, setIsCreatingApp] = useState(false);
+  const [radarActive, setRadarActive] = useState(false);
+  const [radarHighlightCode, setRadarHighlightCode] = useState<string | null>(
+    null,
+  );
+  const radarTimerRef = useRef<number | null>(null);
+  const radarHeldCustomModsRef = useRef<Set<string>>(new Set());
+  const radarComboTriggeredRef = useRef(false);
 
   const [copyNotice, setCopyNotice] = useState<AppNotice | null>(null);
   const [exportImageOpen, setExportImageOpen] = useState(false);
@@ -915,6 +940,124 @@ export function AppShell({
 
   const isInteractionDisabled = !keymap || Boolean(loadError);
 
+  const revealPracticeLayer = useCallback((mods: readonly Modifier[]) => {
+    setActiveMods(normalizeModifiers(mods));
+  }, []);
+
+  const practice = usePracticeSession({
+    keymap: activeTab === "workbench" ? keymap : null,
+    layout,
+    activeMods,
+    locale: resolvedLocale,
+    defaultScope: "all",
+    onRevealLayer: revealPracticeLayer,
+  });
+
+  // 切换标签页或软件时清理实体键雷达高亮
+  useEffect(() => {
+    if (activeTab !== "workbench") {
+      setRadarActive(false);
+      setRadarHighlightCode(null);
+    }
+  }, [activeTab]);
+
+  // 实体键盘实时雷达（工作台模式）：按住物理修饰键实时切层预览，按下按键瞬间选中键帽可立即编辑
+  useEffect(() => {
+    if (
+      !radarActive ||
+      activeTab !== "workbench" ||
+      practice.active ||
+      globalSearchOpen ||
+      exportImageOpen ||
+      kleImportOpen ||
+      isCreatingApp ||
+      !keymap ||
+      Boolean(loadError)
+    ) {
+      return;
+    }
+
+    const customModSet = new Set(collectCustomModifiers(keymap));
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isEditableEventTarget(e.target)) return;
+      if (e.code === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setRadarActive(false);
+        setRadarHighlightCode(null);
+        return;
+      }
+      if (STANDARD_MODIFIER_CODES.has(e.code) || customModSet.has(e.code)) {
+        if (customModSet.has(e.code)) {
+          radarHeldCustomModsRef.current.add(e.code);
+        }
+        radarComboTriggeredRef.current = false;
+        setActiveMods(extractActiveModifiers(e, radarHeldCustomModsRef.current));
+        return;
+      }
+      const combo = extractPhysicalCombo(e, radarHeldCustomModsRef.current);
+      if (!combo) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      radarComboTriggeredRef.current = true;
+      setActiveMods(combo.mods);
+      setSelectedCode(combo.code);
+      setRadarHighlightCode(combo.code);
+      if (radarTimerRef.current !== null) {
+        window.clearTimeout(radarTimerRef.current);
+      }
+      radarTimerRef.current = window.setTimeout(() => {
+        setRadarHighlightCode(null);
+      }, 800);
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (customModSet.has(e.code)) {
+        radarHeldCustomModsRef.current.delete(e.code);
+      }
+      if (
+        (STANDARD_MODIFIER_CODES.has(e.code) || customModSet.has(e.code)) &&
+        !radarComboTriggeredRef.current
+      ) {
+        setActiveMods(extractActiveModifiers(e, radarHeldCustomModsRef.current));
+      }
+    };
+
+    const onBlur = () => {
+      radarHeldCustomModsRef.current.clear();
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [
+    activeTab,
+    exportImageOpen,
+    globalSearchOpen,
+    isCreatingApp,
+    keymap,
+    kleImportOpen,
+    loadError,
+    practice.active,
+    radarActive,
+  ]);
+
+  useEffect(
+    () => () => {
+      if (radarTimerRef.current !== null) {
+        window.clearTimeout(radarTimerRef.current);
+      }
+    },
+    [],
+  );
+
   const handleCloseExportImageModal = useCallback(
     () => setExportImageOpen(false),
     [],
@@ -937,30 +1080,89 @@ export function AppShell({
 
   const keyboardStageToolbar = useMemo(
     () => (
-      <QuietTooltip
-        label={pickText(
-          resolvedLocale,
-          "显示完整键盘配列（包含未绑定的功能键、导航与方向键区）",
-          "Show the full keyboard layout including unused function, nav, and arrow keys",
-        )}
-      >
-        <span className="flex items-center gap-1.5">
-          <span className="qp-keyboard-toolbar-label">
-            {pickText(resolvedLocale, "全配列", "Full layout")}
-          </span>
-          <QuietSwitch
-            checked={!deviceSettings.compactMode}
+      <div className="flex flex-wrap items-center gap-2">
+        <QuietTooltip
+          label={pickText(
+            resolvedLocale,
+            "实体键跟随：按住物理修饰键实时切层预览，按下按键瞬间选中键帽（Esc 退出）",
+            "Key Radar: hold physical modifiers to preview layers and press keys to select instantly (Esc exits)",
+          )}
+        >
+          <QuietButton
+            size="sm"
+            variant={radarActive ? "primary" : "ghost"}
             disabled={isInteractionDisabled}
-            label={pickText(resolvedLocale, "全配列", "Full layout")}
-            onChange={(next) =>
-              handleUpdateDeviceSettings({ compactMode: !next })
-            }
-          />
-        </span>
-      </QuietTooltip>
+            aria-pressed={radarActive}
+            icon={<Radio size={13} aria-hidden="true" />}
+            onClick={() => {
+              if (!radarActive && practice.active) {
+                practice.stop();
+              }
+              setRadarActive((prev) => {
+                if (prev) setRadarHighlightCode(null);
+                return !prev;
+              });
+            }}
+          >
+            {pickText(resolvedLocale, "实体键跟随", "Key radar")}
+          </QuietButton>
+        </QuietTooltip>
+
+        <QuietTooltip
+          label={pickText(
+            resolvedLocale,
+            "肌肉记忆练习：隐藏键帽答案，直接敲击物理键盘组合键检验记忆并统计连击与均速",
+            "Practice Mode: hides answers so you can drill shortcuts with your physical keyboard",
+          )}
+        >
+          <QuietButton
+            size="sm"
+            variant={practice.active ? "primary" : "ghost"}
+            disabled={isInteractionDisabled || (keymap?.bindings.length ?? 0) === 0}
+            aria-pressed={practice.active}
+            icon={<Target size={13} aria-hidden="true" />}
+            onClick={() => {
+              if (practice.active) {
+                practice.stop();
+              } else {
+                setRadarActive(false);
+                setRadarHighlightCode(null);
+                practice.start("all");
+              }
+            }}
+          >
+            {pickText(resolvedLocale, "练习", "Practice")}
+          </QuietButton>
+        </QuietTooltip>
+
+        <QuietTooltip
+          label={pickText(
+            resolvedLocale,
+            "显示完整键盘配列（包含未绑定的功能键、导航与方向键区）",
+            "Show the full keyboard layout including unused function, nav, and arrow keys",
+          )}
+        >
+          <span className="flex items-center gap-1.5">
+            <span className="qp-keyboard-toolbar-label">
+              {pickText(resolvedLocale, "全配列", "Full layout")}
+            </span>
+            <QuietSwitch
+              checked={!deviceSettings.compactMode}
+              disabled={isInteractionDisabled}
+              label={pickText(resolvedLocale, "全配列", "Full layout")}
+              onChange={(next) =>
+                handleUpdateDeviceSettings({ compactMode: !next })
+              }
+            />
+          </span>
+        </QuietTooltip>
+      </div>
     ),
     [
       resolvedLocale,
+      radarActive,
+      practice,
+      keymap?.bindings.length,
       deviceSettings.compactMode,
       isInteractionDisabled,
       handleUpdateDeviceSettings,
@@ -1252,13 +1454,43 @@ export function AppShell({
 
               {keymap ? (
                 <>
+                  {practice.active ? (
+                    <PracticeSessionBar
+                      variant="workbench"
+                      locale={resolvedLocale}
+                      scope={practice.scope}
+                      onChangeScope={practice.setScope}
+                      totalCount={practice.deck.length}
+                      currentIndex={practice.currentIndex}
+                      currentItem={practice.currentItem}
+                      completed={practice.completed}
+                      streak={practice.streak}
+                      bestStreak={practice.bestStreak}
+                      correctCount={practice.correctCount}
+                      attemptCount={practice.attemptCount}
+                      avgMs={practice.avgMs}
+                      missedCount={practice.missedCount}
+                      hintShown={practice.hintShown}
+                      feedback={practice.feedback}
+                      onHint={practice.requestHint}
+                      onSkip={practice.skipCurrent}
+                      onRestart={practice.restart}
+                      onRetryMissed={practice.retryMissed}
+                      onExit={practice.stop}
+                    />
+                  ) : null}
+
                   <KeyboardView
                     layout={layout}
                     activeMods={activeMods}
                     layerBindings={layerBindings}
-                    selectedCode={selectedCode}
-                    searchMatches={searchMatches}
-                    onSelectKey={setSelectedCode}
+                    selectedCode={practice.active ? null : selectedCode}
+                    searchMatches={practice.active ? [] : searchMatches}
+                    onSelectKey={
+                      practice.active
+                        ? (code) => practice.submitCombo(activeMods, code)
+                        : setSelectedCode
+                    }
                     disabled={isInteractionDisabled}
                     fourCharMode={deviceSettings.fourCharMode}
                     categoryColors={keymap.categoryColors}
@@ -1272,25 +1504,41 @@ export function AppShell({
                     keyGap={deviceSettings.keyGap}
                     keyLabelFont={deviceSettings.keyLabelFont}
                     keyActionFont={deviceSettings.keyActionFont}
+                    hideBindingActions={practice.active}
+                    radarHighlightCode={radarActive ? radarHighlightCode : null}
+                    wrongHighlightCode={
+                      practice.active &&
+                      practice.wrongKey?.layerKey === getLayerKey(activeMods)
+                        ? practice.wrongKey.code
+                        : null
+                    }
+                    hintHighlightCode={
+                      practice.active &&
+                      practice.hintKey?.layerKey === getLayerKey(activeMods)
+                        ? practice.hintKey.code
+                        : null
+                    }
                     stageToolbar={keyboardStageToolbar}
                   />
 
-                  <LayerOverviewPanel
-                    layout={layout}
-                    activeMods={activeMods}
-                    layerBindings={layerBindings}
-                    selectedCode={selectedCode}
-                    compactList={deviceSettings.compactList}
-                    listColumns={deviceSettings.listColumns}
-                    omitModifierPrefix={deviceSettings.omitModifierPrefix}
-                    listItemStyle={deviceSettings.listItemStyle}
-                    showCategoryDot={deviceSettings.showCategoryDot}
-                    showLayerCounts={deviceSettings.showLayerCounts}
-                    listFont={deviceSettings.listFont}
-                    categoryColors={keymap.categoryColors}
-                    themeVariant={resolvedThemeVariant}
-                    onSelectKey={setSelectedCode}
-                  />
+                  {!practice.active ? (
+                    <LayerOverviewPanel
+                      layout={layout}
+                      activeMods={activeMods}
+                      layerBindings={layerBindings}
+                      selectedCode={selectedCode}
+                      compactList={deviceSettings.compactList}
+                      listColumns={deviceSettings.listColumns}
+                      omitModifierPrefix={deviceSettings.omitModifierPrefix}
+                      listItemStyle={deviceSettings.listItemStyle}
+                      showCategoryDot={deviceSettings.showCategoryDot}
+                      showLayerCounts={deviceSettings.showLayerCounts}
+                      listFont={deviceSettings.listFont}
+                      categoryColors={keymap.categoryColors}
+                      themeVariant={resolvedThemeVariant}
+                      onSelectKey={setSelectedCode}
+                    />
+                  ) : null}
                 </>
               ) : (
                 <div className="qp-panel qp-caption flex flex-1 items-center justify-center p-8">
