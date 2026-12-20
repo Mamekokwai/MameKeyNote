@@ -50,7 +50,7 @@
 | 项目 | 当前状态 | 说明 |
 | --- | --- | --- |
 | ~~`.github/workflows/ci.yml` 新增 `rust-test` job~~ | **已验证（远端）** | PR #1 远端 GitHub Actions 检查 2/2 全部通过（`verify` + `rust-test`） |
-| `.github/workflows/release.yml` Tag 自动发布流 | **未验证（远端）** | 仅在本地验证 `config/ssot.yaml` 版本解析逻辑与 `pack:obsidian` 产物，尚未推送远端 Tag 触发 GitHub Release |
+| ~~`.github/workflows/release.yml` Tag 自动发布流~~ | **已验证（远端）** | 推送无 `v` 前缀 Tag `0.2.8` 后远端工作流 `Release Obsidian Plugin`（Run `#50619555676`）52s 全绿，成功创建 Release `0.2.8` 并严格仅上传 `main.js`、`manifest.json`、`styles.css` 三件套（SHA256 与本地构建逐字节一致） |
 | ~~`pnpm run build:desktop`（NSIS/MSI 完整打包）~~ | **已验证** | `0.2.8` 发版准备阶段在本地 Windows 完整构建并产出 NSIS 安装包（`3.21 MiB`）与 MSI 安装包（`4.45 MiB`） |
 | ~~`scripts/check-desktop-bundle.mjs` 实包校验分支~~ | **已验证** | `0.2.8` 发版准备阶段实测覆盖空 SHA256 拦截提示、时效校验（`mtime >= HEAD`）与回填后 64 位 SHA256 比对通过 |
 
