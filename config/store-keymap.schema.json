@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mamekeynote:store-keymap:v1",
+  "title": "MameKeyNote Store Keymap v1.0",
+  "description": "MameKeyNote 快捷键知识库商店单文件契约：正文 100% 复用运行时 Keymap (version: 1) 结构，顶层附带商店元数据 meta。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "app", "layout", "bindings", "meta"],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "MameKeyNote 运行时 Keymap 版本号，固定为 1。"
+    },
+    "app": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "软件显示名称（导入本地后的默认软件名）。"
+    },
+    "layout": {
+      "type": "string",
+      "minLength": 1,
+      "description": "基准键盘配列 ID（如 ansi-87）。键位位置以 US ANSI 键盘布局为基准。"
+    },
+    "customModifiers": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,32}$"
+      },
+      "description": "可选自定义修饰键 KeyboardEvent.code 列表（如 Space）。"
+    },
+    "categoryColors": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^#[0-9a-fA-F]{6}$"
+      },
+      "description": "可选分类颜色映射（分类名 -> #rrggbb）。"
+    },
+    "bindings": {
+      "type": "array",
+      "minItems": 1,
+      "description": "快捷键绑定数组，同一修饰键层与按键码组合不可重复。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mods", "code", "action", "note", "category"],
+        "properties": {
+          "mods": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^(Ctrl|Shift|Alt|Meta|[A-Za-z0-9_-]{1,32})$"
+            },
+            "description": "修饰键数组，标准修饰键仅限 Ctrl / Shift / Alt / Meta。"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9]+$",
+            "description": "标准 W3C KeyboardEvent.code（如 KeyC、Digit1、BracketLeft、Space、F2）。"
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "操作名称（简洁明确）。"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "补充说明、适用面板上下文或触发条件（可为空字符串）。"
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "功能分组或面板分类（如 时间轴、工具、文件）。"
+          }
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "id",
+        "appId",
+        "appVersion",
+        "name",
+        "nameEn",
+        "category",
+        "aliases",
+        "platforms",
+        "basePlatform",
+        "presetType",
+        "sourceType",
+        "maintainerType",
+        "sourceNote",
+        "author",
+        "revision",
+        "updatedAt",
+        "license"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "全局唯一 kebab-case 键位集 ID（如 premiere-pro-2022）。"
+        },
+        "appId": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "规范软件标识（如 premiere-pro）。"
+        },
+        "appVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "目标软件版本号（如 2022、4.x）。"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "中文展示名。"
+        },
+        "nameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "英文展示名。"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "video",
+            "design",
+            "3d-cad",
+            "dev",
+            "notes",
+            "office",
+            "audio",
+            "other"
+          ],
+          "description": "商店软件分类。"
+        },
+        "aliases": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "description": "搜索别名列表（如 PR、Pr2022、Premiere）。"
+        },
+        "tags": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          },
+          "description": "可选检索标签。"
+        },
+        "platforms": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["win", "mac", "linux"]
+          },
+          "description": "适用操作系统列表。"
+        },
+        "basePlatform": {
+          "type": "string",
+          "enum": ["win", "mac"],
+          "description": "bindings 数组中快捷键组合对应的基准操作系统。"
+        },
+        "macEquivalents": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[^:]+::[A-Za-z0-9]+$"
+          },
+          "description": "明确核验为 macOS Command 等价操作的绑定 ID 白名单（格式如 Ctrl::KeyS、Ctrl+Shift::KeyZ）。仅白名单内条目允许在 macOS 下将 Ctrl 映射为 Meta/Cmd，未列入的 Ctrl 组合保留原样。"
+        },
+        "presetType": {
+          "type": "string",
+          "enum": ["official_default", "community_recommended", "personal"],
+          "description": "配置定位：官方默认 / 社区推荐 / 个人方案。"
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["official_docs", "community_tested", "independent_research"],
+          "description": "数据依据类型。"
+        },
+        "maintainerType": {
+          "type": "string",
+          "enum": ["maintainer", "community", "personal"],
+          "description": "整理者身份类型。"
+        },
+        "sourceNote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "数据来源与核对说明。"
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "贡献者署名（建议 GitHub 用户名）。"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "修订序号，内容变更时递增。"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO8601 更新时间（UTC）。"
+        },
+        "keyboardLayoutNote": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "键盘布局说明，默认以 US ANSI 布局为基准。"
+        },
+        "license": {
+          "const": "CC-BY-4.0",
+          "description": "数据许可证，统一采用 CC-BY-4.0。"
+        }
+      }
+    }
+  }
+}

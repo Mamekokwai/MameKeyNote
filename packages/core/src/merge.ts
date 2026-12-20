@@ -232,3 +232,86 @@ export function mergeKeymaps(
     hasConflicts: conflicts.length > 0,
   };
 }
+
+export interface StoreSmartMergeConflict {
+  readonly id: string;
+  readonly local: Binding;
+  readonly incoming: Binding;
+}
+
+export interface StoreSmartMergeResult {
+  readonly merged: Keymap;
+  readonly addedCount: number;
+  readonly skippedCount: number;
+  readonly conflicts: readonly StoreSmartMergeConflict[];
+}
+
+/**
+ * 商店智能合并（面向本地已有同名软件的场景）：
+ * - 100% 保留用户本地已有绑定，绝不覆盖用户自定义修改；
+ * - 仅补充本地缺失的 mods + code 条目；
+ * - 记录同键但内容不同的差异清单供 UI 提示；
+ * - 产出 100% 纯净的本地 Keymap。
+ */
+export function mergeStoreKeymap(
+  local: Keymap,
+  incoming: Keymap,
+): StoreSmartMergeResult {
+  const localMap = indexBindings(local);
+  const incomingMap = indexBindings(incoming);
+
+  const mergedBindings: Binding[] = Array.from(localMap.values());
+  const conflicts: StoreSmartMergeConflict[] = [];
+  let addedCount = 0;
+  let skippedCount = 0;
+
+  for (const [id, incBinding] of incomingMap.entries()) {
+    const existing = localMap.get(id);
+    if (!existing) {
+      mergedBindings.push(incBinding);
+      addedCount += 1;
+    } else {
+      skippedCount += 1;
+      if (!bindingsEqual(existing, incBinding)) {
+        conflicts.push({ id, local: existing, incoming: incBinding });
+      }
+    }
+  }
+
+  const mergedModSet = new Set<string>([
+    ...normalizeCustomModifiers(local.customModifiers),
+    ...normalizeCustomModifiers(incoming.customModifiers),
+  ]);
+  for (const b of mergedBindings) {
+    for (const m of b.mods) {
+      if (isValidCustomModifierCode(m)) {
+        mergedModSet.add(m);
+      }
+    }
+  }
+
+  const mergedColors: Record<string, string> = {
+    ...(incoming.categoryColors ?? {}),
+    ...(local.categoryColors ?? {}),
+  };
+
+  const merged: Keymap = {
+    version: 1,
+    app: local.app,
+    layout: local.layout,
+    bindings: mergedBindings,
+  };
+  if (mergedModSet.size > 0) {
+    merged.customModifiers = Array.from(mergedModSet);
+  }
+  if (Object.keys(mergedColors).length > 0) {
+    merged.categoryColors = mergedColors;
+  }
+
+  return {
+    merged,
+    addedCount,
+    skippedCount,
+    conflicts,
+  };
+}

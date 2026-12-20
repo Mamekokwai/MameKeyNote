@@ -13,4 +13,5 @@ export * from "./exportSvg.js";
 export * from "./kle.js";
 export * from "./i18n.js";
 export * from "./globalSearch.js";
+export * from "./storeSchema.js";
 export * from "./generated/appMeta.js";
