@@ -34,13 +34,18 @@ function makeTempRepo(yamlOverride?: string): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "mkn-ssot-test-"));
   tempDirs.push(root);
 
+  const yamlText = yamlOverride ?? REAL_YAML;
+  const parsed = parseStrictYaml(yamlText);
+  const ver = String(parsed.version);
+  const minApp = String(parsed.minAppVersion);
+
   const write = (rel: string, content: string) => {
     const full = path.join(root, rel);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, content, "utf8");
   };
 
-  write("config/ssot.yaml", yamlOverride ?? REAL_YAML);
+  write("config/ssot.yaml", yamlText);
   write("config/ssot.schema.json", JSON.stringify(REAL_SCHEMA, null, 2) + "\n");
 
   for (const rel of [
@@ -51,23 +56,23 @@ function makeTempRepo(yamlOverride?: string): string {
     "packages/core/package.json",
     "packages/ui/package.json",
   ]) {
-    write(rel, JSON.stringify({ name: rel, version: "0.2.7" }, null, 2) + "\n");
+    write(rel, JSON.stringify({ name: rel, version: ver }, null, 2) + "\n");
   }
   write("manifest.json", "{}\n");
   write("apps/obsidian/manifest.json", "{}\n");
-  write("versions.json", JSON.stringify({ "0.2.7": "1.6.6" }, null, 2) + "\n");
+  write("versions.json", JSON.stringify({ [ver]: minApp }, null, 2) + "\n");
   write(
     "apps/desktop/src-tauri/tauri.conf.json",
-    JSON.stringify({ productName: "MameKeyNote", version: "0.2.7" }, null, 2) +
+    JSON.stringify({ productName: "MameKeyNote", version: ver }, null, 2) +
       "\n",
   );
   write(
     "apps/desktop/src-tauri/Cargo.toml",
-    '[package]\nname = "mamekeynote-desktop"\nversion = "0.2.7"\n',
+    `[package]\nname = "mamekeynote-desktop"\nversion = "${ver}"\n`,
   );
   write(
     "apps/desktop/src-tauri/Cargo.lock",
-    '[[package]]\nname = "mamekeynote-desktop"\nversion = "0.2.7"\n',
+    `[[package]]\nname = "mamekeynote-desktop"\nversion = "${ver}"\n`,
   );
   return root;
 }
