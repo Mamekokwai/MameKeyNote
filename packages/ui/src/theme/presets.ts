@@ -1,4 +1,5 @@
 export type ThemeVariant = "light" | "dark";
+export type ThemeVariantPreference = "auto" | ThemeVariant;
 
 export type ColorScheme =
   | "default"

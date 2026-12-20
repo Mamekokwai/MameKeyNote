@@ -11,12 +11,15 @@ import {
   X,
 } from "lucide-react";
 import {
+  clampKeycapRadius,
+  clampKeyGap,
   clampListColumns,
   collectSortedLayers,
   DEFAULT_LIST_COLUMNS,
   findKeyDef,
   formatKeycapActionLines,
   formatLayerLabel,
+  formatLayerShortcut,
   formatShortcut,
   getBindingsForLayer,
   getContrastTextColor,
@@ -29,18 +32,23 @@ import {
   searchBindings,
   sortLayers,
   type Binding,
+  type BoundKeyVisualStyle,
+  type ExportSvgTheme,
   type KeyboardLayout,
+  type KeycapVisualStyle,
   type KeyDef,
   type Keymap,
+  type ListItemVisualStyle,
   type Modifier,
   type ResolvedLocale,
 } from "@mamekeynote/core";
 import { pickText, useLocale } from "../i18n/index.js";
-import type {
-  DefaultEmbedView,
-  ExportImageScale,
-  ExportImageTheme,
-  FontSetting,
+import {
+  resolveExportTheme,
+  type DefaultEmbedView,
+  type ExportImageScale,
+  type ExportImageTheme,
+  type FontSetting,
 } from "../utils/deviceSettings.js";
 import {
   blobToUint8Array,
@@ -97,6 +105,16 @@ export interface StackedKeymapViewProps {
   readonly keyLabelFont?: FontSetting;
   readonly keyActionFont?: FontSetting;
   readonly listFont?: FontSetting;
+  /** 个性化外观选项 */
+  readonly omitModifierPrefix?: boolean;
+  readonly keycapStyle?: KeycapVisualStyle;
+  readonly boundKeyStyle?: BoundKeyVisualStyle;
+  readonly keycapRadius?: number;
+  readonly keyGap?: number;
+  readonly listItemStyle?: ListItemVisualStyle;
+  readonly showCategoryDot?: boolean;
+  readonly showLayerCounts?: boolean;
+  readonly hostThemeVariant?: ExportSvgTheme;
   /** 右上角纯图标设置按钮回调（阶段 4） */
   readonly onOpenSettings?: () => void;
   /** 剪贴板写入 PNG 不可用时的降级保存回调（如 Obsidian 写入仓库文件） */
@@ -193,9 +211,9 @@ export function StackedKeymapView({
   compactList = true,
   listColumns = DEFAULT_LIST_COLUMNS,
   defaultExportScale = 2,
-  defaultExportTheme = "light",
+  defaultExportTheme = "auto",
   showNotes = true,
-  fourCharMode = false,
+  fourCharMode = true,
   locale: localeProp,
   defaultMaxExpandedLayers,
   statusAutoHideMs,
@@ -204,6 +222,15 @@ export function StackedKeymapView({
   keyLabelFont,
   keyActionFont,
   listFont,
+  omitModifierPrefix = true,
+  keycapStyle = "flat",
+  boundKeyStyle = "solid",
+  keycapRadius,
+  keyGap,
+  listItemStyle = "card",
+  showCategoryDot = true,
+  showLayerCounts = true,
+  hostThemeVariant,
   onOpenSettings,
   onSaveImageFallback,
   onExportPrefsChange,
@@ -338,6 +365,7 @@ export function StackedKeymapView({
     onExportPrefsChange?.({ exportScale, exportTheme });
 
     try {
+      const resolvedSvgTheme = resolveExportTheme(exportTheme, hostThemeVariant);
       const rendered = renderKeymapSvg({
         keymap,
         layout,
@@ -349,7 +377,14 @@ export function StackedKeymapView({
         showNotes,
         fourCharMode,
         locale,
-        theme: exportTheme,
+        theme: resolvedSvgTheme,
+        omitModifierPrefix,
+        keycapStyle,
+        boundKeyStyle,
+        keycapRadius,
+        keyGap,
+        listItemStyle,
+        showCategoryDot,
         fonts: {
           keyLabel: keyLabelFont,
           keyAction: keyActionFont,
@@ -369,9 +404,9 @@ export function StackedKeymapView({
           locale === "en"
             ? `Copied image to clipboard (${rendered.layerCount} ${
                 rendered.layerCount === 1 ? "layer" : "layers"
-              } · ${exportScale}x · ${exportTheme})`
+              } · ${exportScale}x · ${resolvedSvgTheme})`
             : `已复制图片到剪贴板（${rendered.layerCount} 层 · ${exportScale}x · ${
-                exportTheme === "dark" ? "深色" : "浅色"
+                resolvedSvgTheme === "dark" ? "深色" : "浅色"
               }）`,
         );
         setExportOpen(false);
@@ -416,17 +451,19 @@ export function StackedKeymapView({
 
   const embedFontVars = useMemo((): CSSProperties => {
     const vars: CSSProperties & Record<string, string> = {};
+    vars["--mkn-key-radius"] = `${clampKeycapRadius(keycapRadius)}px`;
+    vars["--mkn-key-gap"] = `${clampKeyGap(keyGap) * 0.75}px`;
     if (keyLabelFont?.family) {
       vars["--mkn-font-key-label"] = keyLabelFont.family;
     }
     if (keyLabelFont?.sizePx) {
-      vars["--mkn-size-key-label"] = `${Math.min(keyLabelFont.sizePx, 13)}px`;
+      vars["--mkn-size-key-label"] = `${Math.min(keyLabelFont.sizePx, 16)}px`;
     }
     if (keyActionFont?.family) {
       vars["--mkn-font-key-action"] = keyActionFont.family;
     }
     if (keyActionFont?.sizePx) {
-      vars["--mkn-size-key-action"] = `${Math.min(keyActionFont.sizePx, 13)}px`;
+      vars["--mkn-size-key-action"] = `${Math.min(keyActionFont.sizePx, 15)}px`;
     }
     if (listFont?.family) {
       vars["--mkn-font-list"] = listFont.family;
@@ -435,11 +472,14 @@ export function StackedKeymapView({
       vars["--mkn-size-list"] = `${listFont.sizePx}px`;
     }
     return vars;
-  }, [keyActionFont, keyLabelFont, listFont]);
+  }, [keyActionFont, keyGap, keyLabelFont, keycapRadius, listFont]);
 
   return (
     <div
       className="mkn-embed-root"
+      data-keycap-style={keycapStyle}
+      data-bound-style={boundKeyStyle}
+      data-list-style={listItemStyle}
       style={embedFontVars}
       onMouseDown={(e) => {
         // 阻止点击可视化内部时把 Obsidian 实时预览切回源码模式
@@ -613,6 +653,7 @@ export function StackedKeymapView({
           <span style={{ marginLeft: 4 }}>{t("背景：", "Theme:")}</span>
           {(
             [
+              ["auto", t("自动", "Auto")],
               ["light", t("浅色", "Light")],
               ["dark", t("深色", "Dark")],
             ] as const
@@ -757,9 +798,11 @@ export function StackedKeymapView({
                       <ChevronDown size={13} aria-hidden="true" />
                     )}
                     <span>
-                      {locale === "en"
-                        ? `${layerLabel} · ${layerBindings.length}`
-                        : `${layerLabel} · ${layerBindings.length} 条`}
+                      {showLayerCounts
+                        ? locale === "en"
+                          ? `${layerLabel} · ${layerBindings.length}`
+                          : `${layerLabel} · ${layerBindings.length} 条`
+                        : layerLabel}
                     </span>
                   </span>
                   {hasQuery && matchedCodes ? (
@@ -793,11 +836,20 @@ export function StackedKeymapView({
                             : undefined;
                           const boundCustomStyle: CSSProperties | undefined =
                             customHex && isValidHexColor(customHex)
-                              ? {
-                                  backgroundColor: customHex,
-                                  borderColor: customHex,
-                                  color: getContrastTextColor(customHex),
-                                }
+                              ? boundKeyStyle === "accent-bar"
+                                ? ({
+                                    "--mkn-key-bar-color": customHex,
+                                  } as CSSProperties)
+                                : boundKeyStyle === "tinted"
+                                  ? ({
+                                      "--mkn-key-tint-color": customHex,
+                                      borderColor: customHex,
+                                    } as CSSProperties)
+                                  : {
+                                      backgroundColor: customHex,
+                                      borderColor: customHex,
+                                      color: getContrastTextColor(customHex),
+                                    }
                               : undefined;
                           const isMatched = Boolean(
                             matchedCodes?.has(keyDef.code),
@@ -968,7 +1020,23 @@ export function StackedKeymapView({
                           const keyDef = findKeyDef(layout, binding.code);
                           const isOrphan = !keyDef;
                           const keyLabel = keyDef?.label ?? binding.code;
-                          const shortcutText = formatShortcut(layer, keyLabel);
+                          const fullShortcutText = formatShortcut(
+                            layer,
+                            keyLabel,
+                            layout,
+                          );
+                          const shortcutText = formatLayerShortcut(
+                            layer,
+                            keyLabel,
+                            omitModifierPrefix,
+                            layout,
+                          );
+                          const customHex =
+                            keymap.categoryColors?.[binding.category.trim()];
+                          const dotColor =
+                            customHex && isValidHexColor(customHex)
+                              ? customHex
+                              : "var(--mkn-accent)";
                           const isItemActive =
                             highlighted?.layerKey === layerKey &&
                             highlighted.code === binding.code;
@@ -976,6 +1044,9 @@ export function StackedKeymapView({
                             <button
                               key={binding.code}
                               type="button"
+                              title={`${fullShortcutText} — ${
+                                binding.action || t("（未命名操作）", "(Untitled)")
+                              }`}
                               className={`mkn-embed-list-item ${
                                 isItemActive ? "mkn-embed-list-item-active" : ""
                               }`}
@@ -986,6 +1057,13 @@ export function StackedKeymapView({
                                 })
                               }
                             >
+                              {showCategoryDot ? (
+                                <span
+                                  className="mkn-embed-list-dot"
+                                  style={{ backgroundColor: dotColor }}
+                                  aria-hidden="true"
+                                />
+                              ) : null}
                               <kbd className="mkn-embed-list-key">
                                 {shortcutText}
                               </kbd>

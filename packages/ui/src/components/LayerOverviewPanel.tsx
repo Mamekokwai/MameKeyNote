@@ -1,15 +1,18 @@
-import { memo } from "react";
+import { memo, type CSSProperties } from "react";
 import {
   clampListColumns,
   DEFAULT_LIST_COLUMNS,
   findKeyDef,
   formatLayerLabel,
+  formatLayerShortcut,
   formatShortcut,
   type Binding,
   type KeyboardLayout,
+  type ListItemVisualStyle,
   type Modifier,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
+import type { FontSetting } from "../utils/deviceSettings.js";
 import { pickText, useLocale } from "../i18n/index.js";
 
 export interface LayerOverviewPanelProps {
@@ -19,6 +22,11 @@ export interface LayerOverviewPanelProps {
   selectedCode: string | null;
   compactList?: boolean;
   listColumns?: number;
+  omitModifierPrefix?: boolean;
+  listItemStyle?: ListItemVisualStyle;
+  showCategoryDot?: boolean;
+  showLayerCounts?: boolean;
+  listFont?: FontSetting;
   categoryColors?: Readonly<Record<string, string>>;
   themeVariant?: "light" | "dark";
   onSelectKey: (code: string) => void;
@@ -31,6 +39,11 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   selectedCode,
   compactList = true,
   listColumns = DEFAULT_LIST_COLUMNS,
+  omitModifierPrefix = true,
+  listItemStyle = "card",
+  showCategoryDot = true,
+  showLayerCounts = true,
+  listFont,
   categoryColors,
   themeVariant = "light",
   onSelectKey,
@@ -38,24 +51,31 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const layerLabel = formatLayerLabel(activeMods, locale);
+  const panelVars: CSSProperties & Record<string, string> = {};
+  if (listFont?.family) panelVars["--qp-font-list"] = listFont.family;
+  if (listFont?.sizePx) panelVars["--qp-size-list"] = `${listFont.sizePx}px`;
 
   return (
     <section
       className={`qp-overview-panel ${
         layerBindings.length === 0 ? "qp-overview-panel-empty" : ""
       }`.trim()}
+      data-list-style={listItemStyle}
+      style={panelVars}
       aria-label={t("本层快捷键总览", "Shortcuts in current layer")}
     >
       <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
         <h2 className="qp-group-title m-0 text-sm">
           {t(`本层快捷键（${layerLabel}）`, `Shortcuts (${layerLabel})`)}
         </h2>
-        <span className="qp-caption qp-mono">
-          {t(
-            `共 ${layerBindings.length} 条`,
-            `${layerBindings.length} ${layerBindings.length === 1 ? "shortcut" : "shortcuts"}`,
-          )}
-        </span>
+        {showLayerCounts ? (
+          <span className="qp-caption qp-mono">
+            {t(
+              `共 ${layerBindings.length} 条`,
+              `${layerBindings.length} ${layerBindings.length === 1 ? "shortcut" : "shortcuts"}`,
+            )}
+          </span>
+        ) : null}
       </div>
 
       <div className="qp-overview-scroll">
@@ -85,7 +105,13 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
               const keyDef = findKeyDef(layout, binding.code);
               const isOrphan = !keyDef;
               const keyLabel = keyDef?.label ?? binding.code;
-              const shortcutText = formatShortcut(binding.mods, keyLabel);
+              const fullShortcutText = formatShortcut(binding.mods, keyLabel, layout);
+              const badgeShortcutText = formatLayerShortcut(
+                binding.mods,
+                keyLabel,
+                omitModifierPrefix,
+                layout,
+              );
               const catColors = getCategoryColorVars(
                 binding.category,
                 categoryColors,
@@ -99,20 +125,22 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                   key={binding.code}
                   type="button"
                   onClick={() => onSelectKey(binding.code)}
-                  title={`${actionText} — ${shortcutText}${
+                  title={`${actionText} — ${fullShortcutText}${
                     isOrphan ? t(" [当前配列无此键]", " [Not in layout]") : ""
                   }${binding.category ? ` [${binding.category}]` : ""}`}
                   className={`qp-overview-bubble ${
                     isSelected ? "qp-overview-bubble-selected" : ""
                   }`}
                 >
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: catColors.fgVar }}
-                    aria-hidden="true"
-                  />
+                  {showCategoryDot ? (
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: catColors.fgVar }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                   <span className="qp-overview-bubble-key">
-                    {keyLabel}
+                    {badgeShortcutText}
                   </span>
                   <span className="qp-overview-bubble-action">
                     {actionText}
@@ -134,7 +162,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                   key={binding.code}
                   type="button"
                   onClick={() => onSelectKey(binding.code)}
-                  title={`${actionText} — ${shortcutText}${
+                  title={`${actionText} — ${fullShortcutText}${
                     isOrphan ? t(" [当前配列无此键]", " [Not in layout]") : ""
                   }${binding.category ? ` [${binding.category}]` : ""}`}
                   className={`qp-overview-row min-w-0 ${
@@ -142,11 +170,13 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                   }`}
                 >
                   <span className="flex min-w-0 flex-1 items-center gap-2">
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: catColors.fgVar }}
-                      aria-hidden="true"
-                    />
+                    {showCategoryDot ? (
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: catColors.fgVar }}
+                        aria-hidden="true"
+                      />
+                    ) : null}
                     <span className="min-w-0 truncate text-xs font-medium">
                       {actionText}
                     </span>
@@ -163,7 +193,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                     ) : null}
                   </span>
                   <span className="qp-caption qp-mono shrink-0">
-                    {shortcutText}
+                    {badgeShortcutText}
                   </span>
                 </button>
               );

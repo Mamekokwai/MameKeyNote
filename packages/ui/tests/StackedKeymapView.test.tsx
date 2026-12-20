@@ -300,4 +300,39 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
     expect(screen.getByRole("button", { name: "Open plugin settings" })).toBeInTheDocument();
     expect(screen.getByTestId("inline-badge")).toHaveTextContent("Inline");
   });
+
+  it("omits modifier prefix in combo layer lists by default and applies personalization attributes", () => {
+    const { container, rerender } = render(
+      <StackedKeymapView
+        keymap={MULTI_LAYER_KEYMAP}
+        mode="inline"
+        keycapStyle="sculpted"
+        boundKeyStyle="accent-bar"
+        listItemStyle="pill"
+        keycapRadius={10}
+        keyGap={3}
+        omitModifierPrefix={true}
+      />,
+    );
+
+    const rootEl = container.querySelector(".mkn-embed-root") as HTMLElement;
+    expect(rootEl.getAttribute("data-keycap-style")).toBe("sculpted");
+    expect(rootEl.getAttribute("data-bound-style")).toBe("accent-bar");
+    expect(rootEl.getAttribute("data-list-style")).toBe("pill");
+    expect(rootEl.style.getPropertyValue("--mkn-key-radius")).toBe("10px");
+
+    const ctrlList = screen.getByRole("list", { name: "Ctrl快捷键列表" });
+    expect(within(ctrlList).getByText("+ S")).toBeInTheDocument();
+    const ctrlShiftList = screen.getByRole("list", { name: "Ctrl + Shift快捷键列表" });
+    expect(within(ctrlShiftList).getByText("+ P")).toBeInTheDocument();
+
+    rerender(
+      <StackedKeymapView
+        keymap={MULTI_LAYER_KEYMAP}
+        mode="inline"
+        omitModifierPrefix={false}
+      />,
+    );
+    expect(within(screen.getByRole("list", { name: "Ctrl快捷键列表" })).getByText("Ctrl + S")).toBeInTheDocument();
+  });
 });

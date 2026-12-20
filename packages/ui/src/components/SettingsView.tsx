@@ -23,10 +23,13 @@ import {
   COLOR_SCHEMES,
   SCHEME_LABELS,
   type ColorScheme,
-  type ThemeVariant,
+  type ThemeVariantPreference,
 } from "../theme/presets.js";
 import { deriveThemeTokens } from "../theme/derive.js";
-import type { ThemePreferences } from "../theme/themeController.js";
+import {
+  resolveThemeVariant,
+  type ThemePreferences,
+} from "../theme/themeController.js";
 import {
   QuietButton,
   QuietInput,
@@ -69,7 +72,7 @@ import {
 
 export interface SettingsViewProps {
   themePrefs: ThemePreferences;
-  onChangeVariant: (variant: ThemeVariant) => void;
+  onChangeVariant: (variant: ThemeVariantPreference) => void;
   onChangeScheme: (scheme: ColorScheme) => void;
   dataDir: string | null;
   canChooseDataDir: boolean;
@@ -351,11 +354,12 @@ export function SettingsView({
                 dataSettingId="appearance.variant"
                 title={t("外观模式", "Appearance")}
                 control={
-                  <QuietSegmented
+                  <QuietSegmented<ThemeVariantPreference>
                     ariaLabel={t("外观模式", "Appearance")}
                     value={themePrefs.variant}
                     onChange={onChangeVariant}
                     options={[
+                      { value: "auto", label: t("自动", "Auto") },
                       { value: "light", label: t("浅色", "Light") },
                       { value: "dark", label: t("深色", "Dark") },
                     ]}
@@ -381,7 +385,7 @@ export function SettingsView({
                   <div className="flex flex-wrap gap-2 pt-2">
                     {COLOR_SCHEMES.map((scheme) => {
                       const tokens = deriveThemeTokens(
-                        themePrefs.variant,
+                        resolveThemeVariant(themePrefs.variant),
                         scheme,
                       );
                       const active = themePrefs.scheme === scheme;
@@ -560,7 +564,11 @@ export function SettingsView({
                       ariaLabel={t("默认导出背景", "Default export theme")}
                       value={deviceSettings.exportTheme}
                       onChange={(v) => onChangeDeviceSettings({ exportTheme: v })}
-                      options={[{ value: "light", label: t("浅色", "Light") }, { value: "dark", label: t("深色", "Dark") }]}
+                      options={[
+                        { value: "auto", label: t("自动", "Auto") },
+                        { value: "light", label: t("浅色", "Light") },
+                        { value: "dark", label: t("深色", "Dark") },
+                      ]}
                     />
                   }
                 />

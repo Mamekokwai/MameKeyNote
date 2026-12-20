@@ -1,15 +1,20 @@
 import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 import {
+  clampKeycapRadius,
+  clampKeyGap,
   formatKeycapActionLines,
   getLayerKey,
   isKeyHeldAsModifier,
   type Binding,
+  type BoundKeyVisualStyle,
   type KeyboardLayout,
+  type KeycapVisualStyle,
   type KeyDef,
   type Modifier,
   type SearchMatch,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
+import type { FontSetting } from "../utils/deviceSettings.js";
 import { pickText, useLocale } from "../i18n/index.js";
 
 export interface KeyboardViewProps {
@@ -31,6 +36,18 @@ export interface KeyboardViewProps {
   /** 舞台右上角工具条插槽（如紧凑模式开关）。 */
   stageToolbar?: ReactNode;
   themeVariant?: "light" | "dark";
+  /** 个性化外观参数 */
+  keycapStyle?: KeycapVisualStyle;
+  boundKeyStyle?: BoundKeyVisualStyle;
+  keycapRadius?: number;
+  keyGap?: number;
+  keyLabelFont?: FontSetting;
+  keyActionFont?: FontSetting;
+  /** 练习模式下隐藏键帽操作答案，并支持按错/提示高亮 */
+  hideBindingActions?: boolean;
+  radarHighlightCode?: string | null;
+  wrongHighlightCode?: string | null;
+  hintHighlightCode?: string | null;
 }
 
 function isFuncRowKey(key: KeyDef): boolean {
@@ -138,6 +155,16 @@ export const KeyboardView = memo(function KeyboardView({
   compactMode = false,
   showSubLabels = false,
   stageToolbar,
+  keycapStyle = "flat",
+  boundKeyStyle = "solid",
+  keycapRadius,
+  keyGap,
+  keyLabelFont,
+  keyActionFont,
+  hideBindingActions = false,
+  radarHighlightCode = null,
+  wrongHighlightCode = null,
+  hintHighlightCode = null,
 }: KeyboardViewProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -177,8 +204,32 @@ export const KeyboardView = memo(function KeyboardView({
     [layout, bindingByCode, compactMode],
   );
 
+  const stageVars = useMemo((): CSSProperties => {
+    const vars: CSSProperties & Record<string, string> = {};
+    vars["--qp-key-radius"] = `${clampKeycapRadius(keycapRadius)}px`;
+    vars["--qp-key-gap"] = `${clampKeyGap(keyGap)}px`;
+    if (keyLabelFont?.family) {
+      vars["--qp-font-key-label"] = keyLabelFont.family;
+    }
+    if (keyLabelFont?.sizePx) {
+      vars["--qp-size-key-label"] = `${Math.min(keyLabelFont.sizePx, 16)}px`;
+    }
+    if (keyActionFont?.family) {
+      vars["--qp-font-key-action"] = keyActionFont.family;
+    }
+    if (keyActionFont?.sizePx) {
+      vars["--qp-size-key-action"] = `${Math.min(keyActionFont.sizePx, 15)}px`;
+    }
+    return vars;
+  }, [keyActionFont, keyGap, keyLabelFont, keycapRadius]);
+
   return (
-    <div className="qp-keyboard-stage">
+    <div
+      className="qp-keyboard-stage"
+      data-keycap-style={keycapStyle}
+      data-bound-style={boundKeyStyle}
+      style={stageVars}
+    >
       {stageToolbar ? (
         <div className="qp-keyboard-toolbar">{stageToolbar}</div>
       ) : null}
@@ -199,12 +250,21 @@ export const KeyboardView = memo(function KeyboardView({
             otherMatchLayers && otherMatchLayers.length > 0,
           );
           const isActiveModKey = isKeyHeldAsModifier(keyDef, activeModSet);
+          const isRadar = radarHighlightCode === keyDef.code;
+          const isWrong = wrongHighlightCode === keyDef.code;
+          const isHint = hintHighlightCode === keyDef.code;
 
           const stateClasses: string[] = ["qp-keycap"];
-          if (binding) {
+          if (binding && !hideBindingActions) {
             stateClasses.push("qp-keycap-bound");
           }
-          if (isSelected) {
+          if (isWrong) {
+            stateClasses.push("qp-keycap-wrong");
+          } else if (isHint) {
+            stateClasses.push("qp-keycap-hint");
+          } else if (isRadar) {
+            stateClasses.push("qp-keycap-radar");
+          } else if (isSelected) {
             stateClasses.push("qp-keycap-selected");
           } else if (isCurrentMatch) {
             stateClasses.push("qp-keycap-match-current");
@@ -215,17 +275,32 @@ export const KeyboardView = memo(function KeyboardView({
           }
 
           let keyStyle: CSSProperties | undefined;
-          if (binding) {
+          if (binding && !hideBindingActions) {
             const catColors = getCategoryColorVars(
               binding.category,
               categoryColors,
               themeVariant,
             );
-            // 默认按分类语义色着色（优先用户自定义色）；显式关闭 showCategoryColors 时
-            // 仅保留用户自定义色，其余回落为统一主色浅底。
             const hasCustomColor = Boolean(catColors.customHex);
             const hasCategory = binding.category.trim().length > 0;
-            if (hasCustomColor || (showCategoryColors && hasCategory)) {
+            if (boundKeyStyle === "accent-bar") {
+              const barColor =
+                catColors.customHex ??
+                (showCategoryColors && hasCategory
+                  ? catColors.fgVar
+                  : "var(--qp-accent-default)");
+              keyStyle = {
+                "--qp-key-bar-color": barColor,
+              } as CSSProperties;
+            } else if (boundKeyStyle === "tinted") {
+              if (hasCustomColor || (showCategoryColors && hasCategory)) {
+                keyStyle = {
+                  backgroundColor: catColors.bgVar,
+                  borderColor: catColors.customHex ?? catColors.fgVar,
+                  color: catColors.fgVar,
+                };
+              }
+            } else if (hasCustomColor || (showCategoryColors && hasCategory)) {
               keyStyle = {
                 backgroundColor: catColors.bgVar,
                 color: catColors.fgVar,
@@ -233,11 +308,12 @@ export const KeyboardView = memo(function KeyboardView({
             }
           }
 
-          const fullTitle = binding
-            ? `${keyDef.label} (${keyDef.code})${t("：", ": ")}${binding.action || t("（未命名操作）", "(Untitled action)")}${
-                binding.category ? ` [${binding.category}]` : ""
-              }${binding.note ? `\n${binding.note}` : ""}`
-            : `${keyDef.label} (${keyDef.code})`;
+          const fullTitle =
+            binding && !hideBindingActions
+              ? `${keyDef.label} (${keyDef.code})${t("：", ": ")}${binding.action || t("（未命名操作）", "(Untitled action)")}${
+                  binding.category ? ` [${binding.category}]` : ""
+                }${binding.note ? `\n${binding.note}` : ""}`
+              : `${keyDef.label} (${keyDef.code})`;
 
           const isDecal = keyDef.d === true;
           const hasRot = typeof keyDef.r === "number" && keyDef.r !== 0;
@@ -253,7 +329,7 @@ export const KeyboardView = memo(function KeyboardView({
           return (
             <div
               key={`${keyDef.code}-${keyDef.x}-${keyDef.y}`}
-              className="absolute p-[2px]"
+              className="qp-key-slot"
               style={{
                 left: `${((keyDef.x - geom.xOffset) / geom.width) * 100}%`,
                 top: `${((keyDef.y - geom.yOffset) / geom.height) * 100}%`,
@@ -303,7 +379,7 @@ export const KeyboardView = memo(function KeyboardView({
                     </span>
                   ) : null}
 
-                  {binding ? (() => {
+                  {binding && !hideBindingActions ? (() => {
                     const actionLayout = formatKeycapActionLines(
                       binding.action || t("（未命名）", "(Untitled)"),
                       fourCharMode,

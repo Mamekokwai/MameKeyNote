@@ -122,6 +122,7 @@ export function ExportImageModal({
                 value={theme}
                 onChange={setTheme}
                 options={[
+                  { value: "auto", label: t("自动", "Auto") },
                   { value: "light", label: t("浅色", "Light") },
                   { value: "dark", label: t("深色", "Dark") },
                 ]}

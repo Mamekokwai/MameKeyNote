@@ -74,10 +74,16 @@ import {
 import {
   applyThemePreferences,
   loadThemePreferences,
+  resolveThemeVariant,
   saveThemePreferences,
+  subscribeSystemThemeChange,
   type ThemePreferences,
 } from "../theme/themeController.js";
-import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
+import type {
+  ColorScheme,
+  ThemeVariant,
+  ThemeVariantPreference,
+} from "../theme/presets.js";
 import { getResolvedLocale, LocaleContext, pickText } from "../i18n/index.js";
 import {
   loadDeviceSettings,
@@ -198,6 +204,9 @@ export function AppShell({
   const [themePrefs, setThemePrefs] = useState<ThemePreferences>(() =>
     loadThemePreferences(),
   );
+  const [resolvedThemeVariant, setResolvedThemeVariant] = useState<ThemeVariant>(
+    () => resolveThemeVariant(loadThemePreferences().variant),
+  );
   const shortcuts = useShortcuts();
 
   const [activeMods, setActiveMods] = useState<Modifier[]>([]);
@@ -308,11 +317,17 @@ export function AppShell({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    applyThemePreferences(themePrefs);
+    const resolved = applyThemePreferences(themePrefs);
+    setResolvedThemeVariant(resolved);
     saveThemePreferences(themePrefs);
+    if (themePrefs.variant !== "auto") return;
+    return subscribeSystemThemeChange(() => {
+      const nextResolved = applyThemePreferences(themePrefs);
+      setResolvedThemeVariant(nextResolved);
+    });
   }, [themePrefs]);
 
-  const handleChangeVariant = useCallback((variant: ThemeVariant) => {
+  const handleChangeVariant = useCallback((variant: ThemeVariantPreference) => {
     setThemePrefs((prev) => ({ ...prev, variant }));
   }, []);
 
@@ -375,7 +390,7 @@ export function AppShell({
   const handleToggleThemeVariant = useCallback(() => {
     setThemePrefs((prev) => ({
       ...prev,
-      variant: prev.variant === "light" ? "dark" : "light",
+      variant: resolveThemeVariant(prev.variant) === "light" ? "dark" : "light",
     }));
   }, []);
   const handleOpenWorkbenchTab = useCallback(() => setActiveTab("workbench"), []);
@@ -852,7 +867,8 @@ export function AppShell({
         case "command.toggleTheme":
           setThemePrefs((prev) => ({
             ...prev,
-            variant: prev.variant === "light" ? "dark" : "light",
+            variant:
+              resolveThemeVariant(prev.variant) === "light" ? "dark" : "light",
           }));
           break;
         case "command.toggleLocale":
@@ -910,6 +926,7 @@ export function AppShell({
       activeMods,
       deviceSettings,
       resolvedLocale,
+      resolvedThemeVariant,
       exportPngToFile,
       exportSvgToFile,
       onUpdateDeviceSettings: handleUpdateDeviceSettings,
@@ -953,7 +970,7 @@ export function AppShell({
     <LocaleContext.Provider value={resolvedLocale}>
     <div
       className="mkn-root flex h-screen min-h-[600px] flex-col overflow-hidden"
-      data-theme={themePrefs.variant}
+      data-theme={resolvedThemeVariant}
     >
       {titleBar}
 
@@ -1032,7 +1049,7 @@ export function AppShell({
           <div className="mt-auto">
             <QuietTooltip
               label={
-                themePrefs.variant === "light"
+                resolvedThemeVariant === "light"
                   ? t("切换到深色模式", "Switch to dark mode")
                   : t("切换到浅色模式", "Switch to light mode")
               }
@@ -1044,18 +1061,18 @@ export function AppShell({
                 aria-label={t("切换浅色或深色外观", "Toggle light or dark appearance")}
                 onClick={() =>
                   handleChangeVariant(
-                    themePrefs.variant === "light" ? "dark" : "light",
+                    resolvedThemeVariant === "light" ? "dark" : "light",
                   )
                 }
                 className="qp-nav-btn"
               >
-                {themePrefs.variant === "light" ? (
+                {resolvedThemeVariant === "light" ? (
                   <Moon size={16} aria-hidden="true" />
                 ) : (
                   <Sun size={16} aria-hidden="true" />
                 )}
                 <span>
-                  {themePrefs.variant === "light"
+                  {resolvedThemeVariant === "light"
                     ? t("深色", "Dark")
                     : t("浅色", "Light")}
                 </span>
@@ -1191,7 +1208,7 @@ export function AppShell({
                     allBindings={keymap?.bindings ?? []}
                     customModifiers={keymap ? collectCustomModifiers(keymap) : []}
                     categoryColors={keymap?.categoryColors}
-                    themeVariant={themePrefs.variant}
+                    themeVariant={resolvedThemeVariant}
                     layout={layout}
                     onToggleMod={handleToggleMod}
                     onSelectLayer={(mods) =>
@@ -1247,7 +1264,13 @@ export function AppShell({
                     showCategoryColors
                     compactMode={deviceSettings.compactMode}
                     showSubLabels={deviceSettings.showSubLabels}
-                    themeVariant={themePrefs.variant}
+                    themeVariant={resolvedThemeVariant}
+                    keycapStyle={deviceSettings.keycapStyle}
+                    boundKeyStyle={deviceSettings.boundKeyStyle}
+                    keycapRadius={deviceSettings.keycapRadius}
+                    keyGap={deviceSettings.keyGap}
+                    keyLabelFont={deviceSettings.keyLabelFont}
+                    keyActionFont={deviceSettings.keyActionFont}
                     stageToolbar={keyboardStageToolbar}
                   />
 
@@ -1258,8 +1281,13 @@ export function AppShell({
                     selectedCode={selectedCode}
                     compactList={deviceSettings.compactList}
                     listColumns={deviceSettings.listColumns}
+                    omitModifierPrefix={deviceSettings.omitModifierPrefix}
+                    listItemStyle={deviceSettings.listItemStyle}
+                    showCategoryDot={deviceSettings.showCategoryDot}
+                    showLayerCounts={deviceSettings.showLayerCounts}
+                    listFont={deviceSettings.listFont}
                     categoryColors={keymap.categoryColors}
-                    themeVariant={themePrefs.variant}
+                    themeVariant={resolvedThemeVariant}
                     onSelectKey={setSelectedCode}
                   />
                 </>
@@ -1286,7 +1314,7 @@ export function AppShell({
               saveStatus={saveStatus}
               disabled={isInteractionDisabled}
               categoryColors={keymap?.categoryColors}
-              themeVariant={themePrefs.variant}
+              themeVariant={resolvedThemeVariant}
               onChangeCategoryColor={handleChangeCategoryColor}
               onChangeBinding={handleChangeBinding}
               onDeleteBinding={handleDeleteBinding}

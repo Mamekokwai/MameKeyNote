@@ -684,6 +684,11 @@
   user-select: none;
 }
 
+.qp-key-slot {
+  position: absolute;
+  padding: var(--qp-key-gap, 2px);
+}
+
 .qp-keycap {
   position: relative;
   display: flex;
@@ -692,7 +697,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  border-radius: var(--qp-radius-button);
+  border-radius: var(--qp-key-radius, var(--qp-radius-button));
   border: 1px solid var(--qp-border-default);
   background-color: var(--qp-bg-panel);
   color: var(--qp-text-primary);
@@ -700,14 +705,62 @@
   text-align: center;
   transition:
     border-color var(--qp-motion-fast) var(--qp-motion-ease),
-    background-color var(--qp-motion-fast) var(--qp-motion-ease);
+    background-color var(--qp-motion-fast) var(--qp-motion-ease),
+    transform var(--qp-motion-fast) var(--qp-motion-ease);
 }
 
-/* 有绑定：主色浅底 + 深色文字（图2 视觉，状态色只用于「有绑定」与「选中」） */
+/* 键帽造型：拟真机械键帽（立体底座裙边 + 按压触感） */
+.qp-keyboard-stage[data-keycap-style="sculpted"] .qp-keycap {
+  border-bottom-width: 2px;
+  box-shadow:
+    inset 0 -2px 0 var(--qp-border-strong),
+    0 1px 0 var(--qp-border-subtle);
+}
+
+.qp-keyboard-stage[data-keycap-style="sculpted"] .qp-keycap:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 -1px 0 var(--qp-border-strong);
+}
+
+/* 键帽造型：极简线框 */
+.qp-keyboard-stage[data-keycap-style="outlined"] .qp-keycap {
+  background-color: transparent;
+  border-width: 1.5px;
+}
+
+/* 有绑定：默认实心/柔和着色 */
 .qp-keycap-bound {
   background-color: var(--qp-accent-muted);
   border-color: var(--qp-accent-default);
   color: var(--qp-text-primary);
+}
+
+/* 已绑定键样式：柔和浅底描边 */
+.qp-keyboard-stage[data-bound-style="tinted"] .qp-keycap-bound {
+  border-width: 1.5px;
+}
+
+/* 已绑定键样式：纯净键帽 + 底部彩色色条 */
+.qp-keyboard-stage[data-bound-style="accent-bar"] .qp-keycap-bound {
+  background-color: var(--qp-bg-panel);
+  border-color: var(--qp-border-default);
+  color: var(--qp-text-primary);
+}
+
+.qp-keyboard-stage[data-keycap-style="outlined"][data-bound-style="accent-bar"] .qp-keycap-bound {
+  background-color: transparent;
+}
+
+.qp-keyboard-stage[data-bound-style="accent-bar"] .qp-keycap-bound::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 999px;
+  background-color: var(--qp-key-bar-color, var(--qp-accent-default));
+  pointer-events: none;
 }
 
 .qp-keycap:hover:not(:disabled) {
@@ -724,6 +777,30 @@
   border-color: var(--qp-accent-default);
   box-shadow: inset 0 0 0 2px var(--qp-accent-default);
   z-index: 10;
+}
+
+.qp-keycap-radar {
+  border-color: var(--qp-accent-default);
+  box-shadow:
+    inset 0 0 0 2px var(--qp-accent-default),
+    0 0 0 2px var(--qp-accent-muted);
+  z-index: 12;
+}
+
+.qp-keycap-hint {
+  border-color: var(--qp-status-ready);
+  background-color: var(--qp-status-ready-bg);
+  color: var(--qp-status-ready);
+  box-shadow: inset 0 0 0 2px var(--qp-status-ready);
+  z-index: 12;
+}
+
+.qp-keycap-wrong {
+  border-color: var(--qp-status-danger);
+  background-color: var(--qp-status-danger-bg);
+  color: var(--qp-status-danger);
+  box-shadow: inset 0 0 0 2px var(--qp-status-danger);
+  z-index: 12;
 }
 
 .qp-keycap-match-current {
@@ -755,14 +832,15 @@
   pointer-events: none;
 }
 
-/* 图2 键帽文字：键名左上、操作名居中、最多两行、超长省略 */
+/* 键帽文字：键名左上、操作名居中、最多两行、支持个性化字体与字号 */
 .qp-keycap-label {
   align-self: flex-start;
   max-width: 100%;
-  font-size: var(--qp-font-size-caption);
+  font-family: var(--qp-font-key-label, var(--qp-font-mono));
+  font-size: clamp(9px, var(--qp-size-key-label, var(--qp-font-size-caption)), 14px);
   font-weight: 600;
   line-height: 1.1;
-  opacity: 0.75;
+  opacity: 0.78;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -773,7 +851,8 @@
   width: 100%;
   margin-top: auto;
   justify-content: center;
-  font-size: var(--qp-font-size-caption);
+  font-family: var(--qp-font-key-action, inherit);
+  font-size: clamp(9px, var(--qp-size-key-action, var(--qp-font-size-caption)), 13px);
   font-weight: 700;
   line-height: 1.15;
   text-align: center;
@@ -835,16 +914,31 @@
   width: fit-content;
   max-width: 100%;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--qp-radius-button);
   border: 1px solid var(--qp-border-default);
   background-color: var(--qp-bg-subpanel);
   color: var(--qp-text-primary);
-  font-size: var(--qp-font-size-caption);
+  font-family: var(--qp-font-list, inherit);
+  font-size: var(--qp-size-list, var(--qp-font-size-caption));
   line-height: 1.25;
   text-align: left;
   transition:
     background-color var(--qp-motion-fast) var(--qp-motion-ease),
     border-color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-overview-panel[data-list-style="pill"] .qp-overview-bubble {
+  border-radius: 999px;
+}
+
+.qp-overview-panel[data-list-style="minimal"] .qp-overview-bubble {
+  border-color: transparent;
+  background-color: transparent;
+  padding: 3px 6px;
+}
+
+.qp-overview-panel[data-list-style="minimal"] .qp-overview-bubble:hover {
+  background-color: var(--qp-bg-control-hover);
 }
 
 .qp-overview-bubble:hover {

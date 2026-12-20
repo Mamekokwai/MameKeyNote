@@ -1,0 +1,170 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  DEFAULT_DEVICE_SETTINGS,
+  DEFAULT_THEME_PREFERENCES,
+  exportPersonalizationJson,
+  loadDeviceSettings,
+  loadThemePreferences,
+  matchPersonalizationPreset,
+  normalizeDeviceSettings,
+  parsePersonalizationJson,
+  PERSONALIZATION_PRESETS,
+  resolveExportTheme,
+  resolveThemeVariant,
+  saveDeviceSettings,
+} from "../src/index.js";
+
+function installMemoryLocalStorage(): Map<string, string> {
+  const store = new Map<string, string>();
+  const mockStorage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? (store.get(key) ?? null) : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+  Object.defineProperty(window, "localStorage", {
+    value: mockStorage,
+    configurable: true,
+    writable: true,
+  });
+  return store;
+}
+
+beforeEach(() => {
+  installMemoryLocalStorage();
+});
+
+afterEach(() => {
+  window.localStorage.clear();
+  document.documentElement.removeAttribute("data-theme");
+  document.body.className = "";
+});
+
+describe("DeviceSettings & Theme auto defaults", () => {
+  it("uses v0.3.0 golden defaults (14/10/12 fonts, two-row, auto theme, omitModifierPrefix)", () => {
+    expect(DEFAULT_THEME_PREFERENCES.variant).toBe("auto");
+    expect(DEFAULT_DEVICE_SETTINGS.fourCharMode).toBe(true);
+    expect(DEFAULT_DEVICE_SETTINGS.compactMode).toBe(true);
+    expect(DEFAULT_DEVICE_SETTINGS.compactList).toBe(true);
+    expect(DEFAULT_DEVICE_SETTINGS.showNotes).toBe(true);
+    expect(DEFAULT_DEVICE_SETTINGS.exportScale).toBe(2);
+    expect(DEFAULT_DEVICE_SETTINGS.exportTheme).toBe("auto");
+    expect(DEFAULT_DEVICE_SETTINGS.keyLabelFont.sizePx).toBe(14);
+    expect(DEFAULT_DEVICE_SETTINGS.keyActionFont.sizePx).toBe(10);
+    expect(DEFAULT_DEVICE_SETTINGS.listFont.sizePx).toBe(12);
+    expect(DEFAULT_DEVICE_SETTINGS.omitModifierPrefix).toBe(true);
+    expect(DEFAULT_DEVICE_SETTINGS.keycapRadius).toBe(6);
+    expect(DEFAULT_DEVICE_SETTINGS.keyGap).toBe(2);
+  });
+
+  it("preserves existing user settings on upgrade without overwriting customized fields", () => {
+    // 模拟 0.2.8 老用户已保存的配置（无新字段，但已有旧个性化值）
+    const legacySaved = {
+      locale: "en",
+      dataDir: "MyShortcuts",
+      defaultView: "keyboard-only",
+      compactMode: false,
+      compactList: false,
+      listColumns: 4,
+      showNotes: false,
+      fourCharMode: false,
+      showSubLabels: true,
+      exportScale: 3,
+      exportTheme: "dark",
+      keyLabelFont: { family: "Fira Code", sizePx: 11 },
+      keyActionFont: { family: "Inter", sizePx: 12 },
+      listFont: { family: "Inter", sizePx: 15 },
+    };
+    window.localStorage.setItem(
+      "mamekeynote.device-settings.v1:legacy-vault",
+      JSON.stringify(legacySaved),
+    );
+
+    const loaded = loadDeviceSettings("legacy-vault");
+    // 老用户已保存值原样保留，绝不被新默认值覆盖
+    expect(loaded.locale).toBe("en");
+    expect(loaded.dataDir).toBe("MyShortcuts");
+    expect(loaded.defaultView).toBe("keyboard-only");
+    expect(loaded.compactMode).toBe(false);
+    expect(loaded.compactList).toBe(false);
+    expect(loaded.listColumns).toBe(4);
+    expect(loaded.showNotes).toBe(false);
+    expect(loaded.fourCharMode).toBe(false);
+    expect(loaded.showSubLabels).toBe(true);
+    expect(loaded.exportScale).toBe(3);
+    expect(loaded.exportTheme).toBe("dark");
+    expect(loaded.keyLabelFont).toEqual({ family: "Fira Code", sizePx: 11 });
+    expect(loaded.keyActionFont).toEqual({ family: "Inter", sizePx: 12 });
+    expect(loaded.listFont).toEqual({ family: "Inter", sizePx: 15 });
+
+    // 仅新增字段回填 v0.3.0 默认值
+    expect(loaded.omitModifierPrefix).toBe(true);
+    expect(loaded.keycapStyle).toBe("flat");
+    expect(loaded.boundKeyStyle).toBe("solid");
+    expect(loaded.keycapRadius).toBe(6);
+    expect(loaded.keyGap).toBe(2);
+    expect(loaded.listItemStyle).toBe("card");
+    expect(loaded.showCategoryDot).toBe(true);
+    expect(loaded.showLayerCounts).toBe(true);
+  });
+
+  it("preserves legacy saved light/dark theme preferences without forcing auto", () => {
+    window.localStorage.setItem(
+      "mamekeynote.theme.v1",
+      JSON.stringify({ variant: "dark", scheme: "catppuccin" }),
+    );
+    expect(loadThemePreferences()).toEqual({
+      variant: "dark",
+      scheme: "catppuccin",
+    });
+    expect(resolveThemeVariant("dark")).toBe("dark");
+    expect(resolveThemeVariant("light")).toBe("light");
+  });
+
+  it("matches presets and round-trips portable personalization JSON", () => {
+    const mechanical = PERSONALIZATION_PRESETS.find((p) => p.id === "mechanical")!;
+    const merged = normalizeDeviceSettings({
+      ...DEFAULT_DEVICE_SETTINGS,
+      ...mechanical.patch,
+      keyLabelFont: { family: "JetBrains Mono", sizePx: 13 },
+    });
+    expect(matchPersonalizationPreset(merged)).toBe("mechanical");
+
+    const json = exportPersonalizationJson(merged);
+    const parsed = parsePersonalizationJson(json);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.keycapStyle).toBe("sculpted");
+    expect(parsed?.keyLabelFont).toEqual({ family: "JetBrains Mono", sizePx: 13 });
+    expect(parsePersonalizationJson("not-json")).toBeNull();
+    expect(parsePersonalizationJson("{}")).toBeNull();
+
+    saveDeviceSettings(merged, "roundtrip");
+    expect(loadDeviceSettings("roundtrip").keycapStyle).toBe("sculpted");
+  });
+
+  it("resolves auto export theme from host variant or document theme classes", () => {
+    expect(resolveExportTheme("dark", "light")).toBe("dark");
+    expect(resolveExportTheme("light", "dark")).toBe("light");
+    expect(resolveExportTheme("auto", "dark")).toBe("dark");
+    document.body.classList.add("theme-dark");
+    expect(resolveExportTheme("auto")).toBe("dark");
+    document.body.classList.remove("theme-dark");
+    document.body.classList.add("theme-light");
+    expect(resolveExportTheme("auto")).toBe("light");
+  });
+});

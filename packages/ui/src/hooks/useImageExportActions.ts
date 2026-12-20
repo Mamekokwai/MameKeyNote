@@ -8,7 +8,11 @@ import {
   type ResolvedLocale,
 } from "@mamekeynote/core";
 import type { ExportImageParams } from "../components/ExportImageModal.js";
-import type { DeviceSettings } from "../utils/deviceSettings.js";
+import {
+  resolveExportTheme,
+  type DeviceSettings,
+} from "../utils/deviceSettings.js";
+import type { ThemeVariant } from "../theme/presets.js";
 import {
   blobToUint8Array,
   copyPngBlobToClipboard,
@@ -28,6 +32,7 @@ export interface UseImageExportActionsOptions {
   activeMods: readonly Modifier[];
   deviceSettings: DeviceSettings;
   resolvedLocale: ResolvedLocale;
+  resolvedThemeVariant?: ThemeVariant;
   exportPngToFile?: (
     fileName: string,
     pngBytes: Uint8Array,
@@ -57,6 +62,7 @@ export function useImageExportActions({
   activeMods,
   deviceSettings,
   resolvedLocale,
+  resolvedThemeVariant,
   exportPngToFile,
   exportSvgToFile,
   onUpdateDeviceSettings,
@@ -82,7 +88,14 @@ export function useImageExportActions({
         showNotes: deviceSettings.showNotes,
         fourCharMode: deviceSettings.fourCharMode,
         locale: resolvedLocale,
-        theme: params.theme,
+        theme: resolveExportTheme(params.theme, resolvedThemeVariant),
+        omitModifierPrefix: deviceSettings.omitModifierPrefix,
+        keycapStyle: deviceSettings.keycapStyle,
+        boundKeyStyle: deviceSettings.boundKeyStyle,
+        keycapRadius: deviceSettings.keycapRadius,
+        keyGap: deviceSettings.keyGap,
+        listItemStyle: deviceSettings.listItemStyle,
+        showCategoryDot: deviceSettings.showCategoryDot,
         fonts: {
           keyLabel: deviceSettings.keyLabelFont,
           keyAction: deviceSettings.keyActionFont,
@@ -91,7 +104,7 @@ export function useImageExportActions({
         measureTextWidth: getBrowserTextMeasurer(),
       });
     },
-    [activeMods, deviceSettings, layout, resolvedLocale],
+    [activeMods, deviceSettings, layout, resolvedLocale, resolvedThemeVariant],
   );
 
   const handleCopyPng = useCallback(

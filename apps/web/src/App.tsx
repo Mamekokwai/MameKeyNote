@@ -5,9 +5,12 @@ import {
   loadDeviceSettings,
   loadThemePreferences,
   pickText,
+  resolveThemeVariant,
   saveDeviceSettings,
   saveThemePreferences,
+  subscribeSystemThemeChange,
   type ThemePreferences,
+  type ThemeVariant,
 } from "@mamekeynote/ui";
 import { LandingPage } from "./components/LandingPage.js";
 
@@ -34,6 +37,9 @@ export function App() {
   const [themePrefs, setThemePrefs] = useState<ThemePreferences>(() =>
     loadThemePreferences(),
   );
+  const [resolvedVariant, setResolvedVariant] = useState<ThemeVariant>(() =>
+    resolveThemeVariant(loadThemePreferences().variant),
+  );
   const [localePref, setLocalePref] = useState(
     () => loadDeviceSettings("desktop").locale,
   );
@@ -44,7 +50,12 @@ export function App() {
   );
 
   useEffect(() => {
-    applyThemePreferences(themePrefs);
+    const resolved = applyThemePreferences(themePrefs);
+    setResolvedVariant(resolved);
+    if (themePrefs.variant !== "auto") return;
+    return subscribeSystemThemeChange(() => {
+      setResolvedVariant(applyThemePreferences(themePrefs));
+    });
   }, [themePrefs]);
 
   useEffect(() => {
@@ -76,7 +87,7 @@ export function App() {
   const handleToggleTheme = () => {
     const next: ThemePreferences = {
       ...themePrefs,
-      variant: themePrefs.variant === "light" ? "dark" : "light",
+      variant: resolvedVariant === "light" ? "dark" : "light",
     };
     setThemePrefs(next);
     saveThemePreferences(next);
@@ -86,7 +97,7 @@ export function App() {
     return (
       <LandingPage
         locale={resolvedLocale}
-        themeVariant={themePrefs.variant}
+        themeVariant={resolvedVariant}
         onToggleLocale={handleToggleLocale}
         onToggleTheme={handleToggleTheme}
         onOpenEditor={() => navigate("editor")}
@@ -99,7 +110,7 @@ export function App() {
       fallback={
         <div
           className="mkn-root flex h-screen items-center justify-center text-sm"
-          data-theme={themePrefs.variant}
+          data-theme={resolvedVariant}
           style={{
             backgroundColor: "var(--qp-bg-app)",
             color: "var(--qp-text-secondary)",
