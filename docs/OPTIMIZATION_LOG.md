@@ -45,14 +45,14 @@
 2. **AI 协作提交身份与本地边界**：所有提交均遵循 `AGENTS.md` 规范，通过 `git -c user.name="Gemini" -c user.email="gemini@agent.local"` 显式声明 Author 与 Committer，不改动本机全局 `git config`，不执行 `git push`。
 3. **原子拆分期间的 `pre-commit` 协调**：由于 `.git/hooks/pre-commit` 会拦截 `scripts/sync-ssot.mjs` 与 `scripts/check-obsidian-release.mjs` 等 SSOT 门禁覆盖文件的未暂存改动，在分批提交 UI / Web / Desktop 改动期间曾将 `scripts/` 临时暂存至 `git stash`，待前序批次落库后再弹出并独立提交 `6a165d4`，确保每笔提交均完整通过 `pre-commit` 门禁。
 
-## 5. 未验证项
+## 5. 未验证项与核销记录
 
-| 项目 | 当前状态 | 原因说明 |
+| 项目 | 当前状态 | 说明 |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` 新增 `rust-test` job | **未验证（远端）** | 遵守本地提交原则未推送远端；本地 Windows 已实测 `cargo test` 7/7 通过，但未在 GitHub Actions `windows-latest` Runner 上实跑 |
-| `.github/workflows/release.yml` Tag 自动发布流 | **未验证（远端）** | 仅在本地冒烟验证 `config/ssot.yaml` 版本解析逻辑与 `pack:obsidian` 产物，未推送远端 Tag 触发 GitHub Release |
-| `pnpm run build:desktop`（NSIS/MSI 完整打包） | **未验证** | 本轮未触发耗时的 Tauri 完整安装包打包流程 |
-| `scripts/check-desktop-bundle.mjs` 实包校验分支 | **未验证** | 因未产出新 `.exe` 安装包，仅验证了 `--help` 与脚本逻辑，实体包的修改时间与 SHA256 比对分支留待正式发版时实测 |
+| ~~`.github/workflows/ci.yml` 新增 `rust-test` job~~ | **已验证（远端）** | PR #1 远端 GitHub Actions 检查 2/2 全部通过（`verify` + `rust-test`） |
+| `.github/workflows/release.yml` Tag 自动发布流 | **未验证（远端）** | 仅在本地验证 `config/ssot.yaml` 版本解析逻辑与 `pack:obsidian` 产物，尚未推送远端 Tag 触发 GitHub Release |
+| ~~`pnpm run build:desktop`（NSIS/MSI 完整打包）~~ | **已验证** | `0.2.8` 发版准备阶段在本地 Windows 完整构建并产出 NSIS 安装包（`3.21 MiB`）与 MSI 安装包（`4.45 MiB`） |
+| ~~`scripts/check-desktop-bundle.mjs` 实包校验分支~~ | **已验证** | `0.2.8` 发版准备阶段实测覆盖空 SHA256 拦截提示、时效校验（`mtime >= HEAD`）与回填后 64 位 SHA256 比对通过 |
 
 ## 6. 待人工决策清单（本轮有意未动）
 
