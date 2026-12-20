@@ -32,8 +32,33 @@ jobs:
       - name: Run full quality gate
         run: pnpm run check:all
 
+      - name: Build desktop frontend
+        run: pnpm run build:web
+
       - name: Build Obsidian plugin
         run: pnpm run build:obsidian
 
       - name: Build website
         run: pnpm run build:site
+
+  rust-test:
+    name: Desktop Rust Tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "apps/desktop/src-tauri -> target"
+
+      - name: Ensure frontendDist placeholder exists
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path apps/desktop/dist | Out-Null
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
