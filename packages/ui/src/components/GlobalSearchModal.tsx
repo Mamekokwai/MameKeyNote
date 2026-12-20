@@ -120,6 +120,13 @@ const PAGES: readonly GlobalSearchTextItem[] = [
     keywords: ["settings", "appearance", "设置", "外观"],
   },
   {
+    id: "page.settings.personalization",
+    group: "pages",
+    title: "设置 · 个性化",
+    titleEn: "Settings · Personalization",
+    keywords: ["settings", "personalization", "style", "设置", "个性化", "键帽"],
+  },
+  {
     id: "page.settings.data",
     group: "pages",
     title: "设置 · 数据",

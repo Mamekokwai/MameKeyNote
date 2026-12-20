@@ -38,14 +38,46 @@ describe("SettingsView redesign", () => {
     expect(screen.queryByText("Quiet Pro")).not.toBeInTheDocument();
   });
 
-  it("shows all four section nav items and switches to Data", async () => {
+  it("shows all five section nav items and switches to Data", async () => {
     const user = userEvent.setup();
     renderSettings();
-    for (const name of ["外观", "数据", "字体与导出", "快捷键"]) {
+    for (const name of ["外观", "个性化", "数据", "字体与导出", "快捷键"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     await user.click(screen.getByRole("button", { name: "数据" }));
     expect(screen.getByTestId("data-dir-path")).toHaveTextContent("MameKeyNote");
+  });
+
+  it("renders Personalization section with live preview, presets, toggles, and JSON import", async () => {
+    const user = userEvent.setup();
+    const { onChangeDeviceSettings } = renderSettings();
+    await user.click(screen.getByRole("button", { name: "个性化" }));
+    expect(screen.getByTestId("personalization-preview")).toBeInTheDocument();
+    expect(screen.getByText("+ D")).toBeInTheDocument();
+
+    // Apply Mechanical preset
+    await user.click(screen.getByRole("button", { name: /拟真机械/ }));
+    expect(onChangeDeviceSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ keycapStyle: "sculpted" }),
+    );
+
+    // Toggle omitModifierPrefix off
+    const omitSwitch = screen.getByRole("switch", { name: "省略组合键前置修饰键" });
+    expect(omitSwitch).toHaveAttribute("aria-checked", "true");
+    await user.click(omitSwitch);
+    expect(onChangeDeviceSettings).toHaveBeenCalledWith({
+      omitModifierPrefix: false,
+    });
+
+    // Import portable JSON
+    await user.click(screen.getByRole("button", { name: "导入配置 JSON" }));
+    const box = screen.getByLabelText("粘贴个性化配置 JSON");
+    await user.click(box);
+    await user.paste('{"schema":"mamekeynote.personalization.v1","settings":{"keycapStyle":"outlined","keycapRadius":10}}');
+    await user.click(screen.getByRole("button", { name: "导入并应用" }));
+    expect(onChangeDeviceSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ keycapStyle: "outlined", keycapRadius: 10 }),
+    );
   });
 
   it("splits Fonts & Export into Fonts / Keyboard Display / Export with showSubLabels switch", async () => {

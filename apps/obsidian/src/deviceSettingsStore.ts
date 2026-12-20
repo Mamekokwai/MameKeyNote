@@ -1,15 +1,16 @@
 import type { App } from "obsidian";
 import {
-  loadDeviceSettings,
-  resetDeviceSettings,
-  saveDeviceSettings,
+  loadLegacyDeviceSettingsIfPresent,
+  normalizeDeviceSettings,
   type DeviceSettings,
 } from "@mamekeynote/ui";
 
 export const DEVICE_SETTINGS_CHANGED_EVENT =
   "mamekeynote:device-settings-changed";
 
-function getVaultScopeId(app: App): string {
+const OBSIDIAN_LOCAL_STORAGE_KEY = "mamekeynote.device-settings.v1";
+
+function getLegacyVaultScopeId(app: App): string {
   const name = app.vault.getName();
   return `obsidian:${name || "default"}`;
 }
@@ -21,10 +22,23 @@ function notifyDeviceSettingsChanged(): void {
 }
 
 /**
- * 设备级本地设置读写：按设备保存在 localStorage，绝不写入随仓库同步的 data.json。
+ * 设备级本地设置读写：使用 Obsidian 官方 app.loadLocalStorage / app.saveLocalStorage 按库隔离持久化，
+ * 绝不写入随仓库同步的 data.json 或快捷键 JSON；首次升级自动无损迁移旧版配置，绝不覆盖用户设置。
  */
 export function getObsidianDeviceSettings(app: App): DeviceSettings {
-  return loadDeviceSettings(getVaultScopeId(app));
+  const stored = app.loadLocalStorage(OBSIDIAN_LOCAL_STORAGE_KEY) as
+    | Partial<DeviceSettings>
+    | null
+    | undefined;
+  if (stored && typeof stored === "object") {
+    return normalizeDeviceSettings(stored);
+  }
+  const legacy = loadLegacyDeviceSettingsIfPresent(getLegacyVaultScopeId(app));
+  if (legacy) {
+    app.saveLocalStorage(OBSIDIAN_LOCAL_STORAGE_KEY, legacy);
+    return legacy;
+  }
+  return normalizeDeviceSettings(null);
 }
 
 export function updateObsidianDeviceSettings(
@@ -32,14 +46,18 @@ export function updateObsidianDeviceSettings(
   patch: Partial<DeviceSettings>,
 ): DeviceSettings {
   const current = getObsidianDeviceSettings(app);
-  const next: DeviceSettings = { ...current, ...patch };
-  saveDeviceSettings(next, getVaultScopeId(app));
+  const next: DeviceSettings = normalizeDeviceSettings({
+    ...current,
+    ...patch,
+  });
+  app.saveLocalStorage(OBSIDIAN_LOCAL_STORAGE_KEY, next);
   notifyDeviceSettingsChanged();
   return next;
 }
 
 export function resetObsidianDeviceSettings(app: App): DeviceSettings {
-  const next = resetDeviceSettings(getVaultScopeId(app));
+  const next = normalizeDeviceSettings(null);
+  app.saveLocalStorage(OBSIDIAN_LOCAL_STORAGE_KEY, next);
   notifyDeviceSettingsChanged();
   return next;
 }

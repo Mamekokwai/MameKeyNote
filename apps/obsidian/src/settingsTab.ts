@@ -8,14 +8,27 @@ import {
   type Plugin,
 } from "obsidian";
 import {
+  clampKeycapRadius,
+  clampKeyGap,
   clampListColumns,
+  MAX_KEYCAP_RADIUS,
+  MAX_KEY_GAP,
   MAX_LIST_COLUMNS,
+  MIN_KEYCAP_RADIUS,
+  MIN_KEY_GAP,
   MIN_LIST_COLUMNS,
   type AppLocale,
+  type BoundKeyVisualStyle,
+  type KeycapVisualStyle,
+  type ListItemVisualStyle,
 } from "@mamekeynote/core";
 import {
   DEFAULT_DEVICE_SETTINGS,
+  exportPersonalizationJson,
   getResolvedLocale,
+  matchPersonalizationPreset,
+  parsePersonalizationJson,
+  PERSONALIZATION_PRESETS,
   pickText,
   queryBrowserSystemFonts,
   type DefaultEmbedView,
@@ -243,6 +256,225 @@ export function renderDeviceSettingsPanel(
   }
 
   new Setting(containerEl)
+    .setName(t("个性化外观", "Personalization"))
+    .setDesc(
+      t(
+        "自由调节键帽造型、圆角、间距与列表风格，预览与导出图片同步生效，且可导出 JSON 移植至桌面端与网页端。",
+        "Customize keycap shapes, corner radius, spacing, and list styles. Syncs with image exports and transfers across devices via JSON.",
+      ),
+    )
+    .setHeading();
+
+  const activePreset = matchPersonalizationPreset(settings) ?? "custom";
+  new Setting(containerEl)
+    .setName(t("一键视觉预设", "Visual preset"))
+    .setDesc(
+      t(
+        "快速切换精选外观组合，切换后仍可逐项微调。",
+        "Apply a curated look in one click, then fine-tune any option below.",
+      ),
+    )
+    .addDropdown((dd) => {
+      for (const preset of PERSONALIZATION_PRESETS) {
+        dd.addOption(
+          preset.id,
+          t(
+            `${preset.nameZh}（${preset.descZh}）`,
+            `${preset.nameEn} (${preset.descEn})`,
+          ),
+        );
+      }
+      dd.addOption("custom", t("自定义", "Custom"));
+      dd.setValue(activePreset).onChange((v) => {
+        const chosen = PERSONALIZATION_PRESETS.find((p) => p.id === v);
+        if (!chosen) return;
+        updateObsidianDeviceSettings(app, chosen.patch);
+        options.onRerender();
+      });
+    });
+
+  new Setting(containerEl)
+    .setName(t("键帽造型", "Keycap style"))
+    .setDesc(
+      t(
+        "选择扁平、拟真机械（立体裙边）或极简线框键帽。",
+        "Choose flat, sculpted mechanical, or minimalist outlined keycaps.",
+      ),
+    )
+    .addDropdown((dd) => {
+      dd.addOption("flat", t("扁平", "Flat"))
+        .addOption("sculpted", t("拟真机械", "Sculpted mechanical"))
+        .addOption("outlined", t("极简线框", "Outlined"))
+        .setValue(settings.keycapStyle)
+        .onChange((v) => {
+          updateObsidianDeviceSettings(app, {
+            keycapStyle: v as KeycapVisualStyle,
+          });
+          options.onRerender();
+        });
+    });
+
+  new Setting(containerEl)
+    .setName(t("已绑定键样式", "Bound key style"))
+    .setDesc(
+      t(
+        "控制有快捷键绑定的按键以实心填色、护眼浅底描边或底部色条高亮。",
+        "Highlight bound keys with solid fill, soft tinted fill, or a bottom accent bar.",
+      ),
+    )
+    .addDropdown((dd) => {
+      dd.addOption("solid", t("实心高亮", "Solid fill"))
+        .addOption("tinted", t("浅底描边", "Tinted outline"))
+        .addOption("accent-bar", t("底部色条", "Bottom accent bar"))
+        .setValue(settings.boundKeyStyle)
+        .onChange((v) => {
+          updateObsidianDeviceSettings(app, {
+            boundKeyStyle: v as BoundKeyVisualStyle,
+          });
+          options.onRerender();
+        });
+    });
+
+  new Setting(containerEl)
+    .setName(t("键帽圆角", "Keycap corner radius"))
+    .setDesc(
+      t(
+        `调整键帽四角弧度（${MIN_KEYCAP_RADIUS}–${MAX_KEYCAP_RADIUS} px，当前 ${settings.keycapRadius} px）。`,
+        `Adjust keycap corner rounding (${MIN_KEYCAP_RADIUS}–${MAX_KEYCAP_RADIUS} px, current ${settings.keycapRadius} px).`,
+      ),
+    )
+    .addSlider((slider) => {
+      slider
+        .setLimits(MIN_KEYCAP_RADIUS, MAX_KEYCAP_RADIUS, 1)
+        .setValue(clampKeycapRadius(settings.keycapRadius))
+        .setDynamicTooltip()
+        .onChange((val) => {
+          updateObsidianDeviceSettings(app, {
+            keycapRadius: clampKeycapRadius(val),
+          });
+        });
+    });
+
+  new Setting(containerEl)
+    .setName(t("按键间距", "Key spacing"))
+    .setDesc(
+      t(
+        `调整键帽之间的呼吸间隙档位（${MIN_KEY_GAP}–${MAX_KEY_GAP}，当前 ${settings.keyGap}）。`,
+        `Adjust gap density between keycaps (${MIN_KEY_GAP}–${MAX_KEY_GAP}, current ${settings.keyGap}).`,
+      ),
+    )
+    .addSlider((slider) => {
+      slider
+        .setLimits(MIN_KEY_GAP, MAX_KEY_GAP, 1)
+        .setValue(clampKeyGap(settings.keyGap))
+        .setDynamicTooltip()
+        .onChange((val) => {
+          updateObsidianDeviceSettings(app, {
+            keyGap: clampKeyGap(val),
+          });
+        });
+    });
+
+  new Setting(containerEl)
+    .setName(t("列表项样式", "Shortcut list item style"))
+    .setDesc(
+      t(
+        "切换快捷键列表项为卡片、圆润胶囊或无框极简样式。",
+        "Display shortcut list items as cards, pills, or borderless minimal chips.",
+      ),
+    )
+    .addDropdown((dd) => {
+      dd.addOption("card", t("卡片", "Card"))
+        .addOption("pill", t("胶囊", "Pill"))
+        .addOption("minimal", t("极简", "Minimal"))
+        .setValue(settings.listItemStyle)
+        .onChange((v) => {
+          updateObsidianDeviceSettings(app, {
+            listItemStyle: v as ListItemVisualStyle,
+          });
+          options.onRerender();
+        });
+    });
+
+  new Setting(containerEl)
+    .setName(t("省略组合键前置修饰键", "Omit modifier prefix in combo lists"))
+    .setDesc(
+      t(
+        "开启后，Ctrl / Alt / Ctrl + Alt 等修饰键层下方列表统一显示「+ A」，大幅节省横向空间。",
+        "Show compact '+ A' badges inside modifier layers instead of repeating 'Ctrl + Alt + A'.",
+      ),
+    )
+    .addToggle((toggle) => {
+      toggle.setValue(settings.omitModifierPrefix).onChange((checked) => {
+        updateObsidianDeviceSettings(app, { omitModifierPrefix: checked });
+      });
+    });
+
+  new Setting(containerEl)
+    .setName(t("列表显示分类色圆点", "Show category color dots in list"))
+    .setDesc(
+      t(
+        "在每条快捷键列表项左侧显示分类颜色标识圆点。",
+        "Show a category color indicator dot beside each shortcut list item.",
+      ),
+    )
+    .addToggle((toggle) => {
+      toggle.setValue(settings.showCategoryDot).onChange((checked) => {
+        updateObsidianDeviceSettings(app, { showCategoryDot: checked });
+      });
+    });
+
+  new Setting(containerEl)
+    .setName(t("显示层快捷键统计", "Show per-layer shortcut counts"))
+    .setDesc(
+      t(
+        "在每个修饰键层标题旁显示当前层的绑定条数。",
+        "Show the number of shortcuts next to each modifier layer title.",
+      ),
+    )
+    .addToggle((toggle) => {
+      toggle.setValue(settings.showLayerCounts).onChange((checked) => {
+        updateObsidianDeviceSettings(app, { showLayerCounts: checked });
+      });
+    });
+
+  new Setting(containerEl)
+    .setName(t("跨端配置移植", "Portable appearance config"))
+    .setDesc(
+      t(
+        "复制或导入个性化配置 JSON，在 Obsidian、桌面端与网页端之间一键同步。",
+        "Copy or import personalization JSON to sync your visual setup across Obsidian, Desktop, and Web.",
+      ),
+    )
+    .addButton((btn) => {
+      btn.setButtonText(t("复制配置 JSON", "Copy config JSON")).onClick(() => {
+        void (async () => {
+          const json = exportPersonalizationJson(getObsidianDeviceSettings(app));
+          try {
+            await navigator.clipboard.writeText(json);
+            new Notice(
+              t(
+                "已复制个性化配置 JSON，可在桌面端或网页端直接导入",
+                "Copied personalization JSON. Paste it in Desktop or Web to import.",
+              ),
+            );
+          } catch {
+            new Notice(
+              t("复制失败，请检查剪贴板权限", "Failed to copy to clipboard"),
+            );
+          }
+        })();
+      });
+    })
+    .addButton((btn) => {
+      btn
+        .setButtonText(t("导入配置 JSON", "Import config JSON"))
+        .onClick(() => {
+          new ImportPersonalizationModal(app, () => options.onRerender()).open();
+        });
+    });
+
+  new Setting(containerEl)
     .setName(t("默认图片导出", "Default image export"))
     .setHeading();
 
@@ -275,7 +507,8 @@ export function renderDeviceSettingsPanel(
       ),
     )
     .addDropdown((dd) => {
-      dd.addOption("light", t("浅色", "Light"))
+      dd.addOption("auto", t("自动跟随主题", "Auto (follow theme)"))
+        .addOption("light", t("浅色", "Light"))
         .addOption("dark", t("深色", "Dark"))
         .setValue(settings.exportTheme)
         .onChange((v) => {
@@ -494,6 +727,72 @@ export function renderDeviceSettingsPanel(
         options.onRerender();
       });
     });
+}
+
+export class ImportPersonalizationModal extends Modal {
+  private readonly onImported: () => void;
+
+  constructor(app: App, onImported: () => void) {
+    super(app);
+    this.onImported = onImported;
+  }
+
+  override onOpen(): void {
+    const settings = getObsidianDeviceSettings(this.app);
+    const locale = getResolvedLocale(settings.locale);
+    const t = (zh: string, en: string) => pickText(locale, zh, en);
+    this.setTitle(t("导入个性化配置 JSON", "Import personalization JSON"));
+    const { contentEl } = this;
+    contentEl.empty();
+
+    contentEl.createEl("p", {
+      text: t(
+        "粘贴来自桌面端、网页端或其他设备导出的个性化 JSON，仅更新包含的视觉字段，不会影响数据目录等基础配置。",
+        "Paste personalization JSON exported from Desktop, Web, or another device. Only included visual fields are updated.",
+      ),
+      cls: "mkn-modal-sub",
+    });
+
+    const textarea = contentEl.createEl("textarea", {
+      cls: "mkn-modal-full-input mkn-modal-textarea",
+      attr: {
+        rows: "8",
+        placeholder: '{"schema":"mamekeynote.personalization.v1","settings":{...}}',
+      },
+    });
+    const errorEl = contentEl.createDiv({ cls: "mkn-modal-error" });
+
+    const footer = contentEl.createDiv({ cls: "mkn-modal-footer" });
+    const cancelBtn = footer.createEl("button", {
+      text: t("取消", "Cancel"),
+      attr: { type: "button" },
+    });
+    cancelBtn.addEventListener("click", () => this.close());
+
+    const applyBtn = footer.createEl("button", {
+      text: t("导入并应用", "Import and apply"),
+      cls: "mod-cta",
+      attr: { type: "button" },
+    });
+    applyBtn.addEventListener("click", () => {
+      const patch = parsePersonalizationJson(textarea.value);
+      if (!patch) {
+        errorEl.setText(
+          t(
+            "JSON 格式无效或不包含可识别的个性化配置字段。",
+            "Invalid JSON or no recognizable personalization fields found.",
+          ),
+        );
+        return;
+      }
+      updateObsidianDeviceSettings(this.app, patch);
+      new Notice(
+        t("已导入并应用个性化配置", "Personalization configuration imported"),
+      );
+      this.onImported();
+      this.close();
+    });
+  }
 }
 
 export class DeviceSettingsModal extends Modal {

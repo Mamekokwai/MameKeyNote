@@ -72,6 +72,17 @@ interface ActiveEditState {
   readonly baseBinding: Binding | undefined;
 }
 
+const STANDARD_MODIFIER_KEY_CODES = new Set([
+  "ControlLeft",
+  "ControlRight",
+  "ShiftLeft",
+  "ShiftRight",
+  "AltLeft",
+  "AltRight",
+  "MetaLeft",
+  "MetaRight",
+]);
+
 export function ReferenceBlockView({
   app,
   filePath,
@@ -83,6 +94,7 @@ export function ReferenceBlockView({
   const [extraLayers, setExtraLayers] = useState<Modifier[][]>([]);
   const [addingCombo, setAddingCombo] = useState(false);
   const [comboDraft, setComboDraft] = useState<Modifier[]>([]);
+  const [recordingCustomMod, setRecordingCustomMod] = useState(false);
   const [activeEdit, setActiveEdit] = useState<ActiveEditState | null>(null);
   const [customLayouts, setCustomLayouts] = useState<
     Record<string, KeyboardLayout>
@@ -182,18 +194,42 @@ export function ReferenceBlockView({
     });
   }, []);
 
-  const handleToggleComboMod = (mod: Modifier) => {
+  const handleToggleComboMod = useCallback((mod: Modifier) => {
     setComboDraft((prev) =>
       prev.includes(mod)
         ? prev.filter((item) => item !== mod)
         : normalizeModifiers([...prev, mod]),
     );
-  };
+  }, []);
+
+  // 点击进入录制态后，在 window 捕获阶段截获实体按键，彻底避免 Obsidian / CodeMirror 抢走焦点或截胡事件
+  useEffect(() => {
+    if (!addingCombo || !recordingCustomMod) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      if (e.code === "Escape") {
+        setRecordingCustomMod(false);
+        return;
+      }
+      if (STANDARD_MODIFIER_KEY_CODES.has(e.code)) {
+        return;
+      }
+      if (isValidCustomModifierCode(e.code)) {
+        handleToggleComboMod(e.code);
+        setRecordingCustomMod(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [addingCombo, recordingCustomMod, handleToggleComboMod]);
 
   const handleConfirmAddLayer = () => {
     const normalized = normalizeModifiers(comboDraft);
     setExtraLayers((prev) => [...prev, normalized]);
     setComboDraft([]);
+    setRecordingCustomMod(false);
     setAddingCombo(false);
   };
 
@@ -241,6 +277,14 @@ export function ReferenceBlockView({
         keyLabelFont={deviceSettings.keyLabelFont}
         keyActionFont={deviceSettings.keyActionFont}
         listFont={deviceSettings.listFont}
+        omitModifierPrefix={deviceSettings.omitModifierPrefix}
+        keycapStyle={deviceSettings.keycapStyle}
+        boundKeyStyle={deviceSettings.boundKeyStyle}
+        keycapRadius={deviceSettings.keycapRadius}
+        keyGap={deviceSettings.keyGap}
+        listItemStyle={deviceSettings.listItemStyle}
+        showCategoryDot={deviceSettings.showCategoryDot}
+        showLayerCounts={deviceSettings.showLayerCounts}
         onOpenSettings={() => new DeviceSettingsModal(app).open()}
         onExportPrefsChange={(prefs) =>
           updateObsidianDeviceSettings(app, prefs)
@@ -253,7 +297,10 @@ export function ReferenceBlockView({
             <button
               type="button"
               className="mkn-embed-btn"
-              onClick={() => setAddingCombo((prev) => !prev)}
+              onClick={() => {
+                setRecordingCustomMod(false);
+                setAddingCombo((prev) => !prev);
+              }}
             >
               <Plus size={12} aria-hidden="true" />
               {t("添加组合", "Add layer")}
@@ -276,6 +323,7 @@ export function ReferenceBlockView({
                 ...MODIFIER_ORDER,
                 ...collectCustomModifiers(keymap),
                 ...CUSTOM_MODIFIER_PRESETS,
+                ...comboDraft,
               ]),
             ).map((mod) => {
               const active = comboDraft.includes(mod);
@@ -295,21 +343,19 @@ export function ReferenceBlockView({
             })}
             <button
               type="button"
-              className="mkn-embed-btn"
-              title={t("按下实体键作为自定义修饰键", "Press a key to add as custom modifier")}
-              onKeyDown={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (
-                  e.code !== "Escape" &&
-                  !["ControlLeft", "ControlRight", "ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "MetaLeft", "MetaRight"].includes(e.code) &&
-                  isValidCustomModifierCode(e.code)
-                ) {
-                  handleToggleComboMod(e.code);
-                }
-              }}
+              aria-pressed={recordingCustomMod}
+              className={`mkn-embed-btn ${
+                recordingCustomMod ? "mkn-embed-mod-chip-active" : ""
+              }`}
+              title={t(
+                "点击后按下任意实体键（如 G / 空格）作为自定义修饰键",
+                "Click and press any key (e.g. G / Space) as a custom modifier",
+              )}
+              onClick={() => setRecordingCustomMod((prev) => !prev)}
             >
-              {t("聚焦后按键录入", "Focus & press key")}
+              {recordingCustomMod
+                ? t("请按下实体键… (Esc 取消)", "Press a key... (Esc cancels)")
+                : t("按键录入自定义键", "Record custom key")}
             </button>
             <button
               type="button"
@@ -322,6 +368,7 @@ export function ReferenceBlockView({
               type="button"
               className="mkn-embed-btn"
               onClick={() => {
+                setRecordingCustomMod(false);
                 setAddingCombo(false);
                 setComboDraft([]);
               }}
@@ -446,6 +493,14 @@ function InlineBlockView({
       keyLabelFont={deviceSettings.keyLabelFont}
       keyActionFont={deviceSettings.keyActionFont}
       listFont={deviceSettings.listFont}
+      omitModifierPrefix={deviceSettings.omitModifierPrefix}
+      keycapStyle={deviceSettings.keycapStyle}
+      boundKeyStyle={deviceSettings.boundKeyStyle}
+      keycapRadius={deviceSettings.keycapRadius}
+      keyGap={deviceSettings.keyGap}
+      listItemStyle={deviceSettings.listItemStyle}
+      showCategoryDot={deviceSettings.showCategoryDot}
+      showLayerCounts={deviceSettings.showLayerCounts}
       onOpenSettings={() => new DeviceSettingsModal(app).open()}
       onExportPrefsChange={(prefs) => updateObsidianDeviceSettings(app, prefs)}
       onSaveImageFallback={(bytes, suggested) =>

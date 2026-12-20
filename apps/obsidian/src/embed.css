@@ -992,3 +992,9 @@ button.mkn-font-picker-item:hover {
   background: transparent;
   cursor: pointer;
 }
+
+.mkn-modal-textarea {
+  font-family: var(--font-monospace, Consolas, monospace);
+  font-size: 12px;
+  resize: vertical;
+}

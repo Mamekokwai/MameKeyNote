@@ -3,7 +3,12 @@ import {
   type GlobalSearchTextItem,
 } from "@mamekeynote/core";
 
-export type SettingsSection = "appearance" | "data" | "fonts" | "shortcuts";
+export type SettingsSection =
+  | "appearance"
+  | "personalization"
+  | "data"
+  | "fonts"
+  | "shortcuts";
 
 /**
  * 设置项统一目录：设置页筛选、全局搜索设置组共用同一份元数据，避免文案与关键词漂移。
@@ -48,6 +53,106 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     description: "选择强调色与配色方案",
     descriptionEn: "Choose the accent color scheme",
     keywords: ["color", "scheme", "accent", "配色", "颜色", "主题"],
+  },
+  {
+    id: "personalization.preset",
+    group: "settings",
+    section: "personalization",
+    title: "视觉预设",
+    titleEn: "Visual presets",
+    description: "一键切换经典克制、拟真机械、极简蓝图、柔和胶囊风格",
+    descriptionEn: "Apply curated Quiet Pro, Mechanical, Blueprint, or Soft Pill presets",
+    keywords: ["preset", "personalization", "style", "预设", "个性化", "机械", "蓝图"],
+  },
+  {
+    id: "personalization.keycapStyle",
+    group: "settings",
+    section: "personalization",
+    title: "键帽造型",
+    titleEn: "Keycap style",
+    description: "切换扁平、拟真机械或极简线框键帽",
+    descriptionEn: "Switch between flat, sculpted mechanical, and outlined keycaps",
+    keywords: ["keycap", "sculpted", "flat", "outlined", "键帽", "造型", "机械"],
+  },
+  {
+    id: "personalization.boundKeyStyle",
+    group: "settings",
+    section: "personalization",
+    title: "已绑定键样式",
+    titleEn: "Bound key style",
+    description: "实心高亮、护眼浅底描边或底部色条",
+    descriptionEn: "Solid fill, tinted outline, or bottom accent bar",
+    keywords: ["bound", "accent", "bar", "tinted", "绑定", "高亮", "色条"],
+  },
+  {
+    id: "personalization.keycapRadius",
+    group: "settings",
+    section: "personalization",
+    title: "键帽圆角",
+    titleEn: "Keycap corner radius",
+    description: "自由调节键帽圆角弧度（2–12 px）",
+    descriptionEn: "Adjust keycap corner rounding (2–12 px)",
+    keywords: ["radius", "corner", "round", "圆角", "弧度", "键帽"],
+  },
+  {
+    id: "personalization.keyGap",
+    group: "settings",
+    section: "personalization",
+    title: "按键间距",
+    titleEn: "Key spacing",
+    description: "自由调节键帽之间的间距档位（1–5）",
+    descriptionEn: "Adjust spacing between keycaps (1–5)",
+    keywords: ["gap", "spacing", "density", "间距", "密度", "键帽"],
+  },
+  {
+    id: "personalization.listItemStyle",
+    group: "settings",
+    section: "personalization",
+    title: "列表项样式",
+    titleEn: "List item style",
+    description: "切换卡片、胶囊或极简无框列表项",
+    descriptionEn: "Switch between card, pill, and minimal list items",
+    keywords: ["list", "pill", "card", "minimal", "列表", "胶囊", "卡片"],
+  },
+  {
+    id: "personalization.omitModifierPrefix",
+    group: "settings",
+    section: "personalization",
+    title: "省略组合键前置修饰键",
+    titleEn: "Omit modifier prefix in combo lists",
+    description: "修饰键层下方列表显示 + A 节省横向空间",
+    descriptionEn: "Show compact + A in modifier layers to save horizontal space",
+    keywords: ["omit", "prefix", "modifier", "combo", "省略", "前置", "组合键"],
+  },
+  {
+    id: "personalization.showCategoryDot",
+    group: "settings",
+    section: "personalization",
+    title: "列表显示分类色圆点",
+    titleEn: "Show category dots in list",
+    description: "在每条快捷键列表项旁显示分类颜色标识圆点",
+    descriptionEn: "Show category color indicator dot beside each shortcut item",
+    keywords: ["category", "dot", "color", "分类", "圆点", "颜色"],
+  },
+  {
+    id: "personalization.showLayerCounts",
+    group: "settings",
+    section: "personalization",
+    title: "显示层快捷键统计",
+    titleEn: "Show per-layer shortcut counts",
+    description: "在修饰键层标题旁显示绑定条数",
+    descriptionEn: "Show shortcut count next to each layer heading",
+    keywords: ["count", "layer", "统计", "条数", "层"],
+  },
+  {
+    id: "personalization.portable",
+    group: "settings",
+    section: "personalization",
+    title: "跨端个性化配置导入/导出",
+    titleEn: "Portable personalization import/export",
+    description: "复制或导入个性化 JSON，在 Obsidian、桌面端与网页端同步外观",
+    descriptionEn: "Copy or import personalization JSON across Obsidian, Desktop, and Web",
+    keywords: ["import", "export", "portable", "json", "同步", "移植", "导入", "导出"],
   },
   {
     id: "data.dir",

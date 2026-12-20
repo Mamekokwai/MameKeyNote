@@ -491,6 +491,28 @@ export function parsePersonalizationJson(
   }
 }
 
+/**
+ * 读取旧版直接存在 window.localStorage 里的设备设置（仅在存在旧数据时返回，否则返回 null）。
+ * 供 Obsidian 端平滑迁移至 app.loadLocalStorage / app.saveLocalStorage，确保升级绝不丢失老用户设置。
+ */
+export function loadLegacyDeviceSettingsIfPresent(
+  scopeId = "default",
+): DeviceSettings | null {
+  if (
+    typeof window === "undefined" ||
+    typeof window.localStorage === "undefined"
+  ) {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(buildStorageKey(scopeId));
+    if (!raw) return null;
+    return normalizeDeviceSettings(JSON.parse(raw) as Partial<DeviceSettings>);
+  } catch {
+    return null;
+  }
+}
+
 export function loadDeviceSettings(scopeId = "default"): DeviceSettings {
   if (
     typeof window === "undefined" ||

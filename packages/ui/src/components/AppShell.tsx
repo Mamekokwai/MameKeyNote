@@ -902,6 +902,7 @@ export function AppShell({
     const section = id.replace("page.settings.", "") as SettingsSection;
     if (
       section === "appearance" ||
+      section === "personalization" ||
       section === "data" ||
       section === "fonts" ||
       section === "shortcuts"
