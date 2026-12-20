@@ -13,6 +13,7 @@ import {
 import {
   checkObsidianRelease,
   hasValidDirectiveDescription,
+  scanObsidianSourceViolations,
 } from "../check-obsidian-release.mjs";
 
 const REPO_ROOT = path.resolve(
@@ -190,6 +191,41 @@ describe("SSOT 严格 YAML 解析与契约校验", () => {
 
     const res = checkObsidianRelease({ rootDir: root, releaseDir });
     expect(res.errors.some((e) => e.includes("MameKeyNote_0.2.7_x64-setup.exe"))).toBe(true);
+  });
+
+  it("check-obsidian-release 精准拦截 Obsidian 源码过审红线且忽略注释说明", () => {
+    const sample = [
+      "// 注释说明：禁止 innerHTML、document.createElement、console.log、vault.adapter 与 createEl(\"h2\")",
+      "/* 块注释中也不应误报 outerHTML / insertAdjacentHTML */",
+      "el.innerHTML = '<b>x</b>';",
+      "el.outerHTML = '<div />';",
+      "el.insertAdjacentHTML('beforeend', '<p />');",
+      "const node = document.createElement('div');",
+      "containerEl.createEl('h2', { text: 'Bad Heading' });",
+      "containerEl.createEl(\"h6\", { text: 'Bad Heading 6' });",
+      "console.log('debug');",
+      "await app.vault.adapter.write('a.json', '{}');",
+    ].join("\n");
+
+    const violations = scanObsidianSourceViolations(sample, "apps/obsidian/src/bad.ts");
+    expect(violations.some((v) => v.includes(":3 [no-raw-html-dom]"))).toBe(true);
+    expect(violations.some((v) => v.includes(":4 [no-raw-html-dom]"))).toBe(true);
+    expect(violations.some((v) => v.includes(":5 [no-raw-html-dom]"))).toBe(true);
+    expect(violations.some((v) => v.includes(":6 [no-document-create-element]"))).toBe(true);
+    expect(violations.some((v) => v.includes(":7 [no-manual-heading-create-el]"))).toBe(true);
+    expect(violations.some((v) => v.includes(":8 [no-manual-heading-create-el]"))).toBe(true);
+    expect(violations.some((v) => v.includes(":9 [no-console-log]"))).toBe(true);
+    expect(violations.some((v) => v.includes(":10 [no-vault-adapter]"))).toBe(true);
+    expect(violations).toHaveLength(8);
+
+    // 集成到 checkObsidianRelease 临时仓库验证目录扫描
+    const root = makeTempRepo();
+    syncSsot({ rootDir: root, checkOnly: false });
+    const badFile = path.join(root, "apps/obsidian/src/bad.ts");
+    fs.mkdirSync(path.dirname(badFile), { recursive: true });
+    fs.writeFileSync(badFile, "containerEl.createEl('h3', { text: 'Heading' });\n", "utf8");
+    const res = checkObsidianRelease({ rootDir: root });
+    expect(res.errors.some((e) => e.includes("no-manual-heading-create-el"))).toBe(true);
   });
 
   it("工程脚本 CLI 支持 --help 并拒绝未知参数防止静默写盘", () => {

@@ -58,9 +58,9 @@ export function renderDeviceSettingsPanel(
   const locale = getResolvedLocale(settings.locale);
   const t = (zh: string, en: string) => pickText(locale, zh, en);
 
-  containerEl.createEl("h2", {
-    text: t("MameKeyNote 设置（本设备）", "MameKeyNote Settings (This Device)"),
-  });
+  new Setting(containerEl)
+    .setName(t("本设备设置", "Device settings"))
+    .setHeading();
   containerEl.createEl("p", {
     text: t(
       "以下设置按当前设备本地保存，不会写入随仓库同步的 data.json 或快捷键数据文件；图片导出同步生效。",
@@ -78,7 +78,7 @@ export function renderDeviceSettingsPanel(
       ),
     )
     .addDropdown((dd) => {
-      dd.addOption("auto", t("跟随系统 / Auto", "Auto (Follow Obsidian)"))
+      dd.addOption("auto", t("跟随系统 / Auto", "Auto (follow Obsidian)"))
         .addOption("zh", "简体中文")
         .addOption("en", "English")
         .setValue(settings.locale)
@@ -121,21 +121,28 @@ export function renderDeviceSettingsPanel(
       });
     })
     .addButton((btn) => {
-      btn.setButtonText("创建/检查目录").onClick(async () => {
-        const current = getObsidianDeviceSettings(app);
-        try {
-          const dir = await ensureDataDirExists(app, current.dataDir);
-          new Notice(`数据目录已就绪：${dir}`);
-        } catch (error) {
-          const detail = error instanceof Error ? error.message : String(error);
-          new Notice(`创建目录失败：${detail}`);
-        }
-      });
+      btn
+        .setButtonText(t("创建/检查目录", "Create or check folder"))
+        .onClick(async () => {
+          const current = getObsidianDeviceSettings(app);
+          try {
+            const dir = await ensureDataDirExists(app, current.dataDir);
+            new Notice(
+              t(`数据目录已就绪：${dir}`, `Data directory ready: ${dir}`),
+            );
+          } catch (error) {
+            const detail =
+              error instanceof Error ? error.message : String(error);
+            new Notice(
+              t(`创建目录失败：${detail}`, `Failed to create folder: ${detail}`),
+            );
+          }
+        });
     });
 
-  containerEl.createEl("h3", {
-    text: t("显示与默认视图", "Display & Default View"),
-  });
+  new Setting(containerEl)
+    .setName(t("显示与默认视图", "Display and default view"))
+    .setHeading();
 
   new Setting(containerEl)
     .setName(t("默认视图", "Default view"))
@@ -146,7 +153,7 @@ export function renderDeviceSettingsPanel(
       ),
     )
     .addDropdown((dd) => {
-      dd.addOption("keyboard-and-list", t("键盘 + 快捷键列表", "Keyboard + List"))
+      dd.addOption("keyboard-and-list", t("键盘 + 快捷键列表", "Keyboard + list"))
         .addOption("keyboard-only", t("仅键盘", "Keyboard only"))
         .setValue(settings.defaultView)
         .onChange((v) => {
@@ -234,9 +241,9 @@ export function renderDeviceSettingsPanel(
       });
   }
 
-  containerEl.createEl("h3", {
-    text: t("默认图片导出", "Default Image Export"),
-  });
+  new Setting(containerEl)
+    .setName(t("默认图片导出", "Default image export"))
+    .setHeading();
 
   new Setting(containerEl)
     .setName(t("默认导出倍率", "Default export scale"))
@@ -277,12 +284,15 @@ export function renderDeviceSettingsPanel(
         });
     });
 
-  containerEl.createEl("h3", {
-    text: t(
-      "字体与字号（留空回退默认字体，过大字号自动缩放防溢出）",
-      "Fonts & Sizes (falls back to default when empty; auto-scales to prevent overflow)",
-    ),
-  });
+  new Setting(containerEl)
+    .setName(t("字体与字号", "Fonts and sizes"))
+    .setDesc(
+      t(
+        "留空回退默认字体，过大字号自动缩放防溢出。",
+        "Falls back to default font when empty; auto-scales to prevent overflow.",
+      ),
+    )
+    .setHeading();
 
   const addFontSetting = (
     key: "keyLabelFont" | "keyActionFont" | "listFont",
@@ -452,7 +462,7 @@ export function renderDeviceSettingsPanel(
       )
       .addButton((btn) => {
         btn
-          .setButtonText(t("打开快捷键管理器", "Open Keymap Manager"))
+          .setButtonText(t("打开快捷键管理器", "Open keymap manager"))
           .setCta()
           .onClick(() => {
             options.onOpenManager?.();

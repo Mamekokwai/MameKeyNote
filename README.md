@@ -48,11 +48,11 @@ Hides unused F-row and navigation clusters by default with a one-click **Full** 
 2. Search for **MameKeyNote** (or open the [Obsidian Community Plugin Page](https://community.obsidian.md/plugins/mamekeynote)).
 3. Click **Install** and **Enable**.
 
-*(Manual installation: download `manifest.json`, `main.js`, and `styles.css` from [GitHub Releases](https://github.com/Mamekokwai/MameKeyNote/releases) into `<Vault>/.obsidian/plugins/mamekeynote/`.)*
+*(Manual installation: download `manifest.json`, `main.js`, and `styles.css` from [GitHub Releases](https://github.com/Mamekokwai/MameKeyNote/releases) into `<Vault>/.obsidian/plugins/mamekeynote/`. GitHub Releases assets are reserved exclusively for the Obsidian plugin bundle.)*
 
 ### Desktop App & Online Editor
 - **Online Editor**: Try it directly in your browser at [mamekeynote.nywerya.xyz](https://mamekeynote.nywerya.xyz/).
-- **Desktop App (Windows)**: Download the lightweight Tauri v2 installer from [GitHub Releases](https://github.com/Mamekokwai/MameKeyNote/releases).
+- **Desktop App (Windows)**: Download the lightweight Tauri v2 installer (with SHA256 verification) from the official website at [mamekeynote.nywerya.xyz](https://mamekeynote.nywerya.xyz/).
 
 ## Development
 

@@ -46,11 +46,11 @@
 2. 搜索 **MameKeyNote**（或直接访问 [Obsidian 官方插件页](https://community.obsidian.md/plugins/mamekeynote)）。
 3. 点击 **安装** 并 **启用** 即可。
 
-*(手动安装：从 [GitHub Releases](https://github.com/Mamekokwai/MameKeyNote/releases) 下载 `manifest.json`、`main.js`、`styles.css`，放入 `<Vault>/.obsidian/plugins/mamekeynote/` 目录。)*
+*(手动安装：从 [GitHub Releases](https://github.com/Mamekokwai/MameKeyNote/releases) 下载 `manifest.json`、`main.js`、`styles.css`，放入 `<Vault>/.obsidian/plugins/mamekeynote/` 目录。GitHub Releases 资产仅用于发布 Obsidian 插件三件套。)*
 
 ### 2. 桌面端与在线编辑器
 - **在线编辑器**：访问 [mamekeynote.nywerya.xyz](https://mamekeynote.nywerya.xyz/) 零安装直接体验。
-- **Windows 桌面端**：从 [GitHub Releases](https://github.com/Mamekokwai/MameKeyNote/releases) 下载轻量级 Tauri v2 安装包（`.exe`）。
+- **Windows 桌面端**：前往官网稳定下载源 [mamekeynote.nywerya.xyz](https://mamekeynote.nywerya.xyz/) 获取轻量级 Tauri v2 安装包（附 SHA256 校验值）。
 
 ## 开发与构建命令
 

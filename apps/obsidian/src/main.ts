@@ -8,7 +8,7 @@ import { InsertCodeBlockModal, SoftwareManagerModal } from "./modals.js";
 import { MameKeyNoteSettingTab } from "./settingsTab.js";
 
 export default class MameKeyNotePlugin extends Plugin {
-  override async onload(): Promise<void> {
+  override onload(): void {
     const locale = getResolvedLocale(
       getObsidianDeviceSettings(this.app).locale,
     );
