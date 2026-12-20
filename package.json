@@ -24,7 +24,8 @@
     "build:web": "pnpm --filter @mamekeynote/desktop build",
     "dev:site": "pnpm --filter @mamekeynote/web dev",
     "build:site": "pnpm --filter @mamekeynote/web build",
-    "build:obsidian": "pnpm --filter @mamekeynote/obsidian build"
+    "build:obsidian": "pnpm --filter @mamekeynote/obsidian build",
+    "build:all": "pnpm run build:obsidian && pnpm run build:web && pnpm run build:site"
   },
   "devDependencies": {
     "typescript": "^5.8.3",
