@@ -23,8 +23,8 @@ export const FONT_WEIGHTS: Record<FontWeightRole, number> = {
 };
 
 export const FONT_FAMILIES = {
-  sans: '"IBM Plex Sans", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif',
-  mono: '"IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace',
+  sans: '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "IBM Plex Sans", system-ui, -apple-system, sans-serif',
+  mono: '"Cascadia Mono", "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace',
 } as const;
 
 export const TYPOGRAPHY_ROLES: Record<TypographyRole, TypographySpec> = {

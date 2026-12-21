@@ -124,3 +124,64 @@ export function applyThemePreferences(
   }
   return resolvedVariant;
 }
+
+export interface GlobalUiTypographyOptions {
+  readonly uiFontFamily?: string;
+  readonly monoFontFamily?: string;
+  readonly uiFontSize?: number;
+  readonly uiScale?: number;
+}
+
+/**
+ * 注入全局软件字体、基础字号（11–18px，基准 13px）与界面缩放（80–150%）CSS 变量（对齐 Argus 外观引擎）。
+ */
+export function applyGlobalUiTypography(
+  options?: GlobalUiTypographyOptions,
+  targetElement?: HTMLElement | null,
+): void {
+  if (typeof document === "undefined") return;
+  const root = targetElement ?? document.documentElement;
+  const basePx =
+    typeof options?.uiFontSize === "number" && Number.isFinite(options.uiFontSize)
+      ? Math.min(18, Math.max(11, Math.round(options.uiFontSize)))
+      : 13;
+  const scalePct =
+    typeof options?.uiScale === "number" && Number.isFinite(options.uiScale)
+      ? Math.min(150, Math.max(80, Math.round(options.uiScale)))
+      : 100;
+  const scaleRatio = scalePct / 100;
+  const ratio = (basePx / 13) * scaleRatio;
+
+  const roundPx = (px: number) => `${Math.round(px * 10) / 10}px`;
+
+  const rawSans = options?.uiFontFamily?.trim() ?? "";
+  const rawMono = options?.monoFontFamily?.trim() ?? "";
+  const defaultSans =
+    '"Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "IBM Plex Sans", system-ui, -apple-system, sans-serif';
+  const defaultMono =
+    '"Cascadia Mono", "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace';
+
+  const quoteFont = (family: string, fallback: string) => {
+    if (!family) return fallback;
+    const safe = family.replace(/^["']+|["']+$/g, "").replace(/"/g, "");
+    return safe ? `"${safe}", ${fallback}` : fallback;
+  };
+
+  root.style.setProperty("--qp-font-sans", quoteFont(rawSans, defaultSans));
+  root.style.setProperty("--qp-font-mono", quoteFont(rawMono, defaultMono));
+  root.style.setProperty("--qp-ui-scale", String(scaleRatio));
+  root.style.setProperty("--qp-ui-font-size", roundPx(basePx * scaleRatio));
+
+  root.style.setProperty("--qp-font-size-page-title", roundPx(18 * ratio));
+  root.style.setProperty("--qp-line-height-page-title", roundPx(24 * ratio));
+  root.style.setProperty("--qp-font-size-section-title", roundPx(15.5 * ratio));
+  root.style.setProperty("--qp-line-height-section-title", roundPx(21.5 * ratio));
+  root.style.setProperty("--qp-font-size-group-title", roundPx(14.5 * ratio));
+  root.style.setProperty("--qp-line-height-group-title", roundPx(19.5 * ratio));
+  root.style.setProperty("--qp-font-size-body", roundPx(13.5 * ratio));
+  root.style.setProperty("--qp-line-height-body", roundPx(19.5 * ratio));
+  root.style.setProperty("--qp-font-size-caption", roundPx(12 * ratio));
+  root.style.setProperty("--qp-line-height-caption", roundPx(17.5 * ratio));
+  root.style.setProperty("--qp-font-size-compact", roundPx(10.5 * ratio));
+  root.style.setProperty("--qp-line-height-compact", roundPx(14.5 * ratio));
+}

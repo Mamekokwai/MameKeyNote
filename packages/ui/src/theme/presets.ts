@@ -12,7 +12,8 @@ export type ColorScheme =
   | "gruvbox"
   | "one"
   | "rose-pine"
-  | "solarized";
+  | "solarized"
+  | "argus";
 
 export interface ThemePreset {
   readonly surface: string;
@@ -41,6 +42,7 @@ export const SCHEME_LABELS: Record<ColorScheme, string> = {
   one: "One",
   "rose-pine": "Rosé Pine",
   solarized: "Solarized",
+  argus: "Argus Fluent",
 };
 
 export const THEME_PRESETS: Record<
@@ -202,6 +204,20 @@ export const THEME_PRESETS: Record<
         danger: "#dc322f",
       },
     },
+    argus: {
+      surface: "#f3f3f3",
+      ink: "#1b1c22",
+      accent: "#0067c0",
+      contrast: 46,
+      borderSubtle: "#e2e4e9",
+      borderStrong: "#c4c8d0",
+      semanticColors: {
+        ready: "#1f9d55",
+        busy: "#0067c0",
+        warning: "#c27a00",
+        danger: "#c42b1c",
+      },
+    },
   },
   dark: {
     default: {
@@ -358,6 +374,20 @@ export const THEME_PRESETS: Record<
         danger: "#dc322f",
       },
     },
+    argus: {
+      surface: "#202020",
+      ink: "#f1f2f6",
+      accent: "#4cc2ff",
+      contrast: 62,
+      borderSubtle: "#2e3038",
+      borderStrong: "#434652",
+      semanticColors: {
+        ready: "#4fd18b",
+        busy: "#4cc2ff",
+        warning: "#f4b446",
+        danger: "#ff6a5c",
+      },
+    },
   },
 };
 
@@ -373,6 +403,7 @@ export const COLOR_SCHEMES: readonly ColorScheme[] = [
   "one",
   "rose-pine",
   "solarized",
+  "argus",
 ];
 
 export function getThemePreset(

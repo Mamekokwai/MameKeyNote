@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  applyGlobalUiTypography,
+  clampUiFontSize,
+  clampUiScale,
   DEFAULT_DEVICE_SETTINGS,
   DEFAULT_THEME_PREFERENCES,
+  deriveThemeTokens,
   exportPersonalizationJson,
   formatCssFontStack,
   loadDeviceSettings,
@@ -179,5 +183,42 @@ describe("DeviceSettings & Theme auto defaults", () => {
       '"思源黑体", sans-serif, fallback',
     );
     expect(formatCssFontStack("", "sans-serif")).toBe("sans-serif");
+  });
+
+  it("supports Argus Fluent theme tokens, global UI typography scaling, and legacy font migration into keycapGrid", () => {
+    const argusLight = deriveThemeTokens("light", "argus");
+    const argusDark = deriveThemeTokens("dark", "argus");
+    expect(argusLight["--qp-accent-default"]).toBe("#0067c0");
+    expect(argusDark["--qp-accent-default"]).toBe("#4cc2ff");
+
+    expect(clampUiFontSize(9)).toBe(11);
+    expect(clampUiFontSize(22)).toBe(18);
+    expect(clampUiScale(50)).toBe(80);
+    expect(clampUiScale(200)).toBe(150);
+
+    const target = document.createElement("div");
+    applyGlobalUiTypography(
+      {
+        uiFontFamily: "仓耳与墨",
+        monoFontFamily: "Cascadia Code",
+        uiFontSize: 15,
+        uiScale: 120,
+      },
+      target,
+    );
+    expect(target.style.getPropertyValue("--qp-font-sans")).toContain('"仓耳与墨"');
+    expect(target.style.getPropertyValue("--qp-font-mono")).toContain('"Cascadia Code"');
+    expect(target.style.getPropertyValue("--qp-ui-scale")).toBe("1.2");
+
+    // 老配置仅存了 keyLabelFont / keyActionFont 时自动迁移到 keycapGrid.elements
+    const migrated = normalizeDeviceSettings({
+      keyLabelFont: { family: "JetBrains Mono", sizePx: 13 },
+      keyActionFont: { family: "微软雅黑", sizePx: 12 },
+    });
+    expect(migrated.keycapGrid.elements.label.family).toBe("JetBrains Mono");
+    expect(migrated.keycapGrid.elements.label.sizePx).toBe(13);
+    expect(migrated.keycapGrid.elements.action.family).toBe("微软雅黑");
+    expect(migrated.keycapGrid.elements.action.sizePx).toBe(12);
+    expect(migrated.keyboardScale).toBe("medium");
   });
 });

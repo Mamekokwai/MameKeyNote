@@ -3,13 +3,17 @@ import {
   clampKeyGap,
   clampListColumns,
   clampSparseLayerThreshold,
+  DEFAULT_KEYCAP_GRID_CONFIG,
   DEFAULT_KEYCAP_RADIUS,
   DEFAULT_KEY_GAP,
   DEFAULT_LIST_COLUMNS,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
+  normalizeKeycapGridConfig,
   type AppLocale,
   type BoundKeyVisualStyle,
   type ExportSvgTheme,
+  type KeycapGridConfig,
+  type KeyboardScalePreset,
   type KeycapVisualStyle,
   type ListItemVisualStyle,
 } from "@mamekeynote/core";
@@ -17,6 +21,37 @@ import {
 export type ExportImageScale = 1 | 2 | 3;
 export type ExportImageTheme = "auto" | "light" | "dark";
 export type DefaultEmbedView = "keyboard-and-list" | "keyboard-only";
+
+export type NavPosition = "side" | "top";
+
+/** 全局基础字号范围（px）：11–18，默认 13（等比派生基准）。 */
+export const MIN_UI_FONT_SIZE = 11;
+export const MAX_UI_FONT_SIZE = 18;
+export const DEFAULT_UI_FONT_SIZE = 13;
+
+/** 界面缩放范围（%）：80–150，默认 100。 */
+export const MIN_UI_SCALE = 80;
+export const MAX_UI_SCALE = 150;
+export const DEFAULT_UI_SCALE = 100;
+
+/** 非有限数回退默认字号，四舍五入后钳制到 11..18。 */
+export function clampUiFontSize(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) {
+    return DEFAULT_UI_FONT_SIZE;
+  }
+  return Math.min(
+    MAX_UI_FONT_SIZE,
+    Math.max(MIN_UI_FONT_SIZE, Math.round(v)),
+  );
+}
+
+/** 非有限数回退默认缩放，四舍五入后钳制到 80..150。 */
+export function clampUiScale(v: unknown): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) {
+    return DEFAULT_UI_SCALE;
+  }
+  return Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, Math.round(v)));
+}
 
 export interface FontSetting {
   readonly family: string;
@@ -86,6 +121,14 @@ export interface PersonalizationVisualSettings {
   readonly keyLabelFont: FontSetting;
   readonly keyActionFont: FontSetting;
   readonly listFont: FontSetting;
+  readonly uiFontFamily: string;
+  readonly monoFontFamily: string;
+  readonly uiFontSize: number;
+  readonly uiScale: number;
+  readonly navPosition: NavPosition;
+  readonly navExpanded: boolean;
+  readonly keyboardScale: KeyboardScalePreset;
+  readonly keycapGrid: KeycapGridConfig;
 }
 
 export interface PersonalizationPreset {
@@ -217,6 +260,22 @@ export interface DeviceSettings {
   readonly showCategoryDot: boolean;
   /** 层标题是否展示该层快捷键条数统计 */
   readonly showLayerCounts: boolean;
+  /** 全局界面字体（空字符串表示系统主题默认字体） */
+  readonly uiFontFamily: string;
+  /** 全局等宽字体（键码、路径、快捷键胶囊） */
+  readonly monoFontFamily: string;
+  /** 全局基础字号（11–18 px，默认 13 px，按比例派生各级文字大小） */
+  readonly uiFontSize: number;
+  /** 界面缩放百分比（80–150%，默认 100%） */
+  readonly uiScale: number;
+  /** 导航栏位置：侧边伸缩轨或顶部标签栏 */
+  readonly navPosition: NavPosition;
+  /** 侧边导航栏是否展开显示名称 */
+  readonly navExpanded: boolean;
+  /** 键盘物理 1u 固定基准尺寸档位：small(44px) / medium(54px) / large(64px) */
+  readonly keyboardScale: KeyboardScalePreset;
+  /** 键帽 N×N 等分网格排版配置 */
+  readonly keycapGrid: KeycapGridConfig;
 }
 
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
@@ -244,6 +303,14 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   listItemStyle: "card",
   showCategoryDot: true,
   showLayerCounts: true,
+  uiFontFamily: "",
+  monoFontFamily: "",
+  uiFontSize: DEFAULT_UI_FONT_SIZE,
+  uiScale: DEFAULT_UI_SCALE,
+  navPosition: "side",
+  navExpanded: true,
+  keyboardScale: "medium",
+  keycapGrid: DEFAULT_KEYCAP_GRID_CONFIG,
 };
 
 export function resolveExportTheme(
@@ -318,6 +385,59 @@ function isListItemVisualStyle(v: unknown): v is ListItemVisualStyle {
   return v === "pill" || v === "card" || v === "minimal";
 }
 
+function isKeyboardScalePreset(v: unknown): v is KeyboardScalePreset {
+  return v === "small" || v === "medium" || v === "large";
+}
+
+function isNavPosition(v: unknown): v is NavPosition {
+  return v === "side" || v === "top";
+}
+
+function resolveMigratedKeycapGrid(
+  parsed: Partial<DeviceSettings>,
+  normalizedLabelFont: FontSetting,
+  normalizedActionFont: FontSetting,
+): KeycapGridConfig {
+  if (parsed.keycapGrid !== undefined) {
+    return normalizeKeycapGridConfig(parsed.keycapGrid);
+  }
+  const hasLegacyLabel =
+    parsed.keyLabelFont !== undefined &&
+    (Boolean(normalizedLabelFont.family) ||
+      normalizedLabelFont.sizePx !== DEFAULT_DEVICE_SETTINGS.keyLabelFont.sizePx);
+  const hasLegacyAction =
+    parsed.keyActionFont !== undefined &&
+    (Boolean(normalizedActionFont.family) ||
+      normalizedActionFont.sizePx !== DEFAULT_DEVICE_SETTINGS.keyActionFont.sizePx);
+  if (!hasLegacyLabel && !hasLegacyAction) {
+    return DEFAULT_KEYCAP_GRID_CONFIG;
+  }
+  return {
+    ...DEFAULT_KEYCAP_GRID_CONFIG,
+    elements: {
+      ...DEFAULT_KEYCAP_GRID_CONFIG.elements,
+      ...(hasLegacyLabel
+        ? {
+            label: {
+              ...DEFAULT_KEYCAP_GRID_CONFIG.elements.label,
+              family: normalizedLabelFont.family,
+              sizePx: normalizedLabelFont.sizePx,
+            },
+          }
+        : {}),
+      ...(hasLegacyAction
+        ? {
+            action: {
+              ...DEFAULT_KEYCAP_GRID_CONFIG.elements.action,
+              family: normalizedActionFont.family,
+              sizePx: normalizedActionFont.sizePx,
+            },
+          }
+        : {}),
+    },
+  };
+}
+
 /**
  * 将持久化片段无损归并为完整 DeviceSettings：
  * 已保存的旧字段原样保留，仅对缺失的新字段填充默认值，保证升级永不覆盖用户配置。
@@ -333,6 +453,14 @@ export function normalizeDeviceSettings(
       listFont: { ...DEFAULT_DEVICE_SETTINGS.listFont },
     };
   }
+  const normalizedLabelFont = normalizeFont(
+    parsed.keyLabelFont,
+    DEFAULT_DEVICE_SETTINGS.keyLabelFont,
+  );
+  const normalizedActionFont = normalizeFont(
+    parsed.keyActionFont,
+    DEFAULT_DEVICE_SETTINGS.keyActionFont,
+  );
   return {
     locale:
       parsed.locale === "zh" ||
@@ -388,14 +516,8 @@ export function normalizeDeviceSettings(
       parsed.exportTheme === "auto"
         ? parsed.exportTheme
         : DEFAULT_DEVICE_SETTINGS.exportTheme,
-    keyLabelFont: normalizeFont(
-      parsed.keyLabelFont,
-      DEFAULT_DEVICE_SETTINGS.keyLabelFont,
-    ),
-    keyActionFont: normalizeFont(
-      parsed.keyActionFont,
-      DEFAULT_DEVICE_SETTINGS.keyActionFont,
-    ),
+    keyLabelFont: normalizedLabelFont,
+    keyActionFont: normalizedActionFont,
     listFont: normalizeFont(parsed.listFont, DEFAULT_DEVICE_SETTINGS.listFont),
     omitModifierPrefix:
       typeof parsed.omitModifierPrefix === "boolean"
@@ -420,6 +542,31 @@ export function normalizeDeviceSettings(
       typeof parsed.showLayerCounts === "boolean"
         ? parsed.showLayerCounts
         : DEFAULT_DEVICE_SETTINGS.showLayerCounts,
+    uiFontFamily:
+      typeof parsed.uiFontFamily === "string"
+        ? parsed.uiFontFamily.trim()
+        : DEFAULT_DEVICE_SETTINGS.uiFontFamily,
+    monoFontFamily:
+      typeof parsed.monoFontFamily === "string"
+        ? parsed.monoFontFamily.trim()
+        : DEFAULT_DEVICE_SETTINGS.monoFontFamily,
+    uiFontSize: clampUiFontSize(parsed.uiFontSize),
+    uiScale: clampUiScale(parsed.uiScale),
+    navPosition: isNavPosition(parsed.navPosition)
+      ? parsed.navPosition
+      : DEFAULT_DEVICE_SETTINGS.navPosition,
+    navExpanded:
+      typeof parsed.navExpanded === "boolean"
+        ? parsed.navExpanded
+        : DEFAULT_DEVICE_SETTINGS.navExpanded,
+    keyboardScale: isKeyboardScalePreset(parsed.keyboardScale)
+      ? parsed.keyboardScale
+      : DEFAULT_DEVICE_SETTINGS.keyboardScale,
+    keycapGrid: resolveMigratedKeycapGrid(
+      parsed,
+      normalizedLabelFont,
+      normalizedActionFont,
+    ),
   };
 }
 
@@ -469,6 +616,14 @@ export function exportPersonalizationJson(settings: DeviceSettings): string {
       keyLabelFont: { ...settings.keyLabelFont },
       keyActionFont: { ...settings.keyActionFont },
       listFont: { ...settings.listFont },
+      uiFontFamily: settings.uiFontFamily,
+      monoFontFamily: settings.monoFontFamily,
+      uiFontSize: settings.uiFontSize,
+      uiScale: settings.uiScale,
+      navPosition: settings.navPosition,
+      navExpanded: settings.navExpanded,
+      keyboardScale: settings.keyboardScale,
+      keycapGrid: settings.keycapGrid,
     },
   };
   return JSON.stringify(payload, null, 2);
@@ -545,6 +700,30 @@ export function parsePersonalizationJson(
         source.listFont,
         DEFAULT_DEVICE_SETTINGS.listFont,
       );
+    }
+    if (typeof source.uiFontFamily === "string") {
+      patch.uiFontFamily = source.uiFontFamily.trim();
+    }
+    if (typeof source.monoFontFamily === "string") {
+      patch.monoFontFamily = source.monoFontFamily.trim();
+    }
+    if (typeof source.uiFontSize === "number") {
+      patch.uiFontSize = clampUiFontSize(source.uiFontSize);
+    }
+    if (typeof source.uiScale === "number") {
+      patch.uiScale = clampUiScale(source.uiScale);
+    }
+    if (isNavPosition(source.navPosition)) {
+      patch.navPosition = source.navPosition;
+    }
+    if (typeof source.navExpanded === "boolean") {
+      patch.navExpanded = source.navExpanded;
+    }
+    if (isKeyboardScalePreset(source.keyboardScale)) {
+      patch.keyboardScale = source.keyboardScale;
+    }
+    if (source.keycapGrid && typeof source.keycapGrid === "object") {
+      patch.keycapGrid = normalizeKeycapGridConfig(source.keycapGrid);
     }
     return Object.keys(patch).length > 0
       ? (patch as Partial<DeviceSettings>)

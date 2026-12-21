@@ -17,8 +17,8 @@
 
 ## T3. Argus 主题色板、全局软件字体与界面缩放体系（`packages/ui`）
 
-- [ ] **T3.1** 在 `presets.ts` / `derive.ts` 新增 `argus`（Argus Fluent）主题配色预设（浅色 `#f3f3f3` + `#0067c0`、深色 `#202020` + `#4cc2ff`，严守零毛玻璃与 `--qp-*` Token 规范）
-- [ ] **T3.2** 扩展 `DeviceSettings` 与 `themeController.ts`：支持全局界面字体 `uiFontFamily`、全局等宽字体 `monoFontFamily`、全局基础字号 `uiFontSize`（`11–18px`，默认 `13px` 等比派生）、界面缩放 `uiScale`（`80%–150%`）、导航位置 `navPosition`（`side` / `top`）、侧栏展开态 `navExpanded`、键盘固定尺寸 `keyboardScale` 与键帽网格配置 `keycapGrid`（平滑兼容旧版配置）
+- [x] **T3.1** 在 `presets.ts` / `derive.ts` 新增 `argus`（Argus Fluent）主题配色预设（浅色 `#f3f3f3` + `#0067c0`、深色 `#202020` + `#4cc2ff`，严守零毛玻璃与 `--qp-*` Token 规范）
+- [x] **T3.2** 扩展 `DeviceSettings` 与 `themeController.ts`：支持全局界面字体 `uiFontFamily`、全局等宽字体 `monoFontFamily`、全局基础字号 `uiFontSize`（`11–18px`，默认 `13px` 等比派生）、界面缩放 `uiScale`（`80%–150%`）、导航位置 `navPosition`（`side` / `top`）、侧栏展开态 `navExpanded`、键盘固定尺寸 `keyboardScale` 与键帽网格配置 `keycapGrid`（平滑兼容旧版配置）
 
 ## T4. 固定基准视口舞台与交互式 `N×N` 键帽网格排版器（`packages/ui`）
 
