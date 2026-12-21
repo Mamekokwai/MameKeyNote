@@ -239,44 +239,60 @@ export interface StoreSmartMergeConflict {
   readonly incoming: Binding;
 }
 
+export interface StoreSmartMergeOptions {
+  /** 是否用商店条目覆盖冲突的本地绑定；默认严格为 false（不覆盖本地绑定）。 */
+  readonly overwriteConflicts?: boolean;
+}
+
 export interface StoreSmartMergeResult {
   readonly merged: Keymap;
   readonly addedCount: number;
   readonly skippedCount: number;
+  readonly overwrittenCount: number;
   readonly conflicts: readonly StoreSmartMergeConflict[];
 }
 
 /**
  * 商店智能合并（面向本地已有同名软件的场景）：
- * - 100% 保留用户本地已有绑定，绝不覆盖用户自定义修改；
- * - 仅补充本地缺失的 mods + code 条目；
- * - 记录同键但内容不同的差异清单供 UI 提示；
+ * - 默认（overwriteConflicts = false）：100% 保留用户本地已有绑定，绝不覆盖用户自定义修改，仅补充缺失键位；
+ * - 记录同键但内容不同的冲突清单供 UI 在导入前逐条展示；
+ * - 仅当用户显式开启 overwriteConflicts = true 时，才用商店条目覆盖冲突绑定；
  * - 产出 100% 纯净的本地 Keymap。
  */
 export function mergeStoreKeymap(
   local: Keymap,
   incoming: Keymap,
+  options: StoreSmartMergeOptions = {},
 ): StoreSmartMergeResult {
+  const overwriteConflicts = options.overwriteConflicts === true;
   const localMap = indexBindings(local);
   const incomingMap = indexBindings(incoming);
 
-  const mergedBindings: Binding[] = Array.from(localMap.values());
+  const mergedMap = new Map<string, Binding>(localMap);
   const conflicts: StoreSmartMergeConflict[] = [];
   let addedCount = 0;
   let skippedCount = 0;
+  let overwrittenCount = 0;
 
   for (const [id, incBinding] of incomingMap.entries()) {
     const existing = localMap.get(id);
     if (!existing) {
-      mergedBindings.push(incBinding);
+      mergedMap.set(id, incBinding);
       addedCount += 1;
-    } else {
+    } else if (bindingsEqual(existing, incBinding)) {
       skippedCount += 1;
-      if (!bindingsEqual(existing, incBinding)) {
-        conflicts.push({ id, local: existing, incoming: incBinding });
+    } else {
+      conflicts.push({ id, local: existing, incoming: incBinding });
+      if (overwriteConflicts) {
+        mergedMap.set(id, incBinding);
+        overwrittenCount += 1;
+      } else {
+        skippedCount += 1;
       }
     }
   }
+
+  const mergedBindings = Array.from(mergedMap.values());
 
   const mergedModSet = new Set<string>([
     ...normalizeCustomModifiers(local.customModifiers),
@@ -312,6 +328,7 @@ export function mergeStoreKeymap(
     merged,
     addedCount,
     skippedCount,
+    overwrittenCount,
     conflicts,
   };
 }

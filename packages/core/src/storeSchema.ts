@@ -1,4 +1,5 @@
 import { getBindingId, normalizeModifiers } from "./modifiers.js";
+import { normalizeContentHash } from "./sha256.js";
 import {
   KeymapValidationError,
   type Binding,
@@ -415,4 +416,264 @@ export function resolveStoreKeymapForPlatform(
     ...keymap,
     bindings: mappedBindings,
   };
+}
+
+const SAFE_STORE_PATH_RE = /^[a-z0-9][a-z0-9/_-]*\.json$/i;
+
+function isSafeStoreRelativePath(relPath: string): boolean {
+  if (!SAFE_STORE_PATH_RE.test(relPath)) return false;
+  if (
+    relPath.includes("..") ||
+    relPath.startsWith("/") ||
+    relPath.includes("\\")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * 校验商店索引文件 index.json：
+ * 严格检查 schemaVersion、generatedAt、每条键位包的元数据、contentHash 格式及相对路径安全性。
+ */
+export function validateStoreIndex(input: unknown): StoreIndex {
+  if (!isRecord(input)) {
+    throw new KeymapValidationError("商店索引格式损坏：根节点必须是 JSON 对象", [
+      "index root must be an object",
+    ]);
+  }
+
+  const issues: string[] = [];
+
+  if (input["schemaVersion"] !== STORE_SCHEMA_VERSION) {
+    issues.push(`index.schemaVersion 必须为 "${STORE_SCHEMA_VERSION}"`);
+  }
+
+  const generatedAt =
+    typeof input["generatedAt"] === "string" ? input["generatedAt"].trim() : "";
+  if (
+    !ISO_DATETIME_RE.test(generatedAt) ||
+    Number.isNaN(Date.parse(generatedAt))
+  ) {
+    issues.push("index.generatedAt 必须为合法 ISO8601 时间字符串");
+  }
+
+  const rawKeymaps = input["keymaps"];
+  const keymaps: StoreIndexEntry[] = [];
+  const seenIds = new Set<string>();
+
+  if (!Array.isArray(rawKeymaps)) {
+    issues.push("index.keymaps 必须为数组");
+  } else {
+    rawKeymaps.forEach((raw, idx) => {
+      const prefix = `keymaps[${idx}]`;
+      if (!isRecord(raw)) {
+        issues.push(`${prefix} 必须为对象`);
+        return;
+      }
+
+      const id = typeof raw["id"] === "string" ? raw["id"].trim() : "";
+      if (!KEBAB_ID_RE.test(id)) {
+        issues.push(`${prefix}.id 必须为 kebab-case`);
+      } else if (seenIds.has(id)) {
+        issues.push(`${prefix}.id 重复：${id}`);
+      } else {
+        seenIds.add(id);
+      }
+
+      const app = typeof raw["app"] === "string" ? raw["app"].trim() : "";
+      if (!app) issues.push(`${prefix}.app 必须为非空字符串`);
+
+      const appId = typeof raw["appId"] === "string" ? raw["appId"].trim() : "";
+      if (!KEBAB_ID_RE.test(appId)) {
+        issues.push(`${prefix}.appId 必须为 kebab-case`);
+      }
+
+      const appVersion =
+        typeof raw["appVersion"] === "string" ? raw["appVersion"].trim() : "";
+      if (!appVersion) issues.push(`${prefix}.appVersion 必须为非空字符串`);
+
+      const name = typeof raw["name"] === "string" ? raw["name"].trim() : "";
+      if (!name) issues.push(`${prefix}.name 必须为非空字符串`);
+
+      const nameEn =
+        typeof raw["nameEn"] === "string" ? raw["nameEn"].trim() : "";
+      if (!nameEn) issues.push(`${prefix}.nameEn 必须为非空字符串`);
+
+      const category = raw["category"];
+      if (!isInEnum(category, STORE_CATEGORIES)) {
+        issues.push(`${prefix}.category 无效：${String(category)}`);
+      }
+
+      const aliases = readStringArray(
+        raw["aliases"],
+        `${prefix}.aliases`,
+        issues,
+        true,
+      );
+      const tags = readStringArray(raw["tags"], `${prefix}.tags`, issues, false);
+
+      const rawPlatforms = raw["platforms"];
+      const platforms: StorePlatform[] = [];
+      if (!Array.isArray(rawPlatforms) || rawPlatforms.length === 0) {
+        issues.push(`${prefix}.platforms 必须为非空数组`);
+      } else {
+        const seenPlat = new Set<StorePlatform>();
+        rawPlatforms.forEach((p, pIdx) => {
+          if (!isInEnum(p, STORE_PLATFORMS)) {
+            issues.push(`${prefix}.platforms[${pIdx}] 无效：${String(p)}`);
+          } else if (!seenPlat.has(p)) {
+            seenPlat.add(p);
+            platforms.push(p);
+          }
+        });
+      }
+
+      const basePlatform = raw["basePlatform"];
+      if (basePlatform !== "win" && basePlatform !== "mac") {
+        issues.push(`${prefix}.basePlatform 必须为 "win" 或 "mac"`);
+      }
+
+      const presetType = raw["presetType"];
+      if (!isInEnum(presetType, STORE_PRESET_TYPES)) {
+        issues.push(`${prefix}.presetType 无效：${String(presetType)}`);
+      }
+
+      const sourceType = raw["sourceType"];
+      if (!isInEnum(sourceType, STORE_SOURCE_TYPES)) {
+        issues.push(`${prefix}.sourceType 无效：${String(sourceType)}`);
+      }
+
+      const maintainerType = raw["maintainerType"];
+      if (!isInEnum(maintainerType, STORE_MAINTAINER_TYPES)) {
+        issues.push(`${prefix}.maintainerType 无效：${String(maintainerType)}`);
+      }
+
+      const sourceNote =
+        typeof raw["sourceNote"] === "string" ? raw["sourceNote"].trim() : "";
+      if (!sourceNote) issues.push(`${prefix}.sourceNote 必须为非空字符串`);
+
+      const author =
+        typeof raw["author"] === "string" ? raw["author"].trim() : "";
+      if (!author) issues.push(`${prefix}.author 必须为非空字符串`);
+
+      const layout =
+        typeof raw["layout"] === "string" ? raw["layout"].trim() : "";
+      if (!layout) issues.push(`${prefix}.layout 必须为非空字符串`);
+
+      const entryCount = raw["entryCount"];
+      if (
+        typeof entryCount !== "number" ||
+        !Number.isInteger(entryCount) ||
+        entryCount < 1
+      ) {
+        issues.push(`${prefix}.entryCount 必须为 >= 1 的整数`);
+      }
+
+      const layerCount = raw["layerCount"];
+      if (
+        typeof layerCount !== "number" ||
+        !Number.isInteger(layerCount) ||
+        layerCount < 1
+      ) {
+        issues.push(`${prefix}.layerCount 必须为 >= 1 的整数`);
+      }
+
+      const categories = readStringArray(
+        raw["categories"],
+        `${prefix}.categories`,
+        issues,
+        false,
+      );
+
+      const revision = raw["revision"];
+      if (
+        typeof revision !== "number" ||
+        !Number.isInteger(revision) ||
+        revision < 1
+      ) {
+        issues.push(`${prefix}.revision 必须为 >= 1 的整数`);
+      }
+
+      const updatedAt =
+        typeof raw["updatedAt"] === "string" ? raw["updatedAt"].trim() : "";
+      if (
+        !ISO_DATETIME_RE.test(updatedAt) ||
+        Number.isNaN(Date.parse(updatedAt))
+      ) {
+        issues.push(`${prefix}.updatedAt 必须为合法 ISO8601 时间字符串`);
+      }
+
+      const rawHash =
+        typeof raw["contentHash"] === "string" ? raw["contentHash"].trim() : "";
+      const normalizedHash = normalizeContentHash(rawHash);
+      if (!normalizedHash) {
+        issues.push(`${prefix}.contentHash 必须为 sha256:<64位十六进制>`);
+      }
+
+      const relPath =
+        typeof raw["path"] === "string" ? raw["path"].trim() : "";
+      if (!isSafeStoreRelativePath(relPath)) {
+        issues.push(`${prefix}.path 非法或不安全：${relPath}`);
+      }
+
+      if (raw["license"] !== "CC-BY-4.0") {
+        issues.push(`${prefix}.license 必须为 "CC-BY-4.0"`);
+      }
+
+      keymaps.push({
+        id,
+        app,
+        appId,
+        appVersion,
+        name,
+        nameEn,
+        category: category as StoreCategory,
+        aliases,
+        tags,
+        platforms,
+        basePlatform: basePlatform as StoreBasePlatform,
+        presetType: presetType as StorePresetType,
+        sourceType: sourceType as StoreSourceType,
+        maintainerType: maintainerType as StoreMaintainerType,
+        sourceNote,
+        author,
+        layout,
+        entryCount: entryCount as number,
+        layerCount: layerCount as number,
+        categories,
+        revision: revision as number,
+        updatedAt,
+        contentHash: normalizedHash ?? rawHash,
+        path: relPath,
+        license: "CC-BY-4.0",
+      });
+    });
+  }
+
+  if (issues.length > 0) {
+    throw new KeymapValidationError(
+      `商店索引校验失败（共 ${issues.length} 处错误）：${issues[0]}`,
+      issues,
+    );
+  }
+
+  return {
+    schemaVersion: STORE_SCHEMA_VERSION,
+    generatedAt,
+    keymaps,
+  };
+}
+
+export function parseStoreIndexJson(rawJson: string): StoreIndex {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new KeymapValidationError(`商店索引 JSON 解析失败：${detail}`, [
+      detail,
+    ]);
+  }
+  return validateStoreIndex(parsed);
 }
