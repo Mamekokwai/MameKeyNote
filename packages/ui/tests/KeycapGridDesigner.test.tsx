@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_KEYCAP_GRID_CONFIG,
+  type KeyboardScalePreset,
+  type KeycapGridConfig,
+} from "@mamekeynote/core";
+import { KeycapGridDesigner } from "../src/index.js";
+
+afterEach(() => {
+  cleanup();
+});
+
+/**
+ * 受控包装器：把 onChange / onChangeKeyboardScale 回灌到本地 state，
+ * 以便测试涉及连续编辑（如新增方框后再删除）的场景。
+ */
+function renderDesigner(
+  initial: KeycapGridConfig = DEFAULT_KEYCAP_GRID_CONFIG,
+  initialScale: KeyboardScalePreset = "medium",
+) {
+  const onChange = vi.fn();
+  const onChangeKeyboardScale = vi.fn();
+  function Wrapper() {
+    const [value, setValue] = useState<KeycapGridConfig>(initial);
+    const [scale, setScale] = useState<KeyboardScalePreset>(initialScale);
+    return (
+      <KeycapGridDesigner
+        value={value}
+        keyboardScale={scale}
+        onChange={(next) => {
+          setValue(next);
+          onChange(next);
+        }}
+        onChangeKeyboardScale={(s) => {
+          setScale(s);
+          onChangeKeyboardScale(s);
+        }}
+      />
+    );
+  }
+  render(<Wrapper />);
+  return { onChange, onChangeKeyboardScale };
+}
+
+describe("KeycapGridDesigner", () => {
+  it("renders the default 3×3 grid and switches keyboard scale via real 1:1 keycap cards", async () => {
+    const user = userEvent.setup();
+    const { onChangeKeyboardScale } = renderDesigner();
+
+    // 默认 3×3 网格：9 个单元格 + 三区默认方框
+    expect(screen.getByTestId("grid-cell-0-0")).toBeInTheDocument();
+    expect(screen.getByTestId("grid-cell-2-2")).toBeInTheDocument();
+    expect(screen.getByTestId("grid-box-label-default")).toBeInTheDocument();
+    expect(screen.getByTestId("grid-box-symbol-default")).toBeInTheDocument();
+    expect(screen.getByTestId("grid-box-action-default")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("scale-preset-small"));
+    expect(onChangeKeyboardScale).toHaveBeenCalledWith("small");
+    await user.click(screen.getByTestId("scale-preset-large"));
+    expect(onChangeKeyboardScale).toHaveBeenCalledWith("large");
+  });
+
+  it("creates a 1.5u width rule via preset chip and rejects 1.3u invalid-step or duplicate 1.5u", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderDesigner();
+
+    // 点击 1.5u 快捷芯片 → 克隆 base1u 创建 overrides["1.5"]
+    await user.click(screen.getByTestId("width-preset-1.5"));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        overrides: expect.objectContaining({
+          "1.5": expect.objectContaining({ widthU: 1.5 }),
+        }),
+      }),
+    );
+
+    // 1.3u 非 0.25u 步长 → 校验提示并拒绝
+    const input = screen.getByTestId("custom-width-input") as HTMLInputElement;
+    await user.clear(input);
+    await user.type(input, "1.3");
+    await user.click(screen.getByTestId("create-width-button"));
+    expect(screen.getByTestId("custom-width-error")).toBeInTheDocument();
+
+    // 重复 1.5u → 校验提示并拒绝（onChange 不应再被调用以新增）
+    const callsBeforeDuplicate = onChange.mock.calls.length;
+    await user.clear(input);
+    await user.type(input, "1.5");
+    await user.click(screen.getByTestId("create-width-button"));
+    expect(screen.getByTestId("custom-width-error")).toBeInTheDocument();
+    expect(onChange.mock.calls.length).toBe(callsBeforeDuplicate);
+  });
+
+  it("changes focused element font weight and base size via onChange", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderDesigner();
+
+    // 默认聚焦键值（label，weight 600）→ 切到 700
+    await user.click(screen.getByRole("radio", { name: "700" }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        elements: expect.objectContaining({
+          label: expect.objectContaining({ weight: 700 }),
+        }),
+      }),
+    );
+
+    // 基准字号改为 15
+    const sizeInput = screen.getByTestId("element-size-input") as HTMLInputElement;
+    fireEvent.change(sizeInput, { target: { value: "15" } });
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        elements: expect.objectContaining({
+          label: expect.objectContaining({ sizePx: 15 }),
+        }),
+      }),
+    );
+  });
+
+  it("disables delete for the last label/action box, enables after adding a second label, and allows deleting symbol", async () => {
+    const user = userEvent.setup();
+    renderDesigner();
+
+    // 选中唯一键值方框 → 删除禁用（last-label）
+    await user.click(screen.getByTestId("grid-box-label-default"));
+    expect(screen.getByTestId("delete-selected-grid-box")).toBeDisabled();
+
+    // 选中描述方框 → 删除禁用（last-action）
+    await user.click(screen.getByTestId("grid-box-action-default"));
+    expect(screen.getByTestId("delete-selected-grid-box")).toBeDisabled();
+
+    // 聚焦键值卡片后点击空白格 (1,0) 新增第二个键值方框
+    await user.click(screen.getByTestId("element-card-label"));
+    await user.click(screen.getByTestId("grid-cell-1-0"));
+
+    // 选中键值方框 → 现有两个键值，删除其中一个允许
+    await user.click(screen.getByTestId("grid-box-label-default"));
+    expect(screen.getByTestId("delete-selected-grid-box")).not.toBeDisabled();
+
+    // 选中符号方框 → 允许 0 个符号，可直接删除
+    await user.click(screen.getByTestId("grid-box-symbol-default"));
+    expect(screen.getByTestId("delete-selected-grid-box")).not.toBeDisabled();
+  });
+});

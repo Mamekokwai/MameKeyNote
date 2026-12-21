@@ -50,6 +50,10 @@ export {
 } from "./components/KleImportModal.js";
 export { SettingsView, type SettingsViewProps } from "./components/SettingsView.js";
 export {
+  KeycapGridDesigner,
+  type KeycapGridDesignerProps,
+} from "./components/KeycapGridDesigner.js";
+export {
   GlobalSearchModal,
   type GlobalSearchModalProps,
 } from "./components/GlobalSearchModal.js";
