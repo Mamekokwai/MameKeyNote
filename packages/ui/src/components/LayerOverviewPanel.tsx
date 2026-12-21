@@ -18,7 +18,10 @@ import {
   type ResolvedLocale,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
-import type { FontSetting } from "../utils/deviceSettings.js";
+import {
+  formatCssFontStack,
+  type FontSetting,
+} from "../utils/deviceSettings.js";
 import { pickText, useLocale } from "../i18n/index.js";
 
 export interface LayerOverviewPanelProps {
@@ -64,7 +67,12 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const layerLabel = formatLayerLabel(activeMods, locale);
   const panelVars: CSSProperties & Record<string, string> = {};
-  if (listFont?.family) panelVars["--qp-font-list"] = listFont.family;
+  if (listFont?.family) {
+    panelVars["--qp-font-list"] = formatCssFontStack(
+      listFont.family,
+      "var(--qp-font-sans)",
+    );
+  }
   if (listFont?.sizePx) panelVars["--qp-size-list"] = `${listFont.sizePx}px`;
 
   return (

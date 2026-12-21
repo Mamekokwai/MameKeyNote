@@ -23,6 +23,46 @@ export interface FontSetting {
   readonly sizePx: number;
 }
 
+const CSS_GENERIC_FONT_FAMILIES = new Set([
+  "serif",
+  "sans-serif",
+  "monospace",
+  "cursive",
+  "fantasy",
+  "system-ui",
+  "ui-serif",
+  "ui-sans-serif",
+  "ui-monospace",
+  "ui-rounded",
+  "emoji",
+  "math",
+  "fangsong",
+  "inherit",
+]);
+
+/**
+ * 将用户选择或手动输入的字体名安全包装为 CSS font-family 栈（支持中文名与含空格字体名）。
+ */
+export function formatCssFontStack(family: string, fallback: string): string {
+  const trimmed = family.trim();
+  if (!trimmed) return fallback;
+  const parts = trimmed
+    .split(",")
+    .map((segment) => {
+      const cleaned = segment.trim().replace(/^["']+|["']+$/g, "").replace(/"/g, "");
+      if (!cleaned) return "";
+      if (
+        CSS_GENERIC_FONT_FAMILIES.has(cleaned.toLowerCase()) ||
+        cleaned.startsWith("var(")
+      ) {
+        return cleaned;
+      }
+      return `"${cleaned}"`;
+    })
+    .filter(Boolean);
+  return parts.length > 0 ? `${parts.join(", ")}, ${fallback}` : fallback;
+}
+
 /**
  * 可跨端导入/导出的个性化视觉子集（Obsidian / 桌面端 / 网页端通用）。
  */

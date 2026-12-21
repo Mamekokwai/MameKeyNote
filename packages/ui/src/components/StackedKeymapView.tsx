@@ -55,6 +55,7 @@ import {
 } from "@mamekeynote/core";
 import { pickText, useLocale } from "../i18n/index.js";
 import {
+  formatCssFontStack,
   resolveExportTheme,
   type DefaultEmbedView,
   type ExportImageScale,
@@ -509,19 +510,28 @@ export function StackedKeymapView({
     vars["--mkn-key-radius"] = `${clampKeycapRadius(keycapRadius)}px`;
     vars["--mkn-key-gap"] = `${clampKeyGap(keyGap) * 0.75}px`;
     if (keyLabelFont?.family) {
-      vars["--mkn-font-key-label"] = keyLabelFont.family;
+      vars["--mkn-font-key-label"] = formatCssFontStack(
+        keyLabelFont.family,
+        "var(--font-monospace, Consolas, monospace)",
+      );
     }
     if (keyLabelFont?.sizePx) {
       vars["--mkn-size-key-label"] = `${Math.min(keyLabelFont.sizePx, 16)}px`;
     }
     if (keyActionFont?.family) {
-      vars["--mkn-font-key-action"] = keyActionFont.family;
+      vars["--mkn-font-key-action"] = formatCssFontStack(
+        keyActionFont.family,
+        "var(--font-interface, inherit)",
+      );
     }
     if (keyActionFont?.sizePx) {
       vars["--mkn-size-key-action"] = `${Math.min(keyActionFont.sizePx, 15)}px`;
     }
     if (listFont?.family) {
-      vars["--mkn-font-list"] = listFont.family;
+      vars["--mkn-font-list"] = formatCssFontStack(
+        listFont.family,
+        "var(--font-interface, inherit)",
+      );
     }
     if (listFont?.sizePx) {
       vars["--mkn-size-list"] = `${listFont.sizePx}px`;

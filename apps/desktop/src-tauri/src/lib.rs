@@ -562,6 +562,139 @@ fn save_custom_layout(app: AppHandle, id: String, content: String) -> Result<(),
     atomic_write(&target, content.as_bytes())
 }
 
+fn read_be_u16(data: &[u8], offset: usize) -> Option<u16> {
+    let bytes = data.get(offset..offset + 2)?;
+    Some(u16::from_be_bytes([bytes[0], bytes[1]]))
+}
+
+fn read_be_u32(data: &[u8], offset: usize) -> Option<u32> {
+    let bytes = data.get(offset..offset + 4)?;
+    Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}
+
+fn extract_sfnt_family_names(
+    data: &[u8],
+    sfnt_offset: usize,
+    out: &mut std::collections::BTreeSet<String>,
+) {
+    let Some(num_tables) = read_be_u16(data, sfnt_offset + 4) else {
+        return;
+    };
+    let table_dir_start = sfnt_offset + 12;
+    let mut name_table_offset = None;
+    for i in 0..usize::from(num_tables) {
+        let rec = table_dir_start + i * 16;
+        let Some(tag) = data.get(rec..rec + 4) else {
+            break;
+        };
+        if tag == b"name" {
+            name_table_offset = read_be_u32(data, rec + 8).map(|v| v as usize);
+            break;
+        }
+    }
+    let Some(name_off) = name_table_offset else {
+        return;
+    };
+    let Some(count) = read_be_u16(data, name_off + 2) else {
+        return;
+    };
+    let Some(string_offset) = read_be_u16(data, name_off + 4) else {
+        return;
+    };
+    let storage_base = name_off + usize::from(string_offset);
+
+    let mut preferred = Vec::new();
+    let mut basic = Vec::new();
+
+    for i in 0..usize::from(count) {
+        let rec = name_off + 6 + i * 12;
+        let (Some(platform_id), Some(encoding_id), Some(name_id), Some(length), Some(str_off)) = (
+            read_be_u16(data, rec),
+            read_be_u16(data, rec + 2),
+            read_be_u16(data, rec + 6),
+            read_be_u16(data, rec + 8),
+            read_be_u16(data, rec + 10),
+        ) else {
+            break;
+        };
+        if name_id != 1 && name_id != 16 {
+            continue;
+        }
+        let start = storage_base + usize::from(str_off);
+        let end = start + usize::from(length);
+        let Some(raw) = data.get(start..end) else {
+            continue;
+        };
+
+        // Platform 3 (Windows) or Platform 0 (Unicode) -> UTF-16BE (包含中文字体名与英文名)
+        let decoded = if platform_id == 3 || platform_id == 0 {
+            if raw.len() % 2 != 0 {
+                continue;
+            }
+            let units: Vec<u16> = raw
+                .chunks_exact(2)
+                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                .collect();
+            String::from_utf16(&units).ok()
+        } else if platform_id == 1 && encoding_id == 0 {
+            // Macintosh Roman ASCII subset
+            if raw.iter().all(|&b| b >= 0x20 && b < 0x7f) {
+                String::from_utf8(raw.to_vec()).ok()
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        if let Some(s) = decoded {
+            let trimmed = s.trim();
+            if !trimmed.is_empty() && !trimmed.starts_with('.') {
+                if name_id == 16 {
+                    preferred.push(trimmed.to_string());
+                } else {
+                    basic.push(trimmed.to_string());
+                }
+            }
+        }
+    }
+
+    if !preferred.is_empty() {
+        for n in preferred {
+            out.insert(n);
+        }
+    } else {
+        for n in basic {
+            out.insert(n);
+        }
+    }
+}
+
+fn extract_font_file_families(
+    path: &Path,
+    out: &mut std::collections::BTreeSet<String>,
+) {
+    let Ok(data) = fs::read(path) else {
+        return;
+    };
+    if data.len() < 12 {
+        return;
+    }
+    if &data[0..4] == b"ttcf" {
+        let Some(num_fonts) = read_be_u32(&data, 8) else {
+            return;
+        };
+        let cap = (num_fonts as usize).min(64);
+        for i in 0..cap {
+            if let Some(off) = read_be_u32(&data, 12 + i * 4) {
+                extract_sfnt_family_names(&data, off as usize, out);
+            }
+        }
+    } else {
+        extract_sfnt_family_names(&data, 0, out);
+    }
+}
+
 #[tauri::command]
 fn list_system_fonts() -> Vec<String> {
     let mut dirs: Vec<PathBuf> = Vec::new();
@@ -615,12 +748,7 @@ fn list_system_fonts() -> Vec<String> {
             if !is_font {
                 continue;
             }
-            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                let clean = stem.trim();
-                if !clean.is_empty() {
-                    names.insert(clean.to_string());
-                }
-            }
+            extract_font_file_families(&path, &mut names);
         }
     }
     names.into_iter().collect()

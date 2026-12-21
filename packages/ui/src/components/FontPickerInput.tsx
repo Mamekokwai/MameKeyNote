@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
-import { QuietInput } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
 
 export interface FontPickerInputProps {
@@ -54,9 +53,10 @@ export function FontPickerInput({
   }, [fonts, value]);
 
   return (
-    <div ref={wrapRef} className="relative">
-      <div className="relative flex items-center">
-        <QuietInput
+    <div ref={wrapRef} className="relative w-full min-w-0">
+      <div className="relative flex w-full items-center">
+        <input
+          type="text"
           aria-label={ariaLabel}
           placeholder={placeholder}
           value={value}
@@ -67,7 +67,7 @@ export function FontPickerInput({
             onChange(e.target.value);
             if (fonts.length > 0) setOpen(true);
           }}
-          className="pr-12"
+          className="qp-input w-full pr-12"
         />
         <div className="absolute right-1.5 flex items-center gap-0.5">
           {value ? (

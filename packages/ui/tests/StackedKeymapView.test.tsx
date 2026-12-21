@@ -319,9 +319,15 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
     const rootEl = container.querySelector(".mkn-embed-root") as HTMLElement;
-    expect(rootEl.style.getPropertyValue("--mkn-font-key-label")).toBe("Fira Code");
-    expect(rootEl.style.getPropertyValue("--mkn-font-key-action")).toBe("Microsoft YaHei");
-    expect(rootEl.style.getPropertyValue("--mkn-font-list")).toBe("Inter");
+    expect(rootEl.style.getPropertyValue("--mkn-font-key-label")).toBe(
+      '"Fira Code", var(--font-monospace, Consolas, monospace)',
+    );
+    expect(rootEl.style.getPropertyValue("--mkn-font-key-action")).toBe(
+      '"Microsoft YaHei", var(--font-interface, inherit)',
+    );
+    expect(rootEl.style.getPropertyValue("--mkn-font-list")).toBe(
+      '"Inter", var(--font-interface, inherit)',
+    );
   });
 
   it("renders English UI when locale is set to en", () => {

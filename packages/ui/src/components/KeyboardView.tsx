@@ -22,7 +22,10 @@ import {
   type SearchMatch,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
-import type { FontSetting } from "../utils/deviceSettings.js";
+import {
+  formatCssFontStack,
+  type FontSetting,
+} from "../utils/deviceSettings.js";
 import { pickText, useLocale } from "../i18n/index.js";
 
 export interface KeyboardViewProps {
@@ -152,13 +155,19 @@ export const KeyboardView = memo(function KeyboardView({
     vars["--qp-key-radius"] = `${clampKeycapRadius(keycapRadius)}px`;
     vars["--qp-key-gap"] = `${clampKeyGap(keyGap)}px`;
     if (keyLabelFont?.family) {
-      vars["--qp-font-key-label"] = keyLabelFont.family;
+      vars["--qp-font-key-label"] = formatCssFontStack(
+        keyLabelFont.family,
+        "var(--qp-font-mono)",
+      );
     }
     if (keyLabelFont?.sizePx) {
       vars["--qp-size-key-label"] = `${Math.min(keyLabelFont.sizePx, 16)}px`;
     }
     if (keyActionFont?.family) {
-      vars["--qp-font-key-action"] = keyActionFont.family;
+      vars["--qp-font-key-action"] = formatCssFontStack(
+        keyActionFont.family,
+        "var(--qp-font-sans)",
+      );
     }
     if (keyActionFont?.sizePx) {
       vars["--qp-size-key-action"] = `${Math.min(keyActionFont.sizePx, 15)}px`;

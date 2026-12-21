@@ -4,6 +4,7 @@ import {
   DEFAULT_DEVICE_SETTINGS,
   DEFAULT_THEME_PREFERENCES,
   exportPersonalizationJson,
+  formatCssFontStack,
   loadDeviceSettings,
   loadThemePreferences,
   matchPersonalizationPreset,
@@ -166,5 +167,17 @@ describe("DeviceSettings & Theme auto defaults", () => {
     document.body.classList.remove("theme-dark");
     document.body.classList.add("theme-light");
     expect(resolveExportTheme("auto")).toBe("light");
+  });
+
+  it("quotes Chinese and spaced font names safely in formatCssFontStack", () => {
+    expect(formatCssFontStack("微软雅黑", "sans-serif")).toBe('"微软雅黑", sans-serif');
+    expect(formatCssFontStack("Microsoft YaHei", "sans-serif")).toBe(
+      '"Microsoft YaHei", sans-serif',
+    );
+    expect(formatCssFontStack("Inter", "sans-serif")).toBe('"Inter", sans-serif');
+    expect(formatCssFontStack("思源黑体, sans-serif", "fallback")).toBe(
+      '"思源黑体", sans-serif, fallback',
+    );
+    expect(formatCssFontStack("", "sans-serif")).toBe("sans-serif");
   });
 });
