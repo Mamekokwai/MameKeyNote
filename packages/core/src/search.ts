@@ -1,3 +1,4 @@
+import { collectBindingSearchTexts } from "./bindingText.js";
 import { findKeyDef, getLayoutOrDefault } from "./layouts/index.js";
 import { formatLayerLabel, getLayerKey } from "./modifiers.js";
 import type {
@@ -9,7 +10,7 @@ import type {
 
 /**
  * 在当前软件的所有修饰键层中搜索匹配绑定。
- * 匹配 action / note / category / code / 按键显示标签，并返回所在修饰键层信息。
+ * 同时匹配基础字段与中英双语的 action / short / note / 分类译名，以及 code / 按键显示标签。
  */
 export function searchBindings(
   keymap: Keymap,
@@ -28,14 +29,15 @@ export function searchBindings(
     const keyDef = findKeyDef(resolvedLayout, binding.code);
     const keyLabel = keyDef?.label ?? binding.code;
     const matchedFields: SearchMatchField[] = [];
+    const texts = collectBindingSearchTexts(binding, keymap.categoryLabels);
 
-    if (binding.action.toLocaleLowerCase().includes(needle)) {
+    if (texts.actions.some((t) => t.toLocaleLowerCase().includes(needle))) {
       matchedFields.push("action");
     }
-    if (binding.note.toLocaleLowerCase().includes(needle)) {
+    if (texts.notes.some((t) => t.toLocaleLowerCase().includes(needle))) {
       matchedFields.push("note");
     }
-    if (binding.category.toLocaleLowerCase().includes(needle)) {
+    if (texts.categories.some((t) => t.toLocaleLowerCase().includes(needle))) {
       matchedFields.push("category");
     }
     if (binding.code.toLocaleLowerCase().includes(needle)) {

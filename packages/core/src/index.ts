@@ -12,6 +12,7 @@ export * from "./merge.js";
 export * from "./exportSvg.js";
 export * from "./kle.js";
 export * from "./i18n.js";
+export * from "./bindingText.js";
 export * from "./globalSearch.js";
 export * from "./sha256.js";
 export * from "./storeSchema.js";

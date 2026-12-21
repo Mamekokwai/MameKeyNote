@@ -1,3 +1,5 @@
+import type { ResolvedLocale } from "./i18n.js";
+
 export const MODIFIER_ORDER = ["Ctrl", "Shift", "Alt", "Meta"] as const;
 
 export type StandardModifier = (typeof MODIFIER_ORDER)[number];
@@ -7,22 +9,40 @@ export type StandardModifier = (typeof MODIFIER_ORDER)[number];
  */
 export type Modifier = StandardModifier | (string & {});
 
+/** 单个绑定在某一语言下的完整操作名、说明与简化描述。 */
+export interface BindingLocaleText {
+  action?: string;
+  note?: string;
+  short?: string;
+}
+
+export type BindingI18n = Partial<Record<ResolvedLocale, BindingLocaleText>>;
+
+export type CategoryLocaleLabels = Partial<Record<ResolvedLocale, string>>;
+export type CategoryLabelsMap = Record<string, CategoryLocaleLabels>;
+
 export interface Binding {
   mods: Modifier[];
   code: string;
   action: string;
   note: string;
   category: string;
+  /** 可选多语言文本（zh / en 各自独立存放 action、note、short） */
+  i18n?: BindingI18n;
 }
 
 export interface Keymap {
   version: 1;
   app: string;
   layout: string;
+  /** 可选：显式声明基础字段（binding.action / binding.note）的语种；未声明时编辑绝不盲目覆盖基础字段 */
+  defaultLocale?: ResolvedLocale;
   /** 可选自定义修饰键列表（KeyboardEvent.code，如 ["Space"]） */
   customModifiers?: string[];
   /** 可选分类自定义颜色映射（分类名 -> #rrggbb） */
   categoryColors?: Record<string, string>;
+  /** 可选分类多语言显示名映射（分类键 -> { zh?: string, en?: string }） */
+  categoryLabels?: CategoryLabelsMap;
   bindings: Binding[];
 }
 

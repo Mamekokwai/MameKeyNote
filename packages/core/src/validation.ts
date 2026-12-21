@@ -1,4 +1,9 @@
 import {
+  cleanBindingI18n,
+  SUPPORTED_LOCALES,
+} from "./bindingText.js";
+import type { ResolvedLocale } from "./i18n.js";
+import {
   getBindingId,
   isStandardModifier,
   isValidCustomModifierCode,
@@ -9,6 +14,9 @@ import {
 import {
   KeymapValidationError,
   type Binding,
+  type BindingI18n,
+  type BindingLocaleText,
+  type CategoryLabelsMap,
   type Keymap,
   type Modifier,
 } from "./types.js";
@@ -42,6 +50,17 @@ export function validateKeymap(input: unknown): Keymap {
   const layout = input["layout"];
   if (typeof layout !== "string" || layout.trim().length === 0) {
     issues.push("layout 必须为非空字符串");
+  }
+
+  // 可选：defaultLocale（显式声明基础字段语种）
+  let defaultLocale: ResolvedLocale | undefined;
+  if ("defaultLocale" in input && input["defaultLocale"] !== undefined) {
+    const rawLocale = input["defaultLocale"];
+    if (rawLocale !== "zh" && rawLocale !== "en") {
+      issues.push(`defaultLocale 必须为 "zh" 或 "en"：${String(rawLocale)}`);
+    } else {
+      defaultLocale = rawLocale;
+    }
   }
 
   // 可选：customModifiers（声明自定义修饰键 KeyboardEvent.code，如 ["Space"]）
@@ -86,6 +105,43 @@ export function validateKeymap(input: unknown): Keymap {
       }
       if (Object.keys(normalizedColors).length > 0) {
         categoryColors = normalizedColors;
+      }
+    }
+  }
+
+  // 可选：categoryLabels（分类多语言显示名映射）
+  let categoryLabels: CategoryLabelsMap | undefined;
+  if ("categoryLabels" in input && input["categoryLabels"] !== undefined) {
+    const rawLabels = input["categoryLabels"];
+    if (!isRecord(rawLabels)) {
+      issues.push("categoryLabels 必须为对象");
+    } else {
+      const normalizedLabels: CategoryLabelsMap = {};
+      for (const [catKey, locObj] of Object.entries(rawLabels)) {
+        const trimmedCat = catKey.trim();
+        if (!trimmedCat) continue;
+        if (!isRecord(locObj)) {
+          issues.push(`categoryLabels["${trimmedCat}"] 必须为语言映射对象`);
+          continue;
+        }
+        const entry: Partial<Record<ResolvedLocale, string>> = {};
+        for (const loc of SUPPORTED_LOCALES) {
+          if (loc in locObj && locObj[loc] !== undefined) {
+            if (typeof locObj[loc] !== "string") {
+              issues.push(
+                `categoryLabels["${trimmedCat}"].${loc} 必须为字符串`,
+              );
+            } else if ((locObj[loc] as string).trim().length > 0) {
+              entry[loc] = (locObj[loc] as string).trim();
+            }
+          }
+        }
+        if (entry.zh || entry.en) {
+          normalizedLabels[trimmedCat] = entry;
+        }
+      }
+      if (Object.keys(normalizedLabels).length > 0) {
+        categoryLabels = normalizedLabels;
       }
     }
   }
@@ -156,6 +212,48 @@ export function validateKeymap(input: unknown): Keymap {
         return;
       }
 
+      let normalizedI18n: BindingI18n | undefined;
+      if ("i18n" in item && item["i18n"] !== undefined) {
+        const rawI18n = item["i18n"];
+        if (!isRecord(rawI18n)) {
+          issues.push(`bindings[${index}].i18n 必须为对象`);
+          return;
+        }
+        const draftI18n: BindingI18n = {};
+        for (const loc of SUPPORTED_LOCALES) {
+          if (!(loc in rawI18n) || rawI18n[loc] === undefined) continue;
+          const rawEntry = rawI18n[loc];
+          if (!isRecord(rawEntry)) {
+            issues.push(`bindings[${index}].i18n.${loc} 必须为对象`);
+            continue;
+          }
+          const entry: BindingLocaleText = {};
+          if ("action" in rawEntry && rawEntry["action"] !== undefined) {
+            if (typeof rawEntry["action"] !== "string") {
+              issues.push(`bindings[${index}].i18n.${loc}.action 必须为字符串`);
+            } else {
+              entry.action = rawEntry["action"];
+            }
+          }
+          if ("note" in rawEntry && rawEntry["note"] !== undefined) {
+            if (typeof rawEntry["note"] !== "string") {
+              issues.push(`bindings[${index}].i18n.${loc}.note 必须为字符串`);
+            } else {
+              entry.note = rawEntry["note"];
+            }
+          }
+          if ("short" in rawEntry && rawEntry["short"] !== undefined) {
+            if (typeof rawEntry["short"] !== "string") {
+              issues.push(`bindings[${index}].i18n.${loc}.short 必须为字符串`);
+            } else {
+              entry.short = rawEntry["short"];
+            }
+          }
+          draftI18n[loc] = entry;
+        }
+        normalizedI18n = cleanBindingI18n(draftI18n);
+      }
+
       if (!modsValid) {
         return;
       }
@@ -174,6 +272,7 @@ export function validateKeymap(input: unknown): Keymap {
         action,
         note,
         category,
+        ...(normalizedI18n ? { i18n: normalizedI18n } : {}),
       });
     });
   }
@@ -191,11 +290,17 @@ export function validateKeymap(input: unknown): Keymap {
     layout: (layout as string).trim(),
     bindings,
   };
+  if (defaultLocale) {
+    result.defaultLocale = defaultLocale;
+  }
   if (customModifiers.length > 0) {
     result.customModifiers = customModifiers;
   }
   if (categoryColors && Object.keys(categoryColors).length > 0) {
     result.categoryColors = categoryColors;
+  }
+  if (categoryLabels && Object.keys(categoryLabels).length > 0) {
+    result.categoryLabels = categoryLabels;
   }
   return result;
 }

@@ -1,10 +1,23 @@
 import {
+  cleanBindingI18n,
+  resolveBaseFieldLocale,
+  resolveBindingNote,
+  SUPPORTED_LOCALES,
+} from "./bindingText.js";
+import type { ResolvedLocale } from "./i18n.js";
+import {
   getBindingId,
   isValidCustomModifierCode,
   normalizeCustomModifiers,
   normalizeModifiers,
 } from "./modifiers.js";
-import type { Binding, Keymap } from "./types.js";
+import type {
+  Binding,
+  BindingI18n,
+  BindingLocaleText,
+  CategoryLabelsMap,
+  Keymap,
+} from "./types.js";
 
 export type BindingConflictKind =
   | "both-modified"
@@ -26,6 +39,26 @@ export interface KeymapMergeResult {
   readonly hasConflicts: boolean;
 }
 
+function localeTextEqual(
+  a: BindingLocaleText | undefined,
+  b: BindingLocaleText | undefined,
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return a.action === b.action && a.note === b.note && a.short === b.short;
+}
+
+function bindingI18nEqual(
+  a: BindingI18n | undefined,
+  b: BindingI18n | undefined,
+): boolean {
+  const ca = cleanBindingI18n(a);
+  const cb = cleanBindingI18n(b);
+  if (!ca && !cb) return true;
+  if (!ca || !cb) return false;
+  return localeTextEqual(ca.zh, cb.zh) && localeTextEqual(ca.en, cb.en);
+}
+
 export function bindingsEqual(
   a: Binding | undefined,
   b: Binding | undefined,
@@ -42,20 +75,61 @@ export function bindingsEqual(
     a.code === b.code &&
     a.action === b.action &&
     a.note === b.note &&
-    a.category === b.category
+    a.category === b.category &&
+    bindingI18nEqual(a.i18n, b.i18n)
   );
 }
 
 function indexBindings(keymap: Keymap): Map<string, Binding> {
   const map = new Map<string, Binding>();
   for (const b of keymap.bindings) {
+    const cleanedI18n = cleanBindingI18n(b.i18n);
     const normalized: Binding = {
-      ...b,
       mods: normalizeModifiers(b.mods),
+      code: b.code,
+      action: b.action,
+      note: b.note,
+      category: b.category,
+      ...(cleanedI18n ? { i18n: cleanedI18n } : {}),
     };
     map.set(getBindingId(normalized.mods, normalized.code), normalized);
   }
   return map;
+}
+
+function mergeCategoryLabelsThreeWay(
+  baseLabels: CategoryLabelsMap | undefined,
+  localLabels: CategoryLabelsMap | undefined,
+  remoteLabels: CategoryLabelsMap | undefined,
+): CategoryLabelsMap | undefined {
+  const bMap = baseLabels ?? {};
+  const lMap = localLabels ?? {};
+  const rMap = remoteLabels ?? {};
+  const allCats = new Set<string>([
+    ...Object.keys(rMap),
+    ...Object.keys(lMap),
+    ...Object.keys(bMap),
+  ]);
+  const out: CategoryLabelsMap = {};
+  for (const cat of allCats) {
+    const entry: Partial<Record<ResolvedLocale, string>> = {};
+    for (const loc of SUPPORTED_LOCALES) {
+      const bv = bMap[cat]?.[loc];
+      const lv = lMap[cat]?.[loc];
+      const rv = rMap[cat]?.[loc];
+      if (lv === rv) {
+        if (lv) entry[loc] = lv;
+      } else if (lv === bv) {
+        if (rv) entry[loc] = rv;
+      } else {
+        if (lv) entry[loc] = lv;
+      }
+    }
+    if (entry.zh || entry.en) {
+      out[cat] = entry;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /**
@@ -97,18 +171,15 @@ export function mergeKeymaps(
       const remoteUnchanged = bindingsEqual(r, b);
 
       if (localUnchanged) {
-        // 仅远端修改或删除
         if (r) mergedBindings.push(r);
         continue;
       }
 
       if (remoteUnchanged) {
-        // 仅本地修改或删除
         if (l) mergedBindings.push(l);
         continue;
       }
 
-      // 双方均相对 base 发生了不同变化 -> 冲突
       if (!l && r) {
         conflicts.push({
           id,
@@ -138,7 +209,6 @@ export function mergeKeymaps(
       continue;
     }
 
-    // base 中不存在该绑定
     if (l && !r) {
       mergedBindings.push(l);
     } else if (!l && r) {
@@ -154,12 +224,13 @@ export function mergeKeymaps(
     }
   }
 
-  const mergedApp =
-    local.app !== base.app ? local.app : remote.app;
-  const mergedLayout =
-    local.layout !== base.layout ? local.layout : remote.layout;
+  const mergedApp = local.app !== base.app ? local.app : remote.app;
+  const mergedLayout = local.layout !== base.layout ? local.layout : remote.layout;
+  const mergedDefaultLocale =
+    local.defaultLocale !== base.defaultLocale
+      ? local.defaultLocale
+      : remote.defaultLocale;
 
-  // 三方合并 customModifiers（并且确保所有合并后绑定用到的自定义修饰键均在声明中）
   const baseMods = new Set(normalizeCustomModifiers(base.customModifiers));
   const localMods = new Set(normalizeCustomModifiers(local.customModifiers));
   const remoteMods = new Set(normalizeCustomModifiers(remote.customModifiers));
@@ -175,10 +246,7 @@ export function mergeKeymaps(
     const inR = remoteMods.has(mod);
     if (inL && inR) {
       mergedModSet.add(mod);
-    } else if (inB) {
-      // 仅一方删除且另一方保留 -> 删除（若仍有绑定使用则在下方补回）
-      if (inL && inR) mergedModSet.add(mod);
-    } else if (inL || inR) {
+    } else if (!inB && (inL || inR)) {
       mergedModSet.add(mod);
     }
   }
@@ -190,7 +258,6 @@ export function mergeKeymaps(
     }
   }
 
-  // 三方合并 categoryColors
   const baseColors = base.categoryColors ?? {};
   const localColors = local.categoryColors ?? {};
   const remoteColors = remote.categoryColors ?? {};
@@ -213,10 +280,17 @@ export function mergeKeymaps(
     }
   }
 
+  const mergedLabels = mergeCategoryLabelsThreeWay(
+    base.categoryLabels,
+    local.categoryLabels,
+    remote.categoryLabels,
+  );
+
   const merged: Keymap = {
     version: 1,
     app: mergedApp,
     layout: mergedLayout,
+    ...(mergedDefaultLocale ? { defaultLocale: mergedDefaultLocale } : {}),
     bindings: mergedBindings,
   };
   if (mergedModSet.size > 0) {
@@ -224,6 +298,9 @@ export function mergeKeymaps(
   }
   if (Object.keys(mergedColors).length > 0) {
     merged.categoryColors = mergedColors;
+  }
+  if (mergedLabels) {
+    merged.categoryLabels = mergedLabels;
   }
 
   return {
@@ -249,15 +326,235 @@ export interface StoreSmartMergeResult {
   readonly addedCount: number;
   readonly skippedCount: number;
   readonly overwrittenCount: number;
+  readonly supplementedCount: number;
   readonly conflicts: readonly StoreSmartMergeConflict[];
+}
+
+function nonEmptyTrimmed(value: string | undefined): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function incomingActionForLocale(
+  incomingKeymap: Keymap,
+  inc: Binding,
+  loc: ResolvedLocale,
+): string | undefined {
+  const explicit = nonEmptyTrimmed(inc.i18n?.[loc]?.action);
+  if (explicit) return explicit;
+  const incBase = resolveBaseFieldLocale(incomingKeymap, inc);
+  if (incBase === loc) return nonEmptyTrimmed(inc.action);
+  if (!inc.i18n && incBase === null) return nonEmptyTrimmed(inc.action);
+  return undefined;
+}
+
+function incomingNoteForLocale(
+  incomingKeymap: Keymap,
+  inc: Binding,
+  loc: ResolvedLocale,
+): string | undefined {
+  const entry = inc.i18n?.[loc];
+  if (entry && typeof entry.note === "string") {
+    return nonEmptyTrimmed(entry.note);
+  }
+  const incBase = resolveBaseFieldLocale(incomingKeymap, inc);
+  if (incBase === loc || (!inc.i18n && incBase === null)) {
+    return nonEmptyTrimmed(inc.note);
+  }
+  return undefined;
+}
+
+function mergeBindingWithStoreNonDestructive(
+  localKeymap: Keymap,
+  existing: Binding,
+  incomingKeymap: Keymap,
+  inc: Binding,
+): {
+  readonly binding: Binding;
+  readonly hasConflict: boolean;
+  readonly supplemented: boolean;
+} {
+  const localBase = resolveBaseFieldLocale(localKeymap, existing);
+  const rawBaseAction = nonEmptyTrimmed(existing.action);
+
+  const incActions: Record<ResolvedLocale, string | undefined> = {
+    zh: incomingActionForLocale(incomingKeymap, inc, "zh"),
+    en: incomingActionForLocale(incomingKeymap, inc, "en"),
+  };
+
+  // 若本地是无 defaultLocale 且无匹配 i18n 的旧单语绑定，仅当基础 action 严格等于商店某一语种 action 时，才能确认它对应同一操作
+  let inferredLocalBase: ResolvedLocale | null = localBase;
+  let ambiguousSameBase = false;
+  if (inferredLocalBase === null && rawBaseAction) {
+    const matchesZh = Boolean(incActions.zh && rawBaseAction === incActions.zh);
+    const matchesEn = Boolean(incActions.en && rawBaseAction === incActions.en);
+    if (matchesZh && !matchesEn) {
+      inferredLocalBase = "zh";
+    } else if (matchesEn && !matchesZh) {
+      inferredLocalBase = "en";
+    } else if (matchesZh && matchesEn) {
+      ambiguousSameBase = true;
+    }
+  }
+
+  const localActions: Record<ResolvedLocale, string | undefined> = {
+    zh:
+      nonEmptyTrimmed(existing.i18n?.zh?.action) ??
+      (inferredLocalBase === "zh" ? rawBaseAction : undefined),
+    en:
+      nonEmptyTrimmed(existing.i18n?.en?.action) ??
+      (inferredLocalBase === "en" ? rawBaseAction : undefined),
+  };
+
+  const actionMatches: Record<ResolvedLocale, boolean> = {
+    zh: Boolean(
+      localActions.zh && incActions.zh && localActions.zh === incActions.zh,
+    ),
+    en: Boolean(
+      localActions.en && incActions.en && localActions.en === incActions.en,
+    ),
+  };
+
+  const actionConflicts: Record<ResolvedLocale, boolean> = {
+    zh: Boolean(
+      localActions.zh && incActions.zh && localActions.zh !== incActions.zh,
+    ),
+    en: Boolean(
+      localActions.en && incActions.en && localActions.en !== incActions.en,
+    ),
+  };
+
+  // 若本地基础 action 非空，既无明确归属语种，也不匹配商店任何一门语言 -> 确认为自定义冲突动作
+  const unknownBaseActionConflict =
+    !localActions.zh &&
+    !localActions.en &&
+    Boolean(rawBaseAction) &&
+    !ambiguousSameBase;
+
+  const anyActionConflict =
+    actionConflicts.zh || actionConflicts.en || unknownBaseActionConflict;
+  const sameOperationConfirmed =
+    !anyActionConflict &&
+    (actionMatches.zh || actionMatches.en || ambiguousSameBase);
+
+  let hasConflict = anyActionConflict;
+  let supplemented = false;
+
+  const nextI18nDraft: BindingI18n = {};
+  if (existing.i18n?.zh) nextI18nDraft.zh = { ...existing.i18n.zh };
+  if (existing.i18n?.en) nextI18nDraft.en = { ...existing.i18n.en };
+
+  for (const loc of SUPPORTED_LOCALES) {
+    const incEntry = inc.i18n?.[loc];
+    const incAction = incActions[loc];
+    const incShort = nonEmptyTrimmed(incEntry?.short);
+    const incNote = incomingNoteForLocale(incomingKeymap, inc, loc);
+
+    const localHasAction = Boolean(localActions[loc]);
+    const localActionMatched = actionMatches[loc] || ambiguousSameBase;
+
+    // 1. 同一语言 action 冲突：绝不补该语言的 action / short / note，不改变用户当前看到的文字
+    if (actionConflicts[loc]) {
+      continue;
+    }
+
+    // 2. 该语言在本地缺失 action：仅当已确认是同一个操作时，才能补齐另一语言的 action/short/note
+    if (!localHasAction) {
+      if (!sameOperationConfirmed) {
+        continue;
+      }
+      const nextEntry: BindingLocaleText = { ...(nextI18nDraft[loc] ?? {}) };
+      if (incAction && !nonEmptyTrimmed(nextEntry.action)) {
+        nextEntry.action = inc.i18n?.[loc]?.action ?? incAction;
+        supplemented = true;
+      }
+      if (incShort && !nonEmptyTrimmed(nextEntry.short)) {
+        nextEntry.short = inc.i18n?.[loc]?.short ?? incShort;
+        supplemented = true;
+      }
+      const localVisibleNote = resolveBindingNote(existing, loc, localKeymap).trim();
+      if (
+        nextEntry.note === undefined &&
+        localVisibleNote.length === 0 &&
+        incNote
+      ) {
+        nextEntry.note = inc.i18n?.[loc]?.note ?? incNote;
+        supplemented = true;
+      }
+      if (
+        nextEntry.action !== undefined ||
+        nextEntry.short !== undefined ||
+        nextEntry.note !== undefined
+      ) {
+        nextI18nDraft[loc] = nextEntry;
+      }
+      continue;
+    }
+
+    // 3. 本地已有该语言 action 且与商店一致：只补缺失的 short（及无冲突时的空 note）
+    if (localActionMatched) {
+      const nextEntry: BindingLocaleText = { ...(nextI18nDraft[loc] ?? {}) };
+      const localShort = nonEmptyTrimmed(nextEntry.short);
+      if (incShort) {
+        if (!localShort) {
+          nextEntry.short = inc.i18n?.[loc]?.short ?? incShort;
+          supplemented = true;
+        } else if (localShort !== incShort) {
+          hasConflict = true;
+        }
+      }
+
+      const localExplicitNote = nextEntry.note;
+      const localVisibleNote = resolveBindingNote(existing, loc, localKeymap).trim();
+      if (incNote) {
+        if (localExplicitNote === undefined && localVisibleNote.length === 0) {
+          nextEntry.note = inc.i18n?.[loc]?.note ?? incNote;
+          supplemented = true;
+        } else if (
+          localVisibleNote.length > 0 &&
+          localVisibleNote !== incNote
+        ) {
+          hasConflict = true;
+        }
+      }
+
+      if (
+        nextEntry.action !== undefined ||
+        nextEntry.short !== undefined ||
+        nextEntry.note !== undefined
+      ) {
+        nextI18nDraft[loc] = nextEntry;
+      }
+    }
+  }
+
+  const cleanedI18n = cleanBindingI18n(nextI18nDraft);
+  const nextBinding: Binding = {
+    mods: existing.mods,
+    code: existing.code,
+    action: existing.action,
+    note: existing.note,
+    category: existing.category,
+    ...(cleanedI18n ? { i18n: cleanedI18n } : {}),
+  };
+
+  return {
+    binding: nextBinding,
+    hasConflict,
+    supplemented,
+  };
 }
 
 /**
  * 商店智能合并（面向本地已有同名软件的场景）：
- * - 默认（overwriteConflicts = false）：100% 保留用户本地已有绑定，绝不覆盖用户自定义修改，仅补充缺失键位；
- * - 记录同键但内容不同的冲突清单供 UI 在导入前逐条展示；
- * - 仅当用户显式开启 overwriteConflicts = true 时，才用商店条目覆盖冲突绑定；
- * - 产出 100% 纯净的本地 Keymap。
+ * - 默认（overwriteConflicts = false）：
+ *   1. 100% 保留用户本地已有绑定与显示文本，绝不覆盖用户自定义修改；
+ *   2. 仅补充本地缺失的按键；
+ *   3. 对本地已有按键：按同一语言比对，仅当确认对应同一操作时才补齐缺失语言/缺失字段；
+ *      本地 action 与商店同语言不一致时绝不补该语言的 action/short/note，也不补另一语言；
+ * - 记录冲突清单供 UI 在导入前逐条展示；
+ * - 仅当用户显式开启 overwriteConflicts = true 时，才用商店条目覆盖冲突绑定。
  */
 export function mergeStoreKeymap(
   local: Keymap,
@@ -273,22 +570,46 @@ export function mergeStoreKeymap(
   let addedCount = 0;
   let skippedCount = 0;
   let overwrittenCount = 0;
+  let supplementedCount = 0;
 
   for (const [id, incBinding] of incomingMap.entries()) {
     const existing = localMap.get(id);
     if (!existing) {
       mergedMap.set(id, incBinding);
       addedCount += 1;
-    } else if (bindingsEqual(existing, incBinding)) {
+      continue;
+    }
+
+    if (bindingsEqual(existing, incBinding)) {
       skippedCount += 1;
-    } else {
+      continue;
+    }
+
+    const analysis = mergeBindingWithStoreNonDestructive(
+      local,
+      existing,
+      incoming,
+      incBinding,
+    );
+
+    if (analysis.hasConflict) {
       conflicts.push({ id, local: existing, incoming: incBinding });
       if (overwriteConflicts) {
         mergedMap.set(id, incBinding);
         overwrittenCount += 1;
       } else {
+        mergedMap.set(id, analysis.binding);
+        if (analysis.supplemented) {
+          supplementedCount += 1;
+        }
         skippedCount += 1;
       }
+    } else {
+      mergedMap.set(id, analysis.binding);
+      if (analysis.supplemented) {
+        supplementedCount += 1;
+      }
+      skippedCount += 1;
     }
   }
 
@@ -311,10 +632,30 @@ export function mergeStoreKeymap(
     ...(local.categoryColors ?? {}),
   };
 
+  // categoryLabels：保留本地已有分类译名，仅补齐缺失分类或缺失语种
+  const mergedLabels: CategoryLabelsMap = {};
+  const allLabelCats = new Set<string>([
+    ...Object.keys(incoming.categoryLabels ?? {}),
+    ...Object.keys(local.categoryLabels ?? {}),
+  ]);
+  for (const cat of allLabelCats) {
+    const entry: Partial<Record<ResolvedLocale, string>> = {};
+    for (const loc of SUPPORTED_LOCALES) {
+      const val =
+        local.categoryLabels?.[cat]?.[loc] ??
+        incoming.categoryLabels?.[cat]?.[loc];
+      if (val) entry[loc] = val;
+    }
+    if (entry.zh || entry.en) {
+      mergedLabels[cat] = entry;
+    }
+  }
+
   const merged: Keymap = {
     version: 1,
     app: local.app,
     layout: local.layout,
+    ...(local.defaultLocale ? { defaultLocale: local.defaultLocale } : {}),
     bindings: mergedBindings,
   };
   if (mergedModSet.size > 0) {
@@ -323,12 +664,16 @@ export function mergeStoreKeymap(
   if (Object.keys(mergedColors).length > 0) {
     merged.categoryColors = mergedColors;
   }
+  if (Object.keys(mergedLabels).length > 0) {
+    merged.categoryLabels = mergedLabels;
+  }
 
   return {
     merged,
     addedCount,
     skippedCount,
     overwrittenCount,
+    supplementedCount,
     conflicts,
   };
 }

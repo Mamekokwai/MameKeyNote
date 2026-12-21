@@ -1,3 +1,9 @@
+import {
+  collectBindingSearchTexts,
+  resolveBindingFullAction,
+  resolveBindingNote,
+  resolveCategoryLabel,
+} from "./bindingText.js";
 import { formatLayerLabel, getLayerKey } from "./modifiers.js";
 import { getLayout } from "./layouts/index.js";
 import type { ResolvedLocale } from "./i18n.js";
@@ -422,12 +428,22 @@ export async function searchGlobalBindings(
       const layerKey = getLayerKey(mods);
       const layerLabel = formatLayerLabel(mods, locale);
       const keyLabel = resolveKeyLabel(keymap.layout, binding.code, layoutsById);
-      const fields: readonly [keyof typeof FIELD_WEIGHTS, string][] = [
-        ["action", binding.action],
-        ["category", binding.category],
+      const searchTexts = collectBindingSearchTexts(
+        binding,
+        keymap.categoryLabels,
+      );
+      const fields: Array<[keyof typeof FIELD_WEIGHTS, string]> = [
+        ...searchTexts.actions.map(
+          (val): [keyof typeof FIELD_WEIGHTS, string] => ["action", val],
+        ),
+        ...searchTexts.categories.map(
+          (val): [keyof typeof FIELD_WEIGHTS, string] => ["category", val],
+        ),
         ["keyLabel", keyLabel],
         ["code", binding.code],
-        ["note", binding.note],
+        ...searchTexts.notes.map(
+          (val): [keyof typeof FIELD_WEIGHTS, string] => ["note", val],
+        ),
         ["appName", entry.appName],
         ["layerLabel", layerLabel],
       ];
@@ -449,9 +465,13 @@ export async function searchGlobalBindings(
         layerLabel,
         code: binding.code,
         keyLabel,
-        action: binding.action,
-        category: binding.category,
-        note: binding.note,
+        action: resolveBindingFullAction(binding, locale),
+        category: resolveCategoryLabel(
+          binding.category,
+          locale,
+          keymap.categoryLabels,
+        ),
+        note: resolveBindingNote(binding, locale, keymap),
         score,
       });
     }
