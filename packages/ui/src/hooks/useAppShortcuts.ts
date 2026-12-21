@@ -18,6 +18,12 @@ export interface UseAppShortcutsOptions {
   onStartCreateApp: () => void;
   onClearLayer: () => void;
   onToggleMod: (mod: Modifier) => void;
+  /** 互斥切层回调：提供时 Alt+1..4 改为「仅激活该层」而非「切换显示/隐藏」。 */
+  onSelectSingleMod?: (mod: Modifier) => void;
+  /** 撤销上一步修改（非输入框焦点时由 `app.undo` / Ctrl+Z 触发）。 */
+  onUndo?: () => void;
+  /** 重做上一步修改（非输入框焦点时由 `app.redo` / Ctrl+Y 或 Ctrl+Shift+Z 触发）。 */
+  onRedo?: () => void;
   onDeleteBinding: () => void;
 }
 
@@ -34,9 +40,20 @@ export function useAppShortcuts({
   onStartCreateApp,
   onClearLayer,
   onToggleMod,
+  onSelectSingleMod,
+  onUndo,
+  onRedo,
   onDeleteBinding,
 }: UseAppShortcutsOptions): void {
   useEffect(() => {
+    const selectMod = (mod: Modifier) => {
+      if (onSelectSingleMod) {
+        onSelectSingleMod(mod);
+      } else {
+        onToggleMod(mod);
+      }
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isEditable = Boolean(
@@ -84,6 +101,20 @@ export function useAppShortcuts({
 
       if (isEditable) return;
 
+      if (matchesShortcut(e, shortcuts["app.undo"])) {
+        e.preventDefault();
+        onUndo?.();
+        return;
+      }
+      if (
+        matchesShortcut(e, shortcuts["app.redo"]) ||
+        matchesShortcut(e, "Ctrl+Shift+Z")
+      ) {
+        e.preventDefault();
+        onRedo?.();
+        return;
+      }
+
       if (matchesShortcut(e, shortcuts["app.newSoftware"])) {
         e.preventDefault();
         onOpenWorkbench();
@@ -93,16 +124,16 @@ export function useAppShortcuts({
         onClearLayer();
       } else if (matchesShortcut(e, shortcuts["app.toggleCtrl"])) {
         e.preventDefault();
-        onToggleMod("Ctrl");
+        selectMod("Ctrl");
       } else if (matchesShortcut(e, shortcuts["app.toggleShift"])) {
         e.preventDefault();
-        onToggleMod("Shift");
+        selectMod("Shift");
       } else if (matchesShortcut(e, shortcuts["app.toggleAlt"])) {
         e.preventDefault();
-        onToggleMod("Alt");
+        selectMod("Alt");
       } else if (matchesShortcut(e, shortcuts["app.toggleMeta"])) {
         e.preventDefault();
-        onToggleMod("Meta");
+        selectMod("Meta");
       } else if (matchesShortcut(e, shortcuts["app.deleteBinding"])) {
         e.preventDefault();
         onDeleteBinding();
@@ -119,10 +150,13 @@ export function useAppShortcuts({
     onOpenGlobalSearch,
     onOpenSettings,
     onOpenWorkbench,
+    onRedo,
     onSaveNow,
+    onSelectSingleMod,
     onStartCreateApp,
     onToggleMod,
     onToggleTheme,
+    onUndo,
     searchInputRef,
     shortcuts,
   ]);

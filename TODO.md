@@ -12,8 +12,8 @@
 
 ## T2. 底层缺陷修复：Rust 字体切片扫描与持久化竞态/快捷键一致性（`apps/desktop` & `packages/ui`）
 
-- [ ] **T2.1** 优化 Rust `list_system_fonts()`：改用 `File::seek` 仅读取 SFNT 表头与 `name` 表切片（消除整文件读入内存），同时提取 `nameID 16` 与 `nameID 1` 子字族名，接入 `spawn_blocking` 与内存缓存并补齐 Rust 单测
-- [ ] **T2.2** 修复 `useKeymapPersistence` 快速切换软件时的异步加载竞态（`loadSeqRef`）与双语错误提示；统一 `useAppShortcuts` 中 `Alt+1..4` 为互斥单层切换，并绑定 `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` 撤销重做快捷键
+- [x] **T2.1** 优化 Rust `list_system_fonts()`：改用 `File::seek` 仅读取 SFNT 表头与 `name` 表切片（消除整文件读入内存），同时提取 `nameID 16` 与 `nameID 1` 子字族名，接入 `spawn_blocking` 与内存缓存并补齐 Rust 单测
+- [x] **T2.2** 修复 `useKeymapPersistence` 快速切换软件时的异步加载竞态（`loadSeqRef`）与双语错误提示；统一 `useAppShortcuts` 中 `Alt+1..4` 为互斥单层切换，并绑定 `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` 撤销重做快捷键
 
 ## T3. Argus 主题色板、全局软件字体与界面缩放体系（`packages/ui`）
 

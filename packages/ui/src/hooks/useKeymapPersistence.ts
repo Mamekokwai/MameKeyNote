@@ -25,6 +25,8 @@ export interface UseKeymapPersistenceOptions {
   onRegisterAutoMerged?: (
     handler: (fileName: string, merged: Keymap) => void,
   ) => (() => void) | void;
+  /** 错误文案语言；默认 `"zh"`，保持中文措辞以兼容既有单测断言。 */
+  locale?: "zh" | "en";
 }
 
 export function useKeymapPersistence({
@@ -35,6 +37,7 @@ export function useKeymapPersistence({
   onNotice,
   onRegisterBeforeClose,
   onRegisterAutoMerged,
+  locale = "zh",
 }: UseKeymapPersistenceOptions) {
   const [apps, setApps] = useState<string[]>([]);
   const [currentAppFile, setCurrentAppFile] = useState<string | null>(null);
@@ -50,6 +53,15 @@ export function useKeymapPersistence({
   const debounceTimerRef = useRef<number | null>(null);
   const inFlightSaveRef = useRef<Promise<boolean> | null>(null);
   const isCorruptedRef = useRef(false);
+  // 快速连续切换软件时递增的加载序号：每次 loadAppFile 进入时 ++，
+  // await storage.load 返回/抛错后若 seq !== loadSeqRef.current 则直接丢弃过期结果，
+  // 彻底消除后一次切换被前一次慢 load 覆盖的乱序竞态。
+  const loadSeqRef = useRef(0);
+
+  const t = useCallback(
+    (zh: string, en: string) => (locale === "en" ? en : zh),
+    [locale],
+  );
 
   const clearDebounceTimer = useCallback(() => {
     if (debounceTimerRef.current !== null) {
@@ -97,11 +109,11 @@ export function useKeymapPersistence({
 
         const detail = error instanceof Error ? error.message : String(error);
         setSaveStatus("error");
-        setSaveError(`保存失败：${detail}`);
+        setSaveError(t(`保存失败：${detail}`, `Save failed: ${detail}`));
         return false;
       }
     },
-    [globalSearchIndexRef, storage],
+    [globalSearchIndexRef, storage, t],
   );
 
   const flushPendingSave = useCallback(async (): Promise<boolean> => {
@@ -153,6 +165,7 @@ export function useKeymapPersistence({
     async (fileName: string) => {
       clearDebounceTimer();
       pendingSaveRef.current = null;
+      const seq = ++loadSeqRef.current;
       setCurrentAppFile(fileName);
       onResetSelection();
       setLoadError(null);
@@ -162,20 +175,31 @@ export function useKeymapPersistence({
 
       try {
         const loaded = await storage.load(fileName);
+        // 快速连续切换软件时，前一次慢 load 可能在后续切换之后才返回；
+        // 序号不匹配则直接丢弃过期结果，避免覆盖最新选择。
+        if (seq !== loadSeqRef.current) {
+          return;
+        }
         setKeymap(loaded);
         setSaveStatus("idle");
       } catch (error) {
+        if (seq !== loadSeqRef.current) {
+          return;
+        }
         const detail = error instanceof Error ? error.message : String(error);
         isCorruptedRef.current = true;
         globalSearchIndexRef.current?.markCorrupted(fileName);
         setKeymap(null);
         setLoadError(
-          `读取「${fileName}.json」失败，已进入只读保护模式且不会自动覆盖原文件：${detail}`,
+          t(
+            `读取「${fileName}.json」失败，已进入只读保护模式且不会自动覆盖原文件：${detail}`,
+            `Failed to load "${fileName}.json": entered read-only protection mode; the original file will not be auto-overwritten. (${detail})`,
+          ),
         );
         setSaveStatus("corrupted");
       }
     },
-    [clearDebounceTimer, globalSearchIndexRef, onResetSelection, storage],
+    [clearDebounceTimer, globalSearchIndexRef, onResetSelection, storage, t],
   );
 
   const refreshDirectoryAndApps = useCallback(async () => {
@@ -202,10 +226,12 @@ export function useKeymapPersistence({
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      setLoadError(`无法读取软件列表：${detail}`);
+      setLoadError(
+        t(`无法读取软件列表：${detail}`, `Failed to read software list: ${detail}`),
+      );
       setSaveStatus("error");
     }
-  }, [globalSearchIndexRef, loadAppFile, storage]);
+  }, [globalSearchIndexRef, loadAppFile, storage, t]);
 
   useEffect(() => {
     void refreshDirectoryAndApps();

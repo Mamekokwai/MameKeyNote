@@ -15,7 +15,9 @@ export type AppShortcutActionId =
   | "app.toggleMeta"
   | "app.openWorkbench"
   | "app.openSettings"
-  | "app.toggleTheme";
+  | "app.toggleTheme"
+  | "app.undo"
+  | "app.redo";
 
 export type ShortcutGroup = "导航与视图" | "修饰键层" | "编辑与文件";
 
@@ -67,6 +69,20 @@ export const APP_SHORTCUT_ACTIONS: readonly AppShortcutActionMeta[] = [
     labelEn: "Save current profile now",
     group: "编辑与文件",
     defaultCombo: "Ctrl+S",
+  },
+  {
+    id: "app.undo",
+    label: "撤销上一步修改",
+    labelEn: "Undo last change",
+    group: "编辑与文件",
+    defaultCombo: "Ctrl+Z",
+  },
+  {
+    id: "app.redo",
+    label: "重做上一步修改",
+    labelEn: "Redo last change",
+    group: "编辑与文件",
+    defaultCombo: "Ctrl+Y",
   },
   {
     id: "app.deleteBinding",

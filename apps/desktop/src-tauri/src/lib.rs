@@ -572,48 +572,68 @@ fn read_be_u32(data: &[u8], offset: usize) -> Option<u32> {
     Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
-fn extract_sfnt_family_names(
-    data: &[u8],
-    sfnt_offset: usize,
-    out: &mut std::collections::BTreeSet<String>,
-) {
-    let Some(num_tables) = read_be_u16(data, sfnt_offset + 4) else {
-        return;
+/// 单个 SFNT 表目录条目数上限，防止损坏文件触发超长循环。
+const SFNT_MAX_TABLES: usize = 256;
+/// `name` 表字节切片读取上限（512 KiB），避免损坏文件触发巨量读盘。
+const NAME_TABLE_MAX_BYTES: usize = 512 * 1024;
+
+/// 在完整文件字节切片中定位单个 SFNT 的 `name` 表切片。
+/// 返回 `(name_table_bytes, None)`；找不到时返回 `None`。
+/// 仅用于单元测试（构造内存 SFNT 字节流直接调用），生产路径走 `extract_sfnt_family_names_from_file` 流式读取。
+#[cfg(test)]
+fn find_sfnt_name_table_slice(data: &[u8], sfnt_offset: usize) -> Option<&[u8]> {
+    let Some(num_tables_raw) = read_be_u16(data, sfnt_offset + 4) else {
+        return None;
     };
+    let num_tables = usize::from(num_tables_raw).min(SFNT_MAX_TABLES);
     let table_dir_start = sfnt_offset + 12;
-    let mut name_table_offset = None;
-    for i in 0..usize::from(num_tables) {
+    let mut name_off = None;
+    let mut name_len = None;
+    for i in 0..num_tables {
         let rec = table_dir_start + i * 16;
-        let Some(tag) = data.get(rec..rec + 4) else {
-            break;
-        };
+        let tag = data.get(rec..rec + 4)?;
         if tag == b"name" {
-            name_table_offset = read_be_u32(data, rec + 8).map(|v| v as usize);
+            name_off = read_be_u32(data, rec + 8).map(|v| v as usize);
+            name_len = read_be_u32(data, rec + 12).map(|v| v as usize);
             break;
         }
     }
-    let Some(name_off) = name_table_offset else {
-        return;
-    };
-    let Some(count) = read_be_u16(data, name_off + 2) else {
-        return;
-    };
-    let Some(string_offset) = read_be_u16(data, name_off + 4) else {
-        return;
-    };
-    let storage_base = name_off + usize::from(string_offset);
+    let (off, len) = (name_off?, name_len?);
+    let safe_len = len.min(NAME_TABLE_MAX_BYTES);
+    data.get(off..off + safe_len)
+}
 
-    let mut preferred = Vec::new();
-    let mut basic = Vec::new();
+/// 解析 `name` 表字节切片，将 `nameID 16`（Preferred Family）与 `nameID 1`（Family Name）
+/// 中非空且不以 `.` 或 `@` 开头的有效名称**全部**加入 `out`（`BTreeSet` 自动去重排序）。
+fn extract_names_from_name_table(
+    name_table: &[u8],
+    out: &mut std::collections::BTreeSet<String>,
+) {
+    if name_table.len() < 6 {
+        return;
+    }
+    let Some(count) = read_be_u16(name_table, 2) else {
+        return;
+    };
+    let Some(string_offset) = read_be_u16(name_table, 4) else {
+        return;
+    };
+    let storage_base = usize::from(string_offset);
 
     for i in 0..usize::from(count) {
-        let rec = name_off + 6 + i * 12;
-        let (Some(platform_id), Some(encoding_id), Some(name_id), Some(length), Some(str_off)) = (
-            read_be_u16(data, rec),
-            read_be_u16(data, rec + 2),
-            read_be_u16(data, rec + 6),
-            read_be_u16(data, rec + 8),
-            read_be_u16(data, rec + 10),
+        let rec = 6 + i * 12;
+        let (
+            Some(platform_id),
+            Some(encoding_id),
+            Some(name_id),
+            Some(length),
+            Some(str_off),
+        ) = (
+            read_be_u16(name_table, rec),
+            read_be_u16(name_table, rec + 2),
+            read_be_u16(name_table, rec + 6),
+            read_be_u16(name_table, rec + 8),
+            read_be_u16(name_table, rec + 10),
         ) else {
             break;
         };
@@ -622,11 +642,11 @@ fn extract_sfnt_family_names(
         }
         let start = storage_base + usize::from(str_off);
         let end = start + usize::from(length);
-        let Some(raw) = data.get(start..end) else {
+        let Some(raw) = name_table.get(start..end) else {
             continue;
         };
 
-        // Platform 3 (Windows) or Platform 0 (Unicode) -> UTF-16BE (包含中文字体名与英文名)
+        // Platform 3 (Windows) 或 Platform 0 (Unicode) -> UTF-16BE（含中文字体名与英文名）
         let decoded = if platform_id == 3 || platform_id == 0 {
             if raw.len() % 2 != 0 {
                 continue;
@@ -649,54 +669,116 @@ fn extract_sfnt_family_names(
 
         if let Some(s) = decoded {
             let trimmed = s.trim();
-            if !trimmed.is_empty() && !trimmed.starts_with('.') {
-                if name_id == 16 {
-                    preferred.push(trimmed.to_string());
-                } else {
-                    basic.push(trimmed.to_string());
-                }
+            if !trimmed.is_empty()
+                && !trimmed.starts_with('.')
+                && !trimmed.starts_with('@')
+            {
+                out.insert(trimmed.to_string());
             }
-        }
-    }
-
-    if !preferred.is_empty() {
-        for n in preferred {
-            out.insert(n);
-        }
-    } else {
-        for n in basic {
-            out.insert(n);
         }
     }
 }
 
-fn extract_font_file_families(
-    path: &Path,
+/// 解析单个 SFNT 的家族名（基于完整文件字节切片，供单测构造内存 SFNT 字节流直接调用）。
+/// 生产路径使用 `extract_sfnt_family_names_from_file` 流式按需读取，避免整文件入内存。
+#[cfg(test)]
+fn extract_sfnt_family_names(
+    data: &[u8],
+    sfnt_offset: usize,
     out: &mut std::collections::BTreeSet<String>,
 ) {
-    let Ok(data) = fs::read(path) else {
+    let Some(name_table) = find_sfnt_name_table_slice(data, sfnt_offset) else {
         return;
     };
-    if data.len() < 12 {
+    extract_names_from_name_table(name_table, out);
+}
+
+/// 从已打开的文件中按需 `seek`+`read` 切片：彻底避免将整个几十 MB 的 `.ttf`/`.ttc` 读入内存。
+fn read_file_slice(file: &mut fs::File, offset: u64, len: usize) -> Option<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    file.seek(SeekFrom::Start(offset)).ok()?;
+    let mut buf = vec![0u8; len];
+    file.read_exact(&mut buf).ok()?;
+    Some(buf)
+}
+
+/// 流式解析单个 SFNT：仅读取 12 字节头 + 表目录（上限 256 表）+ `name` 表切片（上限 512 KiB）。
+fn extract_sfnt_family_names_from_file(
+    file: &mut fs::File,
+    sfnt_offset: u64,
+    out: &mut std::collections::BTreeSet<String>,
+) {
+    let Some(header) = read_file_slice(file, sfnt_offset, 12) else {
+        return;
+    };
+    let Some(num_tables_raw) = read_be_u16(&header, 4) else {
+        return;
+    };
+    let num_tables = usize::from(num_tables_raw).min(SFNT_MAX_TABLES);
+    let table_dir_size = num_tables * 16;
+    let Some(table_dir) = read_file_slice(file, sfnt_offset + 12, table_dir_size) else {
+        return;
+    };
+
+    let mut name_off = None;
+    let mut name_len = None;
+    for i in 0..num_tables {
+        let rec = i * 16;
+        let Some(tag) = table_dir.get(rec..rec + 4) else {
+            break;
+        };
+        if tag == b"name" {
+            name_off = read_be_u32(&table_dir, rec + 8).map(|v| v as u64);
+            name_len = read_be_u32(&table_dir, rec + 12).map(|v| v as usize);
+            break;
+        }
+    }
+    let (Some(off), Some(len)) = (name_off, name_len) else {
+        return;
+    };
+    let safe_len = len.min(NAME_TABLE_MAX_BYTES);
+    let Some(name_table) = read_file_slice(file, off, safe_len) else {
+        return;
+    };
+    extract_names_from_name_table(&name_table, out);
+}
+
+/// 流式提取字体文件家族名：先读 12 字节头判断 `ttcf` 或单 SFNT，
+/// 每个 SFNT 仅 `seek` 读取表目录与 `name` 表切片，绝不整文件读入内存。
+fn extract_font_file_families(path: &Path, out: &mut std::collections::BTreeSet<String>) {
+    let Ok(mut file) = fs::File::open(path) else {
+        return;
+    };
+    let Some(header) = read_file_slice(&mut file, 0, 12) else {
+        return;
+    };
+    if header.len() < 12 {
         return;
     }
-    if &data[0..4] == b"ttcf" {
-        let Some(num_fonts) = read_be_u32(&data, 8) else {
+    if &header[0..4] == b"ttcf" {
+        let Some(num_fonts) = read_be_u32(&header, 8) else {
             return;
         };
         let cap = (num_fonts as usize).min(64);
+        let Some(offsets_buf) = read_file_slice(&mut file, 12, cap * 4) else {
+            return;
+        };
         for i in 0..cap {
-            if let Some(off) = read_be_u32(&data, 12 + i * 4) {
-                extract_sfnt_family_names(&data, off as usize, out);
+            if let Some(off) = read_be_u32(&offsets_buf, i * 4) {
+                extract_sfnt_family_names_from_file(&mut file, off as u64, out);
             }
         }
     } else {
-        extract_sfnt_family_names(&data, 0, out);
+        extract_sfnt_family_names_from_file(&mut file, 0, out);
     }
 }
 
-#[tauri::command]
-fn list_system_fonts() -> Vec<String> {
+/// 进程级系统字体列表缓存：首次扫描后命中即返回克隆，`refresh=true` 强制重扫。
+static SYSTEM_FONTS_CACHE: std::sync::OnceLock<std::sync::Mutex<Option<Vec<String>>>> =
+    std::sync::OnceLock::new();
+
+/// 同步扫描系统字体目录并返回家族名列表（供 `spawn_blocking` 调用）。
+fn scan_system_fonts_sync() -> Vec<String> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     #[cfg(target_os = "windows")]
     {
@@ -752,6 +834,34 @@ fn list_system_fonts() -> Vec<String> {
         }
     }
     names.into_iter().collect()
+}
+
+/// 列出系统已安装字体家族名（兼容旧无参调用）。
+///
+/// - `refresh` 为 `Some(true)` 时强制重扫并刷新缓存；
+/// - `refresh` 为 `None` 或 `Some(false)` 且缓存命中时直接返回克隆列表；
+/// - 实际扫描在 `tauri::async_runtime::spawn_blocking` 中执行，避免阻塞 IPC 线程。
+#[tauri::command]
+async fn list_system_fonts(refresh: Option<bool>) -> Vec<String> {
+    let refresh = refresh.unwrap_or(false);
+    let cache = SYSTEM_FONTS_CACHE.get_or_init(|| std::sync::Mutex::new(None));
+
+    if !refresh {
+        if let Ok(guard) = cache.lock() {
+            if let Some(cached) = guard.as_ref() {
+                return cached.clone();
+            }
+        }
+    }
+
+    let names = tauri::async_runtime::spawn_blocking(scan_system_fonts_sync)
+        .await
+        .unwrap_or_default();
+
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some(names.clone());
+    }
+    names
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -873,5 +983,76 @@ mod tests {
         assert_eq!(third.file_name().unwrap(), "Blender (3).json");
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extract_sfnt_family_names_extracts_both_nameid_16_and_nameid_1() {
+        // 手工构造最小内存 SFNT 字节流：仅含一张 `name` 表，承载
+        //   nameID 16（Preferred Family）= "TestFamily"
+        //   nameID 1 （Family Name）     = "TestFamily Light"
+        // 均以 platformID=3 (Windows) / encodingID=1 的 UTF-16BE 编码，
+        // 验证解析函数在有 nameID 16 时仍会同时提取 nameID 1，不再丢弃子字族名。
+        fn u16_be(v: u16) -> [u8; 2] {
+            v.to_be_bytes()
+        }
+        fn u32_be(v: u32) -> [u8; 4] {
+            v.to_be_bytes()
+        }
+        fn utf16_be(s: &str) -> Vec<u8> {
+            s.encode_utf16().flat_map(|u| u.to_be_bytes()).collect()
+        }
+
+        let name_16 = utf16_be("TestFamily");
+        let name_1 = utf16_be("TestFamily Light");
+        let string_offset = (6 + 2 * 12) as u16;
+
+        let mut name_table: Vec<u8> = Vec::new();
+        name_table.extend_from_slice(&u16_be(0)); // format
+        name_table.extend_from_slice(&u16_be(2)); // count
+        name_table.extend_from_slice(&u16_be(string_offset)); // stringOffset
+        // 记录 0：nameID 16
+        name_table.extend_from_slice(&u16_be(3)); // platformID
+        name_table.extend_from_slice(&u16_be(1)); // encodingID
+        name_table.extend_from_slice(&u16_be(0)); // languageID
+        name_table.extend_from_slice(&u16_be(16)); // nameID
+        name_table.extend_from_slice(&u16_be(name_16.len() as u16));
+        name_table.extend_from_slice(&u16_be(0)); // offset
+        // 记录 1：nameID 1
+        name_table.extend_from_slice(&u16_be(3));
+        name_table.extend_from_slice(&u16_be(1));
+        name_table.extend_from_slice(&u16_be(0));
+        name_table.extend_from_slice(&u16_be(1)); // nameID = 1
+        name_table.extend_from_slice(&u16_be(name_1.len() as u16));
+        name_table.extend_from_slice(&u16_be(name_16.len() as u16)); // offset
+        // 字符串存储区
+        name_table.extend_from_slice(&name_16);
+        name_table.extend_from_slice(&name_1);
+
+        let name_table_offset: u32 = 12 + 16; // SFNT 头 + 单张表目录条目
+        let mut sfnt: Vec<u8> = Vec::new();
+        sfnt.extend_from_slice(&u32_be(0x00010000)); // sfnt version (TrueType)
+        sfnt.extend_from_slice(&u16_be(1)); // numTables
+        sfnt.extend_from_slice(&u16_be(16)); // searchRange
+        sfnt.extend_from_slice(&u16_be(0)); // entrySelector
+        sfnt.extend_from_slice(&u16_be(0)); // rangeShift
+        // 表目录：单条 `name` 条目
+        sfnt.extend_from_slice(b"name"); // tag
+        sfnt.extend_from_slice(&u32_be(0)); // checksum（解析器不校验）
+        sfnt.extend_from_slice(&u32_be(name_table_offset)); // offset
+        sfnt.extend_from_slice(&u32_be(name_table.len() as u32)); // length
+        // name 表字节
+        sfnt.extend_from_slice(&name_table);
+
+        let mut names = std::collections::BTreeSet::new();
+        extract_sfnt_family_names(&sfnt, 0, &mut names);
+
+        assert!(
+            names.contains("TestFamily"),
+            "expected nameID 16 family name, got: {names:?}"
+        );
+        assert!(
+            names.contains("TestFamily Light"),
+            "expected nameID 1 sub-family name, got: {names:?}"
+        );
     }
 }
