@@ -12,6 +12,7 @@ import {
   Info,
   Keyboard,
   Moon,
+  PanelLeft,
   Radio,
   Search,
   Settings,
@@ -22,9 +23,16 @@ import {
 import {
   addCustomModifier,
   applyBindingLocalePatch,
+  canRedoKeymap,
+  canUndoKeymap,
+  createKeymapHistory,
   GlobalSearchIndex,
+  pushKeymapHistory,
+  redoKeymapHistory,
+  undoKeymapHistory,
   type GlobalSearchAppResult,
   type GlobalSearchBindingResult,
+  type KeymapHistoryState,
   collectCustomModifiers,
   createEmptyKeymap,
   duplicateKeymap,
@@ -92,6 +100,7 @@ import {
   QuietTooltip,
 } from "../shared/index.js";
 import {
+  applyGlobalUiTypography,
   applyThemePreferences,
   loadThemePreferences,
   resolveThemeVariant,
@@ -279,6 +288,14 @@ export function AppShell({
     setSearchQuery("");
   }, []);
 
+  const [deviceSettings, setDeviceSettings] = useState<DeviceSettings>(() =>
+    loadDeviceSettings("desktop"),
+  );
+  const resolvedLocale = useMemo(
+    () => getResolvedLocale(deviceSettings.locale),
+    [deviceSettings.locale],
+  );
+
   const {
     apps,
     setApps,
@@ -314,10 +331,8 @@ export function AppShell({
     onNotice: setCopyNotice,
     onRegisterBeforeClose,
     onRegisterAutoMerged,
+    locale: resolvedLocale,
   });
-  const [deviceSettings, setDeviceSettings] = useState<DeviceSettings>(() =>
-    loadDeviceSettings("desktop"),
-  );
 
   const handleUpdateDeviceSettings = useCallback(
     (patch: Partial<DeviceSettings>) => {
@@ -334,6 +349,49 @@ export function AppShell({
     const next = resetDeviceSettings("desktop");
     setDeviceSettings(next);
   }, []);
+
+  // Argus 撤销/重做栈（50 步）：present 与 keymap 保持一致，切换软件或重新载入时重置。
+  const [historyState, setHistoryState] = useState<KeymapHistoryState>(() =>
+    createKeymapHistory(createEmptyKeymap("")),
+  );
+  const lastMutationKeymapRef = useRef<Keymap | null>(null);
+
+  useEffect(() => {
+    if (!keymap || keymap === lastMutationKeymapRef.current) return;
+    if (historyState.present === keymap) return;
+    setHistoryState(createKeymapHistory(keymap));
+  }, [keymap, historyState.present]);
+
+  const commitKeymapMutation = useCallback(
+    (nextKeymap: Keymap, coalesceKey?: string) => {
+      lastMutationKeymapRef.current = nextKeymap;
+      setHistoryState((prev) =>
+        pushKeymapHistory(prev, nextKeymap, { coalesceKey }),
+      );
+      setKeymap(nextKeymap);
+      if (currentAppFile) {
+        scheduleAutoSave(currentAppFile, nextKeymap);
+      }
+    },
+    [currentAppFile, scheduleAutoSave],
+  );
+
+  const handleUndo = useCallback(() => {
+    if (!keymap || !currentAppFile || !canUndoKeymap(historyState)) return;
+    const nextState = undoKeymapHistory(historyState);
+    setHistoryState(nextState);
+    setKeymap(nextState.present);
+    scheduleAutoSave(currentAppFile, nextState.present);
+  }, [currentAppFile, historyState, keymap, scheduleAutoSave]);
+
+  const handleRedo = useCallback(() => {
+    if (!keymap || !currentAppFile || !canRedoKeymap(historyState)) return;
+    const nextState = redoKeymapHistory(historyState);
+    setHistoryState(nextState);
+    setKeymap(nextState.present);
+    scheduleAutoSave(currentAppFile, nextState.present);
+  }, [currentAppFile, historyState, keymap, scheduleAutoSave]);
+
   const [kleImportOpen, setKleImportOpen] = useState(false);
   const [kleImportBusy, setKleImportBusy] = useState(false);
   const [customLayouts, setCustomLayouts] = useState<
@@ -371,6 +429,22 @@ export function AppShell({
     });
   }, [themePrefs]);
 
+  // 全局界面字体、基础字号与缩放实时生效（对齐 Argus 外观引擎）。
+  useEffect(() => {
+    applyGlobalUiTypography({
+      uiFontFamily: deviceSettings.uiFontFamily,
+      monoFontFamily: deviceSettings.monoFontFamily,
+      uiFontSize: deviceSettings.uiFontSize,
+      uiScale: deviceSettings.uiScale,
+    });
+  }, [
+    deviceSettings.uiFontFamily,
+    deviceSettings.monoFontFamily,
+    deviceSettings.uiFontSize,
+    deviceSettings.uiScale,
+    resolvedThemeVariant,
+  ]);
+
   const handleChangeVariant = useCallback((variant: ThemeVariantPreference) => {
     setThemePrefs((prev) => ({ ...prev, variant }));
   }, []);
@@ -392,11 +466,10 @@ export function AppShell({
       if (!keymap || !currentAppFile) return;
       const nextKeymap = addCustomModifier(keymap, code);
       if (nextKeymap === keymap) return;
-      setKeymap(nextKeymap);
       setActiveMods(normalizeModifiers([code]));
-      scheduleAutoSave(currentAppFile, nextKeymap);
+      commitKeymapMutation(nextKeymap);
     },
-    [currentAppFile, keymap, scheduleAutoSave],
+    [commitKeymapMutation, currentAppFile, keymap],
   );
 
   const handleRemoveCustomModifier = useCallback(
@@ -404,11 +477,10 @@ export function AppShell({
       if (!keymap || !currentAppFile) return;
       const nextKeymap = removeCustomModifier(keymap, code);
       if (nextKeymap === keymap) return;
-      setKeymap(nextKeymap);
       setActiveMods((prev) => prev.filter((m) => m !== code));
-      scheduleAutoSave(currentAppFile, nextKeymap);
+      commitKeymapMutation(nextKeymap);
     },
-    [currentAppFile, keymap, scheduleAutoSave],
+    [commitKeymapMutation, currentAppFile, keymap],
   );
 
   const handleChangeCategoryColor = useCallback(
@@ -416,10 +488,9 @@ export function AppShell({
       if (!keymap || !currentAppFile) return;
       const nextKeymap = setCategoryColor(keymap, category, hexColor);
       if (nextKeymap === keymap) return;
-      setKeymap(nextKeymap);
-      scheduleAutoSave(currentAppFile, nextKeymap);
+      commitKeymapMutation(nextKeymap);
     },
-    [currentAppFile, keymap, scheduleAutoSave],
+    [commitKeymapMutation, currentAppFile, keymap],
   );
 
   const handleDeleteBinding = useCallback(() => {
@@ -427,9 +498,9 @@ export function AppShell({
       return;
     }
     const nextKeymap = removeBinding(keymap, activeMods, selectedCode);
-    setKeymap(nextKeymap);
-    scheduleAutoSave(currentAppFile, nextKeymap);
-  }, [activeMods, currentAppFile, keymap, scheduleAutoSave, selectedCode]);
+    if (nextKeymap === keymap) return;
+    commitKeymapMutation(nextKeymap);
+  }, [activeMods, commitKeymapMutation, currentAppFile, isCorruptedRef, keymap, selectedCode]);
 
   const handleDeleteLayer = useCallback(
     (targetMods: Modifier[]) => {
@@ -451,11 +522,16 @@ export function AppShell({
         ...keymap,
         bindings: nextBindings,
       };
-      setKeymap(nextKeymap);
-      scheduleAutoSave(currentAppFile, nextKeymap);
+      commitKeymapMutation(nextKeymap);
     },
-    [activeMods, currentAppFile, keymap, scheduleAutoSave, setKeymap],
+    [activeMods, commitKeymapMutation, currentAppFile, isCorruptedRef, keymap],
   );
+
+  const handleSelectSingleMod = useCallback((mod: Modifier) => {
+    setActiveMods((prev) =>
+      prev.length === 1 && prev[0] === mod ? [] : [mod],
+    );
+  }, []);
 
   const handleToggleThemeVariant = useCallback(() => {
     setThemePrefs((prev) => ({
@@ -485,7 +561,10 @@ export function AppShell({
     onStartCreateApp: handleStartCreateApp,
     onClearLayer: handleClearActiveMods,
     onToggleMod: handleToggleMod,
+    onSelectSingleMod: handleSelectSingleMod,
     onDeleteBinding: handleDeleteBinding,
+    onUndo: handleUndo,
+    onRedo: handleRedo,
   });
 
   const handleSelectApp = useCallback(
@@ -870,6 +949,12 @@ export function AppShell({
         },
       );
       const nextKeymap = upsertBinding(workingKeymap, nextBinding);
+      lastMutationKeymapRef.current = nextKeymap;
+      setHistoryState((prev) =>
+        pushKeymapHistory(prev, nextKeymap, {
+          coalesceKey: `edit:${getLayerKey(mods)}:${code}`,
+        }),
+      );
       setKeymap(nextKeymap);
       scheduleAutoSave(fileName, nextKeymap);
     },
@@ -1015,10 +1100,9 @@ export function AppShell({
         ...keymap,
         layout: nextLayoutId,
       };
-      setKeymap(nextKeymap);
-      scheduleAutoSave(currentAppFile, nextKeymap);
+      commitKeymapMutation(nextKeymap);
     },
-    [currentAppFile, keymap, scheduleAutoSave],
+    [commitKeymapMutation, currentAppFile, isCorruptedRef, keymap],
   );
 
   const layerBindings = useMemo(
@@ -1044,10 +1128,6 @@ export function AppShell({
     [activeMods, keymap, selectedCode],
   );
 
-  const resolvedLocale = useMemo(
-    () => getResolvedLocale(deviceSettings.locale),
-    [deviceSettings.locale],
-  );
   const t = (zh: string, en: string) => pickText(resolvedLocale, zh, en);
   const layoutOptions = useMemo(
     () =>
@@ -1399,96 +1479,58 @@ export function AppShell({
     >
       {titleBar}
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Left Navigation Rail (84px, 60px on narrow windows) */}
+      {deviceSettings.navPosition === "top" ? (
         <nav
-          className="qp-nav-rail"
+          className="qp-top-nav"
           aria-label={t("主导航", "Main navigation")}
         >
-          <QuietTooltip
-            label={t("打开全局搜索", "Open global search")}
-            actionId="app.globalSearch"
-            placement="right"
-          >
-            <button
-              type="button"
-              aria-label={t("打开全局搜索", "Open global search")}
-              onClick={openGlobalSearch}
-              className="qp-nav-btn"
-            >
-              <Search size={18} aria-hidden="true" />
-              <span>{t("搜索", "Search")}</span>
-            </button>
-          </QuietTooltip>
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+            {(
+              [
+                ["workbench", t("工作台", "Workbench"), <Keyboard size={16} aria-hidden="true" />, "app.openWorkbench"],
+                ["store", t("商店", "Store"), <Store size={16} aria-hidden="true" />, undefined],
+                ["settings", t("设置", "Settings"), <Settings size={16} aria-hidden="true" />, "app.openSettings"],
+                ["about", t("关于", "About"), <Info size={16} aria-hidden="true" />, undefined],
+              ] as const
+            ).map(([tabId, tabLabel, tabIcon, actionId]) => (
+              <QuietTooltip
+                key={tabId}
+                label={tabLabel}
+                actionId={actionId}
+                placement="bottom"
+              >
+                <button
+                  type="button"
+                  aria-current={activeTab === tabId ? "page" : undefined}
+                  onClick={() => setActiveTab(tabId)}
+                  className={`qp-top-nav-btn ${
+                    activeTab === tabId ? "qp-top-nav-btn-active" : ""
+                  }`}
+                >
+                  {tabIcon}
+                  <span>{tabLabel}</span>
+                </button>
+              </QuietTooltip>
+            ))}
+          </div>
 
-          <QuietTooltip
-            label={t("键盘工作台", "Keyboard workbench")}
-            actionId="app.openWorkbench"
-            placement="right"
-          >
-            <button
-              type="button"
-              aria-current={activeTab === "workbench" ? "page" : undefined}
-              onClick={() => setActiveTab("workbench")}
-              className={`qp-nav-btn ${
-                activeTab === "workbench" ? "qp-nav-btn-active" : ""
-              }`}
+          <div className="flex shrink-0 items-center gap-1">
+            <QuietTooltip
+              label={t("打开全局搜索", "Open global search")}
+              actionId="app.globalSearch"
+              placement="bottom"
             >
-              <Keyboard size={18} aria-hidden="true" />
-              <span>{t("工作台", "Workbench")}</span>
-            </button>
-          </QuietTooltip>
+              <button
+                type="button"
+                aria-label={t("打开全局搜索", "Open global search")}
+                onClick={openGlobalSearch}
+                className="qp-top-nav-btn"
+              >
+                <Search size={15} aria-hidden="true" />
+                <span>{t("搜索", "Search")}</span>
+              </button>
+            </QuietTooltip>
 
-          <QuietTooltip
-            label={t("快捷键商店", "Shortcut Store")}
-            placement="right"
-          >
-            <button
-              type="button"
-              aria-current={activeTab === "store" ? "page" : undefined}
-              onClick={() => setActiveTab("store")}
-              className={`qp-nav-btn ${
-                activeTab === "store" ? "qp-nav-btn-active" : ""
-              }`}
-            >
-              <Store size={18} aria-hidden="true" />
-              <span>{t("商店", "Store")}</span>
-            </button>
-          </QuietTooltip>
-
-          <QuietTooltip
-            label={t("设置与主题", "Settings & Theme")}
-            actionId="app.openSettings"
-            placement="right"
-          >
-            <button
-              type="button"
-              aria-current={activeTab === "settings" ? "page" : undefined}
-              onClick={() => setActiveTab("settings")}
-              className={`qp-nav-btn ${
-                activeTab === "settings" ? "qp-nav-btn-active" : ""
-              }`}
-            >
-              <Settings size={18} aria-hidden="true" />
-              <span>{t("设置", "Settings")}</span>
-            </button>
-          </QuietTooltip>
-
-          <QuietTooltip label={t("关于与更新", "About & Updates")} placement="right">
-            <button
-              type="button"
-              aria-current={activeTab === "about" ? "page" : undefined}
-              onClick={() => setActiveTab("about")}
-              className={`qp-nav-btn ${
-                activeTab === "about" ? "qp-nav-btn-active" : ""
-              }`}
-            >
-              <Info size={18} aria-hidden="true" />
-              <span>{t("关于", "About")}</span>
-            </button>
-          </QuietTooltip>
-
-          <div className="mt-auto">
             <QuietTooltip
               label={
                 resolvedThemeVariant === "light"
@@ -1496,7 +1538,7 @@ export function AppShell({
                   : t("切换到浅色模式", "Switch to light mode")
               }
               actionId="app.toggleTheme"
-              placement="right"
+              placement="bottom"
             >
               <button
                 type="button"
@@ -1506,12 +1548,12 @@ export function AppShell({
                     resolvedThemeVariant === "light" ? "dark" : "light",
                   )
                 }
-                className="qp-nav-btn"
+                className="qp-top-nav-btn"
               >
                 {resolvedThemeVariant === "light" ? (
-                  <Moon size={16} aria-hidden="true" />
+                  <Moon size={15} aria-hidden="true" />
                 ) : (
-                  <Sun size={16} aria-hidden="true" />
+                  <Sun size={15} aria-hidden="true" />
                 )}
                 <span>
                   {resolvedThemeVariant === "light"
@@ -1522,11 +1564,167 @@ export function AppShell({
             </QuietTooltip>
           </div>
         </nav>
+      ) : null}
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {deviceSettings.navPosition !== "top" ? (
+          <nav
+            className="qp-nav-rail"
+            data-expanded={deviceSettings.navExpanded ? "true" : "false"}
+            aria-label={t("主导航", "Main navigation")}
+          >
+            <div className="flex w-full items-center justify-between px-1 pb-1">
+              <QuietTooltip
+                label={
+                  deviceSettings.navExpanded
+                    ? t("收起侧边导航栏", "Collapse navigation rail")
+                    : t("展开侧边导航栏", "Expand navigation rail")
+                }
+                placement="right"
+              >
+                <button
+                  type="button"
+                  aria-label={
+                    deviceSettings.navExpanded
+                      ? t("收起侧边导航栏", "Collapse navigation rail")
+                      : t("展开侧边导航栏", "Expand navigation rail")
+                  }
+                  aria-expanded={deviceSettings.navExpanded}
+                  onClick={() =>
+                    handleUpdateDeviceSettings({
+                      navExpanded: !deviceSettings.navExpanded,
+                    })
+                  }
+                  className="qp-nav-toggle-btn"
+                >
+                  <PanelLeft size={16} aria-hidden="true" />
+                </button>
+              </QuietTooltip>
+            </div>
+
+            <QuietTooltip
+              label={t("打开全局搜索", "Open global search")}
+              actionId="app.globalSearch"
+              placement="right"
+            >
+              <button
+                type="button"
+                aria-label={t("打开全局搜索", "Open global search")}
+                onClick={openGlobalSearch}
+                className="qp-nav-btn"
+              >
+                <Search size={17} aria-hidden="true" />
+                <span>{t("搜索", "Search")}</span>
+              </button>
+            </QuietTooltip>
+
+            <QuietTooltip
+              label={t("键盘工作台", "Keyboard workbench")}
+              actionId="app.openWorkbench"
+              placement="right"
+            >
+              <button
+                type="button"
+                aria-current={activeTab === "workbench" ? "page" : undefined}
+                onClick={() => setActiveTab("workbench")}
+                className={`qp-nav-btn ${
+                  activeTab === "workbench" ? "qp-nav-btn-active" : ""
+                }`}
+              >
+                <Keyboard size={17} aria-hidden="true" />
+                <span>{t("工作台", "Workbench")}</span>
+              </button>
+            </QuietTooltip>
+
+            <QuietTooltip
+              label={t("快捷键商店", "Shortcut Store")}
+              placement="right"
+            >
+              <button
+                type="button"
+                aria-current={activeTab === "store" ? "page" : undefined}
+                onClick={() => setActiveTab("store")}
+                className={`qp-nav-btn ${
+                  activeTab === "store" ? "qp-nav-btn-active" : ""
+                }`}
+              >
+                <Store size={17} aria-hidden="true" />
+                <span>{t("商店", "Store")}</span>
+              </button>
+            </QuietTooltip>
+
+            <QuietTooltip
+              label={t("设置与主题", "Settings & Theme")}
+              actionId="app.openSettings"
+              placement="right"
+            >
+              <button
+                type="button"
+                aria-current={activeTab === "settings" ? "page" : undefined}
+                onClick={() => setActiveTab("settings")}
+                className={`qp-nav-btn ${
+                  activeTab === "settings" ? "qp-nav-btn-active" : ""
+                }`}
+              >
+                <Settings size={17} aria-hidden="true" />
+                <span>{t("设置", "Settings")}</span>
+              </button>
+            </QuietTooltip>
+
+            <QuietTooltip label={t("关于与更新", "About & Updates")} placement="right">
+              <button
+                type="button"
+                aria-current={activeTab === "about" ? "page" : undefined}
+                onClick={() => setActiveTab("about")}
+                className={`qp-nav-btn ${
+                  activeTab === "about" ? "qp-nav-btn-active" : ""
+                }`}
+              >
+                <Info size={17} aria-hidden="true" />
+                <span>{t("关于", "About")}</span>
+              </button>
+            </QuietTooltip>
+
+            <div className="mt-auto w-full">
+              <QuietTooltip
+                label={
+                  resolvedThemeVariant === "light"
+                    ? t("切换到深色模式", "Switch to dark mode")
+                    : t("切换到浅色模式", "Switch to light mode")
+                }
+                actionId="app.toggleTheme"
+                placement="right"
+              >
+                <button
+                  type="button"
+                  aria-label={t("切换浅色或深色外观", "Toggle light or dark appearance")}
+                  onClick={() =>
+                    handleChangeVariant(
+                      resolvedThemeVariant === "light" ? "dark" : "light",
+                    )
+                  }
+                  className="qp-nav-btn"
+                >
+                  {resolvedThemeVariant === "light" ? (
+                    <Moon size={16} aria-hidden="true" />
+                  ) : (
+                    <Sun size={16} aria-hidden="true" />
+                  )}
+                  <span>
+                    {resolvedThemeVariant === "light"
+                      ? t("深色", "Dark")
+                      : t("浅色", "Light")}
+                  </span>
+                </button>
+              </QuietTooltip>
+            </div>
+          </nav>
+        ) : null}
 
         {activeTab === "workbench" ? (
           <>
             {/* Center Adaptive Workbench Column */}
-            <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-4">
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-3.5">
               <TopBar
                 apps={apps}
                 currentAppFile={currentAppFile}
@@ -1539,6 +1737,10 @@ export function AppShell({
                 canDuplicateApp={true}
                 canDeleteApp={typeof storage.remove === "function"}
                 canCopyCodeBlock={Boolean(keymap)}
+                canUndo={Boolean(keymap) && canUndoKeymap(historyState)}
+                canRedo={Boolean(keymap) && canRedoKeymap(historyState)}
+                onUndo={handleUndo}
+                onRedo={handleRedo}
                 onToggleCreating={setIsCreatingApp}
                 onSelectApp={(name) => void handleSelectApp(name)}
                 onCreateApp={handleCreateApp}
@@ -1755,6 +1957,8 @@ export function AppShell({
                     keyGap={deviceSettings.keyGap}
                     keyLabelFont={deviceSettings.keyLabelFont}
                     keyActionFont={deviceSettings.keyActionFont}
+                    keyboardScale={deviceSettings.keyboardScale}
+                    keycapGrid={deviceSettings.keycapGrid}
                     hideBindingActions={practice.active}
                     radarHighlightCode={radarActive ? radarHighlightCode : null}
                     wrongHighlightCode={
@@ -1893,8 +2097,7 @@ export function AppShell({
                   ...keymap,
                   layout: importedLayout.id,
                 };
-                setKeymap(nextKeymap);
-                scheduleAutoSave(currentAppFile, nextKeymap);
+                commitKeymapMutation(nextKeymap);
               }
               setKleImportOpen(false);
               setCopyNotice({

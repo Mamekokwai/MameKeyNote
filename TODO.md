@@ -27,7 +27,7 @@
 
 ## T5. Argus 风格壳层排版、可伸缩导航与设置卡片重构（`packages/ui` / `apps/desktop` / `apps/obsidian`）
 
-- [ ] **T5.1** 升级桌面 `TitleBar`、`AppShell` 与 `TopBar`：48px 标题栏（品牌 + 居中按比例宽度 `Ctrl+K` 搜索触发框 + 撤销/重做按钮 + `46×32px` 窗口控制键）与单行页面栏分离；支持侧边可折叠导航（`176px` 展开 ↔ `52px` 图标轨 + `3×16px` 强调色竖条指示器）与顶部标签导航切换
+- [x] **T5.1** 升级桌面 `TitleBar`、`AppShell` 与 `TopBar`：48px 标题栏（品牌 + 居中按比例宽度 `Ctrl+K` 搜索触发框 + 撤销/重做按钮 + `46×32px` 窗口控制键）与单行页面栏分离；支持侧边可折叠导航（`176px` 展开 ↔ `52px` 图标轨 + `3×16px` 强调色竖条指示器）与顶部标签导航切换
 - [ ] **T5.2** 升级 `SettingsView` 为 Argus 式「左侧章节导览 + 右侧图标设置卡片」布局：接入全局软件字体/字号/缩放卡片、导航位置切换、`KeycapGridDesigner` 面板，移除冗余「简化描述」开关，并同步更新 `apps/obsidian/src/settingsTab.ts` 与 `codeblockRenderer.tsx`
 
 ## T6. 异构 Critic 终审、全量门禁与本地实装收口

@@ -6,8 +6,10 @@ import {
   Image as ImageIcon,
   Pencil,
   Plus,
+  Redo2,
   Search,
   Trash2,
+  Undo2,
   X,
 } from "lucide-react";
 import { formatShortcut, type SearchMatch } from "@mamekeynote/core";
@@ -44,6 +46,10 @@ export interface TopBarProps {
   canDuplicateApp?: boolean;
   canDeleteApp?: boolean;
   canCopyCodeBlock?: boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onToggleCreating: (next: boolean) => void;
   onSelectApp: (fileName: string) => void;
   onCreateApp: (rawName: string) => Promise<string | null>;
@@ -72,6 +78,10 @@ export function TopBar({
   canDuplicateApp = false,
   canDeleteApp = false,
   canCopyCodeBlock = false,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
   onToggleCreating,
   onSelectApp,
   onCreateApp,
@@ -275,6 +285,43 @@ export function TopBar({
             </button>
           ) : null}
         </div>
+
+        {onUndo || onRedo ? (
+          <div className="flex shrink-0 items-center gap-1">
+            {onUndo ? (
+              <QuietTooltip
+                label={t("撤销上一步修改", "Undo last change")}
+                actionId="app.undo"
+              >
+                <QuietButton
+                  variant="secondary"
+                  size="md"
+                  icon={<Undo2 size={14} />}
+                  aria-label={t("撤销上一步修改", "Undo last change")}
+                  disabled={searchDisabled || !canUndo}
+                  onClick={onUndo}
+                  className="px-2.5"
+                />
+              </QuietTooltip>
+            ) : null}
+            {onRedo ? (
+              <QuietTooltip
+                label={t("重做上一步修改", "Redo last change")}
+                actionId="app.redo"
+              >
+                <QuietButton
+                  variant="secondary"
+                  size="md"
+                  icon={<Redo2 size={14} />}
+                  aria-label={t("重做上一步修改", "Redo last change")}
+                  disabled={searchDisabled || !canRedo}
+                  onClick={onRedo}
+                  className="px-2.5"
+                />
+              </QuietTooltip>
+            ) : null}
+          </div>
+        ) : null}
 
         {onOpenGlobalSearch ? (
           <QuietTooltip

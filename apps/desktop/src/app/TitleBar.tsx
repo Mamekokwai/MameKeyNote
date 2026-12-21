@@ -28,7 +28,7 @@ export function TitleBar({ onBeforeClose }: TitleBarProps) {
   return (
     <div className="qp-titlebar" data-tauri-drag-region>
       <div
-        className="flex min-w-0 flex-1 items-center gap-2"
+        className="flex min-w-0 flex-1 items-center gap-2.5"
         data-tauri-drag-region
         onDoubleClick={() => {
           if (!inTauri) return;
@@ -58,7 +58,7 @@ export function TitleBar({ onBeforeClose }: TitleBarProps) {
       </div>
 
       {inTauri ? (
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div className="flex h-full shrink-0 items-stretch">
           <button
             type="button"
             aria-label={t("最小化窗口", "Minimize window")}

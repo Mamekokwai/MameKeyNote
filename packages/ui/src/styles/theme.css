@@ -1065,13 +1065,13 @@
   background-color: var(--qp-accent-muted);
 }
 
-/* Desktop Navigation Rail, Custom Title Bar & Right Inspector Rail */
+/* Desktop Navigation Rail, Top Navigation Bar, Custom Title Bar & Right Inspector Rail (Argus Fluent rhythm) */
 .qp-titlebar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--qp-titlebar-height);
-  padding: 0 8px 0 14px;
+  height: var(--qp-titlebar-height, 40px);
+  padding: 0 0 0 14px;
   border-bottom: 1px solid var(--qp-border-subtle);
   background-color: var(--qp-bg-panel);
   user-select: none;
@@ -1082,12 +1082,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 26px;
+  width: 46px;
+  height: 100%;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0;
   background-color: transparent;
   color: var(--qp-text-secondary);
+  transition: background-color var(--qp-motion-fast) var(--qp-motion-ease),
+    color var(--qp-motion-fast) var(--qp-motion-ease);
 }
 
 .qp-titlebar-btn:hover {
@@ -1103,31 +1105,69 @@
 .qp-nav-rail {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: 96px;
+  align-items: stretch;
+  gap: 4px;
+  width: 168px;
   flex-shrink: 0;
-  padding: 14px 6px;
+  padding: 10px 8px;
   border-right: 1px solid var(--qp-border-subtle);
   background-color: var(--qp-bg-panel);
+  transition: width var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-nav-rail[data-expanded="false"] {
+  width: 56px;
+  align-items: center;
+  padding: 10px 6px;
+}
+
+.qp-nav-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--qp-radius-button);
+  background-color: transparent;
+  color: var(--qp-text-secondary);
+  cursor: pointer;
+}
+
+.qp-nav-toggle-btn:hover {
+  background-color: var(--qp-bg-control-hover);
+  color: var(--qp-text-primary);
 }
 
 .qp-nav-btn {
+  position: relative;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 82px;
-  height: 48px;
-  padding: 4px;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
   border: 0;
-  border-radius: var(--qp-radius-control);
+  border-radius: var(--qp-radius-button);
   background-color: transparent;
   color: var(--qp-text-secondary);
-  font-size: var(--qp-font-size-caption);
+  font-size: var(--qp-font-size-body);
   font-weight: var(--qp-font-weight-medium);
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.qp-nav-rail[data-expanded="false"] .qp-nav-btn {
+  width: 40px;
+  height: 38px;
+  padding: 0;
+  justify-content: center;
+}
+
+.qp-nav-rail[data-expanded="false"] .qp-nav-btn > span {
+  display: none;
 }
 
 .qp-nav-btn:hover {
@@ -1137,8 +1177,73 @@
 
 .qp-nav-btn-active {
   background-color: var(--qp-accent-muted);
-  color: var(--qp-accent-default);
+  color: var(--qp-text-primary);
   font-weight: var(--qp-font-weight-emphasis);
+}
+
+.qp-nav-btn-active::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 16px;
+  border-radius: 999px;
+  background-color: var(--qp-accent-default);
+}
+
+/* Argus 顶部标签导航模式 */
+.qp-top-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 40px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-panel);
+  flex-shrink: 0;
+}
+
+.qp-top-nav-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--qp-radius-button);
+  background-color: transparent;
+  color: var(--qp-text-secondary);
+  font-size: var(--qp-font-size-body);
+  font-weight: var(--qp-font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.qp-top-nav-btn:hover {
+  background-color: var(--qp-bg-control-hover);
+  color: var(--qp-text-primary);
+}
+
+.qp-top-nav-btn-active {
+  background-color: var(--qp-accent-muted);
+  color: var(--qp-text-primary);
+  font-weight: var(--qp-font-weight-emphasis);
+}
+
+.qp-top-nav-btn-active::after {
+  content: "";
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 3px;
+  border-radius: 999px;
+  background-color: var(--qp-accent-default);
 }
 
 /* 设置页水平导航项：图标文字同行左对齐，固定宽不溢出，选中浅底 + 左侧细色条。 */
@@ -1221,16 +1326,19 @@
 
 @media (max-width: 1080px) {
   .qp-nav-rail {
-    width: 60px;
-    padding: 12px 6px;
+    width: 56px;
+    align-items: center;
+    padding: 10px 6px;
   }
 
   .qp-nav-btn {
-    width: 48px;
-    height: 44px;
+    width: 40px;
+    height: 38px;
+    padding: 0;
+    justify-content: center;
   }
 
-  /* 窄窗只保留图标，由双语 Tooltip 承担名称，避免 Workbench / Settings 被截断。 */
+  /* 窄窗自动折叠为纯图标轨，由双语 Tooltip 承担名称，不覆盖用户保存的展开偏好。 */
   .qp-nav-btn > span {
     display: none;
   }
