@@ -175,7 +175,12 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
 
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledWith(
-        { action: "快速保存", category: "文件", note: "" },
+        expect.objectContaining({
+          locale: "zh",
+          action: "快速保存",
+          category: "文件",
+          note: "",
+        }),
         { force: false },
       );
       expect(onClose).toHaveBeenCalled();
@@ -239,7 +244,12 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
     await user.click(screen.getByRole("button", { name: "覆盖写入" }));
     await waitFor(() => {
       expect(onSave).toHaveBeenLastCalledWith(
-        { action: "插件保存", category: "文件", note: "" },
+        expect.objectContaining({
+          locale: "zh",
+          action: "插件保存",
+          category: "文件",
+          note: "",
+        }),
         { force: true },
       );
       expect(onClose).toHaveBeenCalled();

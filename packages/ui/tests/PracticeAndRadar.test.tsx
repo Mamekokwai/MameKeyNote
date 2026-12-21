@@ -217,7 +217,7 @@ describe("AppShell Workbench Practice Mode & Live Key Radar", () => {
     // 开启「实体键跟随」后按 Ctrl+S -> 自动切至 Ctrl 层并选中 KeyS 显示「保存零件」
     await user.click(screen.getByRole("button", { name: "实体键跟随" }));
     fireEvent.keyDown(window, { code: "KeyS", ctrlKey: true });
-    expect(screen.getByLabelText("操作名 (action)")).toHaveValue("保存零件");
+    expect(screen.getByLabelText("操作名")).toHaveValue("保存零件");
 
     // 切入「练习」模式 -> 隐藏本层快捷键总览，直接敲击物理键完成一轮
     await user.click(screen.getByRole("button", { name: "练习" }));

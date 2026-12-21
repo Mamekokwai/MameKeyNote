@@ -386,6 +386,9 @@ export function ReferenceBlockView({
           layer={activeEdit.layer}
           keyDef={activeEdit.keyDef}
           initialBinding={activeEdit.baseBinding}
+          defaultLocale={keymap.defaultLocale}
+          categoryLabels={keymap.categoryLabels}
+          locale={resolvedLocale}
           categoryColors={keymap.categoryColors}
           isMobile={Platform.isMobile}
           onChangeCategoryColor={(cat, hex) => {
@@ -407,9 +410,18 @@ export function ReferenceBlockView({
                 baseBinding: activeEdit.baseBinding,
                 next: {
                   kind: "upsert",
+                  locale: payload.locale,
                   action: payload.action,
+                  short: payload.short,
                   category: payload.category,
                   note: payload.note,
+                  otherLocale: payload.otherLocale,
+                  otherEdited: payload.otherEdited,
+                  otherAction: payload.otherAction,
+                  otherShort: payload.otherShort,
+                  otherNote: payload.otherNote,
+                  otherCategoryLabel: payload.otherCategoryLabel,
+                  defaultLocaleChoice: payload.defaultLocaleChoice,
                 },
                 force: options.force,
               },

@@ -1034,7 +1034,7 @@ export function SettingsView({
 
               <QuietSection title={t("键盘显示", "Keyboard Display")}>
                 {switchRow("compactMode", t("紧凑键盘", "Compact keyboard"), t("隐藏无绑定的功能键、导航与方向键区", "Hide unused function/nav/arrow keys"), "fonts.compactMode")}
-                {switchRow("fourCharMode", t("双排键帽", "Two-row keycaps"), t("中文前 4 字；英文两词上下排列", "Up to 4 Chinese chars / two English words"), "fonts.fourCharMode")}
+                {switchRow("fourCharMode", t("简化描述", "Short labels"), t("键帽上中文最多 4 个字，英文最多 2 个单词", "Up to 4 Chinese characters or 2 English words on keycaps"), "fonts.fourCharMode")}
                 {switchRow("showSubLabels", t("显示副符号", "Show sub-labels"), t("键帽右上角显示 ! @ # 等副符号", "Show secondary symbols such as ! @ #"), "fonts.showSubLabels")}
                 {switchRow("compactList", t("紧凑列表", "Compact list"), t("按内容自适应宽度流式排布", "Auto-width flowing layout"), "fonts.compactList")}
                 {!deviceSettings.compactList ? (

@@ -1,10 +1,18 @@
-import { Check, RotateCcw, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Check, ChevronDown, ChevronRight, RotateCcw, Trash2 } from "lucide-react";
 import {
   formatLayerLabel,
   formatShortcut,
+  getOtherLocale,
+  resolveBaseFieldLocale,
+  resolveBindingNote,
+  resolveCategoryLabel,
+  validateShortLabelInput,
   type Binding,
+  type CategoryLabelsMap,
   type KeyDef,
   type Modifier,
+  type ResolvedLocale,
 } from "@mamekeynote/core";
 import { QuietButton, QuietInput, QuietTooltip } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
@@ -14,26 +22,37 @@ import {
 } from "../utils/categoryColor.js";
 import type { SaveStatus } from "./TopBar.js";
 
+export interface BindingLocaleEditPatch {
+  readonly locale: ResolvedLocale;
+  readonly action?: string;
+  readonly short?: string;
+  readonly note?: string;
+  readonly category?: string;
+  readonly categoryLabel?: {
+    readonly category: string;
+    readonly locale: ResolvedLocale;
+    readonly label: string;
+  };
+}
+
 export interface BindingSidebarProps {
   selectedKey: KeyDef | null;
   activeMods: readonly Modifier[];
   binding: Binding | undefined;
+  defaultLocale?: ResolvedLocale;
+  categoryLabels?: Readonly<CategoryLabelsMap>;
   saveStatus: SaveStatus;
   disabled?: boolean;
   categoryColors?: Readonly<Record<string, string>>;
   themeVariant?: "light" | "dark";
   onChangeCategoryColor?: (category: string, hexColor: string | null) => void;
-  onChangeBinding: (next: {
-    action: string;
-    category: string;
-    note: string;
-  }) => void;
+  onChangeBinding: (patch: BindingLocaleEditPatch) => void;
   onDeleteBinding: () => void;
 }
 
 function getSaveStatusView(
   status: SaveStatus,
-  locale: "zh" | "en",
+  locale: ResolvedLocale,
 ): {
   text: string;
   color: string;
@@ -42,7 +61,10 @@ function getSaveStatusView(
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   switch (status) {
     case "dirty":
-      return { text: t("待保存...", "Unsaved changes..."), color: "var(--qp-status-warning)" };
+      return {
+        text: t("待保存...", "Unsaved changes..."),
+        color: "var(--qp-status-warning)",
+      };
     case "saving":
       return { text: t("正在保存...", "Saving..."), color: "var(--qp-status-busy)" };
     case "saved":
@@ -52,9 +74,15 @@ function getSaveStatusView(
         showCheck: true,
       };
     case "error":
-      return { text: t("写入失败", "Save failed"), color: "var(--qp-status-danger)" };
+      return {
+        text: t("写入失败", "Save failed"),
+        color: "var(--qp-status-danger)",
+      };
     case "conflict":
-      return { text: t("检测到外部修改", "External change detected"), color: "var(--qp-status-warning)" };
+      return {
+        text: t("检测到外部修改", "External change detected"),
+        color: "var(--qp-status-warning)",
+      };
     case "corrupted":
       return {
         text: t("文件损坏（只读保护）", "Corrupted file (read-only)"),
@@ -73,6 +101,8 @@ export function BindingSidebar({
   selectedKey,
   activeMods,
   binding,
+  defaultLocale,
+  categoryLabels,
   saveStatus,
   disabled = false,
   categoryColors,
@@ -82,11 +112,40 @@ export function BindingSidebar({
   onDeleteBinding,
 }: BindingSidebarProps) {
   const locale = useLocale();
+  const otherLocale = getOtherLocale(locale);
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const statusView = getSaveStatusView(saveStatus, locale);
-  const action = binding?.action ?? "";
+  const [otherOpen, setOtherOpen] = useState(false);
+
+  const baseLocale = binding
+    ? resolveBaseFieldLocale({ defaultLocale }, binding)
+    : null;
+
+  // 当前界面语言字段值（说明按逐字段规则回退：仅显式 "" 才留空；action 未填时若无其他语种判定可回显基础值）
+  const currentAction = binding
+    ? (binding.i18n?.[locale]?.action ??
+        (baseLocale === null || baseLocale === locale ? binding.action : ""))
+    : "";
+  const currentShort = binding?.i18n?.[locale]?.short ?? "";
+  const currentNote = binding
+    ? resolveBindingNote(binding, locale, { defaultLocale })
+    : "";
   const category = binding?.category ?? "";
-  const note = binding?.note ?? "";
+
+  // 另一种语言字段值（默认折叠区）
+  const otherAction = binding?.i18n?.[otherLocale]?.action ?? "";
+  const otherShort = binding?.i18n?.[otherLocale]?.short ?? "";
+  const otherNote = binding?.i18n?.[otherLocale]?.note ?? "";
+  const trimmedCat = category.trim();
+  const currentCatDisplay = trimmedCat
+    ? resolveCategoryLabel(trimmedCat, locale, categoryLabels)
+    : "";
+  const otherCatLabel = trimmedCat
+    ? (categoryLabels?.[trimmedCat]?.[otherLocale] ?? "")
+    : "";
+
+  const currentShortCheck = validateShortLabelInput(currentShort, locale);
+  const otherShortCheck = validateShortLabelInput(otherShort, otherLocale);
 
   return (
     <aside
@@ -103,7 +162,7 @@ export function BindingSidebar({
           </p>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-0.5">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
           <div>
             <div className="truncate text-2xl font-bold tracking-tight">
               {formatShortcut(activeMods, selectedKey.label)}
@@ -117,35 +176,78 @@ export function BindingSidebar({
           </div>
 
           <QuietInput
-            label={t("操作名 (action)", "Action")}
+            label={t("操作名", "Action")}
             disabled={disabled}
-            value={action}
-            placeholder={t("例如：保存、重建模型、命令面板", "e.g. Save, Extrude, Command Palette")}
+            value={currentAction}
+            placeholder={t(
+              "例如：保存、重建模型、命令面板",
+              "e.g. Save, Extrude, Command Palette",
+            )}
             onChange={(e) =>
               onChangeBinding({
+                locale,
                 action: e.target.value,
-                category,
-                note,
               })
             }
           />
 
-          <QuietInput
-            label={t("分类 (category)", "Category")}
-            disabled={disabled}
-            value={category}
-            placeholder={t("例如：文件、编辑、视图", "e.g. File, Edit, View")}
-            onChange={(e) =>
-              onChangeBinding({
-                action,
-                category: e.target.value,
-                note,
-              })
-            }
-          />
+          <div className="flex flex-col gap-1">
+            <QuietInput
+              label={
+                locale === "zh"
+                  ? "简化描述（最多 4 字）"
+                  : "Short label (max 2 words)"
+              }
+              disabled={disabled}
+              value={currentShort}
+              placeholder={
+                locale === "zh"
+                  ? "键帽简写，如：启动调试"
+                  : "Keycap label, e.g. Debug Run"
+              }
+              onChange={(e) =>
+                onChangeBinding({
+                  locale,
+                  short: e.target.value,
+                })
+              }
+            />
+            {currentShortCheck.warning ? (
+              <span
+                role="status"
+                className="text-[11px] leading-snug"
+                style={{ color: "var(--qp-status-warning)" }}
+                data-testid="binding-short-warning"
+              >
+                {currentShortCheck.warning}
+              </span>
+            ) : null}
+          </div>
 
-          {onChangeCategoryColor && category.trim().length > 0 ? (() => {
-            const trimmedCat = category.trim();
+          <div className="flex flex-col gap-1">
+            <QuietInput
+              label={t("分类", "Category")}
+              disabled={disabled}
+              value={category}
+              placeholder={t("例如：文件、编辑、视图", "e.g. File, Edit, View")}
+              onChange={(e) =>
+                onChangeBinding({
+                  locale,
+                  category: e.target.value,
+                })
+              }
+            />
+            {trimmedCat && currentCatDisplay !== trimmedCat ? (
+              <span className="qp-caption">
+                {t(
+                  `当前显示：${currentCatDisplay}`,
+                  `Displayed as: ${currentCatDisplay}`,
+                )}
+              </span>
+            ) : null}
+          </div>
+
+          {onChangeCategoryColor && trimmedCat.length > 0 ? (() => {
             const activeHex = categoryColors?.[trimmedCat];
             const previewColors = getCategoryColorVars(
               trimmedCat,
@@ -221,23 +323,156 @@ export function BindingSidebar({
 
           <div className="qp-field">
             <label htmlFor="mkn-binding-note" className="qp-field-label">
-              {t("备注 (note)", "Note")}
+              {t("说明", "Note")}
             </label>
             <textarea
               id="mkn-binding-note"
-              rows={5}
+              rows={4}
               disabled={disabled}
-              value={note}
+              value={currentNote}
               placeholder={t("触发条件、使用技巧", "Usage context or tips")}
               onChange={(e) =>
                 onChangeBinding({
-                  action,
-                  category,
+                  locale,
                   note: e.target.value,
                 })
               }
               className="qp-textarea resize-none"
             />
+          </div>
+
+          {/* 默认折叠的「其他语言」区块 */}
+          <div
+            className="rounded-lg border p-2"
+            style={{ borderColor: "var(--qp-border-subtle)" }}
+          >
+            <button
+              type="button"
+              aria-expanded={otherOpen}
+              onClick={() => setOtherOpen((prev) => !prev)}
+              className="flex w-full cursor-pointer items-center justify-between gap-2 border-0 bg-transparent p-0 text-left text-xs font-semibold"
+              style={{ color: "var(--qp-text-secondary)" }}
+            >
+              <span className="inline-flex items-center gap-1">
+                {otherOpen ? (
+                  <ChevronDown size={13} aria-hidden="true" />
+                ) : (
+                  <ChevronRight size={13} aria-hidden="true" />
+                )}
+                <span>{t("其他语言", "Other language")}</span>
+              </span>
+              <span className="qp-caption">
+                {otherLocale === "en" ? "English" : "简体中文"}
+              </span>
+            </button>
+
+            {otherOpen ? (
+              <div
+                className="mt-2.5 flex flex-col gap-2.5"
+                data-testid="binding-other-language-fields"
+              >
+                <QuietInput
+                  label={
+                    otherLocale === "en" ? "English Action" : "中文操作名"
+                  }
+                  disabled={disabled}
+                  value={otherAction}
+                  placeholder={
+                    otherLocale === "en" ? "e.g. Save File" : "例如：保存文件"
+                  }
+                  onChange={(e) =>
+                    onChangeBinding({
+                      locale: otherLocale,
+                      action: e.target.value,
+                    })
+                  }
+                />
+
+                <div className="flex flex-col gap-1">
+                  <QuietInput
+                    label={
+                      otherLocale === "en"
+                        ? "English Short (max 2 words)"
+                        : "中文简化描述（最多 4 字）"
+                    }
+                    disabled={disabled}
+                    value={otherShort}
+                    placeholder={
+                      otherLocale === "en"
+                        ? "e.g. Debug Run"
+                        : "例如：启动调试"
+                    }
+                    onChange={(e) =>
+                      onChangeBinding({
+                        locale: otherLocale,
+                        short: e.target.value,
+                      })
+                    }
+                  />
+                  {otherShortCheck.warning ? (
+                    <span
+                      role="status"
+                      className="text-[11px] leading-snug"
+                      style={{ color: "var(--qp-status-warning)" }}
+                    >
+                      {otherShortCheck.warning}
+                    </span>
+                  ) : null}
+                </div>
+
+                {trimmedCat ? (
+                  <QuietInput
+                    label={
+                      otherLocale === "en"
+                        ? `English Category (${trimmedCat})`
+                        : `中文分类名（${trimmedCat}）`
+                    }
+                    disabled={disabled}
+                    value={otherCatLabel}
+                    placeholder={
+                      otherLocale === "en" ? "e.g. Navigation" : "例如：导航"
+                    }
+                    onChange={(e) =>
+                      onChangeBinding({
+                        locale: otherLocale,
+                        categoryLabel: {
+                          category: trimmedCat,
+                          locale: otherLocale,
+                          label: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                ) : null}
+
+                <div className="qp-field">
+                  <label
+                    htmlFor="mkn-binding-note-other"
+                    className="qp-field-label"
+                  >
+                    {otherLocale === "en" ? "English Note" : "中文说明"}
+                  </label>
+                  <textarea
+                    id="mkn-binding-note-other"
+                    rows={3}
+                    disabled={disabled}
+                    value={otherNote}
+                    placeholder={
+                      otherLocale === "en"
+                        ? "Usage context or tips"
+                        : "触发条件、使用技巧"
+                    }
+                    onChange={(e) =>
+                      onChangeBinding({
+                        locale: otherLocale,
+                        note: e.target.value,
+                      })
+                    }
+                    className="qp-textarea resize-none"
+                  />
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       )}
@@ -248,34 +483,38 @@ export function BindingSidebar({
         style={{ borderTop: "1px solid var(--qp-border-subtle)" }}
       >
         <div
+          role="status"
+          aria-live="polite"
           data-testid="save-status"
           className="flex items-center gap-1.5 text-xs font-medium"
           style={{ color: statusView.color }}
         >
           {statusView.showCheck ? (
             <Check size={14} aria-hidden="true" />
-          ) : null}
+          ) : (
+            <span
+              className="inline-block h-2 w-2 rounded-full"
+              style={{ backgroundColor: statusView.color }}
+              aria-hidden="true"
+            />
+          )}
           <span>{statusView.text}</span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <QuietTooltip
-            label={t("删除该快捷键绑定", "Delete this binding")}
-            actionId="app.deleteBinding"
-            className="flex-1"
-          >
+        {selectedKey && binding ? (
+          <QuietTooltip label={t("删除此绑定", "Delete binding")}>
             <QuietButton
-              size="md"
+              size="sm"
               variant="danger"
-              icon={<Trash2 size={14} />}
-              disabled={disabled || !selectedKey || !binding}
+              disabled={disabled}
+              icon={<Trash2 size={14} aria-hidden="true" />}
               onClick={onDeleteBinding}
               className="w-full"
             >
-              {t("删除绑定", "Delete Binding")}
+              {t("删除绑定", "Delete")}
             </QuietButton>
           </QuietTooltip>
-        </div>
+        ) : null}
       </div>
     </aside>
   );

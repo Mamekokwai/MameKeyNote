@@ -32,6 +32,10 @@ import {
   isValidHexColor,
   normalizeModifiers,
   renderKeymapSvg,
+  resolveBindingDisplayAction,
+  resolveBindingFullAction,
+  resolveBindingNote,
+  resolveCategoryLabel,
   resolveKeymapLayout,
   searchBindings,
   sortLayers,
@@ -369,9 +373,11 @@ export function StackedKeymapView({
         layerKey: combo.layerKey,
         code: combo.code,
         shortcutText,
-        action: binding?.action ?? null,
-        category: binding?.category ?? "",
-        note: binding?.note ?? "",
+        action: binding ? resolveBindingFullAction(binding, locale) : null,
+        category: binding
+          ? resolveCategoryLabel(binding.category, locale, keymap.categoryLabels)
+          : "",
+        note: binding ? resolveBindingNote(binding, locale, keymap) : "",
       });
       const layerAttr = combo.layerKey || "default";
       const targetSection = rootRef.current?.querySelector<HTMLElement>(
@@ -961,21 +967,28 @@ export function StackedKeymapView({
             {inspected.binding ? (
               <>
                 <span className="mkn-embed-detail-action">
-                  {inspected.binding.action || "（未命名操作）"}
+                  {resolveBindingFullAction(inspected.binding, locale) ||
+                    t("（未命名操作）", "(Untitled)")}
                 </span>
                 {inspected.binding.category ? (
                   <span className="mkn-embed-badge">
-                    {inspected.binding.category}
+                    {resolveCategoryLabel(
+                      inspected.binding.category,
+                      locale,
+                      keymap.categoryLabels,
+                    )}
                   </span>
                 ) : null}
-                {inspected.binding.note ? (
+                {resolveBindingNote(inspected.binding, locale, keymap).trim() ? (
                   <span className="mkn-embed-detail-note">
-                    {inspected.binding.note}
+                    {resolveBindingNote(inspected.binding, locale, keymap).trim()}
                   </span>
                 ) : null}
               </>
             ) : (
-              <span className="mkn-embed-detail-note">未绑定</span>
+              <span className="mkn-embed-detail-note">
+                {t("未绑定", "Unbound")}
+              </span>
             )}
           </div>
           <button
@@ -1136,16 +1149,23 @@ export function StackedKeymapView({
                           }
 
                           const tooltipText = isHeldMod
-                            ? `${keyDef.label}（当前层修饰键）`
+                            ? `${keyDef.label}${t("（当前层修饰键）", " (active modifier)")}`
                             : binding && !hideActions
-                              ? `${formatShortcut(layer, keyDef.label)}：${
-                                  binding.action || "（未命名操作）"
-                                }${binding.category ? ` [${binding.category}]` : ""}${
-                                  binding.note ? `\n${binding.note}` : ""
+                              ? `${formatShortcut(layer, keyDef.label)}${t("：", ": ")}${
+                                  resolveBindingFullAction(binding, locale) ||
+                                  t("（未命名操作）", "(Untitled)")
+                                }${
+                                  binding.category
+                                    ? ` [${resolveCategoryLabel(binding.category, locale, keymap.categoryLabels)}]`
+                                    : ""
+                                }${
+                                  resolveBindingNote(binding, locale, keymap).trim()
+                                    ? `\n${resolveBindingNote(binding, locale, keymap).trim()}`
+                                    : ""
                                 }`
                               : hideActions
                                 ? formatShortcut(layer, keyDef.label)
-                                : `${formatShortcut(layer, keyDef.label)}（未绑定）`;
+                                : `${formatShortcut(layer, keyDef.label)}${t("（未绑定）", " (unbound)")}`;
 
                           const isDecal = keyDef.d === true;
                           const hasRot =
@@ -1236,8 +1256,13 @@ export function StackedKeymapView({
                                   {keyDef.label}
                                 </span>
                                 {binding && !hideActions ? (() => {
+                                  const displayAction = resolveBindingDisplayAction(
+                                    binding,
+                                    locale,
+                                    fourCharMode,
+                                  );
                                   const actionLayout = formatKeycapActionLines(
-                                    binding.action || "（未命名）",
+                                    displayAction || t("（未命名）", "(Untitled)"),
                                     fourCharMode,
                                   );
                                   if (
@@ -1251,9 +1276,16 @@ export function StackedKeymapView({
                                       </span>
                                     );
                                   }
+                                  if (actionLayout.wrapSingleWord) {
+                                    return (
+                                      <span className="mkn-embed-key-action mkn-embed-key-action-wrap">
+                                        {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
+                                      </span>
+                                    );
+                                  }
                                   return (
                                     <span className="mkn-embed-key-action">
-                                      {actionLayout.lines[0] ?? "（未命名）"}
+                                      {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
                                     </span>
                                   );
                                 })() : null}
@@ -1307,22 +1339,57 @@ export function StackedKeymapView({
                           const isItemActive =
                             highlighted?.layerKey === layerKey &&
                             highlighted.code === binding.code;
+                          const listActionText =
+                            resolveBindingDisplayAction(
+                              binding,
+                              locale,
+                              fourCharMode,
+                            ) || t("（未命名操作）", "(Untitled)");
+                          const fullActionText =
+                            resolveBindingFullAction(binding, locale) ||
+                            t("（未命名操作）", "(Untitled)");
+                          const fullNoteText = resolveBindingNote(
+                            binding,
+                            locale,
+                            keymap,
+                          ).trim();
+                          const fullCatText = resolveCategoryLabel(
+                            binding.category,
+                            locale,
+                            keymap.categoryLabels,
+                          );
+                          const listHoverTitle = `${fullShortcutText} — ${fullActionText}${
+                            fullCatText ? ` [${fullCatText}]` : ""
+                          }${fullNoteText ? `\n${fullNoteText}` : ""}`;
                           return (
                             <button
                               key={binding.code}
                               type="button"
-                              title={`${fullShortcutText} — ${
-                                binding.action || t("（未命名操作）", "(Untitled)")
-                              }`}
+                              title={listHoverTitle}
                               className={`mkn-embed-list-item ${
                                 isItemActive ? "mkn-embed-list-item-active" : ""
                               }`}
-                              onClick={() =>
+                              onClick={() => {
                                 setHighlighted({
                                   layerKey,
                                   code: binding.code,
-                                })
-                              }
+                                });
+                                if (!onKeyClick) {
+                                  setInspected({
+                                    layer: [...layer],
+                                    keyDef:
+                                      keyDef ?? {
+                                        code: binding.code,
+                                        label: keyLabel,
+                                        x: 0,
+                                        y: 0,
+                                        w: 1,
+                                        h: 1,
+                                      },
+                                    binding,
+                                  });
+                                }
+                              }}
                             >
                               {showCategoryDot ? (
                                 <span
@@ -1335,9 +1402,9 @@ export function StackedKeymapView({
                                 {shortcutText}
                               </kbd>
                               <span className="mkn-embed-list-action">
-                                {binding.action || "（未命名操作）"}
-                                {showNotes && binding.note.trim()
-                                  ? ` · ${binding.note.trim()}`
+                                {listActionText}
+                                {!fourCharMode && showNotes && fullNoteText
+                                  ? ` · ${fullNoteText}`
                                   : ""}
                               </span>
                               {isOrphan ? (

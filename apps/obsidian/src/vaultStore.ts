@@ -1,6 +1,7 @@
 import { TFile, type App } from "obsidian";
 import {
   addCustomModifier,
+  applyBindingLocalePatch,
   bindingsEqual,
   findBinding,
   isStandardModifier,
@@ -10,10 +11,12 @@ import {
   removeBinding,
   serializeKeymap,
   setCategoryColor,
+  setCategoryLabel,
   upsertBinding,
   type Binding,
   type Keymap,
   type Modifier,
+  type ResolvedLocale,
 } from "@mamekeynote/core";
 import type { PopoverSaveResult } from "@mamekeynote/ui";
 
@@ -32,7 +35,21 @@ export interface VaultBindingMutation {
   readonly code: string;
   readonly baseBinding: Binding | undefined;
   readonly next:
-    | { readonly kind: "upsert"; readonly action: string; readonly category: string; readonly note: string }
+    | {
+        readonly kind: "upsert";
+        readonly locale: ResolvedLocale;
+        readonly action: string;
+        readonly short?: string;
+        readonly category: string;
+        readonly note: string;
+        readonly otherLocale?: ResolvedLocale;
+        readonly otherEdited?: boolean;
+        readonly otherAction?: string;
+        readonly otherShort?: string;
+        readonly otherNote?: string;
+        readonly otherCategoryLabel?: string;
+        readonly defaultLocaleChoice?: ResolvedLocale;
+      }
     | { readonly kind: "delete" };
   readonly force?: boolean;
 }
@@ -90,16 +107,59 @@ export async function mutateVaultBinding(
         }
       }
 
-      const nextKeymap =
-        mutation.next.kind === "delete"
-          ? removeBinding(workingKeymap, normalizedMods, mutation.code)
-          : upsertBinding(workingKeymap, {
-              mods: normalizedMods,
-              code: mutation.code,
-              action: mutation.next.action,
-              category: mutation.next.category,
-              note: mutation.next.note,
-            });
+      let nextKeymap: Keymap;
+      if (mutation.next.kind === "delete") {
+        nextKeymap = removeBinding(workingKeymap, normalizedMods, mutation.code);
+      } else {
+        if (
+          !workingKeymap.defaultLocale &&
+          mutation.next.defaultLocaleChoice
+        ) {
+          workingKeymap = {
+            ...workingKeymap,
+            defaultLocale: mutation.next.defaultLocaleChoice,
+          };
+        }
+        let updatedBinding = applyBindingLocalePatch(
+          workingKeymap,
+          currentRemote,
+          normalizedMods,
+          mutation.code,
+          {
+            locale: mutation.next.locale,
+            action: mutation.next.action,
+            short: mutation.next.short,
+            note: mutation.next.note,
+            category: mutation.next.category,
+          },
+        );
+        if (mutation.next.otherEdited && mutation.next.otherLocale) {
+          updatedBinding = applyBindingLocalePatch(
+            workingKeymap,
+            updatedBinding,
+            normalizedMods,
+            mutation.code,
+            {
+              locale: mutation.next.otherLocale,
+              action: mutation.next.otherAction,
+              short: mutation.next.otherShort,
+              note: mutation.next.otherNote,
+            },
+          );
+          if (
+            mutation.next.category.trim().length > 0 &&
+            mutation.next.otherCategoryLabel !== undefined
+          ) {
+            workingKeymap = setCategoryLabel(
+              workingKeymap,
+              mutation.next.category,
+              mutation.next.otherLocale,
+              mutation.next.otherCategoryLabel,
+            );
+          }
+        }
+        nextKeymap = upsertBinding(workingKeymap, updatedBinding);
+      }
 
       updatedKeymap = nextKeymap;
       return serializeKeymap(nextKeymap);

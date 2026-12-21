@@ -5,12 +5,18 @@ import {
   formatKeycapActionLines,
   getLayerKey,
   isKeyHeldAsModifier,
+  resolveBindingDisplayAction,
+  resolveBindingFullAction,
+  resolveBindingNote,
+  resolveCategoryLabel,
   type Binding,
   type BoundKeyVisualStyle,
+  type CategoryLabelsMap,
   type KeyboardLayout,
   type KeycapVisualStyle,
   type KeyDef,
   type Modifier,
+  type ResolvedLocale,
   type SearchMatch,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
@@ -26,7 +32,9 @@ export interface KeyboardViewProps {
   onSelectKey: (code: string) => void;
   disabled?: boolean;
   fourCharMode?: boolean;
+  defaultLocale?: ResolvedLocale;
   categoryColors?: Readonly<Record<string, string>>;
+  categoryLabels?: Readonly<CategoryLabelsMap>;
   /** 是否用分类颜色着色键帽；关闭时有绑定键统一用主色浅底。默认关闭。 */
   showCategoryColors?: boolean;
   /** 紧凑模式：裁剪无绑定的 F 区/导航区/方向键区并等比放大。 */
@@ -149,7 +157,9 @@ export const KeyboardView = memo(function KeyboardView({
   onSelectKey,
   disabled = false,
   fourCharMode = false,
+  defaultLocale,
   categoryColors,
+  categoryLabels,
   themeVariant = "light",
   showCategoryColors = true,
   compactMode = false,
@@ -308,11 +318,20 @@ export const KeyboardView = memo(function KeyboardView({
             }
           }
 
+          const fullAction = binding
+            ? resolveBindingFullAction(binding, locale)
+            : "";
+          const fullNote = binding
+            ? resolveBindingNote(binding, locale, { defaultLocale })
+            : "";
+          const fullCat = binding
+            ? resolveCategoryLabel(binding.category, locale, categoryLabels)
+            : "";
           const fullTitle =
             binding && !hideBindingActions
-              ? `${keyDef.label} (${keyDef.code})${t("：", ": ")}${binding.action || t("（未命名操作）", "(Untitled action)")}${
-                  binding.category ? ` [${binding.category}]` : ""
-                }${binding.note ? `\n${binding.note}` : ""}`
+              ? `${keyDef.label} (${keyDef.code})${t("：", ": ")}${fullAction || t("（未命名操作）", "(Untitled action)")}${
+                  fullCat ? ` [${fullCat}]` : ""
+                }${fullNote ? `\n${fullNote}` : ""}`
               : `${keyDef.label} (${keyDef.code})`;
 
           const isDecal = keyDef.d === true;
@@ -380,15 +399,27 @@ export const KeyboardView = memo(function KeyboardView({
                   ) : null}
 
                   {binding && !hideBindingActions ? (() => {
+                    const displayAction = resolveBindingDisplayAction(
+                      binding,
+                      locale,
+                      fourCharMode,
+                    );
                     const actionLayout = formatKeycapActionLines(
-                      binding.action || t("（未命名）", "(Untitled)"),
+                      displayAction || t("（未命名）", "(Untitled)"),
                       fourCharMode,
                     );
                     if (actionLayout.twoLine && actionLayout.lines.length >= 2) {
                       return (
                         <span className="qp-keycap-action qp-keycap-action-two-line">
-                          <span className="truncate">{actionLayout.lines[0]}</span>
-                          <span className="truncate">{actionLayout.lines[1]}</span>
+                          <span className="max-w-full truncate">{actionLayout.lines[0]}</span>
+                          <span className="max-w-full truncate">{actionLayout.lines[1]}</span>
+                        </span>
+                      );
+                    }
+                    if (actionLayout.wrapSingleWord) {
+                      return (
+                        <span className="qp-keycap-action qp-keycap-action-wrap">
+                          {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
                         </span>
                       );
                     }

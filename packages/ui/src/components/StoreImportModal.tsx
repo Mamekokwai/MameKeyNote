@@ -4,6 +4,7 @@ import {
   formatShortcut,
   hasCaseInsensitiveDuplicate,
   mergeStoreKeymap,
+  resolveBindingFullAction,
   resolveUniqueFileName,
   sanitizeAppFileName,
   validateNewAppName,
@@ -187,6 +188,9 @@ export function StoreImportModal({
           version: 1,
           app: validation.appName,
           layout: incomingKeymap.layout,
+          ...(incomingKeymap.defaultLocale
+            ? { defaultLocale: incomingKeymap.defaultLocale }
+            : {}),
           ...(incomingKeymap.customModifiers &&
           incomingKeymap.customModifiers.length > 0
             ? { customModifiers: [...incomingKeymap.customModifiers] }
@@ -195,9 +199,28 @@ export function StoreImportModal({
           Object.keys(incomingKeymap.categoryColors).length > 0
             ? { categoryColors: { ...incomingKeymap.categoryColors } }
             : {}),
+          ...(incomingKeymap.categoryLabels &&
+          Object.keys(incomingKeymap.categoryLabels).length > 0
+            ? {
+                categoryLabels: Object.fromEntries(
+                  Object.entries(incomingKeymap.categoryLabels).map(([k, v]) => [
+                    k,
+                    { ...v },
+                  ]),
+                ),
+              }
+            : {}),
           bindings: incomingKeymap.bindings.map((b) => ({
             ...b,
             mods: [...b.mods],
+            ...(b.i18n
+              ? {
+                  i18n: {
+                    ...(b.i18n.zh ? { zh: { ...b.i18n.zh } } : {}),
+                    ...(b.i18n.en ? { en: { ...b.i18n.en } } : {}),
+                  },
+                }
+              : {}),
           })),
         };
         const err = await onConfirmImport({
@@ -444,13 +467,17 @@ export function StoreImportModal({
                               <span className="font-medium">
                                 {t("本地：", "Local: ")}
                               </span>
-                              <span>{conflict.local.action}</span>
+                              <span>
+                                {resolveBindingFullAction(conflict.local, locale)}
+                              </span>
                             </div>
                             <div className="qp-caption">
                               <span className="font-medium">
                                 {t("商店：", "Store: ")}
                               </span>
-                              <span>{conflict.incoming.action}</span>
+                              <span>
+                                {resolveBindingFullAction(conflict.incoming, locale)}
+                              </span>
                             </div>
                           </div>
                         </div>

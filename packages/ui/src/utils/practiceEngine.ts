@@ -4,6 +4,9 @@ import {
   formatShortcut,
   getLayerKey,
   normalizeModifiers,
+  resolveBindingFullAction,
+  resolveBindingNote,
+  resolveCategoryLabel,
   type Binding,
   type KeyboardLayout,
   type Keymap,
@@ -20,6 +23,9 @@ export interface PracticeItem {
   readonly keyLabel: string;
   readonly shortcutText: string;
   readonly layerLabel: string;
+  readonly actionText: string;
+  readonly categoryLabel: string;
+  readonly noteText: string;
 }
 
 export interface PhysicalCombo {
@@ -123,7 +129,8 @@ export function buildPracticeDeck(
 
   const items: PracticeItem[] = [];
   for (const binding of keymap.bindings) {
-    if (!binding.action.trim()) continue;
+    const actionText = resolveBindingFullAction(binding, locale);
+    if (!actionText.trim()) continue;
     const layerKey = getLayerKey(binding.mods);
     if (scope === "current" && layerKey !== targetLayerKey) continue;
     const keyDef = findKeyDef(layout, binding.code);
@@ -135,6 +142,13 @@ export function buildPracticeDeck(
       keyLabel,
       shortcutText: formatShortcut(binding.mods, keyLabel, layout),
       layerLabel: formatLayerLabel(binding.mods, locale, layout),
+      actionText,
+      categoryLabel: resolveCategoryLabel(
+        binding.category,
+        locale,
+        keymap.categoryLabels,
+      ),
+      noteText: resolveBindingNote(binding, locale, keymap),
     });
   }
 

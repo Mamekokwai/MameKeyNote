@@ -522,7 +522,9 @@ export function StoreView({
                       ) : null}
                     </div>
                     <p className="qp-caption mt-1 mb-0">
-                      {keymapResult.document.meta.sourceNote}
+                      {locale === "en" && keymapResult.document.meta.sourceNoteEn
+                        ? keymapResult.document.meta.sourceNoteEn
+                        : keymapResult.document.meta.sourceNote}
                     </p>
                     <p className="qp-caption mt-1 mb-0">
                       {t(

@@ -206,11 +206,11 @@ export function renderDeviceSettingsPanel(
     });
 
   new Setting(containerEl)
-    .setName(t("双排模式", "Two-row mode"))
+    .setName(t("简化描述", "Short labels"))
     .setDesc(
       t(
-        "开启后键帽支持双排显示：中文最多展示前 4 字（4 字上 2 下 2、3 字上 2 下 1、1-2 字底部对齐），英文按单词一上一下排布，过长以英文句号 . 缩略；关闭则恢复原单行显示。",
-        "Display keycap actions in two rows: English splits two words across top/bottom rows (long words truncate with '.'), Chinese formats up to 4 chars (2+2 / 2+1). Full text stays intact in data and list.",
+        "键帽上中文最多 4 个字，英文最多 2 个单词",
+        "Up to 4 Chinese characters or 2 English words on keycaps",
       ),
     )
     .addToggle((toggle) => {

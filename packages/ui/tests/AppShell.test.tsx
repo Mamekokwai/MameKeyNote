@@ -108,6 +108,7 @@ const SOLIDWORKS_KEYMAP: Keymap = {
   version: 1,
   app: "SolidWorks",
   layout: "ansi-87",
+  defaultLocale: "zh",
   bindings: [
     {
       mods: ["Ctrl"],
@@ -130,6 +131,7 @@ const VSCODE_KEYMAP: Keymap = {
   version: 1,
   app: "VSCode",
   layout: "ansi-87",
+  defaultLocale: "zh",
   bindings: [
     {
       mods: ["Ctrl", "Shift"],
@@ -194,7 +196,7 @@ describe("AppShell UI", () => {
     // Clicking item in LayerOverviewPanel selects the key and populates BindingSidebar
     await user.click(within(overview).getByRole("button", { name: /保存/ }));
 
-    const actionInput = screen.getByLabelText("操作名 (action)");
+    const actionInput = screen.getByLabelText("操作名");
     expect(actionInput).toHaveValue("保存");
     await user.clear(actionInput);
     await user.type(actionInput, "快速保存");
@@ -273,7 +275,7 @@ describe("AppShell UI", () => {
     expect(screen.getByTestId("active-layer-label")).toHaveTextContent(
       "Ctrl + Shift",
     );
-    expect(screen.getByLabelText("操作名 (action)")).toHaveValue("命令面板");
+    expect(screen.getByLabelText("操作名")).toHaveValue("命令面板");
   });
 
   it("flushes pending debounced save before switching apps via QuietSelect or data directory", async () => {
@@ -292,7 +294,7 @@ describe("AppShell UI", () => {
 
     const keyF = document.querySelector('button[data-key-code="KeyF"]');
     await user.click(keyF!);
-    const actionInput = screen.getByLabelText("操作名 (action)");
+    const actionInput = screen.getByLabelText("操作名");
     await user.type(actionInput, "2");
     expect(saveSpy).not.toHaveBeenCalled();
 
@@ -313,7 +315,7 @@ describe("AppShell UI", () => {
 
     const keyA = document.querySelector('button[data-key-code="KeyA"]');
     await user.click(keyA!);
-    await user.type(screen.getByLabelText("操作名 (action)"), "全选测试");
+    await user.type(screen.getByLabelText("操作名"), "全选测试");
     const callsBeforeDirSwitch = saveSpy.mock.calls.length;
 
     // Data directory setting now lives in SettingsView > Data section
@@ -354,7 +356,7 @@ describe("AppShell UI", () => {
 
     const keyF = document.querySelector('button[data-key-code="KeyF"]');
     await user.click(keyF!);
-    await user.type(screen.getByLabelText("操作名 (action)"), "修改");
+    await user.type(screen.getByLabelText("操作名"), "修改");
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("已被外部程序修改");
@@ -596,7 +598,7 @@ describe("AppShell UI", () => {
     // 编辑后不保存，复制内嵌应直接使用内存中的最新数据
     const keyF = document.querySelector('button[data-key-code="KeyF"]');
     await user.click(keyF!);
-    await user.type(screen.getByLabelText("操作名 (action)"), "Pro");
+    await user.type(screen.getByLabelText("操作名"), "Pro");
 
     await user.click(screen.getByRole("button", { name: "更多操作" }));
     await user.click(
@@ -752,5 +754,143 @@ describe("AppShell UI", () => {
       expect(svgArg).toContain('fill="#1b1e24"');
       expect(svgArg).toContain("整屏显示");
     });
+  });
+
+  it("writes defaultLocale on new app creation and prompts once for untagged legacy files", async () => {
+    const user = userEvent.setup();
+    const legacyKeymap: Keymap = {
+      version: 1,
+      app: "LegacyApp",
+      layout: "ansi-87",
+      bindings: [
+        {
+          mods: [],
+          code: "KeyF",
+          action: "整屏显示",
+          note: "显示全部对象",
+          category: "视图",
+        },
+      ],
+    };
+    const { storage, saveSpy } = createMemoryStorage({
+      LegacyApp: legacyKeymap,
+    });
+
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    // 新建软件应写入当前界面语言 defaultLocale: "zh"
+    await user.click(screen.getByRole("button", { name: "新建软件" }));
+    await user.type(screen.getByLabelText("新软件名称"), "NewZhApp");
+    await user.click(screen.getByRole("button", { name: "确认创建" }));
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith(
+        "NewZhApp",
+        expect.objectContaining({ app: "NewZhApp", defaultLocale: "zh" }),
+      );
+    });
+
+    // 切回无 defaultLocale 的旧文件首次编辑 -> 询问原有内容语言
+    await user.click(screen.getByRole("combobox", { name: "选择软件" }));
+    await user.click(screen.getByRole("option", { name: "LegacyApp" }));
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    const keyF = document.querySelector('button[data-key-code="KeyF"]');
+    await user.click(keyF!);
+
+    // 默认折叠「其他语言」，不显示英文双单词输入
+    expect(
+      screen.queryByTestId("binding-other-language-fields"),
+    ).not.toBeInTheDocument();
+
+    // 输入超长中文简化描述 -> 给出警告且弹出旧文件语种确认，确认后保留完整输入不截断
+    const shortInput = screen.getByLabelText("简化描述（最多 4 字）");
+    fireEvent.change(shortInput, { target: { value: "启动继续调试" } });
+    const legacyDialog = await screen.findByRole("dialog", {
+      name: "确认旧文件基础语种",
+    });
+    expect(legacyDialog).toHaveTextContent("请问原有快捷键名称和说明是中文还是英文");
+    await user.click(within(legacyDialog).getByRole("button", { name: "中文" }));
+
+    await waitFor(() => {
+      const saved = saveSpy.mock.calls
+        .filter(([name]) => name === "LegacyApp")
+        .at(-1)?.[1];
+      expect(saved?.defaultLocale).toBe("zh");
+      const b = saved?.bindings.find((item) => item.code === "KeyF");
+      expect(b?.action).toBe("整屏显示");
+      expect(b?.i18n?.zh?.short).toBe("启动继续调试");
+    });
+
+    // 验证选择「跳过」时不写入 defaultLocale 且保留基础字段
+    const untaggedSkip: Keymap = {
+      version: 1,
+      app: "SkipApp",
+      layout: "ansi-87",
+      bindings: [
+        {
+          mods: [],
+          code: "KeyG",
+          action: "移动物体",
+          note: "平移",
+          category: "变换",
+        },
+      ],
+    };
+    cleanup();
+    Object.defineProperty(navigator, "language", {
+      value: "en-US",
+      configurable: true,
+    });
+    const skipRes = createMemoryStorage({ SkipApp: untaggedSkip });
+    render(<AppShell storage={skipRes.storage} autoSaveDelayMs={20} />);
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "Select software" })).toHaveTextContent(
+        "SkipApp",
+      );
+    });
+    await user.click(document.querySelector('button[data-key-code="KeyG"]')!);
+    const enShort = screen.getByLabelText("Short label (max 2 words)");
+    fireEvent.change(enShort, { target: { value: "Move Object Now" } });
+    const skipDlg = await screen.findByRole("dialog", {
+      name: "Confirm legacy file language",
+    });
+    await user.click(
+      within(skipDlg).getByRole("button", { name: "Skip (keep original)" }),
+    );
+    await waitFor(() => {
+      const saved = skipRes.saveSpy.mock.calls.at(-1)?.[1];
+      expect(saved?.defaultLocale).toBeUndefined();
+      const b = saved?.bindings.find((item) => item.code === "KeyG");
+      expect(b?.action).toBe("移动物体");
+      expect(b?.note).toBe("平移");
+    });
+  });
+
+  it("warns softly on overlong short labels without truncating user input", async () => {
+    const user = userEvent.setup();
+    const { storage, saveSpy } = createMemoryStorage({
+      SolidWorks: SOLIDWORKS_KEYMAP,
+    });
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    await user.click(document.querySelector('button[data-key-code="KeyF"]')!);
+    const shortInput = screen.getByLabelText("简化描述（最多 4 字）");
+    await user.type(shortInput, "启动继续调试");
+    expect(shortInput).toHaveValue("启动继续调试");
+    expect(screen.getByTestId("binding-short-warning")).toHaveTextContent(
+      "已输入 6 字",
+    );
+    await waitFor(() => {
+      const saved = saveSpy.mock.calls.at(-1)?.[1];
+      expect(
+        saved?.bindings.find((item) => item.code === "KeyF")?.i18n?.zh?.short,
+      ).toBe("启动继续调试");
+    });
+
+    // 展开「其他语言」可见英文输入
+    await user.click(screen.getByRole("button", { name: /其他语言/ }));
+    expect(screen.getByTestId("binding-other-language-fields")).toBeInTheDocument();
   });
 });

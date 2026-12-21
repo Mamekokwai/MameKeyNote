@@ -6,10 +6,16 @@ import {
   formatLayerLabel,
   formatLayerShortcut,
   formatShortcut,
+  resolveBindingDisplayAction,
+  resolveBindingFullAction,
+  resolveBindingNote,
+  resolveCategoryLabel,
   type Binding,
+  type CategoryLabelsMap,
   type KeyboardLayout,
   type ListItemVisualStyle,
   type Modifier,
+  type ResolvedLocale,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
 import type { FontSetting } from "../utils/deviceSettings.js";
@@ -21,6 +27,9 @@ export interface LayerOverviewPanelProps {
   layerBindings: readonly Binding[];
   selectedCode: string | null;
   compactList?: boolean;
+  fourCharMode?: boolean;
+  defaultLocale?: ResolvedLocale;
+  categoryLabels?: Readonly<CategoryLabelsMap>;
   listColumns?: number;
   omitModifierPrefix?: boolean;
   listItemStyle?: ListItemVisualStyle;
@@ -38,6 +47,9 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   layerBindings,
   selectedCode,
   compactList = true,
+  fourCharMode = true,
+  defaultLocale,
+  categoryLabels,
   listColumns = DEFAULT_LIST_COLUMNS,
   omitModifierPrefix = true,
   listItemStyle = "card",
@@ -118,16 +130,30 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                 themeVariant,
               );
               const isSelected = selectedCode === binding.code;
-              const actionText = binding.action || t("（未命名操作）", "(Untitled)");
+              const actionText =
+                resolveBindingDisplayAction(binding, locale, fourCharMode) ||
+                t("（未命名操作）", "(Untitled)");
+              const fullAction =
+                resolveBindingFullAction(binding, locale) ||
+                t("（未命名操作）", "(Untitled)");
+              const fullCat = resolveCategoryLabel(
+                binding.category,
+                locale,
+                categoryLabels,
+              );
+              const fullNote = resolveBindingNote(binding, locale, {
+                defaultLocale,
+              }).trim();
+              const hoverTitle = `${fullAction} — ${fullShortcutText}${
+                isOrphan ? t(" [当前配列无此键]", " [Not in layout]") : ""
+              }${fullCat ? ` [${fullCat}]` : ""}${fullNote ? `\n${fullNote}` : ""}`;
 
               return compactList ? (
                 <button
                   key={binding.code}
                   type="button"
                   onClick={() => onSelectKey(binding.code)}
-                  title={`${actionText} — ${fullShortcutText}${
-                    isOrphan ? t(" [当前配列无此键]", " [Not in layout]") : ""
-                  }${binding.category ? ` [${binding.category}]` : ""}`}
+                  title={hoverTitle}
                   className={`qp-overview-bubble ${
                     isSelected ? "qp-overview-bubble-selected" : ""
                   }`}
@@ -162,9 +188,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                   key={binding.code}
                   type="button"
                   onClick={() => onSelectKey(binding.code)}
-                  title={`${actionText} — ${fullShortcutText}${
-                    isOrphan ? t(" [当前配列无此键]", " [Not in layout]") : ""
-                  }${binding.category ? ` [${binding.category}]` : ""}`}
+                  title={hoverTitle}
                   className={`qp-overview-row min-w-0 ${
                     isSelected ? "qp-overview-row-selected" : ""
                   }`}

@@ -7,19 +7,36 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { RotateCcw, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, RotateCcw, Trash2, X } from "lucide-react";
 import {
   formatShortcut,
+  getOtherLocale,
+  resolveBaseFieldLocale,
+  resolveBindingFullAction,
+  resolveBindingNote,
+  validateShortLabelInput,
   type Binding,
+  type CategoryLabelsMap,
   type KeyDef,
   type Modifier,
+  type ResolvedLocale,
 } from "@mamekeynote/core";
 import { CATEGORY_COLOR_SWATCHES } from "../utils/categoryColor.js";
+import { pickText } from "../i18n/index.js";
 
 export interface PopoverSavePayload {
+  readonly locale: ResolvedLocale;
   readonly action: string;
+  readonly short: string;
   readonly category: string;
   readonly note: string;
+  readonly otherAction?: string;
+  readonly otherShort?: string;
+  readonly otherNote?: string;
+  readonly otherCategoryLabel?: string;
+  readonly otherLocale?: ResolvedLocale;
+  readonly otherEdited?: boolean;
+  readonly defaultLocaleChoice?: ResolvedLocale;
 }
 
 export type PopoverSaveResult =
@@ -41,6 +58,9 @@ export interface KeyBindingPopoverProps {
   readonly layer: readonly Modifier[];
   readonly keyDef: KeyDef;
   readonly initialBinding: Binding | undefined;
+  readonly defaultLocale?: ResolvedLocale;
+  readonly categoryLabels?: Readonly<CategoryLabelsMap>;
+  readonly locale?: ResolvedLocale;
   readonly categoryColors?: Readonly<Record<string, string>>;
   readonly isMobile?: boolean;
   readonly onChangeCategoryColor?: (
@@ -63,6 +83,9 @@ export function KeyBindingPopover({
   layer,
   keyDef,
   initialBinding,
+  defaultLocale,
+  categoryLabels,
+  locale = "zh",
   categoryColors,
   isMobile,
   onChangeCategoryColor,
@@ -71,9 +94,52 @@ export function KeyBindingPopover({
   onClose,
   onDiscardAndRefresh,
 }: KeyBindingPopoverProps) {
-  const [action, setAction] = useState(initialBinding?.action ?? "");
-  const [category, setCategory] = useState(initialBinding?.category ?? "");
-  const [note, setNote] = useState(initialBinding?.note ?? "");
+  const otherLocale = getOtherLocale(locale);
+  const t = (zh: string, en: string) => pickText(locale, zh, en);
+
+  const baseLocale = initialBinding
+    ? resolveBaseFieldLocale({ defaultLocale }, initialBinding)
+    : null;
+  const initAction = initialBinding
+    ? (initialBinding.i18n?.[locale]?.action ??
+        (baseLocale === null || baseLocale === locale
+          ? initialBinding.action
+          : ""))
+    : "";
+  const initShort = initialBinding?.i18n?.[locale]?.short ?? "";
+  const initNote = initialBinding
+    ? resolveBindingNote(initialBinding, locale, { defaultLocale })
+    : "";
+  const initCategory = initialBinding?.category ?? "";
+  const initOtherAction = initialBinding?.i18n?.[otherLocale]?.action ?? "";
+  const initOtherShort = initialBinding?.i18n?.[otherLocale]?.short ?? "";
+  const initOtherNote = initialBinding?.i18n?.[otherLocale]?.note ?? "";
+  const initOtherCatLabel = initCategory.trim()
+    ? (categoryLabels?.[initCategory.trim()]?.[otherLocale] ?? "")
+    : "";
+
+  const [action, setAction] = useState(initAction);
+  const [shortLabel, setShortLabel] = useState(initShort);
+  const [category, setCategory] = useState(initCategory);
+  const [note, setNote] = useState(initNote);
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [otherAction, setOtherAction] = useState(initOtherAction);
+  const [otherShort, setOtherShort] = useState(initOtherShort);
+  const [otherNote, setOtherNote] = useState(initOtherNote);
+  const [otherCatLabel, setOtherCatLabel] = useState(initOtherCatLabel);
+
+  // 旧文件未声明 defaultLocale 且基础字段语种不明时，询问一次（不按界面语言推断）
+  const needsLegacyLocaleAsk = Boolean(
+    initialBinding &&
+      !defaultLocale &&
+      baseLocale === null &&
+      (initialBinding.action.trim().length > 0 ||
+        initialBinding.note.trim().length > 0),
+  );
+  const [legacyChoice, setLegacyChoice] = useState<
+    ResolvedLocale | "skip" | undefined
+  >(undefined);
+
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [conflict, setConflict] = useState<{
@@ -93,20 +159,51 @@ export function KeyBindingPopover({
     isMobile === true ||
     (typeof window !== "undefined" && window.innerWidth < 640);
 
+  const otherDirty =
+    otherAction !== initOtherAction ||
+    otherShort !== initOtherShort ||
+    otherNote !== initOtherNote ||
+    otherCatLabel !== initOtherCatLabel;
+
   const isDirty =
-    action !== (initialBinding?.action ?? "") ||
-    category !== (initialBinding?.category ?? "") ||
-    note !== (initialBinding?.note ?? "");
+    action !== initAction ||
+    shortLabel !== initShort ||
+    category !== initCategory ||
+    note !== initNote ||
+    otherDirty ||
+    legacyChoice === "zh" ||
+    legacyChoice === "en";
 
   const latestRef = useRef({
     action,
+    shortLabel,
     category,
     note,
+    otherAction,
+    otherShort,
+    otherNote,
+    otherCatLabel,
+    otherDirty,
+    legacyChoice,
     isDirty,
     saving,
     conflict,
   });
-  latestRef.current = { action, category, note, isDirty, saving, conflict };
+  latestRef.current = {
+    action,
+    shortLabel,
+    category,
+    note,
+    otherAction,
+    otherShort,
+    otherNote,
+    otherCatLabel,
+    otherDirty,
+    legacyChoice,
+    isDirty,
+    saving,
+    conflict,
+  };
 
   useEffect(() => {
     actionInputRef.current?.focus();
@@ -131,19 +228,35 @@ export function KeyBindingPopover({
     );
     const left = Math.min(maxLeft, Math.max(VIEWPORT_MARGIN, centeredLeft));
 
-    setCoords({ left: Math.round(left), top: Math.round(Math.max(VIEWPORT_MARGIN, top)) });
-  }, [anchorEl, isSheet, errorMsg, conflict]);
+    setCoords({
+      left: Math.round(left),
+      top: Math.round(Math.max(VIEWPORT_MARGIN, top)),
+    });
+  }, [anchorEl, isSheet, errorMsg, conflict, otherOpen]);
 
   const performSave = useCallback(
     async (force = false) => {
       setSaving(true);
       setErrorMsg(null);
       try {
+        const snap = latestRef.current;
         const res = await onSave(
           {
-            action: latestRef.current.action,
-            category: latestRef.current.category,
-            note: latestRef.current.note,
+            locale,
+            action: snap.action,
+            short: snap.shortLabel,
+            category: snap.category,
+            note: snap.note,
+            otherLocale,
+            otherEdited: snap.otherDirty,
+            otherAction: snap.otherAction,
+            otherShort: snap.otherShort,
+            otherNote: snap.otherNote,
+            otherCategoryLabel: snap.otherCatLabel,
+            defaultLocaleChoice:
+              snap.legacyChoice === "zh" || snap.legacyChoice === "en"
+                ? snap.legacyChoice
+                : undefined,
           },
           { force },
         );
@@ -164,7 +277,7 @@ export function KeyBindingPopover({
         setSaving(false);
       }
     },
-    [onClose, onSave],
+    [locale, onClose, onSave, otherLocale],
   );
 
   const performDelete = useCallback(
@@ -241,11 +354,18 @@ export function KeyBindingPopover({
     return null;
   }
 
+  const shortCheck = validateShortLabelInput(shortLabel, locale);
+  const otherShortCheck = validateShortLabelInput(otherShort, otherLocale);
+  const trimmedCat = category.trim();
+
   return createPortal(
     <div
       ref={popoverRef}
       role="dialog"
-      aria-label={`编辑快捷键：${formatShortcut(layer, keyDef.label)}`}
+      aria-label={t(
+        `编辑快捷键：${formatShortcut(layer, keyDef.label)}`,
+        `Edit shortcut: ${formatShortcut(layer, keyDef.label)}`,
+      )}
       className={`mkn-popover ${isSheet ? "mkn-popover-sheet" : ""}`.trim()}
       style={isSheet ? undefined : { left: coords.left, top: coords.top }}
       onMouseDown={(e) => e.stopPropagation()}
@@ -257,7 +377,7 @@ export function KeyBindingPopover({
         </span>
         <button
           type="button"
-          aria-label="关闭编辑弹窗"
+          aria-label={t("关闭编辑弹窗", "Close editor")}
           className="mkn-embed-icon-btn"
           onClick={onClose}
         >
@@ -270,13 +390,20 @@ export function KeyBindingPopover({
           <div>{conflict.message}</div>
           {conflict.remoteBinding ? (
             <div>
-              磁盘当前值：{conflict.remoteBinding.action || "（空）"}
+              {t("磁盘当前值：", "On disk: ")}
+              {resolveBindingFullAction(conflict.remoteBinding, locale) ||
+                t("（空）", "(empty)")}
               {conflict.remoteBinding.category
                 ? ` [${conflict.remoteBinding.category}]`
                 : ""}
             </div>
           ) : (
-            <div>磁盘当前状态：该绑定已被外部删除</div>
+            <div>
+              {t(
+                "磁盘当前状态：该绑定已被外部删除",
+                "On disk: binding was removed externally",
+              )}
+            </div>
           )}
           <div className="mkn-popover-actions">
             <button
@@ -288,7 +415,7 @@ export function KeyBindingPopover({
                 onClose();
               }}
             >
-              放弃并刷新
+              {t("放弃并刷新", "Discard & refresh")}
             </button>
             <button
               type="button"
@@ -302,7 +429,41 @@ export function KeyBindingPopover({
                 }
               }}
             >
-              覆盖写入
+              {t("覆盖写入", "Overwrite")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {needsLegacyLocaleAsk && legacyChoice === undefined ? (
+        <div className="mkn-popover-alert" role="status">
+          <div>
+            {t(
+              "该旧文件尚未标明基础语种。原有内容是中文还是英文？（跳过则保留原基础字段）",
+              "This legacy file has no default language. Is the existing content Chinese or English? (Skip keeps base fields unchanged.)",
+            )}
+          </div>
+          <div className="mkn-popover-actions">
+            <button
+              type="button"
+              className="mkn-embed-btn"
+              onClick={() => setLegacyChoice("zh")}
+            >
+              中文
+            </button>
+            <button
+              type="button"
+              className="mkn-embed-btn"
+              onClick={() => setLegacyChoice("en")}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              className="mkn-embed-btn"
+              onClick={() => setLegacyChoice("skip")}
+            >
+              {t("跳过", "Skip")}
             </button>
           </div>
         </div>
@@ -315,13 +476,13 @@ export function KeyBindingPopover({
       ) : null}
 
       <label className="mkn-popover-field">
-        <span className="mkn-popover-label">操作名</span>
+        <span className="mkn-popover-label">{t("操作名", "Action")}</span>
         <input
           ref={actionInputRef}
           type="text"
           value={action}
           disabled={saving}
-          placeholder="例如：保存、重建模型"
+          placeholder={t("例如：保存、重建模型", "e.g. Save, Extrude")}
           onChange={(e) => setAction(e.target.value)}
           onKeyDown={handleFieldKeyDown}
           className="mkn-popover-input"
@@ -329,25 +490,50 @@ export function KeyBindingPopover({
       </label>
 
       <label className="mkn-popover-field">
-        <span className="mkn-popover-label">分类</span>
+        <span className="mkn-popover-label">
+          {locale === "zh"
+            ? "简化描述（最多 4 字）"
+            : "Short label (max 2 words)"}
+        </span>
+        <input
+          type="text"
+          value={shortLabel}
+          disabled={saving}
+          placeholder={
+            locale === "zh" ? "例如：启动调试" : "e.g. Debug Run"
+          }
+          onChange={(e) => setShortLabel(e.target.value)}
+          onKeyDown={handleFieldKeyDown}
+          className="mkn-popover-input"
+        />
+        {shortCheck.warning ? (
+          <span className="mkn-popover-hint-warn" role="status">
+            {shortCheck.warning}
+          </span>
+        ) : null}
+      </label>
+
+      <label className="mkn-popover-field">
+        <span className="mkn-popover-label">{t("分类", "Category")}</span>
         <input
           type="text"
           value={category}
           disabled={saving}
-          placeholder="例如：文件、编辑、视图"
+          placeholder={t("例如：文件、编辑、视图", "e.g. File, Edit, View")}
           onChange={(e) => setCategory(e.target.value)}
           onKeyDown={handleFieldKeyDown}
           className="mkn-popover-input"
         />
       </label>
 
-      {onChangeCategoryColor && category.trim().length > 0 ? (() => {
-        const trimmedCat = category.trim();
+      {onChangeCategoryColor && trimmedCat.length > 0 ? (() => {
         const activeHex = categoryColors?.[trimmedCat];
         return (
           <div className="mkn-popover-field">
             <div className="mkn-popover-color-head">
-              <span className="mkn-popover-label">分类颜色</span>
+              <span className="mkn-popover-label">
+                {t("分类颜色", "Category color")}
+              </span>
               {activeHex ? (
                 <button
                   type="button"
@@ -356,7 +542,7 @@ export function KeyBindingPopover({
                   onClick={() => onChangeCategoryColor(trimmedCat, null)}
                 >
                   <RotateCcw size={10} aria-hidden="true" />
-                  <span>自动</span>
+                  <span>{t("自动", "Auto")}</span>
                 </button>
               ) : null}
             </div>
@@ -378,7 +564,7 @@ export function KeyBindingPopover({
               <input
                 type="color"
                 disabled={saving}
-                aria-label="自定义分类颜色"
+                aria-label={t("自定义分类颜色", "Custom category color")}
                 value={activeHex ?? "#2f5fa7"}
                 onChange={(e) =>
                   onChangeCategoryColor(trimmedCat, e.target.value)
@@ -391,16 +577,111 @@ export function KeyBindingPopover({
       })() : null}
 
       <label className="mkn-popover-field">
-        <span className="mkn-popover-label">备注</span>
+        <span className="mkn-popover-label">{t("说明", "Note")}</span>
         <textarea
           rows={3}
           value={note}
           disabled={saving}
-          placeholder="触发条件、使用技巧（Enter 换行）"
+          placeholder={t(
+            "触发条件、使用技巧（Enter 换行）",
+            "Usage context or tips (Enter for newline)",
+          )}
           onChange={(e) => setNote(e.target.value)}
           className="mkn-popover-textarea"
         />
       </label>
+
+      {/* 默认折叠的「其他语言」 */}
+      <div className="mkn-popover-details">
+        <button
+          type="button"
+          aria-expanded={otherOpen}
+          onClick={() => setOtherOpen((prev) => !prev)}
+          className="mkn-popover-details-summary"
+          style={{
+            display: "flex",
+            width: "100%",
+            alignItems: "center",
+            justifyContent: "space-between",
+            background: "transparent",
+            border: 0,
+            padding: 0,
+          }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            {otherOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            {t("其他语言", "Other language")}
+          </span>
+          <span>{otherLocale === "en" ? "English" : "简体中文"}</span>
+        </button>
+
+        {otherOpen ? (
+          <div className="mkn-popover-details-body">
+            <label className="mkn-popover-field">
+              <span className="mkn-popover-label">
+                {otherLocale === "en" ? "English Action" : "中文操作名"}
+              </span>
+              <input
+                type="text"
+                value={otherAction}
+                disabled={saving}
+                onChange={(e) => setOtherAction(e.target.value)}
+                onKeyDown={handleFieldKeyDown}
+                className="mkn-popover-input"
+              />
+            </label>
+            <label className="mkn-popover-field">
+              <span className="mkn-popover-label">
+                {otherLocale === "en"
+                  ? "English Short (max 2 words)"
+                  : "中文简化描述（最多 4 字）"}
+              </span>
+              <input
+                type="text"
+                value={otherShort}
+                disabled={saving}
+                onChange={(e) => setOtherShort(e.target.value)}
+                onKeyDown={handleFieldKeyDown}
+                className="mkn-popover-input"
+              />
+              {otherShortCheck.warning ? (
+                <span className="mkn-popover-hint-warn" role="status">
+                  {otherShortCheck.warning}
+                </span>
+              ) : null}
+            </label>
+            {trimmedCat ? (
+              <label className="mkn-popover-field">
+                <span className="mkn-popover-label">
+                  {otherLocale === "en"
+                    ? `English Category (${trimmedCat})`
+                    : `中文分类名（${trimmedCat}）`}
+                </span>
+                <input
+                  type="text"
+                  value={otherCatLabel}
+                  disabled={saving}
+                  onChange={(e) => setOtherCatLabel(e.target.value)}
+                  onKeyDown={handleFieldKeyDown}
+                  className="mkn-popover-input"
+                />
+              </label>
+            ) : null}
+            <label className="mkn-popover-field">
+              <span className="mkn-popover-label">
+                {otherLocale === "en" ? "English Note" : "中文说明"}
+              </span>
+              <textarea
+                rows={2}
+                value={otherNote}
+                disabled={saving}
+                onChange={(e) => setOtherNote(e.target.value)}
+                className="mkn-popover-textarea"
+              />
+            </label>
+          </div>
+        ) : null}
+      </div>
 
       <div className="mkn-popover-footer">
         {initialBinding ? (
@@ -411,7 +692,7 @@ export function KeyBindingPopover({
             className="mkn-embed-btn mkn-embed-btn-danger"
           >
             <Trash2 size={12} aria-hidden="true" />
-            删除
+            {t("删除", "Delete")}
           </button>
         ) : (
           <span />
@@ -424,7 +705,7 @@ export function KeyBindingPopover({
             onClick={onClose}
             className="mkn-embed-btn"
           >
-            取消
+            {t("取消", "Cancel")}
           </button>
           <button
             type="button"
@@ -432,7 +713,7 @@ export function KeyBindingPopover({
             onClick={() => void performSave(false)}
             className="mkn-embed-btn mkn-embed-btn-primary"
           >
-            {saving ? "保存中..." : "保存"}
+            {saving ? t("保存中...", "Saving...") : t("保存", "Save")}
           </button>
         </div>
       </div>

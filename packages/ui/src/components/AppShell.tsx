@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import {
   addCustomModifier,
+  applyBindingLocalePatch,
   GlobalSearchIndex,
   type GlobalSearchAppResult,
   type GlobalSearchBindingResult,
@@ -37,20 +38,23 @@ import {
   normalizeModifiers,
   removeBinding,
   removeCustomModifier,
+  resolveBaseFieldLocale,
   resolveKeymapLayout,
   resolveUniqueFileName,
   searchBindings,
   setCategoryColor,
+  setCategoryLabel,
   upsertBinding,
   validateNewAppName,
   type KeyboardLayout,
   type Keymap,
   type Modifier,
+  type ResolvedLocale,
   type SearchMatch,
   type Storage,
   type StoreClient,
 } from "@mamekeynote/core";
-import { BindingSidebar } from "./BindingSidebar.js";
+import { BindingSidebar, type BindingLocaleEditPatch } from "./BindingSidebar.js";
 import { KeyboardView } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
@@ -251,6 +255,11 @@ export function AppShell({
 
   const [copyNotice, setCopyNotice] = useState<AppNotice | null>(null);
   const [exportImageOpen, setExportImageOpen] = useState(false);
+  const [pendingLegacyLocaleEdit, setPendingLegacyLocaleEdit] = useState<{
+    readonly fileName: string;
+    readonly patch: BindingLocaleEditPatch;
+  } | null>(null);
+  const skippedLegacyLocaleFilesRef = useRef<Set<string>>(new Set());
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [globalSearchSection, setGlobalSearchSection] =
     useState<SettingsSection>("appearance");
@@ -561,7 +570,11 @@ export function AppShell({
         return "当前文件尚未成功保存，请先处理保存错误或冲突后再新建软件";
       }
 
-      const nextKeymap = createEmptyKeymap(validation.appName);
+      const nextKeymap = createEmptyKeymap(
+        validation.appName,
+        undefined,
+        getResolvedLocale(deviceSettings.locale),
+      );
       try {
         await storage.save(validation.fileName, nextKeymap);
       } catch (error) {
@@ -793,22 +806,113 @@ export function AppShell({
     }
   }, [flushPendingSave, refreshDirectoryAndApps, storage]);
 
+  const commitBindingPatch = useCallback(
+    (
+      targetKeymap: Keymap,
+      fileName: string,
+      mods: readonly Modifier[],
+      code: string,
+      patch: BindingLocaleEditPatch,
+      defaultLocaleOverride?: ResolvedLocale,
+    ) => {
+      let workingKeymap: Keymap =
+        defaultLocaleOverride && !targetKeymap.defaultLocale
+          ? { ...targetKeymap, defaultLocale: defaultLocaleOverride }
+          : targetKeymap;
+
+      if (patch.categoryLabel) {
+        workingKeymap = setCategoryLabel(
+          workingKeymap,
+          patch.categoryLabel.category,
+          patch.categoryLabel.locale,
+          patch.categoryLabel.label,
+        );
+      }
+
+      const existing = findBinding(workingKeymap, mods, code);
+      const nextBinding = applyBindingLocalePatch(
+        workingKeymap,
+        existing,
+        mods,
+        code,
+        {
+          locale: patch.locale,
+          action: patch.action,
+          short: patch.short,
+          note: patch.note,
+          category: patch.category,
+        },
+      );
+      const nextKeymap = upsertBinding(workingKeymap, nextBinding);
+      setKeymap(nextKeymap);
+      scheduleAutoSave(fileName, nextKeymap);
+    },
+    [scheduleAutoSave, setKeymap],
+  );
+
   const handleChangeBinding = useCallback(
-    (next: { action: string; category: string; note: string }) => {
+    (patch: BindingLocaleEditPatch) => {
       if (!keymap || !currentAppFile || !selectedCode || isCorruptedRef.current) {
         return;
       }
-      const nextKeymap = upsertBinding(keymap, {
-        mods: activeMods,
-        code: selectedCode,
-        action: next.action,
-        category: next.category,
-        note: next.note,
-      });
-      setKeymap(nextKeymap);
-      scheduleAutoSave(currentAppFile, nextKeymap);
+      const existing = findBinding(keymap, activeMods, selectedCode);
+      const hasNonEmptyBase = Boolean(
+        existing &&
+          (existing.action.trim().length > 0 || existing.note.trim().length > 0),
+      );
+      const baseLocale = existing
+        ? resolveBaseFieldLocale(keymap, existing)
+        : null;
+
+      if (
+        existing &&
+        !keymap.defaultLocale &&
+        baseLocale === null &&
+        hasNonEmptyBase &&
+        !skippedLegacyLocaleFilesRef.current.has(currentAppFile)
+      ) {
+        setPendingLegacyLocaleEdit({ fileName: currentAppFile, patch });
+        return;
+      }
+
+      commitBindingPatch(keymap, currentAppFile, activeMods, selectedCode, patch);
     },
-    [activeMods, currentAppFile, keymap, scheduleAutoSave, selectedCode],
+    [
+      activeMods,
+      commitBindingPatch,
+      currentAppFile,
+      isCorruptedRef,
+      keymap,
+      selectedCode,
+    ],
+  );
+
+  const handleResolveLegacyLocale = useCallback(
+    (choice: ResolvedLocale | "skip") => {
+      const pending = pendingLegacyLocaleEdit;
+      setPendingLegacyLocaleEdit(null);
+      if (!pending || !keymap || !selectedCode) return;
+      if (choice === "skip") {
+        skippedLegacyLocaleFilesRef.current.add(pending.fileName);
+        commitBindingPatch(
+          keymap,
+          pending.fileName,
+          activeMods,
+          selectedCode,
+          pending.patch,
+        );
+      } else {
+        commitBindingPatch(
+          keymap,
+          pending.fileName,
+          activeMods,
+          selectedCode,
+          pending.patch,
+          choice,
+        );
+      }
+    },
+    [activeMods, commitBindingPatch, keymap, pendingLegacyLocaleEdit, selectedCode],
   );
 
   const handleSelectSearchMatch = useCallback((match: SearchMatch) => {
@@ -1602,7 +1706,9 @@ export function AppShell({
                     }
                     disabled={isInteractionDisabled}
                     fourCharMode={deviceSettings.fourCharMode}
+                    defaultLocale={keymap.defaultLocale}
                     categoryColors={keymap.categoryColors}
+                    categoryLabels={keymap.categoryLabels}
                     showCategoryColors
                     compactMode={deviceSettings.compactMode}
                     showSubLabels={deviceSettings.showSubLabels}
@@ -1637,6 +1743,9 @@ export function AppShell({
                       layerBindings={layerBindings}
                       selectedCode={selectedCode}
                       compactList={deviceSettings.compactList}
+                      fourCharMode={deviceSettings.fourCharMode}
+                      defaultLocale={keymap.defaultLocale}
+                      categoryLabels={keymap.categoryLabels}
                       listColumns={deviceSettings.listColumns}
                       omitModifierPrefix={deviceSettings.omitModifierPrefix}
                       listItemStyle={deviceSettings.listItemStyle}
@@ -1669,8 +1778,10 @@ export function AppShell({
               selectedKey={selectedKey}
               activeMods={activeMods}
               binding={selectedBinding}
+              defaultLocale={keymap?.defaultLocale}
+              categoryLabels={keymap?.categoryLabels}
               saveStatus={saveStatus}
-              disabled={isInteractionDisabled}
+              disabled={isInteractionDisabled || Boolean(pendingLegacyLocaleEdit)}
               categoryColors={keymap?.categoryColors}
               themeVariant={resolvedThemeVariant}
               onChangeCategoryColor={handleChangeCategoryColor}
@@ -1799,6 +1910,51 @@ export function AppShell({
             onOpenPage={handleOpenPage}
           />
         </Suspense>
+      ) : null}
+
+      {pendingLegacyLocaleEdit ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "var(--qp-backdrop)" }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("确认旧文件基础语种", "Confirm legacy file language")}
+        >
+          <div className="qp-panel flex w-full max-w-md flex-col gap-3 p-5">
+            <h2 className="qp-section-title m-0">
+              {t("确认原有内容的语言", "Confirm existing content language")}
+            </h2>
+            <p className="qp-caption m-0 leading-relaxed">
+              {t(
+                "当前旧文件未标明基础语种。请问原有快捷键名称和说明是中文还是英文？（选定后将记入文件 defaultLocale；若跳过，编辑时保留原基础字段不被覆盖。）",
+                "This legacy file has no defaultLocale. Is the existing content in Chinese or English? (Skipping keeps base fields unchanged.)",
+              )}
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <QuietButton
+                size="sm"
+                variant="ghost"
+                onClick={() => handleResolveLegacyLocale("skip")}
+              >
+                {t("跳过（保留原值）", "Skip (keep original)")}
+              </QuietButton>
+              <QuietButton
+                size="sm"
+                variant="secondary"
+                onClick={() => handleResolveLegacyLocale("en")}
+              >
+                English
+              </QuietButton>
+              <QuietButton
+                size="sm"
+                variant="primary"
+                onClick={() => handleResolveLegacyLocale("zh")}
+              >
+                中文
+              </QuietButton>
+            </div>
+          </div>
+        </div>
       ) : null}
 
     </div>

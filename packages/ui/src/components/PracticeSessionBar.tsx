@@ -187,10 +187,10 @@ export function PracticeSessionBar({
                 className="qp-practice-action"
                 data-testid="practice-prompt-action"
               >
-                {currentItem.binding.action}
+                {currentItem.actionText}
               </strong>
-              {currentItem.binding.category ? (
-                <span className={chipCls}>{currentItem.binding.category}</span>
+              {currentItem.categoryLabel ? (
+                <span className={chipCls}>{currentItem.categoryLabel}</span>
               ) : null}
               {hintShown ? (
                 <span className={chipCls} data-testid="practice-hint-answer">
@@ -202,8 +202,8 @@ export function PracticeSessionBar({
             <span className="qp-practice-sub">
               {feedback
                 ? feedback.message
-                : currentItem.binding.note.trim()
-                  ? `${currentItem.binding.note.trim()} · ${t("请直接按下物理键盘组合键作答", "Press the physical shortcut combo")}`
+                : currentItem.noteText.trim()
+                  ? `${currentItem.noteText.trim()} · ${t("请直接按下物理键盘组合键作答", "Press the physical shortcut combo")}`
                   : t(
                       "请直接按下物理键盘组合键作答（也可点击键盘图对应键帽）",
                       "Press the physical shortcut combo (or click the target key)",
