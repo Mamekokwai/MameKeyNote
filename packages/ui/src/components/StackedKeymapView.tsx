@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -10,7 +18,6 @@ import {
   Search,
   Settings,
   Target,
-  Type,
   X,
 } from "lucide-react";
 import {
@@ -19,8 +26,7 @@ import {
   clampListColumns,
   collectCustomModifiers,
   collectSortedLayers,
-  computeKeycapTypography,
-  createKeyboardTypographyPolicy,
+  DEFAULT_KEYCAP_GRID_CONFIG,
   DEFAULT_LIST_COLUMNS,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   findBinding,
@@ -41,14 +47,22 @@ import {
   resolveBindingFullAction,
   resolveBindingNote,
   resolveCategoryLabel,
+  resolveEffectiveGridBoxes,
+  resolveKeyboardUnitPx,
+  resolveKeycapActionLines,
   resolveKeymapLayout,
   resolveLayerDisplayPlan,
+  resolveWidthRuleForKey,
   searchBindings,
   sortLayers,
   type Binding,
   type BoundKeyVisualStyle,
   type ExportSvgTheme,
+  type GridHAlign,
+  type GridVAlign,
+  type KeycapGridConfig,
   type KeyboardLayout,
+  type KeyboardScalePreset,
   type KeycapVisualStyle,
   type KeyDef,
   type Keymap,
@@ -81,6 +95,20 @@ import {
   KeycapHoverTooltip,
   type KeycapHoverTooltipData,
 } from "../shared/KeycapHoverTooltip.js";
+
+type AlignValue = "flex-start" | "center" | "flex-end";
+
+const H_ALIGN: Record<GridHAlign, AlignValue> = {
+  left: "flex-start",
+  center: "center",
+  right: "flex-end",
+};
+
+const V_ALIGN: Record<GridVAlign, AlignValue> = {
+  top: "flex-start",
+  middle: "center",
+  bottom: "flex-end",
+};
 
 export interface StackedKeyClickContext {
   readonly layer: readonly Modifier[];
@@ -120,6 +148,8 @@ export interface StackedKeymapViewProps {
   readonly showNotes?: boolean;
   /** 四字描述模式：键帽仅展示前 4 字（上2下2 / 上2下1 / 底部对齐） */
   readonly fourCharMode?: boolean;
+  /** 是否显示键帽副符号（如 ! @ #），默认隐藏。 */
+  readonly showSubLabels?: boolean;
   /** 可选显示语言（默认继承上下文，Obsidian 端随设备设置） */
   readonly locale?: ResolvedLocale;
   /** 可选默认最多展开层数（未传时默认全部展开，不影响插件默认行为） */
@@ -140,6 +170,10 @@ export interface StackedKeymapViewProps {
   readonly boundKeyStyle?: BoundKeyVisualStyle;
   readonly keycapRadius?: number;
   readonly keyGap?: number;
+  /** 固定 1u 基准像素尺寸预设（small: 44 / medium: 54 / large: 64） */
+  readonly keyboardScale?: KeyboardScalePreset;
+  /** 键帽 N×N 等分网格配置（未传时回退 DEFAULT_KEYCAP_GRID_CONFIG） */
+  readonly keycapGrid?: KeycapGridConfig;
   readonly listItemStyle?: ListItemVisualStyle;
   readonly showCategoryDot?: boolean;
   readonly showLayerCounts?: boolean;
@@ -175,6 +209,7 @@ export function StackedKeymapView({
   defaultExportTheme = "auto",
   showNotes = true,
   fourCharMode = true,
+  showSubLabels = false,
   locale: localeProp,
   defaultMaxExpandedLayers,
   statusAutoHideMs,
@@ -188,6 +223,8 @@ export function StackedKeymapView({
   boundKeyStyle = "solid",
   keycapRadius,
   keyGap,
+  keyboardScale,
+  keycapGrid,
   listItemStyle = "card",
   showCategoryDot = true,
   showLayerCounts = true,
@@ -256,41 +293,53 @@ export function StackedKeymapView({
   } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const heldCustomModsRef = useRef<Set<string>>(new Set());
-  const [embedWidthPx, setEmbedWidthPx] = useState(0);
-  const [adaptiveTypography, setAdaptiveTypography] = useState(true);
+  const spaceHeldRef = useRef(false);
+  const panRef = useRef({
+    active: false,
+    startX: 0,
+    startY: 0,
+    scrollLeft: 0,
+    scrollTop: 0,
+  });
   const [hoverTip, setHoverTip] = useState<KeycapHoverTooltipData | null>(null);
 
   useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const measure = () => {
-      const next = el.clientWidth;
-      if (next > 0) {
-        setEmbedWidthPx((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !isEditableEventTarget(e.target)) {
+        spaceHeldRef.current = true;
       }
     };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") spaceHeldRef.current = false;
+    };
+    const onBlur = () => {
+      spaceHeldRef.current = false;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
   }, []);
 
-  const typographyPolicy = useMemo(
-    () =>
-      createKeyboardTypographyPolicy({
-        baseKeyFontSize: keyLabelFont?.sizePx ?? 14,
-        baseActionFontSize: keyActionFont?.sizePx ?? 10,
-        baseListFontSize: listFont?.sizePx ?? 12,
-        adaptive: adaptiveTypography,
-      }),
-    [
-      adaptiveTypography,
-      keyActionFont?.sizePx,
-      keyLabelFont?.sizePx,
-      listFont?.sizePx,
-    ],
-  );
+  const unitPx = resolveKeyboardUnitPx(keyboardScale);
+
+  const effectiveGrid = useMemo<KeycapGridConfig>(() => {
+    const base = keycapGrid ?? DEFAULT_KEYCAP_GRID_CONFIG;
+    const label = { ...base.elements.label };
+    const action = { ...base.elements.action };
+    if (keyLabelFont?.family) label.family = keyLabelFont.family;
+    if (keyLabelFont?.sizePx) label.sizePx = keyLabelFont.sizePx;
+    if (keyActionFont?.family) action.family = keyActionFont.family;
+    if (keyActionFont?.sizePx) action.sizePx = keyActionFont.sizePx;
+    return {
+      ...base,
+      elements: { ...base.elements, label, action },
+    };
+  }, [keycapGrid, keyLabelFont, keyActionFont]);
 
   const resolvedLayout = useMemo(
     () =>
@@ -581,6 +630,39 @@ export function StackedKeymapView({
     return vars;
   }, [keyActionFont, keyGap, keyLabelFont, keycapRadius, listFont]);
 
+  const handleStagePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const isMiddle = e.button === 1;
+    const isSpaceLeft = e.button === 0 && spaceHeldRef.current;
+    if (!isMiddle && !isSpaceLeft) return;
+    const el = e.currentTarget;
+    e.preventDefault();
+    panRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+    };
+    el.setPointerCapture(e.pointerId);
+  };
+
+  const handleStagePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!panRef.current.active) return;
+    const el = e.currentTarget;
+    const dx = e.clientX - panRef.current.startX;
+    const dy = e.clientY - panRef.current.startY;
+    el.scrollLeft = panRef.current.scrollLeft - dx;
+    el.scrollTop = panRef.current.scrollTop - dy;
+  };
+
+  const handleStagePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!panRef.current.active) return;
+    panRef.current.active = false;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
   return (
     <div
       ref={rootRef}
@@ -664,33 +746,6 @@ export function StackedKeymapView({
                 <span>{t("紧凑模式", "Compact")}</span>
               </>
             )}
-          </button>
-
-          <button
-            type="button"
-            className={`mkn-embed-btn ${
-              !adaptiveTypography ? "mkn-embed-btn-primary" : ""
-            }`}
-            aria-pressed={adaptiveTypography}
-            onClick={() => setAdaptiveTypography((prev) => !prev)}
-            title={
-              adaptiveTypography
-                ? t(
-                    "当前为单键自适应字号（按可用空间自动防穿模），点击切换为严格原始字号（支持横向滚动）",
-                    "Adaptive per-key font sizing is ON. Click for fixed original font size with horizontal scroll.",
-                  )
-                : t(
-                    "当前为原始字号模式（严格按设置字号渲染，支持横向滚动），点击切回自适应字号",
-                    "Fixed original font size is ON (scrollable). Click to return to adaptive sizing.",
-                  )
-            }
-          >
-            <Type size={12} aria-hidden="true" />
-            <span>
-              {adaptiveTypography
-                ? t("自适应", "Adaptive")
-                : t("原始字号", "Original")}
-            </span>
           </button>
 
           <button
@@ -1249,22 +1304,20 @@ export function StackedKeymapView({
                     </div>
                   ) : (
                     <div
-                      className={`mkn-embed-stage ${
-                        adaptiveTypography ? "" : "mkn-embed-stage-fixed"
-                      }`}
+                      className="mkn-embed-stage"
+                      onPointerDown={handleStagePointerDown}
+                      onPointerMove={handleStagePointerMove}
+                      onPointerUp={handleStagePointerEnd}
+                      onPointerCancel={handleStagePointerEnd}
                     >
                       <div
                         className="mkn-embed-canvas"
-                        style={
-                          {
-                            aspectRatio: `${plan.widthUnits} / ${plan.heightUnits}`,
-                            ...(adaptiveTypography
-                              ? {}
-                              : {
-                                  "--mkn-fixed-canvas-min-width": `${Math.round(plan.widthUnits * 48)}px`,
-                                }),
-                          } as CSSProperties
-                        }
+                        style={{
+                          width: `${Math.round(plan.widthUnits * unitPx)}px`,
+                          height: `${Math.round(plan.heightUnits * unitPx)}px`,
+                          margin: "0 auto",
+                          position: "relative",
+                        }}
                       >
                         {plan.visibleKeys.map((keyDef) => {
                           const isHeldMod = isKeyHeldAsModifier(
@@ -1354,39 +1407,33 @@ export function StackedKeymapView({
                               ? resolveBindingNote(binding, locale, keymap).trim()
                               : "";
 
-                          const actionLayout =
-                            binding && !hideActions
-                              ? formatKeycapActionLines(
-                                  resolveBindingDisplayAction(
-                                    binding,
-                                    locale,
-                                    fourCharMode,
-                                  ) || t("（未命名）", "(Untitled)"),
-                                  fourCharMode,
-                                )
-                              : null;
+                          const hasSymbol = Boolean(
+                            showSubLabels && keyDef.subLabel,
+                          );
+                          const hasAction = Boolean(binding && !hideActions);
 
-                          const effectiveGapPx = clampKeyGap(keyGap) * 0.75;
-                          const stageWidthPx =
-                            embedWidthPx > 0
-                              ? Math.max(200, embedWidthPx - 16)
-                              : 0;
-                          const unitPx =
-                            stageWidthPx > 0 && plan.widthUnits > 0
-                              ? stageWidthPx / plan.widthUnits
-                              : 0;
-                          const fittedTypography =
-                            unitPx > 0
-                              ? computeKeycapTypography({
-                                  keyWidthPx: keyDef.w * unitPx - effectiveGapPx * 2,
-                                  keyHeightPx: keyDef.h * unitPx - effectiveGapPx * 2,
-                                  label: keyDef.label,
-                                  actionLines: actionLayout ? actionLayout.lines : [],
-                                  policy: typographyPolicy,
-                                  padX: 3,
-                                  padY: 2,
-                                })
-                              : null;
+                          let actionLines: readonly string[] = [];
+                          let actionTwoLine = false;
+                          if (binding && !hideActions) {
+                            if (fourCharMode === false) {
+                              const la = formatKeycapActionLines(
+                                resolveBindingDisplayAction(binding, locale, false),
+                                false,
+                              );
+                              actionLines = la.lines;
+                              actionTwoLine = la.twoLine;
+                            } else {
+                              const la = resolveKeycapActionLines(binding, locale);
+                              actionLines = la.lines;
+                              actionTwoLine = la.twoLine;
+                            }
+                          }
+
+                          const rule = resolveWidthRuleForKey(effectiveGrid, keyDef.w);
+                          const boxes = resolveEffectiveGridBoxes(rule, {
+                            hasSymbol,
+                            hasAction,
+                          });
 
                           const isDecal = keyDef.d === true;
                           const hasRot =
@@ -1497,63 +1544,85 @@ export function StackedKeymapView({
                                   }
                                 }}
                               >
-                                <span
-                                  className="mkn-embed-key-label"
-                                  style={
-                                    fittedTypography
-                                      ? { fontSize: `${fittedTypography.keyFontSize}px` }
-                                      : undefined
-                                  }
-                                >
-                                  {keyDef.label}
+                                <span className="mkn-embed-key-grid-inner">
+                                  {boxes.map((box) => {
+                                    const typo = effectiveGrid.elements[box.kind];
+                                    const isTwoLineAction =
+                                      box.kind === "action" &&
+                                      actionTwoLine &&
+                                      actionLines.length >= 2;
+                                    const boxStyle: CSSProperties = {
+                                      position: "absolute",
+                                      left: `${box.leftPct}%`,
+                                      top: `${box.topPct}%`,
+                                      width: `${box.widthPct}%`,
+                                      height: `${box.heightPct}%`,
+                                      display: "flex",
+                                      fontWeight: typo.weight,
+                                      fontSize: `${typo.sizePx}px`,
+                                    };
+                                    if (isTwoLineAction) {
+                                      boxStyle.flexDirection = "column";
+                                      boxStyle.justifyContent = V_ALIGN[box.vAlign];
+                                      boxStyle.alignItems = H_ALIGN[box.hAlign];
+                                    } else {
+                                      boxStyle.justifyContent = H_ALIGN[box.hAlign];
+                                      boxStyle.alignItems = V_ALIGN[box.vAlign];
+                                    }
+                                    if (typo.family) {
+                                      boxStyle.fontFamily = formatCssFontStack(
+                                        typo.family,
+                                        box.kind === "action"
+                                          ? "var(--font-interface, inherit)"
+                                          : "var(--font-monospace, Consolas, monospace)",
+                                      );
+                                    }
+
+                                    if (box.kind === "label") {
+                                      return (
+                                        <span
+                                          key={box.id}
+                                          className="mkn-embed-key-label"
+                                          style={boxStyle}
+                                        >
+                                          {keyDef.label}
+                                        </span>
+                                      );
+                                    }
+                                    if (box.kind === "symbol") {
+                                      return (
+                                        <span
+                                          key={box.id}
+                                          className="mkn-embed-key-sublabel"
+                                          style={boxStyle}
+                                        >
+                                          {keyDef.subLabel}
+                                        </span>
+                                      );
+                                    }
+                                    if (isTwoLineAction) {
+                                      return (
+                                        <span
+                                          key={box.id}
+                                          className="mkn-embed-key-action mkn-embed-key-action-two-line"
+                                          style={boxStyle}
+                                        >
+                                          <span>{actionLines[0]}</span>
+                                          <span>{actionLines[1]}</span>
+                                        </span>
+                                      );
+                                    }
+                                    return (
+                                      <span
+                                        key={box.id}
+                                        className="mkn-embed-key-action"
+                                        style={boxStyle}
+                                      >
+                                        {actionLines[0] ?? ""}
+                                      </span>
+                                    );
+                                  })}
                                 </span>
-                                {binding && !hideActions && actionLayout ? (
-                                  actionLayout.twoLine &&
-                                  actionLayout.lines.length >= 2 ? (
-                                    <span
-                                      className="mkn-embed-key-action mkn-embed-key-action-two-line"
-                                      style={
-                                        fittedTypography
-                                          ? {
-                                              fontSize: `${fittedTypography.actionFontSize}px`,
-                                              lineHeight: fittedTypography.lineHeight,
-                                            }
-                                          : undefined
-                                      }
-                                    >
-                                      <span>{actionLayout.lines[0]}</span>
-                                      <span>{actionLayout.lines[1]}</span>
-                                    </span>
-                                  ) : actionLayout.wrapSingleWord ? (
-                                    <span
-                                      className="mkn-embed-key-action mkn-embed-key-action-wrap"
-                                      style={
-                                        fittedTypography
-                                          ? {
-                                              fontSize: `${fittedTypography.actionFontSize}px`,
-                                              lineHeight: fittedTypography.lineHeight,
-                                            }
-                                          : undefined
-                                      }
-                                    >
-                                      {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
-                                    </span>
-                                  ) : (
-                                    <span
-                                      className="mkn-embed-key-action"
-                                      style={
-                                        fittedTypography
-                                          ? {
-                                              fontSize: `${fittedTypography.actionFontSize}px`,
-                                              lineHeight: fittedTypography.lineHeight,
-                                            }
-                                          : undefined
-                                      }
-                                    >
-                                      {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
-                                    </span>
-                                  )
-                                ) : null}
                               </button>
                               )}
                             </div>

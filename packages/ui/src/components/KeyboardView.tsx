@@ -5,13 +5,13 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import {
   clampKeycapRadius,
   clampKeyGap,
-  computeKeycapTypography,
-  createKeyboardTypographyPolicy,
+  DEFAULT_KEYCAP_GRID_CONFIG,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   formatKeycapActionLines,
   formatModifierLabel,
@@ -22,11 +22,19 @@ import {
   resolveBindingFullAction,
   resolveBindingNote,
   resolveCategoryLabel,
+  resolveEffectiveGridBoxes,
+  resolveKeyboardUnitPx,
+  resolveKeycapActionLines,
   resolveLayerDisplayPlan,
+  resolveWidthRuleForKey,
   type Binding,
   type BoundKeyVisualStyle,
   type CategoryLabelsMap,
+  type GridHAlign,
+  type GridVAlign,
+  type KeycapGridConfig,
   type KeyboardLayout,
+  type KeyboardScalePreset,
   type KeycapVisualStyle,
   type Modifier,
   type ResolvedLocale,
@@ -37,11 +45,26 @@ import {
   formatCssFontStack,
   type FontSetting,
 } from "../utils/deviceSettings.js";
+import { isEditableEventTarget } from "../utils/practiceEngine.js";
 import { pickText, useLocale } from "../i18n/index.js";
 import {
   KeycapHoverTooltip,
   type KeycapHoverTooltipData,
 } from "../shared/KeycapHoverTooltip.js";
+
+type AlignValue = "flex-start" | "center" | "flex-end";
+
+const H_ALIGN: Record<GridHAlign, AlignValue> = {
+  left: "flex-start",
+  center: "center",
+  right: "flex-end",
+};
+
+const V_ALIGN: Record<GridVAlign, AlignValue> = {
+  top: "flex-start",
+  middle: "center",
+  bottom: "flex-end",
+};
 
 export interface KeyboardViewProps {
   layout: KeyboardLayout;
@@ -77,8 +100,10 @@ export interface KeyboardViewProps {
   keyGap?: number;
   keyLabelFont?: FontSetting;
   keyActionFont?: FontSetting;
-  /** 是否启用单键帽级自适应字号（默认 true），确保窄屏/小键帽下绝不遮挡键名或穿模 */
-  adaptiveTypography?: boolean;
+  /** 固定 1u 基准像素尺寸预设（small: 44 / medium: 54 / large: 64） */
+  keyboardScale?: KeyboardScalePreset;
+  /** 键帽 N×N 等分网格配置（未传时回退 DEFAULT_KEYCAP_GRID_CONFIG） */
+  keycapGrid?: KeycapGridConfig;
   /** 练习模式下隐藏键帽操作答案，并支持按错/提示高亮 */
   hideBindingActions?: boolean;
   radarHighlightCode?: string | null;
@@ -112,7 +137,8 @@ export const KeyboardView = memo(function KeyboardView({
   keyGap,
   keyLabelFont,
   keyActionFont,
-  adaptiveTypography = true,
+  keyboardScale,
+  keycapGrid,
   hideBindingActions = false,
   radarHighlightCode = null,
   wrongHighlightCode = null,
@@ -122,39 +148,57 @@ export const KeyboardView = memo(function KeyboardView({
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const activeLayerKey = useMemo(() => getLayerKey(activeMods), [activeMods]);
   const activeModSet = useMemo(() => new Set(activeMods), [activeMods]);
-  const canvasRef = useRef<HTMLDivElement | null>(null);
-  const [canvasWidthPx, setCanvasWidthPx] = useState(0);
+  const spaceHeldRef = useRef(false);
+  const panRef = useRef({
+    active: false,
+    startX: 0,
+    startY: 0,
+    scrollLeft: 0,
+    scrollTop: 0,
+  });
   const [hoverTip, setHoverTip] = useState<KeycapHoverTooltipData | null>(null);
 
   useEffect(() => {
-    const el = canvasRef.current;
-    if (!el) return;
-    const updateWidth = () => {
-      const next = el.clientWidth;
-      if (next > 0) {
-        setCanvasWidthPx((prev) => (Math.abs(prev - next) >= 1 ? next : prev));
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !isEditableEventTarget(e.target)) {
+        spaceHeldRef.current = true;
       }
     };
-    updateWidth();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(updateWidth);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [layout.id, compactMode, sparseLayerCompact, sparseLayerThreshold, layerBindings.length]);
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") spaceHeldRef.current = false;
+    };
+    const onBlur = () => {
+      spaceHeldRef.current = false;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, []);
 
   useEffect(() => {
     setHoverTip(null);
   }, [activeLayerKey, layout.id]);
 
-  const typographyPolicy = useMemo(
-    () =>
-      createKeyboardTypographyPolicy({
-        baseKeyFontSize: keyLabelFont?.sizePx ?? 14,
-        baseActionFontSize: keyActionFont?.sizePx ?? 10,
-        adaptive: adaptiveTypography,
-      }),
-    [adaptiveTypography, keyActionFont?.sizePx, keyLabelFont?.sizePx],
-  );
+  const unitPx = resolveKeyboardUnitPx(keyboardScale);
+
+  const effectiveGrid = useMemo<KeycapGridConfig>(() => {
+    const base = keycapGrid ?? DEFAULT_KEYCAP_GRID_CONFIG;
+    const label = { ...base.elements.label };
+    const action = { ...base.elements.action };
+    if (keyLabelFont?.family) label.family = keyLabelFont.family;
+    if (keyLabelFont?.sizePx) label.sizePx = keyLabelFont.sizePx;
+    if (keyActionFont?.family) action.family = keyActionFont.family;
+    if (keyActionFont?.sizePx) action.sizePx = keyActionFont.sizePx;
+    return {
+      ...base,
+      elements: { ...base.elements, label, action },
+    };
+  }, [keycapGrid, keyLabelFont, keyActionFont]);
 
   const bindingByCode = useMemo(() => {
     const map = new Map<string, Binding>();
@@ -225,6 +269,39 @@ export const KeyboardView = memo(function KeyboardView({
     }
     return vars;
   }, [keyActionFont, keyGap, keyLabelFont, keycapRadius]);
+
+  const handleViewportPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const isMiddle = e.button === 1;
+    const isSpaceLeft = e.button === 0 && spaceHeldRef.current;
+    if (!isMiddle && !isSpaceLeft) return;
+    const el = e.currentTarget;
+    e.preventDefault();
+    panRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+    };
+    el.setPointerCapture(e.pointerId);
+  };
+
+  const handleViewportPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!panRef.current.active) return;
+    const el = e.currentTarget;
+    const dx = e.clientX - panRef.current.startX;
+    const dy = e.clientY - panRef.current.startY;
+    el.scrollLeft = panRef.current.scrollLeft - dx;
+    el.scrollTop = panRef.current.scrollTop - dy;
+  };
+
+  const handleViewportPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!panRef.current.active) return;
+    panRef.current.active = false;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
 
   const computeBoundKeyStyle = (binding: Binding): CSSProperties | undefined => {
     if (hideBindingActions) return undefined;
@@ -387,246 +464,271 @@ export const KeyboardView = memo(function KeyboardView({
         </div>
       ) : (
         <div
-          ref={canvasRef}
-          className="qp-keyboard-canvas"
-          style={{
-            aspectRatio: `${plan.widthUnits} / ${plan.heightUnits}`,
-          }}
-          role="group"
-          aria-label={`${layout.name}${compactMode ? t("（紧凑）", " (compact)") : ""} ${t("键盘图", "keyboard")}`}
+          className="qp-keyboard-viewport"
+          onPointerDown={handleViewportPointerDown}
+          onPointerMove={handleViewportPointerMove}
+          onPointerUp={handleViewportPointerEnd}
+          onPointerCancel={handleViewportPointerEnd}
         >
-          {plan.visibleKeys.map((keyDef) => {
-            const binding = bindingByCode.get(keyDef.code);
-            const isSelected = selectedCode === keyDef.code;
-            const isCurrentMatch = currentLayerMatchCodes.has(keyDef.code);
-            const otherMatchLayers = otherLayerMatchesByCode.get(keyDef.code);
-            const isOtherMatch = Boolean(
-              otherMatchLayers && otherMatchLayers.length > 0,
-            );
-            const isActiveModKey = isKeyHeldAsModifier(keyDef, activeModSet);
-            const isRadar = radarHighlightCode === keyDef.code;
-            const isWrong = wrongHighlightCode === keyDef.code;
-            const isHint = hintHighlightCode === keyDef.code;
+          <div
+            className="qp-keyboard-canvas"
+            style={{
+              width: `${Math.round(plan.widthUnits * unitPx)}px`,
+              height: `${Math.round(plan.heightUnits * unitPx)}px`,
+              margin: "0 auto",
+              position: "relative",
+            }}
+            role="group"
+            aria-label={`${layout.name}${compactMode ? t("（紧凑）", " (compact)") : ""} ${t("键盘图", "keyboard")}`}
+          >
+            {plan.visibleKeys.map((keyDef) => {
+              const binding = bindingByCode.get(keyDef.code);
+              const isSelected = selectedCode === keyDef.code;
+              const isCurrentMatch = currentLayerMatchCodes.has(keyDef.code);
+              const otherMatchLayers = otherLayerMatchesByCode.get(keyDef.code);
+              const isOtherMatch = Boolean(
+                otherMatchLayers && otherMatchLayers.length > 0,
+              );
+              const isActiveModKey = isKeyHeldAsModifier(keyDef, activeModSet);
+              const isRadar = radarHighlightCode === keyDef.code;
+              const isWrong = wrongHighlightCode === keyDef.code;
+              const isHint = hintHighlightCode === keyDef.code;
 
-            const stateClasses: string[] = ["qp-keycap"];
-            if (binding && !hideBindingActions) {
-              stateClasses.push("qp-keycap-bound");
-            }
-            if (isWrong) {
-              stateClasses.push("qp-keycap-wrong");
-            } else if (isHint) {
-              stateClasses.push("qp-keycap-hint");
-            } else if (isRadar) {
-              stateClasses.push("qp-keycap-radar");
-            } else if (isSelected) {
-              stateClasses.push("qp-keycap-selected");
-            } else if (isCurrentMatch) {
-              stateClasses.push("qp-keycap-match-current");
-            } else if (isOtherMatch) {
-              stateClasses.push("qp-keycap-match-other");
-            } else if (isActiveModKey && !binding) {
-              stateClasses.push("qp-keycap-mod-active");
-            }
+              const stateClasses: string[] = ["qp-keycap"];
+              if (binding && !hideBindingActions) {
+                stateClasses.push("qp-keycap-bound");
+              }
+              if (isWrong) {
+                stateClasses.push("qp-keycap-wrong");
+              } else if (isHint) {
+                stateClasses.push("qp-keycap-hint");
+              } else if (isRadar) {
+                stateClasses.push("qp-keycap-radar");
+              } else if (isSelected) {
+                stateClasses.push("qp-keycap-selected");
+              } else if (isCurrentMatch) {
+                stateClasses.push("qp-keycap-match-current");
+              } else if (isOtherMatch) {
+                stateClasses.push("qp-keycap-match-other");
+              } else if (isActiveModKey && !binding) {
+                stateClasses.push("qp-keycap-mod-active");
+              }
 
-            const keyStyle = binding ? computeBoundKeyStyle(binding) : undefined;
+              const keyStyle = binding ? computeBoundKeyStyle(binding) : undefined;
 
-            const fullAction = binding
-              ? resolveBindingFullAction(binding, locale)
-              : "";
-            const fullNote = binding
-              ? resolveBindingNote(binding, locale, { defaultLocale }).trim()
-              : "";
-            const fullCat = binding
-              ? resolveCategoryLabel(binding.category, locale, categoryLabels)
-              : "";
-            const shortcutText = formatShortcut(activeMods, keyDef.label, layout);
+              const fullAction = binding
+                ? resolveBindingFullAction(binding, locale)
+                : "";
+              const fullNote = binding
+                ? resolveBindingNote(binding, locale, { defaultLocale }).trim()
+                : "";
+              const fullCat = binding
+                ? resolveCategoryLabel(binding.category, locale, categoryLabels)
+                : "";
+              const shortcutText = formatShortcut(activeMods, keyDef.label, layout);
 
-            const actionLayout =
-              binding && !hideBindingActions
-                ? formatKeycapActionLines(
-                    resolveBindingDisplayAction(binding, locale, fourCharMode) ||
-                      t("（未命名）", "(Untitled)"),
-                    fourCharMode,
-                  )
-                : null;
+              const hasSymbol = Boolean(showSubLabels && keyDef.subLabel);
+              const hasAction = Boolean(binding && !hideBindingActions);
 
-            const effectiveGapPx = clampKeyGap(keyGap);
-            const unitPx =
-              canvasWidthPx > 0 && plan.widthUnits > 0
-                ? canvasWidthPx / plan.widthUnits
-                : 0;
-            const fittedTypography =
-              unitPx > 0
-                ? computeKeycapTypography({
-                    keyWidthPx: keyDef.w * unitPx - effectiveGapPx * 2,
-                    keyHeightPx: keyDef.h * unitPx - effectiveGapPx * 2,
-                    label: keyDef.label,
-                    actionLines: actionLayout ? actionLayout.lines : [],
-                    policy: typographyPolicy,
-                    padX: 4,
-                    padY: 3,
-                  })
-                : null;
+              let actionLines: readonly string[] = [];
+              let actionTwoLine = false;
+              if (binding && !hideBindingActions) {
+                if (fourCharMode === false) {
+                  const la = formatKeycapActionLines(
+                    resolveBindingDisplayAction(binding, locale, false),
+                    false,
+                  );
+                  actionLines = la.lines;
+                  actionTwoLine = la.twoLine;
+                } else {
+                  const la = resolveKeycapActionLines(binding, locale);
+                  actionLines = la.lines;
+                  actionTwoLine = la.twoLine;
+                }
+              }
 
-            const isDecal = keyDef.d === true;
-            const hasRot = typeof keyDef.r === "number" && keyDef.r !== 0;
-            const originX =
-              hasRot && keyDef.rx !== undefined
-                ? `${((keyDef.rx - keyDef.x) / keyDef.w) * 100}%`
-                : "0%";
-            const originY =
-              hasRot && keyDef.ry !== undefined
-                ? `${((keyDef.ry - keyDef.y) / keyDef.h) * 100}%`
-                : "0%";
+              const rule = resolveWidthRuleForKey(effectiveGrid, keyDef.w);
+              const boxes = resolveEffectiveGridBoxes(rule, {
+                hasSymbol,
+                hasAction,
+              });
 
-            return (
-              <div
-                key={`${keyDef.code}-${keyDef.x}-${keyDef.y}`}
-                className="qp-key-slot"
-                style={{
-                  left: `${((keyDef.x - plan.xOffsetUnits) / plan.widthUnits) * 100}%`,
-                  top: `${((keyDef.y - plan.yOffsetUnits) / plan.heightUnits) * 100}%`,
-                  width: `${(keyDef.w / plan.widthUnits) * 100}%`,
-                  height: `${(keyDef.h / plan.heightUnits) * 100}%`,
-                  transform: hasRot ? `rotate(${keyDef.r}deg)` : undefined,
-                  transformOrigin: hasRot ? `${originX} ${originY}` : undefined,
-                }}
-              >
-                {isDecal ? (
-                  <div
-                    aria-hidden="true"
-                    className="flex h-full w-full items-center justify-center rounded border border-dashed text-[10px] opacity-60"
-                    style={{ borderColor: "var(--qp-border-default)" }}
-                  >
-                    <span className="truncate">{keyDef.label}</span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    data-key-code={keyDef.code}
-                    data-has-binding={binding ? "true" : "false"}
-                    data-search-match={
-                      isCurrentMatch
-                        ? "current"
-                        : isOtherMatch
-                          ? "other"
-                          : "none"
-                    }
-                    aria-pressed={isSelected}
-                    aria-label={
-                      binding && !hideBindingActions && fullAction
-                        ? `${shortcutText} ${fullAction}`
-                        : shortcutText
-                    }
-                    onMouseEnter={(e) =>
-                      setHoverTip({
-                        anchorEl: e.currentTarget,
-                        shortcut: shortcutText,
-                        code: keyDef.code,
-                        action:
-                          binding && !hideBindingActions
-                            ? fullAction || t("（未命名操作）", "(Untitled action)")
-                            : undefined,
-                        category:
-                          binding && !hideBindingActions
-                            ? fullCat || undefined
-                            : undefined,
-                        note:
-                          binding && !hideBindingActions
-                            ? fullNote || undefined
-                            : undefined,
-                        statusHint:
-                          !binding && !hideBindingActions
-                            ? isActiveModKey
-                              ? t("当前层修饰键", "Active layer modifier")
-                              : t("未绑定 · 点击添加快捷键", "Unbound · Click to bind")
-                            : undefined,
-                      })
-                    }
-                    onMouseLeave={() => setHoverTip(null)}
-                    onBlur={() => setHoverTip(null)}
-                    onClick={() => onSelectKey(keyDef.code)}
-                    className={stateClasses.join(" ")}
-                    style={keyStyle}
-                  >
-                    <span
-                      className="qp-keycap-label"
-                      style={
-                        fittedTypography
-                          ? { fontSize: `${fittedTypography.keyFontSize}px` }
-                          : undefined
-                      }
+              const isDecal = keyDef.d === true;
+              const hasRot = typeof keyDef.r === "number" && keyDef.r !== 0;
+              const originX =
+                hasRot && keyDef.rx !== undefined
+                  ? `${((keyDef.rx - keyDef.x) / keyDef.w) * 100}%`
+                  : "0%";
+              const originY =
+                hasRot && keyDef.ry !== undefined
+                  ? `${((keyDef.ry - keyDef.y) / keyDef.h) * 100}%`
+                  : "0%";
+
+              return (
+                <div
+                  key={`${keyDef.code}-${keyDef.x}-${keyDef.y}`}
+                  className="qp-key-slot"
+                  style={{
+                    left: `${((keyDef.x - plan.xOffsetUnits) / plan.widthUnits) * 100}%`,
+                    top: `${((keyDef.y - plan.yOffsetUnits) / plan.heightUnits) * 100}%`,
+                    width: `${(keyDef.w / plan.widthUnits) * 100}%`,
+                    height: `${(keyDef.h / plan.heightUnits) * 100}%`,
+                    transform: hasRot ? `rotate(${keyDef.r}deg)` : undefined,
+                    transformOrigin: hasRot ? `${originX} ${originY}` : undefined,
+                  }}
+                >
+                  {isDecal ? (
+                    <div
+                      aria-hidden="true"
+                      className="flex h-full w-full items-center justify-center rounded border border-dashed text-[10px] opacity-60"
+                      style={{ borderColor: "var(--qp-border-default)" }}
                     >
-                      {keyDef.label}
-                    </span>
+                      <span className="truncate">{keyDef.label}</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      data-key-code={keyDef.code}
+                      data-has-binding={binding ? "true" : "false"}
+                      data-search-match={
+                        isCurrentMatch
+                          ? "current"
+                          : isOtherMatch
+                            ? "other"
+                            : "none"
+                      }
+                      aria-pressed={isSelected}
+                      aria-label={
+                        binding && !hideBindingActions && fullAction
+                          ? `${shortcutText} ${fullAction}`
+                          : shortcutText
+                      }
+                      onMouseEnter={(e) =>
+                        setHoverTip({
+                          anchorEl: e.currentTarget,
+                          shortcut: shortcutText,
+                          code: keyDef.code,
+                          action:
+                            binding && !hideBindingActions
+                              ? fullAction || t("（未命名操作）", "(Untitled action)")
+                              : undefined,
+                          category:
+                            binding && !hideBindingActions
+                              ? fullCat || undefined
+                              : undefined,
+                          note:
+                            binding && !hideBindingActions
+                              ? fullNote || undefined
+                              : undefined,
+                          statusHint:
+                            !binding && !hideBindingActions
+                              ? isActiveModKey
+                                ? t("当前层修饰键", "Active layer modifier")
+                                : t("未绑定 · 点击添加快捷键", "Unbound · Click to bind")
+                              : undefined,
+                        })
+                      }
+                      onMouseLeave={() => setHoverTip(null)}
+                      onBlur={() => setHoverTip(null)}
+                      onClick={() => onSelectKey(keyDef.code)}
+                      className={stateClasses.join(" ")}
+                      style={keyStyle}
+                    >
+                      <span className="qp-keycap-grid-inner">
+                        {boxes.map((box) => {
+                          const typo = effectiveGrid.elements[box.kind];
+                          const isTwoLineAction =
+                            box.kind === "action" &&
+                            actionTwoLine &&
+                            actionLines.length >= 2;
+                          const boxStyle: CSSProperties = {
+                            position: "absolute",
+                            left: `${box.leftPct}%`,
+                            top: `${box.topPct}%`,
+                            width: `${box.widthPct}%`,
+                            height: `${box.heightPct}%`,
+                            display: "flex",
+                            fontWeight: typo.weight,
+                            fontSize: `${typo.sizePx}px`,
+                          };
+                          if (isTwoLineAction) {
+                            boxStyle.flexDirection = "column";
+                            boxStyle.justifyContent = V_ALIGN[box.vAlign];
+                            boxStyle.alignItems = H_ALIGN[box.hAlign];
+                          } else {
+                            boxStyle.justifyContent = H_ALIGN[box.hAlign];
+                            boxStyle.alignItems = V_ALIGN[box.vAlign];
+                          }
+                          if (typo.family) {
+                            boxStyle.fontFamily = formatCssFontStack(
+                              typo.family,
+                              box.kind === "action"
+                                ? "var(--qp-font-sans)"
+                                : "var(--qp-font-mono)",
+                            );
+                          }
 
-                    {isOtherMatch && otherMatchLayers ? (
-                      <span
-                        className="qp-keycap-other-badge"
-                        title={otherMatchLayers.join("、")}
-                      >
-                        {otherMatchLayers[0]}
+                          if (box.kind === "label") {
+                            return (
+                              <span
+                                key={box.id}
+                                className="qp-keycap-label"
+                                style={boxStyle}
+                              >
+                                {keyDef.label}
+                              </span>
+                            );
+                          }
+                          if (box.kind === "symbol") {
+                            return (
+                              <span
+                                key={box.id}
+                                className="qp-keycap-sublabel"
+                                style={boxStyle}
+                              >
+                                {keyDef.subLabel}
+                              </span>
+                            );
+                          }
+                          if (isTwoLineAction) {
+                            return (
+                              <span
+                                key={box.id}
+                                className="qp-keycap-action qp-keycap-action-two-line"
+                                style={boxStyle}
+                              >
+                                <span>{actionLines[0]}</span>
+                                <span>{actionLines[1]}</span>
+                              </span>
+                            );
+                          }
+                          return (
+                            <span
+                              key={box.id}
+                              className="qp-keycap-action"
+                              style={boxStyle}
+                            >
+                              {actionLines[0] ?? ""}
+                            </span>
+                          );
+                        })}
                       </span>
-                    ) : null}
 
-                    {binding && !hideBindingActions && actionLayout ? (
-                      actionLayout.twoLine && actionLayout.lines.length >= 2 ? (
+                      {isOtherMatch && otherMatchLayers ? (
                         <span
-                          className="qp-keycap-action qp-keycap-action-two-line"
-                          style={
-                            fittedTypography
-                              ? {
-                                  fontSize: `${fittedTypography.actionFontSize}px`,
-                                  lineHeight: fittedTypography.lineHeight,
-                                }
-                              : undefined
-                          }
+                          className="qp-keycap-other-badge"
+                          title={otherMatchLayers.join("、")}
                         >
-                          <span className="max-w-full truncate">
-                            {actionLayout.lines[0]}
-                          </span>
-                          <span className="max-w-full truncate">
-                            {actionLayout.lines[1]}
-                          </span>
+                          {otherMatchLayers[0]}
                         </span>
-                      ) : actionLayout.wrapSingleWord ? (
-                        <span
-                          className="qp-keycap-action qp-keycap-action-wrap"
-                          style={
-                            fittedTypography
-                              ? {
-                                  fontSize: `${fittedTypography.actionFontSize}px`,
-                                  lineHeight: fittedTypography.lineHeight,
-                                }
-                              : undefined
-                          }
-                        >
-                          {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
-                        </span>
-                      ) : (
-                        <span
-                          className="qp-keycap-action truncate"
-                          style={
-                            fittedTypography
-                              ? {
-                                  fontSize: `${fittedTypography.actionFontSize}px`,
-                                  lineHeight: fittedTypography.lineHeight,
-                                }
-                              : undefined
-                          }
-                        >
-                          {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
-                        </span>
-                      )
-                    ) : showSubLabels && keyDef.subLabel ? (
-                      <span className="qp-keycap-sublabel">{keyDef.subLabel}</span>
-                    ) : null}
-                  </button>
-                )}
-              </div>
-            );
-          })}
+                      ) : null}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

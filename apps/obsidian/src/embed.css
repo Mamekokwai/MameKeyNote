@@ -307,20 +307,15 @@
   border-radius: 10px;
   border: 1px solid var(--qp-border-subtle);
   background-color: var(--qp-stage-bg);
-}
-
-.mkn-embed-stage {
-  overflow-x: auto;
+  overflow: auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
 }
 
 .mkn-embed-canvas {
   position: relative;
-  width: 100%;
   user-select: none;
-}
-
-.mkn-embed-stage-fixed .mkn-embed-canvas {
-  min-width: var(--mkn-fixed-canvas-min-width, 640px);
 }
 
 .mkn-embed-key-slot {
@@ -447,43 +442,33 @@
   z-index: 8;
 }
 
-/* 键名不得出现省略号，紧凑排布确保 PrtSc / ScrLk / Pause / Home / PgUp / PgDn / Menu 完整可读；支持设备级字体与单键自适应字号 */
-.mkn-embed-key-label {
-  display: block;
-  flex-shrink: 0;
-  width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  font-family: var(--mkn-font-key-label, var(--font-monospace, Consolas, monospace));
-  font-size: clamp(7px, var(--mkn-size-key-label, 14px), 16px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
+/* 键帽文字：基于 KeycapGridConfig 等分网格定位，单键字号由 effectiveGrid 内联控制 */
+.mkn-embed-key-grid-inner {
+  position: absolute;
+  inset: 3px 4px;
+  pointer-events: none;
 }
 
-.mkn-embed-key-action {
-  display: block;
-  width: 100%;
-  min-height: 0;
+.mkn-embed-key-label {
+  font-family: var(--mkn-font-key-label, var(--font-monospace, Consolas, monospace));
+  letter-spacing: -0.02em;
+  line-height: 1.1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mkn-embed-key-action {
   font-family: var(--mkn-font-key-action, var(--font-interface, inherit));
-  font-size: clamp(7px, var(--mkn-size-key-action, 10px), 15px);
-  font-weight: 600;
   line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mkn-embed-key-action-two-line {
-  display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
   gap: 1px;
-  text-align: center;
-  white-space: normal;
-  font-size: clamp(7px, var(--mkn-size-key-action, 10px), 15px);
-  line-height: 1.1;
 }
 
 .mkn-embed-key-action-two-line > span {
@@ -492,6 +477,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mkn-embed-key-sublabel {
+  line-height: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--qp-text-tertiary);
 }
 
 /* 英文单个长词按键帽实际宽度自然折行，最多 2 行，超出加标准省略号 */

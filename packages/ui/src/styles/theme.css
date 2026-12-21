@@ -735,10 +735,15 @@
   white-space: nowrap;
 }
 
+.qp-keyboard-viewport {
+  overflow: auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
 .qp-keyboard-canvas {
   position: relative;
-  width: 100%;
-  min-width: 580px;
   user-select: none;
 }
 
@@ -891,14 +896,15 @@
   pointer-events: none;
 }
 
-/* 键帽文字：键名左上不压缩不遮挡、操作名居中、最多两行、支持个性化字体与单键自适应字号 */
+/* 键帽文字：基于 KeycapGridConfig 等分网格定位，单键字号由 effectiveGrid 内联控制 */
+.qp-keycap-grid-inner {
+  position: absolute;
+  inset: 3px 4px;
+  pointer-events: none;
+}
+
 .qp-keycap-label {
-  align-self: flex-start;
-  flex-shrink: 0;
-  max-width: 100%;
   font-family: var(--qp-font-key-label, var(--qp-font-mono));
-  font-size: clamp(7px, var(--qp-size-key-label, var(--qp-font-size-caption)), 16px);
-  font-weight: 600;
   line-height: 1.1;
   opacity: 0.78;
   overflow: hidden;
@@ -907,21 +913,23 @@
 }
 
 .qp-keycap-action {
-  display: flex;
-  width: 100%;
-  min-height: 0;
-  margin-top: auto;
-  justify-content: center;
   font-family: var(--qp-font-key-action, inherit);
-  font-size: clamp(7px, var(--qp-size-key-action, var(--qp-font-size-caption)), 15px);
-  font-weight: 700;
   line-height: 1.15;
-  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .qp-keycap-action-two-line {
   flex-direction: column;
-  align-items: center;
+  gap: 1px;
+}
+
+.qp-keycap-action-two-line > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 英文单个长词在键帽上按键帽实际宽度自然折行，最多 2 行，超出显示标准省略号 */
@@ -937,9 +945,6 @@
 }
 
 .qp-keycap-sublabel {
-  margin-top: auto;
-  max-width: 100%;
-  font-size: 9px;
   line-height: 1;
   overflow: hidden;
   text-overflow: ellipsis;

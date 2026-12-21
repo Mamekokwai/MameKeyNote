@@ -243,7 +243,9 @@ describe("KeyboardView", () => {
     );
     const canvas = screen.getByRole("group") as HTMLElement;
     // 包围盒宽 2u、高 1u；首键 x=3 必须映射为 left 0%，而不是 150%。
-    expect(canvas.style.aspectRatio).toBe("2 / 1");
+    // 固定 1u 基准（默认 medium 54px）下画布为 108px × 54px。
+    expect(canvas.style.width).toBe("108px");
+    expect(canvas.style.height).toBe("54px");
     const key = document.querySelector(
       '[data-key-code="Digit1"]',
     )!.parentElement as HTMLElement;
@@ -264,8 +266,9 @@ describe("KeyboardView", () => {
       />,
     );
     const canvas = screen.getByRole("group") as HTMLElement;
-    // 小布局包围盒宽 2u、高 2u，aspectRatio 应为 "2 / 2" 而非 "15 / ..."。
-    expect(canvas.style.aspectRatio).toBe("2 / 2");
+    // 小布局包围盒宽 2u、高 2u，固定 1u 基准（默认 medium 54px）下画布为 108px × 108px。
+    expect(canvas.style.width).toBe("108px");
+    expect(canvas.style.height).toBe("108px");
   });
 
   it("稀疏层模式下仅渲染已绑定键、修饰键标蓝不计入绑定数，并提供开启完整键盘提示", () => {
