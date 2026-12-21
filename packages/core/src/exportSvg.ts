@@ -5,6 +5,13 @@ import {
 import type { ResolvedLocale } from "./i18n.js";
 import { getBindingsForLayer } from "./keymap.js";
 import {
+  resolveEffectiveGridBoxes,
+  resolveKeyboardUnitPx,
+  resolveWidthRuleForKey,
+  type KeyboardScalePreset,
+  type KeycapGridConfig,
+} from "./keycapGrid.js";
+import {
   clampSparseLayerThreshold,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   resolveLayerDisplayPlan,
@@ -126,6 +133,10 @@ export interface ExportSvgOptions {
   readonly showCategoryDot?: boolean;
   /** 外部注入的文字宽度测量函数（core 零 DOM 依赖） */
   readonly measureTextWidth?: TextWidthMeasurer;
+  /** 键盘尺寸档位（small / medium / large），可选：影响 1u 像素基准 */
+  readonly keyboardScale?: KeyboardScalePreset;
+  /** 键帽 N×N 等分网格排版配置，可选 */
+  readonly keycapGrid?: KeycapGridConfig;
 }
 
 export interface ExportSvgResult {
@@ -421,6 +432,8 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     listItemStyle = "card",
     showCategoryDot = false,
     measureTextWidth,
+    keyboardScale,
+    keycapGrid,
   } = options;
   const resolvedListColumns = clampListColumns(listColumns);
   const resolvedKeycapRadius = clampKeycapRadius(keycapRadius);
@@ -679,7 +692,8 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       cursorY = curY + SPARSE_KEY_H + 10;
     } else {
     // 键盘区域（完整键盘或按键区精简）：按 INNER_WIDTH 等比缩放
-    const unitPx = Math.min(INNER_WIDTH / plan.widthUnits, 58);
+    const unitCap = keyboardScale ? resolveKeyboardUnitPx(keyboardScale) : 58;
+    const unitPx = Math.min(INNER_WIDTH / plan.widthUnits, unitCap);
     const kbWidthPx = plan.widthUnits * unitPx;
     const kbHeightPx = plan.heightUnits * unitPx;
     const kbOriginX = PADDING_X + (INNER_WIDTH - kbWidthPx) / 2;
@@ -817,7 +831,93 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         );
       }
 
-      if (binding) {
+      if (binding && keycapGrid) {
+        // 网格排版：按 keycapGrid 的 label/symbol/action 方框与版式渲染
+        const grid = keycapGrid;
+        const widthRule = resolveWidthRuleForKey(grid, key.w);
+        const effectiveBoxes = resolveEffectiveGridBoxes(widthRule, {
+          hasSymbol:
+            typeof key.subLabel === "string" && key.subLabel.trim().length > 0,
+          hasAction: true,
+        });
+        const displayAction = resolveBindingDisplayAction(
+          binding,
+          locale,
+          fourCharMode,
+        );
+        const actionLayout = formatKeycapActionLines(displayAction, fourCharMode);
+        const actionTexts =
+          actionLayout.twoLine && actionLayout.lines.length >= 2
+            ? [actionLayout.lines[0]!, actionLayout.lines[1]!]
+            : actionLayout.lines.length >= 1
+              ? [actionLayout.lines[0]!]
+              : [];
+
+        for (const box of effectiveBoxes) {
+          const typo = grid.elements[box.kind];
+          const family = formatFontFamily(
+            typo.family,
+            box.kind === "label" ? DEFAULT_MONO_FONT : DEFAULT_SANS_FONT,
+          );
+          const sizePx = Math.max(
+            6,
+            Math.min(Math.round(typo.sizePx * scaleRatio), Math.floor(h * 0.4)),
+          );
+          const boxX = x + (box.leftPct / 100) * w;
+          const boxY = y + (box.topPct / 100) * h;
+          const boxW = (box.widthPct / 100) * w;
+          const boxH = (box.heightPct / 100) * h;
+
+          let lines: string[] = [];
+          if (box.kind === "label") {
+            lines = [fittedLabel];
+          } else if (box.kind === "symbol") {
+            lines = key.subLabel ? [key.subLabel] : [];
+          } else {
+            lines = actionTexts;
+          }
+          const visible = lines.filter((l) => l.trim().length > 0);
+          if (visible.length === 0) continue;
+
+          const textFill = box.kind === "label" ? labelFill : actionFill;
+          const anchor =
+            box.hAlign === "left"
+              ? "start"
+              : box.hAlign === "right"
+                ? "end"
+                : "middle";
+          const textX =
+            anchor === "start"
+              ? boxX + 2
+              : anchor === "end"
+                ? boxX + boxW - 2
+                : boxX + boxW / 2;
+
+          const lineHeightPx = sizePx + 1;
+          const blockH = visible.length * lineHeightPx;
+          let baselineStart: number;
+          if (box.vAlign === "top") {
+            baselineStart = boxY + sizePx;
+          } else if (box.vAlign === "bottom") {
+            baselineStart = boxY + boxH - 2 - (visible.length - 1) * lineHeightPx;
+          } else {
+            baselineStart = boxY + boxH / 2 - blockH / 2 + sizePx * 0.9;
+          }
+
+          visible.forEach((line, idx) => {
+            const fitted = truncateTextToWidth(
+              line,
+              Math.max(4, boxW - 4),
+              sizePx,
+              family,
+              measureTextWidth,
+            );
+            elements.push(
+              `<text x="${textX.toFixed(1)}" y="${(baselineStart + idx * lineHeightPx).toFixed(1)}" text-anchor="${anchor}" fill="${textFill}" font-family="${escapeXml(family)}" font-size="${sizePx}" font-weight="${typo.weight}">${escapeXml(fitted)}</text>`,
+            );
+          });
+        }
+      } else if (binding) {
         // 已绑定键：左上角显示键帽名，中下半区显示当前语言操作名（支持简化描述）
         elements.push(
           `<text x="${(x + 5).toFixed(1)}" y="${(y + labelSize + 4).toFixed(1)}" fill="${labelFill}" font-family="${escapeXml(keyLabelFamily)}" font-size="${labelSize}" font-weight="500">${escapeXml(fittedLabel)}</text>`,

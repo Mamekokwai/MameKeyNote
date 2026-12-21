@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyBindingLocalePatch,
   createEmptyKeymap,
+  formatShortLabelLines,
   GlobalSearchIndex,
   mergeStoreKeymap,
   resolveBaseFieldLocale,
@@ -9,6 +10,7 @@ import {
   resolveBindingFullAction,
   resolveBindingNote,
   resolveCategoryLabel,
+  resolveKeycapActionLines,
   searchBindings,
   searchGlobalBindings,
   validateKeymap,
@@ -347,5 +349,141 @@ describe("bilingual & short label search", () => {
     expect(enRes).toHaveLength(1);
     expect(enRes[0]!.action).toBe("Go to Next Problem");
     expect(enRes[0]!.category).toBe("Navigation");
+  });
+});
+
+describe("formatShortLabelLines smart line-breaking", () => {
+  it("splits two-segment labels on connector punctuation", () => {
+    expect(formatShortLabelLines("显示/隐藏")).toEqual({
+      lines: ["显示", "隐藏"],
+      twoLine: true,
+    });
+    expect(formatShortLabelLines("Show/Hide")).toEqual({
+      lines: ["Show", "Hide"],
+      twoLine: true,
+    });
+    expect(formatShortLabelLines("显示·隐藏")).toEqual({
+      lines: ["显示", "隐藏"],
+      twoLine: true,
+    });
+  });
+
+  it("collapses unbalanced CJK two-segment or 3+ segment labels into one line", () => {
+    expect(formatShortLabelLines("显/隐面板")).toEqual({
+      lines: ["显隐面板"],
+      twoLine: false,
+    });
+    expect(formatShortLabelLines("显/隐/面板")).toEqual({
+      lines: ["显隐面板"],
+      twoLine: false,
+    });
+  });
+
+  it("collapses very short joined labels (<= 2 chars) into one line", () => {
+    expect(formatShortLabelLines("显/隐")).toEqual({
+      lines: ["显隐"],
+      twoLine: false,
+    });
+  });
+
+  it("preserves functional symbols and digits (never deletes + - % # & * )", () => {
+    // 无分隔标点：含 CJK 走前 2 字 + 剩余，符号保留
+    const zoom = formatShortLabelLines("缩放 100%");
+    expect(zoom.lines.join("")).toContain("100%");
+    expect(zoom.lines[0]).toBe("缩放");
+
+    const plus = formatShortLabelLines("放大 +");
+    expect(plus.lines.join("")).toContain("+");
+
+    // 纯拉丁含功能符号不删除
+    const hash = formatShortLabelLines("Size #");
+    expect(hash.lines.join("")).toContain("#");
+  });
+
+  it("falls back to CJK 2+rest and Latin word split when no separator", () => {
+    expect(formatShortLabelLines("重命名")).toEqual({
+      lines: ["重命", "名"],
+      twoLine: true,
+    });
+    expect(formatShortLabelLines("保存")).toEqual({
+      lines: ["保存"],
+      twoLine: false,
+    });
+    expect(formatShortLabelLines("Center Rect")).toEqual({
+      lines: ["Center", "Rect"],
+      twoLine: true,
+    });
+    expect(formatShortLabelLines("Circle")).toEqual({
+      lines: ["Circle"],
+      twoLine: false,
+    });
+    expect(formatShortLabelLines("  ")).toEqual({ lines: [], twoLine: false });
+  });
+});
+
+describe("resolveKeycapActionLines (short vs full action)", () => {
+  it("prefers i18n short and marks fromShort", () => {
+    const binding: Binding = {
+      mods: [],
+      code: "F5",
+      action: "启动或继续调试",
+      note: "",
+      category: "调试",
+      i18n: { zh: { short: "显示/隐藏" } },
+    };
+    expect(resolveKeycapActionLines(binding, "zh")).toEqual({
+      text: "显示/隐藏",
+      lines: ["显示", "隐藏"],
+      twoLine: true,
+      fromShort: true,
+    });
+  });
+
+  it("falls back to full action with 2+2 CJK split (<= 4 chars)", () => {
+    const binding: Binding = {
+      mods: [],
+      code: "F2",
+      action: "启动调试",
+      note: "",
+      category: "调试",
+    };
+    expect(resolveKeycapActionLines(binding, "zh")).toEqual({
+      text: "启动调试",
+      lines: ["启动", "调试"],
+      twoLine: true,
+      fromShort: false,
+    });
+  });
+
+  it("keeps long CJK full action on one line for grid auto-wrap", () => {
+    const binding: Binding = {
+      mods: [],
+      code: "KeyF",
+      action: "整屏显示全部实体模型",
+      note: "",
+      category: "视图",
+    };
+    expect(resolveKeycapActionLines(binding, "zh")).toEqual({
+      text: "整屏显示全部实体模型",
+      lines: ["整屏显示全部实体模型"],
+      twoLine: false,
+      fromShort: false,
+    });
+  });
+
+  it("keeps Latin full action on one line", () => {
+    const binding: Binding = {
+      mods: [],
+      code: "KeyR",
+      action: "Rotate View",
+      note: "",
+      category: "",
+    };
+    expect(resolveKeycapActionLines(binding, "en")).toEqual({
+      text: "Rotate View",
+      lines: ["Rotate View"],
+      twoLine: false,
+      fromShort: false,
+    });
   });
 });

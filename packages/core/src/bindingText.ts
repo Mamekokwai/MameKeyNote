@@ -145,7 +145,7 @@ export function resolveBindingShortAction(
 export function resolveBindingDisplayAction(
   binding: Pick<Binding, "action" | "i18n">,
   locale: ResolvedLocale,
-  shortMode: boolean,
+  shortMode: boolean = true,
 ): string {
   if (shortMode) {
     return (
@@ -455,4 +455,143 @@ export function applyBindingLocalePatch(
     category: nextCategory,
     ...(nextI18n ? { i18n: nextI18n } : {}),
   };
+}
+
+const CJK_CHAR_RE = /[\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af]/u;
+
+function containsCjk(text: string): boolean {
+  return CJK_CHAR_RE.test(text);
+}
+
+function isCjkChar(ch: string): boolean {
+  return CJK_CHAR_RE.test(ch);
+}
+
+function countChars(text: string): number {
+  return Array.from(text).length;
+}
+
+/** 连接/分隔类标点：仅这些标点作为断行分隔符，绝不删除 + - % # & * 等功能符号与数字字母。 */
+const SHORT_LABEL_SEPARATOR_RE = /[/\\|·、，,:：]+/u;
+
+export interface ShortLabelLines {
+  readonly lines: readonly string[];
+  readonly twoLine: boolean;
+}
+
+/**
+ * 简化描述智能断行：
+ * - 仅按连接/分隔类标点切分（`/ \ | · 、 ， , : ：`），功能符号（+ - % # & * 等）与数字字母原样保留；
+ * - 切分出 >= 2 段时：拼接总长 <= 2 字返回单行；否则首段 + 其余段合并为双行
+ *   （CJK 双段且两段都 <= 2 字时保留两段；CJK 双段不均衡或 3+ 段且拼接 <= 4 字时合并为单行）；
+ * - 无分隔标点：CJK <= 2 字单行、>= 3 字前 2 字 + 剩余；拉丁按空白拆词双行。
+ */
+export function formatShortLabelLines(shortText: string): ShortLabelLines {
+  const trimmed = shortText.trim();
+  if (!trimmed) {
+    return { lines: [], twoLine: false };
+  }
+
+  const segments = trimmed
+    .split(SHORT_LABEL_SEPARATOR_RE)
+    .filter((s) => s.length > 0);
+
+  if (segments.length >= 2) {
+    const joined = segments.join("");
+    const n = countChars(joined);
+    if (n <= 2) {
+      return { lines: [joined], twoLine: false };
+    }
+    const allCjk = Array.from(joined).every(isCjkChar);
+    if (segments.length === 2 && allCjk) {
+      const a = countChars(segments[0]!);
+      const b = countChars(segments[1]!);
+      if (a <= 2 && b <= 2) {
+        return { lines: [segments[0]!, segments[1]!], twoLine: true };
+      }
+      return { lines: [joined], twoLine: false };
+    }
+    if (segments.length === 2) {
+      return { lines: [segments[0]!, segments[1]!], twoLine: true };
+    }
+    if (allCjk && n <= 4) {
+      return { lines: [joined], twoLine: false };
+    }
+    return {
+      lines: [segments[0]!, segments.slice(1).join("")],
+      twoLine: true,
+    };
+  }
+
+  if (containsCjk(trimmed)) {
+    const chars = Array.from(trimmed);
+    if (chars.length <= 2) {
+      return { lines: [trimmed], twoLine: false };
+    }
+    return {
+      lines: [chars.slice(0, 2).join(""), chars.slice(2).join("")],
+      twoLine: true,
+    };
+  }
+
+  const words = trimmed.split(/\s+/).filter((w) => w.length > 0);
+  if (words.length >= 2) {
+    return {
+      lines: [words[0]!, words.slice(1).join(" ")],
+      twoLine: true,
+    };
+  }
+  return { lines: [trimmed], twoLine: false };
+}
+
+export interface KeycapActionLinesResult {
+  readonly text: string;
+  readonly lines: readonly string[];
+  readonly twoLine: boolean;
+  readonly fromShort: boolean;
+}
+
+/**
+ * 解析键帽上操作描述的行排布：
+ * - 有 i18n[locale].short：走简化描述智能断行，fromShort = true；
+ * - 否则取完整操作名（不删任何符号）：CJK 3–4 字按 2+2 双行、1–2 字单行、
+ *   超过 4 字交由网格框自动换行（单行原样）；拉丁/混合不拆词，单行原样。
+ */
+export function resolveKeycapActionLines(
+  binding: Pick<Binding, "action" | "i18n">,
+  locale: ResolvedLocale,
+): KeycapActionLinesResult {
+  const short = nonEmpty(binding.i18n?.[locale]?.short);
+  if (short) {
+    const layout = formatShortLabelLines(short);
+    return {
+      text: short,
+      lines: layout.lines,
+      twoLine: layout.twoLine,
+      fromShort: true,
+    };
+  }
+
+  const full = resolveBindingFullAction(binding, locale).trim();
+  if (!full) {
+    return { text: "", lines: [], twoLine: false, fromShort: false };
+  }
+
+  if (containsCjk(full)) {
+    const chars = Array.from(full);
+    if (chars.length <= 2) {
+      return { text: full, lines: [full], twoLine: false, fromShort: false };
+    }
+    if (chars.length <= 4) {
+      return {
+        text: full,
+        lines: [chars.slice(0, 2).join(""), chars.slice(2).join("")],
+        twoLine: true,
+        fromShort: false,
+      };
+    }
+    return { text: full, lines: [full], twoLine: false, fromShort: false };
+  }
+
+  return { text: full, lines: [full], twoLine: false, fromShort: false };
 }
