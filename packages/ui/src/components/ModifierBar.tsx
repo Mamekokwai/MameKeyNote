@@ -26,7 +26,7 @@ export interface ModifierBarProps {
   categoryColors?: Readonly<Record<string, string>>;
   themeVariant?: "light" | "dark";
   layout?: KeyboardLayout;
-  onToggleMod: (mod: Modifier) => void;
+  onToggleMod?: (mod: Modifier) => void;
   onSelectLayer: (mods: Modifier[]) => void;
   onClearMods: () => void;
   onAddCustomModifier?: (code: string) => void;
@@ -59,7 +59,6 @@ export function ModifierBar({
   categoryColors,
   themeVariant = "light",
   layout,
-  onToggleMod,
   onSelectLayer,
   onClearMods,
   onAddCustomModifier,
@@ -70,10 +69,10 @@ export function ModifierBar({
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const countTitle = (count: number) =>
     t(`${count} 条绑定`, `${count} ${count === 1 ? "binding" : "bindings"}`);
-  const activeSet = new Set(activeMods);
   const activeLayerKey = getLayerKey(activeMods);
 
   const [addModOpen, setAddModOpen] = useState(false);
+  const [comboDraft, setComboDraft] = useState<Modifier[]>([]);
   const [recordingMod, setRecordingMod] = useState(false);
   const [legendOpen, setLegendOpen] = useState(true);
   const addModRef = useRef<HTMLDivElement | null>(null);
@@ -149,6 +148,26 @@ export function ModifierBar({
   }, [allBindings, layout]);
 
   const baseCount = layerCounts.get("") ?? 0;
+  const activeCustomCombo =
+    activeMods.length > 1 && !comboLayers.some((c) => c.key === activeLayerKey)
+      ? {
+          key: activeLayerKey,
+          mods: [...activeMods],
+          label: activeMods.map((m) => formatModifierLabel(m, layout)).join("+"),
+          count: layerCounts.get(activeLayerKey) ?? 0,
+        }
+      : null;
+  const displayedCombos = activeCustomCombo
+    ? [...comboLayers, activeCustomCombo]
+    : comboLayers;
+
+  const toggleComboDraftMod = (mod: Modifier) => {
+    setComboDraft((prev) =>
+      prev.includes(mod)
+        ? prev.filter((item) => item !== mod)
+        : normalizeModifiers([...prev, mod]),
+    );
+  };
 
   return (
     <div
@@ -176,22 +195,19 @@ export function ModifierBar({
         </QuietTooltip>
 
         {MODIFIER_ORDER.map((mod) => {
-          const isActive = activeSet.has(mod);
+          const isActive = activeMods.length === 1 && activeMods[0] === mod;
           const count = layerCounts.get(mod) ?? 0;
           return (
             <QuietTooltip
               key={mod}
-              label={t(
-                `切换 ${mod} 修饰键（支持多选组合）`,
-                `Toggle ${mod} modifier (multi-select supported)`,
-              )}
+              label={t(`切换到 ${mod} 层`, `Switch to ${mod} layer`)}
               actionId={MOD_ACTION_IDS[mod]}
             >
               <QuietButton
                 size="sm"
                 variant={isActive ? "primary" : "secondary"}
                 disabled={disabled}
-                onClick={() => onToggleMod(mod)}
+                onClick={() => onSelectLayer(isActive ? [] : [mod])}
                 aria-pressed={isActive}
               >
                 <span>{mod}</span>
@@ -207,7 +223,7 @@ export function ModifierBar({
         })}
 
         {customModifiers.map((modCode) => {
-          const isActive = activeSet.has(modCode);
+          const isActive = activeMods.length === 1 && activeMods[0] === modCode;
           const count = layerCounts.get(modCode) ?? 0;
           const label = formatModifierLabel(modCode, layout);
           const canRemove =
@@ -218,7 +234,7 @@ export function ModifierBar({
                 size="sm"
                 variant={isActive ? "primary" : "secondary"}
                 disabled={disabled}
-                onClick={() => onToggleMod(modCode)}
+                onClick={() => onSelectLayer(isActive ? [] : [modCode])}
                 aria-pressed={isActive}
                 className={canRemove ? "rounded-r-none border-r-0" : undefined}
               >
@@ -246,7 +262,7 @@ export function ModifierBar({
           );
         })}
 
-        {comboLayers.map((combo) => {
+        {displayedCombos.map((combo) => {
           const isCurrent = activeLayerKey === combo.key;
           return (
             <QuietButton
@@ -268,67 +284,120 @@ export function ModifierBar({
           );
         })}
 
-        {onAddCustomModifier ? (
-          <div ref={addModRef} className="relative inline-flex">
-            <QuietButton
-              size="sm"
-              variant="ghost"
-              disabled={disabled}
-              icon={<Plus size={12} />}
-              onClick={() => {
-                setAddModOpen((prev) => !prev);
-                setRecordingMod(false);
-              }}
-              aria-expanded={addModOpen}
-              aria-haspopup="dialog"
+        <div ref={addModRef} className="relative inline-flex">
+          <QuietButton
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            icon={<Plus size={12} />}
+            onClick={() => {
+              setAddModOpen((prev) => {
+                const next = !prev;
+                if (next) {
+                  setComboDraft([...activeMods]);
+                }
+                return next;
+              });
+              setRecordingMod(false);
+            }}
+            aria-expanded={addModOpen}
+            aria-haspopup="dialog"
+          >
+            {onAddCustomModifier
+              ? t("组合 / 修饰键", "Combo / Mod")
+              : t("组合层", "Combo")}
+          </QuietButton>
+          {addModOpen ? (
+            <div
+              role="dialog"
+              aria-label={t("组合层与自定义修饰键", "Combo layer and custom modifiers")}
+              className="qp-select-menu top-full left-0 z-30 mt-1 flex w-64 flex-col gap-2.5 p-2.5"
             >
-              {t("修饰键", "Mod")}
-            </QuietButton>
-            {addModOpen ? (
-              <div
-                role="dialog"
-                aria-label={t("添加自定义修饰键", "Add custom modifier key")}
-                className="qp-select-menu top-full left-0 z-30 mt-1 flex w-60 flex-col gap-2 p-2.5"
-              >
-                <div className="qp-caption text-[11px]">
-                  {t(
-                    "选择常用键作为长按修饰层（如 Space），或按下任意实体键录入：",
-                    "Pick a preset hold-modifier key (e.g. Space), or press any physical key:",
-                  )}
+              <div className="flex flex-col gap-1.5">
+                <div className="qp-caption text-[11px] font-medium">
+                  {t("组合修饰层（多选后切换）", "Combo modifier layer")}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {CUSTOM_MODIFIER_PRESETS.map((code) => {
-                    const alreadyAdded = customModifiers.includes(code);
+                  {[...MODIFIER_ORDER, ...customModifiers].map((mod) => {
+                    const checked = comboDraft.includes(mod);
                     return (
                       <QuietButton
-                        key={code}
+                        key={mod}
                         size="sm"
-                        variant={alreadyAdded ? "primary" : "secondary"}
-                        disabled={alreadyAdded}
-                        onClick={() => {
-                          onAddCustomModifier(code);
-                          setAddModOpen(false);
-                        }}
+                        variant={checked ? "primary" : "secondary"}
+                        onClick={() => toggleComboDraftMod(mod)}
+                        aria-pressed={checked}
                       >
-                        {formatModifierLabel(code, layout)}
+                        {formatModifierLabel(mod, layout)}
                       </QuietButton>
                     );
                   })}
                 </div>
                 <QuietButton
                   size="sm"
-                  variant={recordingMod ? "primary" : "secondary"}
-                  onClick={() => setRecordingMod((prev) => !prev)}
+                  variant="primary"
+                  disabled={comboDraft.length < 2}
                   className="w-full"
+                  onClick={() => {
+                    onSelectLayer(normalizeModifiers(comboDraft));
+                    setAddModOpen(false);
+                    setRecordingMod(false);
+                  }}
                 >
-                  {recordingMod
-                    ? t("请按下任意按键（Esc 取消）...", "Press any key (Esc to cancel)...")
-                    : t("按实体键录入其他修饰键", "Record any physical key")}
+                  {comboDraft.length >= 2
+                    ? t(
+                        `切换到 ${comboDraft.map((m) => formatModifierLabel(m, layout)).join("+")}`,
+                        `Switch to ${comboDraft.map((m) => formatModifierLabel(m, layout)).join("+")}`,
+                      )
+                    : t("请至少选择 2 个修饰键", "Select at least 2 modifiers")}
                 </QuietButton>
               </div>
-            ) : null}
-          </div>
-        ) : null}
+
+              {onAddCustomModifier ? (
+                <div
+                  className="flex flex-col gap-1.5 border-t pt-2"
+                  style={{ borderColor: "var(--qp-border-subtle)" }}
+                >
+                  <div className="qp-caption text-[11px]">
+                    {t(
+                      "添加长按自定义修饰键（如 Space），或按实体键录入：",
+                      "Add a custom hold-modifier key (e.g. Space), or record any key:",
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CUSTOM_MODIFIER_PRESETS.map((code) => {
+                      const alreadyAdded = customModifiers.includes(code);
+                      return (
+                        <QuietButton
+                          key={code}
+                          size="sm"
+                          variant={alreadyAdded ? "primary" : "secondary"}
+                          disabled={alreadyAdded}
+                          onClick={() => {
+                            onAddCustomModifier(code);
+                            setAddModOpen(false);
+                          }}
+                        >
+                          {formatModifierLabel(code, layout)}
+                        </QuietButton>
+                      );
+                    })}
+                  </div>
+                  <QuietButton
+                    size="sm"
+                    variant={recordingMod ? "primary" : "secondary"}
+                    onClick={() => setRecordingMod((prev) => !prev)}
+                    className="w-full"
+                  >
+                    {recordingMod
+                      ? t("请按下任意按键（Esc 取消）...", "Press any key (Esc to cancel)...")
+                      : t("按实体键录入其他修饰键", "Record any physical key")}
+                  </QuietButton>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <span className="sr-only" data-testid="active-layer-label">

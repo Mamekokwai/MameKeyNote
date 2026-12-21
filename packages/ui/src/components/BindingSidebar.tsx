@@ -146,6 +146,32 @@ export function BindingSidebar({
 
   const currentShortCheck = validateShortLabelInput(currentShort, locale);
   const otherShortCheck = validateShortLabelInput(otherShort, otherLocale);
+  const hasExplicitLocaleAction = Boolean(
+    binding?.i18n?.[locale]?.action?.trim(),
+  );
+  const rawBaseAction = binding?.action.trim() ?? "";
+  const fallbackActionHint = (() => {
+    if (!binding || hasExplicitLocaleAction || !rawBaseAction) return null;
+    if (baseLocale !== null && baseLocale !== locale) {
+      return t(
+        `当前词条暂无中文翻译（原文：${rawBaseAction}）；直接在此输入即可补充中文`,
+        `No English translation yet (original: ${rawBaseAction}). Type above to add English.`,
+      );
+    }
+    if (baseLocale === null) {
+      if (locale === "en" && /[\u4e00-\u9fff]/.test(rawBaseAction)) {
+        return "No English translation in this file yet — showing original text. Edit above to add English.";
+      }
+      if (
+        locale === "zh" &&
+        /[A-Za-z]/.test(rawBaseAction) &&
+        !/[\u4e00-\u9fff]/.test(rawBaseAction)
+      ) {
+        return "当前词条暂无中文翻译，回退显示原文；直接在此输入即可补充中文。";
+      }
+    }
+    return null;
+  })();
 
   return (
     <aside
@@ -175,21 +201,31 @@ export function BindingSidebar({
             </div>
           </div>
 
-          <QuietInput
-            label={t("操作名", "Action")}
-            disabled={disabled}
-            value={currentAction}
-            placeholder={t(
-              "例如：保存、重建模型、命令面板",
-              "e.g. Save, Extrude, Command Palette",
-            )}
-            onChange={(e) =>
-              onChangeBinding({
-                locale,
-                action: e.target.value,
-              })
-            }
-          />
+          <div className="flex flex-col gap-1">
+            <QuietInput
+              label={t("操作名", "Action")}
+              disabled={disabled}
+              value={currentAction}
+              placeholder={t(
+                "例如：保存、重建模型、命令面板",
+                "e.g. Save, Extrude, Command Palette",
+              )}
+              onChange={(e) =>
+                onChangeBinding({
+                  locale,
+                  action: e.target.value,
+                })
+              }
+            />
+            {fallbackActionHint ? (
+              <span
+                className="qp-caption text-[11px] leading-snug"
+                data-testid="binding-locale-fallback-hint"
+              >
+                {fallbackActionHint}
+              </span>
+            ) : null}
+          </div>
 
           <div className="flex flex-col gap-1">
             <QuietInput

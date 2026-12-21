@@ -45,6 +45,7 @@ import {
 } from "../shared/index.js";
 import {
   exportPersonalizationJson,
+  formatCssFontStack,
   matchPersonalizationPreset,
   parsePersonalizationJson,
   PERSONALIZATION_PRESETS,
@@ -1020,128 +1021,223 @@ export function SettingsView({
             </QuietSection>
           ) : null}
 
-          {section === "fonts" && deviceSettings && onChangeDeviceSettings ? (
-            <>
-              <QuietSection
-                title={t("字体", "Fonts")}
-                action={
-                  onResetDeviceSettings ? (
-                    <QuietButton size="sm" variant="ghost" icon={<RotateCcw size={13} />} onClick={onResetDeviceSettings}>
-                      {t("恢复默认", "Reset")}
-                    </QuietButton>
-                  ) : null
-                }
-              >
-                <div className="qp-font-row qp-font-row-header" aria-hidden="true">
-                  <span className="qp-font-row-name">{t("名称", "Element")}</span>
-                  <span>{t("字体", "Font")}</span>
-                  <span>{t("字号 (px)", "Size (px)")}</span>
-                </div>
-                {(
-                  [
-                    ["keyLabelFont", t("键帽按键名", "Keycap label"), 8, 18],
-                    ["keyActionFont", t("键帽操作名", "Keycap action"), 8, 18],
-                    ["listFont", t("快捷键列表", "Shortcut list"), 10, 22],
-                  ] as const
-                ).map(([fieldKey, title, minSize, maxSize]) => {
-                  const fontVal = deviceSettings[fieldKey];
-                  const fontSettingId =
-                    fieldKey === "keyLabelFont"
-                      ? "fonts.keyLabel"
-                      : fieldKey === "keyActionFont"
-                        ? "fonts.keyAction"
-                        : "fonts.list";
-                  return (
-                    <div
-                      key={fieldKey}
-                      className="qp-font-row"
-                      data-setting-id={fontSettingId}
-                    >
-                      <span className="qp-font-row-name">{title}</span>
-                      <FontPickerInput
-                        ariaLabel={title}
-                        fonts={systemFonts}
-                        placeholder={
-                          systemFonts.length > 0
-                            ? t("搜索或输入字体", "Search or type font")
-                            : t("输入字体名", "Type font name")
-                        }
-                        value={fontVal.family}
-                        onChange={(nextFamily) => updateFontField(fieldKey, { family: nextFamily })}
-                      />
-                      <QuietInput
-                        aria-label={`${title}${t("字号", " size")}`}
-                        type="number"
-                        min={minSize}
-                        max={maxSize}
-                        value={fontVal.sizePx}
-                        onChange={(e) => {
-                          const n = Number(e.target.value);
-                          if (Number.isFinite(n) && n >= minSize && n <= maxSize) {
-                            updateFontField(fieldKey, { sizePx: Math.round(n) });
-                          }
-                        }}
-                        className="qp-font-row-size"
-                      />
-                    </div>
-                  );
-                })}
-              </QuietSection>
-
-              <QuietSection title={t("键盘显示", "Keyboard Display")}>
-                {switchRow("compactMode", t("紧凑键盘", "Compact keyboard"), t("隐藏无绑定的功能键、导航与方向键区", "Hide unused function/nav/arrow keys"), "fonts.compactMode")}
-                {switchRow("fourCharMode", t("简化描述", "Short labels"), t("键帽上中文最多 4 个字，英文最多 2 个单词", "Up to 4 Chinese characters or 2 English words on keycaps"), "fonts.fourCharMode")}
-                {switchRow("showSubLabels", t("显示副符号", "Show sub-labels"), t("键帽右上角显示 ! @ # 等副符号", "Show secondary symbols such as ! @ #"), "fonts.showSubLabels")}
-                {switchRow("compactList", t("紧凑列表", "Compact list"), t("按内容自适应宽度流式排布", "Auto-width flowing layout"), "fonts.compactList")}
-                {!deviceSettings.compactList ? (
-                  <QuietSettingRow
-                    dataSettingId="fonts.listColumns"
-                    title={t(`列表列数（${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS} 列）`, `List columns (${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS})`)}
-                    control={
-                      <QuietSegmented<string>
-                        ariaLabel={t("列表列数", "List columns")}
-                        value={String(clampListColumns(deviceSettings.listColumns))}
-                        onChange={(v) => onChangeDeviceSettings({ listColumns: clampListColumns(Number(v)) })}
-                        options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: `${n}` }))}
-                      />
+          {section === "fonts" && deviceSettings && onChangeDeviceSettings ? (() => {
+            const fontPreviewVars: CSSProperties & Record<string, string> = {
+              "--qp-key-radius": `${clampKeycapRadius(deviceSettings.keycapRadius)}px`,
+              "--qp-key-gap": `${clampKeyGap(deviceSettings.keyGap)}px`,
+              "--qp-font-key-label": formatCssFontStack(
+                deviceSettings.keyLabelFont.family,
+                "var(--qp-font-mono)",
+              ),
+              "--qp-size-key-label": `${Math.min(deviceSettings.keyLabelFont.sizePx, 16)}px`,
+              "--qp-font-key-action": formatCssFontStack(
+                deviceSettings.keyActionFont.family,
+                "var(--qp-font-sans)",
+              ),
+              "--qp-size-key-action": `${Math.min(deviceSettings.keyActionFont.sizePx, 15)}px`,
+              "--qp-font-list": formatCssFontStack(
+                deviceSettings.listFont.family,
+                "var(--qp-font-sans)",
+              ),
+              "--qp-size-list": `${deviceSettings.listFont.sizePx}px`,
+            };
+            const previewKeys = [
+              { code: "Q", action: t("绘制圆形", "Circle"), bound: true },
+              { code: "W", action: t("中心矩形", "Cent Rect"), bound: true },
+              { code: "E", action: "", bound: false },
+              { code: "R", action: t("草图圆角", "Fillet"), bound: true },
+            ];
+            return (
+              <>
+                <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+                  <QuietSection
+                    title={t("字体", "Fonts")}
+                    action={
+                      onResetDeviceSettings ? (
+                        <QuietButton size="sm" variant="ghost" icon={<RotateCcw size={13} />} onClick={onResetDeviceSettings}>
+                          {t("恢复默认", "Reset")}
+                        </QuietButton>
+                      ) : null
                     }
-                  />
-                ) : null}
-              </QuietSection>
+                  >
+                    <div className="qp-font-row qp-font-row-header" aria-hidden="true">
+                      <span className="qp-font-row-name">{t("名称", "Element")}</span>
+                      <span>{t("字体", "Font")}</span>
+                      <span>{t("字号 (px)", "Size (px)")}</span>
+                    </div>
+                    {(
+                      [
+                        ["keyLabelFont", t("键帽按键名", "Keycap label"), 8, 18],
+                        ["keyActionFont", t("键帽操作名", "Keycap action"), 8, 18],
+                        ["listFont", t("快捷键列表", "Shortcut list"), 10, 22],
+                      ] as const
+                    ).map(([fieldKey, title, minSize, maxSize]) => {
+                      const fontVal = deviceSettings[fieldKey];
+                      const fontSettingId =
+                        fieldKey === "keyLabelFont"
+                          ? "fonts.keyLabel"
+                          : fieldKey === "keyActionFont"
+                            ? "fonts.keyAction"
+                            : "fonts.list";
+                      return (
+                        <div
+                          key={fieldKey}
+                          className="qp-font-row"
+                          data-setting-id={fontSettingId}
+                        >
+                          <span className="qp-font-row-name">{title}</span>
+                          <FontPickerInput
+                            ariaLabel={title}
+                            fonts={systemFonts}
+                            placeholder={
+                              systemFonts.length > 0
+                                ? t("搜索或输入字体", "Search or type font")
+                                : t("输入字体名", "Type font name")
+                            }
+                            value={fontVal.family}
+                            onChange={(nextFamily) => updateFontField(fieldKey, { family: nextFamily })}
+                          />
+                          <QuietInput
+                            aria-label={`${title}${t("字号", " size")}`}
+                            type="number"
+                            min={minSize}
+                            max={maxSize}
+                            value={fontVal.sizePx}
+                            onChange={(e) => {
+                              const n = Number(e.target.value);
+                              if (Number.isFinite(n) && n >= minSize && n <= maxSize) {
+                                updateFontField(fieldKey, { sizePx: Math.round(n) });
+                              }
+                            }}
+                            className="qp-font-row-size"
+                          />
+                        </div>
+                      );
+                    })}
+                  </QuietSection>
 
-              <QuietSection title={t("导出", "Export")}>
-                <QuietSettingRow
-                  dataSettingId="fonts.exportScale"
-                  title={t("默认导出倍率", "Default export scale")}
-                  control={
-                    <QuietSegmented<string>
-                      ariaLabel={t("默认导出倍率", "Default export scale")}
-                      value={String(deviceSettings.exportScale)}
-                      onChange={(v) => onChangeDeviceSettings({ exportScale: Number(v) as ExportImageScale })}
-                      options={[{ value: "1", label: "1x" }, { value: "2", label: "2x" }, { value: "3", label: "3x" }]}
+                  <QuietSection
+                    title={t("预览效果", "Live Preview")}
+                    description={t(
+                      "实时反映键帽键名、操作名与下方列表的字体及字号",
+                      "Live preview of keycap label, action, and shortcut list fonts",
+                    )}
+                  >
+                    <div
+                      className="qp-subpanel-inset flex flex-col gap-3 p-3"
+                      data-keycap-style={deviceSettings.keycapStyle}
+                      data-bound-style={deviceSettings.boundKeyStyle}
+                      style={fontPreviewVars}
+                    >
+                      <div className="grid grid-cols-4 gap-2">
+                        {previewKeys.map((k) => {
+                          const actionLayout = k.bound
+                            ? formatKeycapActionLines(k.action, deviceSettings.fourCharMode)
+                            : null;
+                          return (
+                            <div
+                              key={k.code}
+                              className={`qp-keycap min-h-[58px] cursor-default ${
+                                k.bound ? "qp-keycap-bound" : ""
+                              }`}
+                            >
+                              <span className="qp-keycap-label">{k.code}</span>
+                              {k.bound && actionLayout ? (
+                                actionLayout.twoLine && actionLayout.lines.length >= 2 ? (
+                                  <span className="qp-keycap-action qp-keycap-action-two-line">
+                                    <span className="max-w-full truncate">{actionLayout.lines[0]}</span>
+                                    <span className="max-w-full truncate">{actionLayout.lines[1]}</span>
+                                  </span>
+                                ) : (
+                                  <span className="qp-keycap-action truncate">
+                                    {actionLayout.lines[0]}
+                                  </span>
+                                )
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { k: "Ctrl + S", v: t("保存当前文档", "Save current document") },
+                          { k: "Ctrl + Z", v: t("撤销上一步", "Undo last action") },
+                        ].map((row) => (
+                          <div
+                            key={row.k}
+                            className="qp-overview-row pointer-events-none"
+                            style={{
+                              fontFamily: "var(--qp-font-list)",
+                              fontSize: "var(--qp-size-list)",
+                            }}
+                          >
+                            <span className="qp-kbd">{row.k}</span>
+                            <span>{row.v}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </QuietSection>
+                </div>
+
+                <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+                  <QuietSection title={t("键盘显示", "Keyboard Display")}>
+                    {switchRow("compactMode", t("紧凑键盘", "Compact keyboard"), t("隐藏无绑定的功能键、导航与方向键区", "Hide unused function/nav/arrow keys"), "fonts.compactMode")}
+                    {switchRow("fourCharMode", t("简化描述", "Short labels"), t("键帽上中文最多 4 个字，英文最多 2 个单词", "Up to 4 Chinese characters or 2 English words on keycaps"), "fonts.fourCharMode")}
+                    {switchRow("showSubLabels", t("显示副符号", "Show sub-labels"), t("键帽右上角显示 ! @ # 等副符号", "Show secondary symbols such as ! @ #"), "fonts.showSubLabels")}
+                    {switchRow("compactList", t("紧凑列表", "Compact list"), t("按内容自适应宽度流式排布", "Auto-width flowing layout"), "fonts.compactList")}
+                    {!deviceSettings.compactList ? (
+                      <QuietSettingRow
+                        dataSettingId="fonts.listColumns"
+                        title={t(`列表列数（${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS} 列）`, `List columns (${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS})`)}
+                        control={
+                          <QuietSegmented<string>
+                            ariaLabel={t("列表列数", "List columns")}
+                            value={String(clampListColumns(deviceSettings.listColumns))}
+                            onChange={(v) => onChangeDeviceSettings({ listColumns: clampListColumns(Number(v)) })}
+                            options={[1, 2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: `${n}` }))}
+                          />
+                        }
+                      />
+                    ) : null}
+                  </QuietSection>
+
+                  <QuietSection title={t("导出", "Export")}>
+                    <QuietSettingRow
+                      dataSettingId="fonts.exportScale"
+                      title={t("默认导出倍率", "Default export scale")}
+                      control={
+                        <QuietSegmented<string>
+                          ariaLabel={t("默认导出倍率", "Default export scale")}
+                          value={String(deviceSettings.exportScale)}
+                          onChange={(v) => onChangeDeviceSettings({ exportScale: Number(v) as ExportImageScale })}
+                          options={[{ value: "1", label: "1x" }, { value: "2", label: "2x" }, { value: "3", label: "3x" }]}
+                        />
+                      }
                     />
-                  }
-                />
-                <QuietSettingRow
-                  dataSettingId="fonts.exportTheme"
-                  title={t("默认导出背景", "Default export theme")}
-                  control={
-                    <QuietSegmented<ExportImageTheme>
-                      ariaLabel={t("默认导出背景", "Default export theme")}
-                      value={deviceSettings.exportTheme}
-                      onChange={(v) => onChangeDeviceSettings({ exportTheme: v })}
-                      options={[
-                        { value: "auto", label: t("自动", "Auto") },
-                        { value: "light", label: t("浅色", "Light") },
-                        { value: "dark", label: t("深色", "Dark") },
-                      ]}
+                    <QuietSettingRow
+                      dataSettingId="fonts.exportTheme"
+                      title={t("默认导出背景", "Default export theme")}
+                      control={
+                        <QuietSegmented<ExportImageTheme>
+                          ariaLabel={t("默认导出背景", "Default export theme")}
+                          value={deviceSettings.exportTheme}
+                          onChange={(v) => onChangeDeviceSettings({ exportTheme: v })}
+                          options={[
+                            { value: "auto", label: t("自动", "Auto") },
+                            { value: "light", label: t("浅色", "Light") },
+                            { value: "dark", label: t("深色", "Dark") },
+                          ]}
+                        />
+                      }
                     />
-                  }
-                />
-                {switchRow("showNotes", t("导出列表时显示备注", "Include notes in exported lists"), undefined, "fonts.showNotes")}
-              </QuietSection>
-            </>
-          ) : null}
+                    {switchRow("showNotes", t("导出列表时显示备注", "Include notes in exported lists"), undefined, "fonts.showNotes")}
+                  </QuietSection>
+                </div>
+              </>
+            );
+          })() : null}
 
           {section === "shortcuts" ? (
             <div data-setting-id="shortcuts.customize">
