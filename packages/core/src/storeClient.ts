@@ -896,9 +896,12 @@ export function filterStoreEntries(
       entry.nameEn,
       entry.author,
       entry.sourceNote,
+      ...(entry.sourceNoteEn ? [entry.sourceNoteEn] : []),
       ...entry.aliases,
       ...entry.tags,
+      ...(entry.tagsEn ?? []),
       ...entry.categories,
+      ...(entry.categoriesEn ?? []),
     ];
     return haystacks.some((text) => text.toLowerCase().includes(q));
   });

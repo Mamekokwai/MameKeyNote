@@ -58,6 +58,7 @@ export interface StoreKeymapMeta {
   readonly category: StoreCategory;
   readonly aliases: readonly string[];
   readonly tags?: readonly string[];
+  readonly tagsEn?: readonly string[];
   readonly platforms: readonly StorePlatform[];
   readonly basePlatform: StoreBasePlatform;
   /**
@@ -69,6 +70,7 @@ export interface StoreKeymapMeta {
   readonly sourceType: StoreSourceType;
   readonly maintainerType: StoreMaintainerType;
   readonly sourceNote: string;
+  readonly sourceNoteEn?: string;
   readonly author: string;
   readonly revision: number;
   readonly updatedAt: string;
@@ -92,17 +94,20 @@ export interface StoreIndexEntry {
   readonly category: StoreCategory;
   readonly aliases: readonly string[];
   readonly tags: readonly string[];
+  readonly tagsEn?: readonly string[];
   readonly platforms: readonly StorePlatform[];
   readonly basePlatform: StoreBasePlatform;
   readonly presetType: StorePresetType;
   readonly sourceType: StoreSourceType;
   readonly maintainerType: StoreMaintainerType;
   readonly sourceNote: string;
+  readonly sourceNoteEn?: string;
   readonly author: string;
   readonly layout: string;
   readonly entryCount: number;
   readonly layerCount: number;
   readonly categories: readonly string[];
+  readonly categoriesEn?: readonly string[];
   readonly revision: number;
   readonly updatedAt: string;
   readonly contentHash: string;
@@ -229,6 +234,7 @@ export function validateStoreKeymapFile(input: unknown): StoreKeymapDocument {
 
   const aliases = readStringArray(rawMeta["aliases"], "meta.aliases", issues, true);
   const tags = readStringArray(rawMeta["tags"], "meta.tags", issues, false);
+  const tagsEn = readStringArray(rawMeta["tagsEn"], "meta.tagsEn", issues, false);
 
   const rawPlatforms = rawMeta["platforms"];
   const platforms: StorePlatform[] = [];
@@ -293,6 +299,11 @@ export function validateStoreKeymapFile(input: unknown): StoreKeymapDocument {
   if (!sourceNote) {
     issues.push("meta.sourceNote 必须为非空字符串");
   }
+  const sourceNoteEn =
+    typeof rawMeta["sourceNoteEn"] === "string" &&
+    rawMeta["sourceNoteEn"].trim().length > 0
+      ? rawMeta["sourceNoteEn"].trim()
+      : undefined;
 
   const author =
     typeof rawMeta["author"] === "string" ? rawMeta["author"].trim() : "";
@@ -338,6 +349,7 @@ export function validateStoreKeymapFile(input: unknown): StoreKeymapDocument {
     category: category as StoreCategory,
     aliases,
     ...(tags.length > 0 ? { tags } : {}),
+    ...(tagsEn.length > 0 ? { tagsEn } : {}),
     platforms,
     basePlatform: basePlatform as StoreBasePlatform,
     ...(macEquivalents.length > 0 ? { macEquivalents } : {}),
@@ -345,6 +357,7 @@ export function validateStoreKeymapFile(input: unknown): StoreKeymapDocument {
     sourceType: sourceType as StoreSourceType,
     maintainerType: maintainerType as StoreMaintainerType,
     sourceNote,
+    ...(sourceNoteEn ? { sourceNoteEn } : {}),
     author,
     revision: revision as number,
     updatedAt,
@@ -512,6 +525,7 @@ export function validateStoreIndex(input: unknown): StoreIndex {
         true,
       );
       const tags = readStringArray(raw["tags"], `${prefix}.tags`, issues, false);
+      const tagsEn = readStringArray(raw["tagsEn"], `${prefix}.tagsEn`, issues, false);
 
       const rawPlatforms = raw["platforms"];
       const platforms: StorePlatform[] = [];
@@ -552,6 +566,11 @@ export function validateStoreIndex(input: unknown): StoreIndex {
       const sourceNote =
         typeof raw["sourceNote"] === "string" ? raw["sourceNote"].trim() : "";
       if (!sourceNote) issues.push(`${prefix}.sourceNote 必须为非空字符串`);
+      const sourceNoteEn =
+        typeof raw["sourceNoteEn"] === "string" &&
+        raw["sourceNoteEn"].trim().length > 0
+          ? raw["sourceNoteEn"].trim()
+          : undefined;
 
       const author =
         typeof raw["author"] === "string" ? raw["author"].trim() : "";
@@ -582,6 +601,12 @@ export function validateStoreIndex(input: unknown): StoreIndex {
       const categories = readStringArray(
         raw["categories"],
         `${prefix}.categories`,
+        issues,
+        false,
+      );
+      const categoriesEn = readStringArray(
+        raw["categoriesEn"],
+        `${prefix}.categoriesEn`,
         issues,
         false,
       );
@@ -631,17 +656,20 @@ export function validateStoreIndex(input: unknown): StoreIndex {
         category: category as StoreCategory,
         aliases,
         tags,
+        ...(tagsEn.length > 0 ? { tagsEn } : {}),
         platforms,
         basePlatform: basePlatform as StoreBasePlatform,
         presetType: presetType as StorePresetType,
         sourceType: sourceType as StoreSourceType,
         maintainerType: maintainerType as StoreMaintainerType,
         sourceNote,
+        ...(sourceNoteEn ? { sourceNoteEn } : {}),
         author,
         layout,
         entryCount: entryCount as number,
         layerCount: layerCount as number,
         categories,
+        ...(categoriesEn.length > 0 ? { categoriesEn } : {}),
         revision: revision as number,
         updatedAt,
         contentHash: normalizedHash ?? rawHash,

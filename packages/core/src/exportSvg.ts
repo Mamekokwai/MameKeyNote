@@ -1,3 +1,7 @@
+import {
+  resolveBindingDisplayAction,
+  resolveBindingNote,
+} from "./bindingText.js";
 import type { ResolvedLocale } from "./i18n.js";
 import { getBindingsForLayer } from "./keymap.js";
 import { collectSortedLayers } from "./layers.js";
@@ -365,39 +369,66 @@ function formatFontFamily(custom: string | undefined, fallback: string): string 
 export interface KeycapActionLayout {
   readonly lines: readonly string[];
   readonly twoLine: boolean;
+  /** 英文单个长词在键帽上允许按实际宽度自然折行（最多 2 行，超出显示省略号） */
+  readonly wrapSingleWord?: boolean;
 }
 
 const CJK_CHAR_RE = /[\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af]/;
 
-function compactLatinWord(word: string, maxChars = 6): string {
+/**
+ * 按像素宽度把单个较长英文词分成最多 2 行，第 2 行若仍超出则截断并加标准省略号 `…`。
+ */
+function wrapWordToTwoLinesByWidth(
+  word: string,
+  maxWidth: number,
+  fontSize: number,
+  fontFamily: string,
+  measure?: TextWidthMeasurer,
+): readonly [string] | readonly [string, string] {
+  const widthOf = (s: string) =>
+    measure ? measure(s, fontSize, fontFamily) : estimateTextWidth(s, fontSize);
+  if (widthOf(word) <= maxWidth) {
+    return [word];
+  }
   const chars = Array.from(word);
-  if (chars.length <= maxChars) return word;
-  return `${chars.slice(0, maxChars - 1).join("")}.`;
+  let splitIdx = 1;
+  while (splitIdx < chars.length) {
+    if (widthOf(chars.slice(0, splitIdx + 1).join("")) > maxWidth) {
+      break;
+    }
+    splitIdx += 1;
+  }
+  const line1 = chars.slice(0, splitIdx).join("");
+  const rest = chars.slice(splitIdx).join("");
+  const line2 = truncateTextToWidth(rest, maxWidth, fontSize, fontFamily, measure);
+  return [line1, line2];
 }
 
 /**
- * 计算键帽上操作描述的展示行（双排模式）：
- * - twoRowMode = false：保持原单行展示
- * - twoRowMode = true：
- *   - 含中文/CJK：截取前 4 字，4 字上 2 下 2、3 字上 2 下 1、1-2 字底部对齐；
- *   - 纯英文/拉丁：按单词双排（2 个及以上单词一上一下，单词过长用英文句号 `.` 缩略以显示更多字符；单词为 1 个时底部对齐）。
+ * 计算键帽上操作描述的展示行（简化描述模式）：
+ * - shortMode = false：完整单行展示（超宽由容器或 SVG 按实际宽度加省略号）
+ * - shortMode = true：
+ *   - 含中文/CJK：4 字上 2 下 2、3 字上 2 下 1、1–2 字底部单行；
+ *     若超过 4 字（如旧数据未配 short），不静默截掉后续字也不删标点，保留剩余文本在第二行交由键帽实际宽度加省略号；
+ *   - 英文/拉丁：最多 2 个单词一上一下（不硬切 6 字符加 `.`）；
+ *     单个长单词标记 wrapSingleWord=true，按键帽实际宽度折行或加省略号。
  */
 export function formatKeycapActionLines(
   action: string,
-  twoRowMode: boolean,
+  shortMode: boolean,
 ): KeycapActionLayout {
   const trimmed = action.trim();
   if (!trimmed) {
     return { lines: [], twoLine: false };
   }
-  if (!twoRowMode) {
+  if (!shortMode) {
     return { lines: [trimmed], twoLine: false };
   }
 
   if (CJK_CHAR_RE.test(trimmed)) {
-    const chars = Array.from(trimmed).slice(0, 4);
+    const chars = Array.from(trimmed);
     if (chars.length <= 2) {
-      return { lines: [chars.join("")], twoLine: false };
+      return { lines: [trimmed], twoLine: false };
     }
     return {
       lines: [chars.slice(0, 2).join(""), chars.slice(2).join("")],
@@ -405,16 +436,17 @@ export function formatKeycapActionLines(
     };
   }
 
-  const words = trimmed.split(/[\s/]+/).filter((w) => w.length > 0);
+  const words = trimmed.split(/\s+/).filter((w) => w.length > 0);
   if (words.length >= 2) {
     return {
-      lines: [compactLatinWord(words[0]!, 6), compactLatinWord(words[1]!, 6)],
+      lines: [words[0]!, words.slice(1).join(" ")],
       twoLine: true,
     };
   }
   return {
-    lines: [compactLatinWord(trimmed, 7)],
+    lines: [words[0] ?? trimmed],
     twoLine: false,
+    wrapSingleWord: true,
   };
 }
 
@@ -666,53 +698,75 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       }
 
       if (binding) {
-        // 已绑定键：左上角显示键帽名，中下半区显示操作名（支持四字双排模式）
+        // 已绑定键：左上角显示键帽名，中下半区显示当前语言操作名（支持简化描述）
         elements.push(
           `<text x="${(x + 5).toFixed(1)}" y="${(y + labelSize + 4).toFixed(1)}" fill="${labelFill}" font-family="${escapeXml(keyLabelFamily)}" font-size="${labelSize}" font-weight="500">${escapeXml(fittedLabel)}</text>`,
         );
-        const actionLayout = formatKeycapActionLines(
-          binding.action,
+        const displayAction = resolveBindingDisplayAction(
+          binding,
+          locale,
           fourCharMode,
         );
+        const actionLayout = formatKeycapActionLines(
+          displayAction,
+          fourCharMode,
+        );
+        const twoLineSize = Math.max(
+          7,
+          Math.min(actionSize, Math.floor((h - labelSize - 10) / 2.2)),
+        );
+        let renderLines: readonly string[];
         if (actionLayout.twoLine && actionLayout.lines.length >= 2) {
-          const twoLineSize = Math.max(
-            7,
-            Math.min(actionSize, Math.floor((h - labelSize - 10) / 2.2)),
-          );
-          const line1 = truncateTextToWidth(
-            actionLayout.lines[0]!,
+          renderLines = [
+            truncateTextToWidth(
+              actionLayout.lines[0]!,
+              w - 6,
+              twoLineSize,
+              keyActionFamily,
+              measureTextWidth,
+            ),
+            truncateTextToWidth(
+              actionLayout.lines[1]!,
+              w - 6,
+              twoLineSize,
+              keyActionFamily,
+              measureTextWidth,
+            ),
+          ];
+        } else if (actionLayout.wrapSingleWord && actionLayout.lines[0]) {
+          renderLines = wrapWordToTwoLinesByWidth(
+            actionLayout.lines[0],
             w - 6,
             twoLineSize,
             keyActionFamily,
             measureTextWidth,
           );
-          const line2 = truncateTextToWidth(
-            actionLayout.lines[1]!,
-            w - 6,
-            twoLineSize,
-            keyActionFamily,
-            measureTextWidth,
-          );
+        } else {
+          const singleText = actionLayout.lines[0] ?? displayAction;
+          renderLines = [
+            truncateTextToWidth(
+              singleText,
+              w - 8,
+              actionSize,
+              keyActionFamily,
+              measureTextWidth,
+            ),
+          ];
+        }
+
+        if (renderLines.length >= 2) {
           const lineGap = Math.max(twoLineSize + 2, 10);
           const line2Y = y + h - 5;
           const line1Y = line2Y - lineGap;
           elements.push(
-            `<text x="${(x + w / 2).toFixed(1)}" y="${line1Y.toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(line1)}</text>`,
+            `<text x="${(x + w / 2).toFixed(1)}" y="${line1Y.toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(renderLines[0]!)}</text>`,
           );
           elements.push(
-            `<text x="${(x + w / 2).toFixed(1)}" y="${line2Y.toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(line2)}</text>`,
+            `<text x="${(x + w / 2).toFixed(1)}" y="${line2Y.toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(renderLines[1]!)}</text>`,
           );
         } else {
-          const singleText = actionLayout.lines[0] ?? binding.action;
-          const fittedAction = truncateTextToWidth(
-            singleText,
-            w - 8,
-            actionSize,
-            keyActionFamily,
-            measureTextWidth,
-          );
           elements.push(
-            `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7).toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(fittedAction)}</text>`,
+            `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7).toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(renderLines[0] ?? "")}</text>`,
           );
         }
       } else if (fittedLabel) {
@@ -799,10 +853,12 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
             144,
             Math.max(32, Math.ceil(calcWidth(badgeText, badgeFontSize, keyLabelFamily) + 14)),
           );
+          const listAction = resolveBindingDisplayAction(b, locale, fourCharMode);
+          const listNote = resolveBindingNote(b, locale, keymap).trim();
           const detailText =
-            showNotes && b.note.trim().length > 0
-              ? `${b.action} · ${b.note.trim()}`
-              : b.action;
+            !fourCharMode && showNotes && listNote.length > 0
+              ? `${listAction} · ${listNote}`
+              : listAction;
           const naturalDetailW = Math.ceil(
             calcWidth(detailText, listFontSize, listFamily),
           );
@@ -868,10 +924,12 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           );
 
           const availTextW = Math.max(24, colWidth - badgeW - dotExtraW - 18);
+          const listAction = resolveBindingDisplayAction(b, locale, fourCharMode);
+          const listNote = resolveBindingNote(b, locale, keymap).trim();
           const detailText =
-            showNotes && b.note.trim().length > 0
-              ? `${b.action} · ${b.note.trim()}`
-              : b.action;
+            !fourCharMode && showNotes && listNote.length > 0
+              ? `${listAction} · ${listNote}`
+              : listAction;
           const fittedDetail = truncateTextToWidth(
             detailText,
             availTextW,

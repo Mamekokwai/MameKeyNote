@@ -115,7 +115,7 @@ describe("exportSvg (pure core SVG renderer)", () => {
     expect(withoutList.svg).toContain('fill="#1b1e24"');
   });
 
-  it("formats fourCharMode keycap lines (4->2+2, 3->2+1, 2->bottom single, >4->first 4 only)", () => {
+  it("formats fourCharMode keycap lines without silent chopping or hard Latin dot truncation", () => {
     expect(formatKeycapActionLines("线条", true)).toEqual({
       lines: ["线条"],
       twoLine: false,
@@ -124,15 +124,16 @@ describe("exportSvg (pure core SVG renderer)", () => {
       lines: ["命令", "板"],
       twoLine: true,
     });
+    // 超 4 字时不静默丢弃第 5 字以后，交给键帽实际宽度加省略号
     expect(formatKeycapActionLines("重复上次操作", true)).toEqual({
-      lines: ["重复", "上次"],
+      lines: ["重复", "上次操作"],
       twoLine: true,
     });
     expect(formatKeycapActionLines("重复上次操作", false)).toEqual({
       lines: ["重复上次操作"],
       twoLine: false,
     });
-    // 英文按单词双排（两词一上一下，单词过长用英文句号 . 缩略，单词为 1 个时底部对齐）
+    // 英文按单词双排（不硬切 6 字符加 `.`；单词标记 wrapSingleWord 由键帽实际宽度处理）
     expect(formatKeycapActionLines("Center Rect", true)).toEqual({
       lines: ["Center", "Rect"],
       twoLine: true,
@@ -140,9 +141,10 @@ describe("exportSvg (pure core SVG renderer)", () => {
     expect(formatKeycapActionLines("Circle", true)).toEqual({
       lines: ["Circle"],
       twoLine: false,
+      wrapSingleWord: true,
     });
     expect(formatKeycapActionLines("Construction Line", true)).toEqual({
-      lines: ["Const.", "Line"],
+      lines: ["Construction", "Line"],
       twoLine: true,
     });
 
@@ -152,10 +154,68 @@ describe("exportSvg (pure core SVG renderer)", () => {
       fourCharMode: true,
       includeList: true,
     });
-    // 键帽上拆成「整屏」「显示」两行，下方列表仍保留完整操作名
+    // 键帽上拆成「整屏」「显示」两行（长词带省略号），简化描述模式下列表同步显示简化结果
     expect(svgFour.svg).toContain(">整屏</text>");
-    expect(svgFour.svg).toContain(">显示</text>");
-    expect(svgFour.svg).toContain("整屏显示全部实体模型并自适应居中");
+    expect(svgFour.svg).toContain("显示");
+
+    const svgFull = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [[]],
+      fourCharMode: false,
+      includeList: true,
+    });
+    expect(svgFull.svg).toContain("整屏显示全部实体模型并自适应居中");
+
+    // 英文单长词与 i18n short 渲染校验
+    const i18nKeymap: Keymap = {
+      version: 1,
+      app: "VSCode",
+      layout: "ansi-87",
+      defaultLocale: "zh",
+      bindings: [
+        {
+          mods: [],
+          code: "F8",
+          action: "转到下一个错误或警告",
+          note: "在诊断列表中跳转",
+          category: "导航",
+          i18n: {
+            zh: {
+              action: "转到下一个错误或警告",
+              short: "下个错误",
+              note: "在诊断列表中跳转",
+            },
+            en: {
+              action: "Go to Next Problem",
+              short: "Diagnostics",
+              note: "Jump to next error or warning",
+            },
+          },
+        },
+      ],
+    };
+    const svgZhShort = renderKeymapSvg({
+      keymap: i18nKeymap,
+      layers: [[]],
+      locale: "zh",
+      fourCharMode: true,
+      includeList: true,
+    });
+    expect(svgZhShort.svg).toContain(">下个</text>");
+    expect(svgZhShort.svg).toContain(">错误</text>");
+    expect(svgZhShort.svg).toContain("下个错误");
+
+    const svgEnShort = renderKeymapSvg({
+      keymap: i18nKeymap,
+      layers: [[]],
+      locale: "en",
+      fourCharMode: true,
+      includeList: true,
+    });
+    // 英文列表显示 Diagnostics，键帽按像素宽度折行（绝不硬切成 Diagn.）
+    expect(svgEnShort.svg).not.toContain("Diagn.");
+    expect(svgEnShort.svg).toContain("Diagnostics");
+    expect(svgEnShort.svg).not.toContain("在诊断列表中跳转");
   });
 
   it("supports compact flowing list and column-aligned grid list with clamped columns", () => {

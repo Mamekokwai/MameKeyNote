@@ -22,6 +22,11 @@
       "minLength": 1,
       "description": "基准键盘配列 ID（如 ansi-87）。键位位置以 US ANSI 键盘布局为基准。"
     },
+    "defaultLocale": {
+      "type": "string",
+      "enum": ["zh", "en"],
+      "description": "显式声明基础字段（action / note）的语种；编辑另一语言时保护基础字段不被覆盖。"
+    },
     "customModifiers": {
       "type": "array",
       "uniqueItems": true,
@@ -38,6 +43,18 @@
         "pattern": "^#[0-9a-fA-F]{6}$"
       },
       "description": "可选分类颜色映射（分类名 -> #rrggbb）。"
+    },
+    "categoryLabels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "zh": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "en": { "type": "string", "minLength": 1, "maxLength": 40 }
+        }
+      },
+      "description": "可选分类多语言显示名映射（分类键 -> { zh, en }）。"
     },
     "bindings": {
       "type": "array",
@@ -78,6 +95,31 @@
             "type": "string",
             "maxLength": 40,
             "description": "功能分组或面板分类（如 时间轴、工具、文件）。"
+          },
+          "i18n": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "zh": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "action": { "type": "string", "maxLength": 120 },
+                  "note": { "type": "string", "maxLength": 300 },
+                  "short": { "type": "string", "maxLength": 40 }
+                }
+              },
+              "en": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "action": { "type": "string", "maxLength": 120 },
+                  "note": { "type": "string", "maxLength": 300 },
+                  "short": { "type": "string", "maxLength": 40 }
+                }
+              }
+            },
+            "description": "可选多语言字段（zh / en 各自独立存放 action、note、short）。"
           }
         }
       }
@@ -169,7 +211,17 @@
             "minLength": 1,
             "maxLength": 30
           },
-          "description": "可选检索标签。"
+          "description": "可选检索标签（中文）。"
+        },
+        "tagsEn": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          },
+          "description": "可选检索标签（英文）。"
         },
         "platforms": {
           "type": "array",
@@ -214,7 +266,13 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 300,
-          "description": "数据来源与核对说明。"
+          "description": "数据来源与核对说明（中文）。"
+        },
+        "sourceNoteEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "数据来源与核对说明（英文）。"
         },
         "author": {
           "type": "string",

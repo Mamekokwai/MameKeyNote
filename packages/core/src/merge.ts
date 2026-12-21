@@ -492,8 +492,8 @@ function mergeBindingWithStoreNonDestructive(
       continue;
     }
 
-    // 3. 本地已有该语言 action 且与商店一致：只补缺失的 short（及无冲突时的空 note）
-    if (localActionMatched) {
+    // 3. 确认同一操作（无任何语言 action 冲突）且本地已有该语言 action 与商店一致：只补缺失的 short（及无冲突时的空 note）
+    if (!anyActionConflict && localActionMatched) {
       const nextEntry: BindingLocaleText = { ...(nextI18nDraft[loc] ?? {}) };
       const localShort = nonEmptyTrimmed(nextEntry.short);
       if (incShort) {
