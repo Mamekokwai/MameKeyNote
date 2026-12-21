@@ -445,7 +445,7 @@
   overflow: hidden;
   white-space: nowrap;
   font-family: var(--mkn-font-key-label, var(--font-monospace, Consolas, monospace));
-  font-size: clamp(7px, min(1.05vw, var(--mkn-size-key-label, 14px)), 16px);
+  font-size: clamp(8px, min(1.15vw, var(--mkn-size-key-label, 14px)), 16px);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.1;
@@ -458,7 +458,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mkn-font-key-action, var(--font-interface, inherit));
-  font-size: clamp(8px, min(1vw, var(--mkn-size-key-action, 10px)), 15px);
+  font-size: clamp(8px, min(1.1vw, var(--mkn-size-key-action, 10px)), 15px);
   font-weight: 600;
   line-height: 1.15;
 }
@@ -471,7 +471,7 @@
   gap: 1px;
   text-align: center;
   white-space: normal;
-  font-size: clamp(7px, min(0.92vw, var(--mkn-size-key-action, 10px)), 12px);
+  font-size: clamp(8px, min(1.05vw, var(--mkn-size-key-action, 10px)), 15px);
   line-height: 1.1;
 }
 

@@ -837,7 +837,7 @@
   align-self: flex-start;
   max-width: 100%;
   font-family: var(--qp-font-key-label, var(--qp-font-mono));
-  font-size: clamp(9px, var(--qp-size-key-label, var(--qp-font-size-caption)), 14px);
+  font-size: clamp(8px, var(--qp-size-key-label, var(--qp-font-size-caption)), 16px);
   font-weight: 600;
   line-height: 1.1;
   opacity: 0.78;
@@ -852,7 +852,7 @@
   margin-top: auto;
   justify-content: center;
   font-family: var(--qp-font-key-action, inherit);
-  font-size: clamp(9px, var(--qp-size-key-action, var(--qp-font-size-caption)), 13px);
+  font-size: clamp(8px, var(--qp-size-key-action, var(--qp-font-size-caption)), 15px);
   font-weight: 700;
   line-height: 1.15;
   text-align: center;

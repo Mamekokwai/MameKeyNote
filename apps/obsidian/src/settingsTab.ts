@@ -712,7 +712,7 @@ export function renderDeviceSettingsPanel(
       "Font family and size (px) for keycap labels such as Ctrl / Shift / A.",
     ),
     8,
-    18,
+    16,
   );
   addFontSetting(
     "keyActionFont",
@@ -722,7 +722,7 @@ export function renderDeviceSettingsPanel(
       "Font family and size (px) for action names on bound keys.",
     ),
     8,
-    18,
+    15,
   );
   addFontSetting(
     "listFont",

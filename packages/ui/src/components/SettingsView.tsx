@@ -1041,11 +1041,35 @@ export function SettingsView({
               ),
               "--qp-size-list": `${deviceSettings.listFont.sizePx}px`,
             };
-            const previewKeys = [
-              { code: "Q", action: t("绘制圆形", "Circle"), bound: true },
-              { code: "W", action: t("中心矩形", "Cent Rect"), bound: true },
-              { code: "E", action: "", bound: false },
-              { code: "R", action: t("草图圆角", "Fillet"), bound: true },
+            const previewRows: ReadonlyArray<{
+              readonly id: string;
+              readonly columns: string;
+              readonly keys: ReadonlyArray<{
+                readonly code: string;
+                readonly action: string;
+                readonly kind: "bound" | "unbound" | "modifier";
+              }>;
+            }> = [
+              {
+                id: "row-1",
+                columns: "1.5fr 1fr 1fr 2.25fr",
+                keys: [
+                  { code: "Tab", action: "", kind: "unbound" },
+                  { code: "Q", action: t("绘制圆形", "Circle"), kind: "bound" },
+                  { code: "W", action: t("中心矩形", "Cent Rect"), kind: "bound" },
+                  { code: "Enter", action: t("确认草图", "Confirm"), kind: "bound" },
+                ],
+              },
+              {
+                id: "row-2",
+                columns: "1.25fr 1.25fr 1fr 2.25fr",
+                keys: [
+                  { code: "Ctrl", action: "", kind: "modifier" },
+                  { code: "Alt", action: "", kind: "unbound" },
+                  { code: "R", action: t("草图圆角", "Fillet"), kind: "bound" },
+                  { code: "Space", action: t("完成草图", "Finish"), kind: "bound" },
+                ],
+              },
             ];
             return (
               <>
@@ -1067,8 +1091,8 @@ export function SettingsView({
                     </div>
                     {(
                       [
-                        ["keyLabelFont", t("键帽按键名", "Keycap label"), 8, 18],
-                        ["keyActionFont", t("键帽操作名", "Keycap action"), 8, 18],
+                        ["keyLabelFont", t("键帽按键名", "Keycap label"), 8, 16],
+                        ["keyActionFont", t("键帽操作名", "Keycap action"), 8, 15],
                         ["listFont", t("快捷键列表", "Shortcut list"), 10, 22],
                       ] as const
                     ).map(([fieldKey, title, minSize, maxSize]) => {
@@ -1129,34 +1153,55 @@ export function SettingsView({
                       data-bound-style={deviceSettings.boundKeyStyle}
                       style={fontPreviewVars}
                     >
-                      <div className="grid grid-cols-4 gap-2">
-                        {previewKeys.map((k) => {
-                          const actionLayout = k.bound
-                            ? formatKeycapActionLines(k.action, deviceSettings.fourCharMode)
-                            : null;
-                          return (
-                            <div
-                              key={k.code}
-                              className={`qp-keycap min-h-[58px] cursor-default ${
-                                k.bound ? "qp-keycap-bound" : ""
-                              }`}
-                            >
-                              <span className="qp-keycap-label">{k.code}</span>
-                              {k.bound && actionLayout ? (
-                                actionLayout.twoLine && actionLayout.lines.length >= 2 ? (
-                                  <span className="qp-keycap-action qp-keycap-action-two-line">
-                                    <span className="max-w-full truncate">{actionLayout.lines[0]}</span>
-                                    <span className="max-w-full truncate">{actionLayout.lines[1]}</span>
-                                  </span>
-                                ) : (
-                                  <span className="qp-keycap-action truncate">
-                                    {actionLayout.lines[0]}
-                                  </span>
-                                )
-                              ) : null}
-                            </div>
-                          );
-                        })}
+                      <div className="mx-auto flex w-full max-w-[356px] flex-col gap-1.5">
+                        {previewRows.map((row) => (
+                          <div
+                            key={row.id}
+                            className="grid gap-1.5"
+                            style={{ gridTemplateColumns: row.columns }}
+                          >
+                            {row.keys.map((k) => {
+                              const actionLayout =
+                                k.kind === "bound"
+                                  ? formatKeycapActionLines(
+                                      k.action,
+                                      deviceSettings.fourCharMode,
+                                    )
+                                  : null;
+                              const kindClass =
+                                k.kind === "bound"
+                                  ? "qp-keycap-bound"
+                                  : k.kind === "modifier"
+                                    ? "qp-keycap-modifier"
+                                    : "";
+                              return (
+                                <div
+                                  key={k.code}
+                                  className={`qp-keycap h-[52px] min-w-0 cursor-default ${kindClass}`}
+                                >
+                                  <span className="qp-keycap-label">{k.code}</span>
+                                  {k.kind === "bound" && actionLayout ? (
+                                    actionLayout.twoLine &&
+                                    actionLayout.lines.length >= 2 ? (
+                                      <span className="qp-keycap-action qp-keycap-action-two-line">
+                                        <span className="max-w-full truncate">
+                                          {actionLayout.lines[0]}
+                                        </span>
+                                        <span className="max-w-full truncate">
+                                          {actionLayout.lines[1]}
+                                        </span>
+                                      </span>
+                                    ) : (
+                                      <span className="qp-keycap-action truncate">
+                                        {actionLayout.lines[0]}
+                                      </span>
+                                    )
+                                  ) : null}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ))}
                       </div>
 
                       <div className="flex flex-wrap gap-1.5">
