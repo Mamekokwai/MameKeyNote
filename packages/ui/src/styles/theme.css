@@ -1658,3 +1658,98 @@
 .qp-store-preview .mkn-embed-header {
   padding-right: 0;
 }
+
+
+/* 稀疏层紧凑显示（工作台）：统一高度、可比标准键宽、自动换行不截断 */
+.qp-sparse-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  padding: 6px 2px;
+}
+
+.qp-sparse-mod-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qp-sparse-mod-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 56px;
+  padding: 6px 10px;
+  border-radius: var(--qp-key-radius, var(--qp-radius-control));
+  border: 1.5px solid var(--qp-accent-default);
+  background-color: var(--qp-accent-muted);
+  color: var(--qp-accent-default);
+  font-family: var(--qp-font-key-label, var(--qp-font-mono));
+  font-size: 12px;
+  font-weight: var(--qp-font-weight-emphasis);
+}
+
+.qp-sparse-mod-plus {
+  font-family: var(--qp-font-mono);
+  font-size: 13px;
+  font-weight: var(--qp-font-weight-emphasis);
+  color: var(--qp-text-tertiary);
+}
+
+.qp-sparse-keycap {
+  position: relative;
+  width: auto;
+  height: auto;
+  min-width: 84px;
+  max-width: 210px;
+  min-height: 56px;
+  padding: 6px 10px 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  text-align: left;
+}
+
+.qp-sparse-keycap-action {
+  display: block;
+  width: 100%;
+  font-family: var(--qp-font-key-action, var(--qp-font-sans));
+  font-size: var(--qp-size-key-action, 11px);
+  font-weight: var(--qp-font-weight-emphasis);
+  line-height: 1.25;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.qp-sparse-hint-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: var(--qp-radius-control);
+  border: 1px dashed var(--qp-border-subtle);
+  background-color: var(--qp-bg-subpanel);
+  color: var(--qp-text-secondary);
+  font-size: var(--qp-font-size-caption);
+}
+
+.qp-sparse-hint-btn {
+  padding: 3px 8px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-control);
+  color: var(--qp-text-primary);
+  font-size: var(--qp-font-size-caption);
+  font-weight: var(--qp-font-weight-medium);
+  cursor: pointer;
+}
+
+.qp-sparse-hint-btn:hover {
+  background-color: var(--qp-bg-control-hover);
+  border-color: var(--qp-accent-default);
+}

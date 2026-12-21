@@ -1710,7 +1710,16 @@ export function AppShell({
                     categoryColors={keymap.categoryColors}
                     categoryLabels={keymap.categoryLabels}
                     showCategoryColors
-                    compactMode={deviceSettings.compactMode}
+                    compactMode={
+                      deviceSettings.compactMode &&
+                      !practice.active &&
+                      !radarActive
+                    }
+                    sparseLayerCompact={deviceSettings.sparseLayerCompact}
+                    sparseLayerThreshold={deviceSettings.sparseLayerThreshold}
+                    onEnableFullKeyboard={() =>
+                      handleUpdateDeviceSettings({ compactMode: false })
+                    }
                     showSubLabels={deviceSettings.showSubLabels}
                     themeVariant={resolvedThemeVariant}
                     keycapStyle={deviceSettings.keycapStyle}

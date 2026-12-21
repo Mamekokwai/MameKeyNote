@@ -2,9 +2,11 @@ import {
   clampKeycapRadius,
   clampKeyGap,
   clampListColumns,
+  clampSparseLayerThreshold,
   DEFAULT_KEYCAP_RADIUS,
   DEFAULT_KEY_GAP,
   DEFAULT_LIST_COLUMNS,
+  DEFAULT_SPARSE_LAYER_THRESHOLD,
   type AppLocale,
   type BoundKeyVisualStyle,
   type ExportSvgTheme,
@@ -36,6 +38,8 @@ export interface PersonalizationVisualSettings {
   readonly fourCharMode: boolean;
   readonly showSubLabels: boolean;
   readonly compactMode: boolean;
+  readonly sparseLayerCompact: boolean;
+  readonly sparseLayerThreshold: number;
   readonly compactList: boolean;
   readonly listColumns: number;
   readonly showNotes: boolean;
@@ -138,6 +142,10 @@ export interface DeviceSettings {
   readonly dataDir: string;
   readonly defaultView: DefaultEmbedView;
   readonly compactMode: boolean;
+  /** 少量快捷键时紧凑显示：开启后且本层绑定数 <= sparseLayerThreshold 时只渲染已绑定键 */
+  readonly sparseLayerCompact: boolean;
+  /** 稀疏层判定阈值（1–12，默认 6） */
+  readonly sparseLayerThreshold: number;
   /** 紧凑列表：默认开启，按内容自适应宽度流式排布；关闭则按 listColumns 列对齐 */
   readonly compactList: boolean;
   /** 列对齐模式下的列表列数（1–6，默认 2） */
@@ -176,6 +184,8 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   dataDir: "MameKeyNote",
   defaultView: "keyboard-and-list",
   compactMode: true,
+  sparseLayerCompact: true,
+  sparseLayerThreshold: DEFAULT_SPARSE_LAYER_THRESHOLD,
   compactList: true,
   listColumns: DEFAULT_LIST_COLUMNS,
   showNotes: true,
@@ -304,6 +314,11 @@ export function normalizeDeviceSettings(
       typeof parsed.compactMode === "boolean"
         ? parsed.compactMode
         : DEFAULT_DEVICE_SETTINGS.compactMode,
+    sparseLayerCompact:
+      typeof parsed.sparseLayerCompact === "boolean"
+        ? parsed.sparseLayerCompact
+        : DEFAULT_DEVICE_SETTINGS.sparseLayerCompact,
+    sparseLayerThreshold: clampSparseLayerThreshold(parsed.sparseLayerThreshold),
     compactList:
       typeof parsed.compactList === "boolean"
         ? parsed.compactList
@@ -406,6 +421,8 @@ export function exportPersonalizationJson(settings: DeviceSettings): string {
       fourCharMode: settings.fourCharMode,
       showSubLabels: settings.showSubLabels,
       compactMode: settings.compactMode,
+      sparseLayerCompact: settings.sparseLayerCompact,
+      sparseLayerThreshold: settings.sparseLayerThreshold,
       compactList: settings.compactList,
       listColumns: settings.listColumns,
       showNotes: settings.showNotes,
@@ -455,12 +472,18 @@ export function parsePersonalizationJson(
       "fourCharMode",
       "showSubLabels",
       "compactMode",
+      "sparseLayerCompact",
       "compactList",
       "showNotes",
     ] as const) {
       if (typeof source[boolKey] === "boolean") {
         patch[boolKey] = source[boolKey];
       }
+    }
+    if (typeof source.sparseLayerThreshold === "number") {
+      patch.sparseLayerThreshold = clampSparseLayerThreshold(
+        source.sparseLayerThreshold,
+      );
     }
     if (typeof source.listColumns === "number") {
       patch.listColumns = clampListColumns(source.listColumns);

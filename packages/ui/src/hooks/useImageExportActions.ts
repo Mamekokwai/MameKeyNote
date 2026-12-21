@@ -82,6 +82,8 @@ export function useImageExportActions({
         layout,
         layers,
         compactMode: params.compactMode,
+        sparseLayerCompact: deviceSettings.sparseLayerCompact,
+        sparseLayerThreshold: deviceSettings.sparseLayerThreshold,
         includeList: params.includeList,
         compactList: deviceSettings.compactList,
         listColumns: deviceSettings.listColumns,

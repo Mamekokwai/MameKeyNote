@@ -1114,3 +1114,107 @@ button.mkn-font-picker-item:hover {
   margin-bottom: 8px;
   border-color: var(--mkn-accent);
 }
+
+
+/* 稀疏层紧凑显示（Obsidian 嵌入块 & 商店预览）：
+ * 主栈采用 flex-wrap，普通层占满整行（flex: 1 1 100%），相邻稀疏层自动并排（flex: 0 1 auto） */
+.mkn-embed-stack {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px 18px;
+}
+
+.mkn-embed-layer-section {
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+}
+
+.mkn-embed-layer-section-sparse {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mkn-embed-sparse-stage {
+  padding: 6px 8px;
+}
+
+.mkn-embed-sparse-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.mkn-embed-sparse-mod-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mkn-embed-sparse-mod {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 52px;
+  padding: 5px 9px;
+  border-radius: var(--mkn-key-radius, 6px);
+  border: 1.5px solid var(--mkn-accent);
+  background-color: var(--mkn-accent-soft);
+  color: var(--mkn-accent);
+  font-family: var(--mkn-font-key-label, var(--font-monospace, Consolas, monospace));
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mkn-embed-sparse-plus {
+  font-family: var(--font-monospace, Consolas, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--qp-text-secondary);
+}
+
+.mkn-embed-root button.mkn-embed-sparse-key {
+  width: auto;
+  height: auto;
+  min-width: 78px;
+  max-width: 196px;
+  min-height: 52px;
+  padding: 5px 9px 7px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  text-align: left;
+}
+
+.mkn-embed-sparse-action {
+  display: block;
+  width: 100%;
+  font-family: var(--mkn-font-key-action, var(--font-interface, inherit));
+  font-size: var(--mkn-size-key-action, 11px);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.mkn-embed-sparse-hint {
+  flex: 1 1 100%;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px dashed var(--qp-border-subtle);
+  background-color: var(--qp-bg-panel);
+  color: var(--qp-text-secondary);
+  font-size: 11px;
+}

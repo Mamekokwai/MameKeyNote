@@ -41,7 +41,13 @@ const MULTI_LAYER_KEYMAP: Keymap = {
 
 describe("StackedKeymapView (Obsidian embed renderer)", () => {
   it("stacks layers in canonical order, marks held modifiers disabled, and shows inline badge", () => {
-    render(<StackedKeymapView keymap={MULTI_LAYER_KEYMAP} mode="inline" />);
+    render(
+      <StackedKeymapView
+        keymap={MULTI_LAYER_KEYMAP}
+        mode="inline"
+        sparseLayerCompact={false}
+      />,
+    );
 
     expect(screen.getByTestId("inline-badge")).toHaveTextContent("内嵌");
 
@@ -70,6 +76,30 @@ describe("StackedKeymapView (Obsidian embed renderer)", () => {
     expect(ctrlSection.querySelector('button[data-key-code="F1"]')).toBeNull();
     expect(ctrlSection.querySelector('button[data-key-code="Home"]')).toBeNull();
     expect(ctrlSection.querySelector('button[data-key-code="ArrowUp"]')).toBeNull();
+  });
+
+  it("renders consecutive sparse layers side-by-side by default and reveals full keyboard on toggle", async () => {
+    const user = userEvent.setup();
+    render(<StackedKeymapView keymap={MULTI_LAYER_KEYMAP} mode="reference" />);
+
+    const sparseSections = document.querySelectorAll(
+      ".mkn-embed-layer-section-sparse",
+    );
+    expect(sparseSections.length).toBe(3);
+    const sections = screen.getAllByRole("region", { name: /键盘$/ });
+    expect(sections).toHaveLength(3);
+    for (const sec of sections) {
+      expect(sec).toHaveAttribute("data-display-mode", "sparse");
+    }
+
+    // 底部提示栏提供一键开启完整键盘
+    const hintBtn = within(
+      document.querySelector(".mkn-embed-sparse-hint") as HTMLElement,
+    ).getByRole("button", { name: "完整键盘" });
+    await user.click(hintBtn);
+    for (const sec of screen.getAllByRole("region", { name: /键盘$/ })) {
+      expect(sec).toHaveAttribute("data-display-mode", "full");
+    }
   });
 
   it("toggles between compact mode and full keyboard, and highlights key when clicking layer list item", async () => {

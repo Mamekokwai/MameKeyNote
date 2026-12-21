@@ -49,6 +49,7 @@ describe("KeyboardView", () => {
         searchMatches={[]}
         onSelectKey={vi.fn()}
         compactMode
+        sparseLayerCompact={false}
       />,
     );
     // 四个键全部保留：F 行判据（y<1）不得误伤首行数字键。
@@ -170,6 +171,7 @@ describe("KeyboardView", () => {
         searchMatches={[]}
         onSelectKey={vi.fn()}
         compactMode
+        sparseLayerCompact={false}
       />,
     );
     // F 区与右侧导航区无绑定 -> 被裁；主区按键保留。
@@ -264,5 +266,40 @@ describe("KeyboardView", () => {
     const canvas = screen.getByRole("group") as HTMLElement;
     // 小布局包围盒宽 2u、高 2u，aspectRatio 应为 "2 / 2" 而非 "15 / ..."。
     expect(canvas.style.aspectRatio).toBe("2 / 2");
+  });
+
+  it("稀疏层模式下仅渲染已绑定键、修饰键标蓝不计入绑定数，并提供开启完整键盘提示", () => {
+    const onEnableFull = vi.fn();
+    render(
+      <KeyboardView
+        layout={SMALL_KLE_LAYOUT}
+        activeMods={["Ctrl"]}
+        layerBindings={[binding("KeyA", "编辑"), binding("Digit1", "文件")]}
+        selectedCode={null}
+        searchMatches={[]}
+        onSelectKey={vi.fn()}
+        compactMode
+        sparseLayerCompact
+        sparseLayerThreshold={6}
+        onEnableFullKeyboard={onEnableFull}
+      />,
+    );
+
+    const stage = document.querySelector(".qp-keyboard-stage");
+    expect(stage).toHaveAttribute("data-display-mode", "sparse");
+    // 仅渲染 2 个已绑定键，按先上后下再左到右排序（Digit1 在 y=0，KeyA 在 y=1）
+    const keys = Array.from(document.querySelectorAll("button[data-key-code]"));
+    expect(keys.map((k) => k.getAttribute("data-key-code"))).toEqual([
+      "Digit1",
+      "KeyA",
+    ]);
+    // 修饰键前缀标蓝显示
+    expect(document.querySelector(".qp-sparse-mod-badge")).toHaveTextContent(
+      "Ctrl",
+    );
+    // 提示开启完整键盘按钮可点击
+    const fullBtn = screen.getByRole("button", { name: "开启完整键盘" });
+    fullBtn.click();
+    expect(onEnableFull).toHaveBeenCalledTimes(1);
   });
 });

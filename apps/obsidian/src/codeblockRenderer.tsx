@@ -265,6 +265,8 @@ export function ReferenceBlockView({
         onKeyClick={handleKeyClick}
         defaultView={deviceSettings.defaultView}
         defaultCompactMode={deviceSettings.compactMode}
+        sparseLayerCompact={deviceSettings.sparseLayerCompact}
+        sparseLayerThreshold={deviceSettings.sparseLayerThreshold}
         defaultExportScale={deviceSettings.exportScale}
         defaultExportTheme={deviceSettings.exportTheme}
         compactList={deviceSettings.compactList}
@@ -494,6 +496,8 @@ function InlineBlockView({
       filterLayer={filterLayer}
       defaultView={deviceSettings.defaultView}
       defaultCompactMode={deviceSettings.compactMode}
+      sparseLayerCompact={deviceSettings.sparseLayerCompact}
+      sparseLayerThreshold={deviceSettings.sparseLayerThreshold}
       defaultExportScale={deviceSettings.exportScale}
       defaultExportTheme={deviceSettings.exportTheme}
       compactList={deviceSettings.compactList}

@@ -62,14 +62,17 @@ import {
   clampKeycapRadius,
   clampKeyGap,
   clampListColumns,
+  clampSparseLayerThreshold,
   formatKeycapActionLines,
   formatLayerShortcut,
   MAX_KEYCAP_RADIUS,
   MAX_KEY_GAP,
   MAX_LIST_COLUMNS,
+  MAX_SPARSE_LAYER_THRESHOLD,
   MIN_KEYCAP_RADIUS,
   MIN_KEY_GAP,
   MIN_LIST_COLUMNS,
+  MIN_SPARSE_LAYER_THRESHOLD,
   type AppLocale,
   type BoundKeyVisualStyle,
   type KeycapVisualStyle,
@@ -848,6 +851,59 @@ export function SettingsView({
                     ),
                     "personalization.showLayerCounts",
                   )}
+                  {switchRow(
+                    "sparseLayerCompact",
+                    t("少量快捷键时紧凑显示", "Compact sparse layers"),
+                    t(
+                      "非完整键盘模式下，本层绑定数不超过阈值时只紧凑渲染已绑定按键",
+                      "When Full Keyboard is off and a layer has few bindings, render bound keys compactly",
+                    ),
+                    "personalization.sparseLayerCompact",
+                  )}
+                  <div
+                    data-setting-id="personalization.sparseLayerThreshold"
+                    className={`qp-setting-row ${
+                      !deviceSettings.sparseLayerCompact ? "opacity-50" : ""
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-medium">
+                        {t("稀疏层阈值", "Sparse layer threshold")}
+                      </div>
+                      <div className="qp-caption">
+                        {t(
+                          `本层已绑定按键数 ≤ 阈值时启用紧凑显示（${MIN_SPARSE_LAYER_THRESHOLD}–${MAX_SPARSE_LAYER_THRESHOLD}）`,
+                          `Use compact display when bound keys ≤ threshold (${MIN_SPARSE_LAYER_THRESHOLD}–${MAX_SPARSE_LAYER_THRESHOLD})`,
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <input
+                        type="range"
+                        aria-label={t("稀疏层阈值", "Sparse layer threshold")}
+                        min={MIN_SPARSE_LAYER_THRESHOLD}
+                        max={MAX_SPARSE_LAYER_THRESHOLD}
+                        step={1}
+                        disabled={!deviceSettings.sparseLayerCompact}
+                        value={clampSparseLayerThreshold(
+                          deviceSettings.sparseLayerThreshold,
+                        )}
+                        onChange={(e) =>
+                          onChangeDeviceSettings({
+                            sparseLayerThreshold: clampSparseLayerThreshold(
+                              Number(e.target.value),
+                            ),
+                          })
+                        }
+                        className="w-24 cursor-pointer"
+                      />
+                      <span className="qp-mono w-6 text-right text-xs font-semibold">
+                        {clampSparseLayerThreshold(
+                          deviceSettings.sparseLayerThreshold,
+                        )}
+                      </span>
+                    </div>
+                  </div>
                 </QuietSection>
 
                 {/* 跨端配置移植 */}

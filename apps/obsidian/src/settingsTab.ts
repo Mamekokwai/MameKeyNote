@@ -11,12 +11,15 @@ import {
   clampKeycapRadius,
   clampKeyGap,
   clampListColumns,
+  clampSparseLayerThreshold,
   MAX_KEYCAP_RADIUS,
   MAX_KEY_GAP,
   MAX_LIST_COLUMNS,
+  MAX_SPARSE_LAYER_THRESHOLD,
   MIN_KEYCAP_RADIUS,
   MIN_KEY_GAP,
   MIN_LIST_COLUMNS,
+  MIN_SPARSE_LAYER_THRESHOLD,
   type AppLocale,
   type BoundKeyVisualStyle,
   type KeycapVisualStyle,
@@ -190,6 +193,45 @@ export function renderDeviceSettingsPanel(
         updateObsidianDeviceSettings(app, { compactMode: checked });
       });
     });
+
+  new Setting(containerEl)
+    .setName(t("少量快捷键时紧凑显示", "Compact sparse layers"))
+    .setDesc(
+      t(
+        "非完整键盘模式下，本层已绑定按键数不超过阈值时只紧凑渲染已绑定按键，修饰键标蓝不计入绑定数。",
+        "When Full Keyboard is off and a layer has few bindings, render only bound keys compactly.",
+      ),
+    )
+    .addToggle((toggle) => {
+      toggle.setValue(settings.sparseLayerCompact).onChange((checked) => {
+        updateObsidianDeviceSettings(app, { sparseLayerCompact: checked });
+        options.onRerender();
+      });
+    });
+
+  const thresholdSetting = new Setting(containerEl)
+    .setName(t("稀疏层阈值", "Sparse layer threshold"))
+    .setDesc(
+      t(
+        `触发稀疏层紧凑显示的快捷键数量上限（${MIN_SPARSE_LAYER_THRESHOLD}–${MAX_SPARSE_LAYER_THRESHOLD}，默认 6）。`,
+        `Maximum bound keys per layer to trigger compact sparse rendering (${MIN_SPARSE_LAYER_THRESHOLD}–${MAX_SPARSE_LAYER_THRESHOLD}, default 6).`,
+      ),
+    )
+    .addSlider((slider) => {
+      slider
+        .setLimits(MIN_SPARSE_LAYER_THRESHOLD, MAX_SPARSE_LAYER_THRESHOLD, 1)
+        .setValue(clampSparseLayerThreshold(settings.sparseLayerThreshold))
+        .setDynamicTooltip()
+        .setDisabled(!settings.sparseLayerCompact)
+        .onChange((val) => {
+          updateObsidianDeviceSettings(app, {
+            sparseLayerThreshold: clampSparseLayerThreshold(val),
+          });
+        });
+    });
+  if (!settings.sparseLayerCompact) {
+    thresholdSetting.setDisabled(true);
+  }
 
   new Setting(containerEl)
     .setName(t("显示备注", "Show notes"))

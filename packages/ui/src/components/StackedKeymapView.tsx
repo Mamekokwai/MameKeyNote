@@ -19,11 +19,13 @@ import {
   collectCustomModifiers,
   collectSortedLayers,
   DEFAULT_LIST_COLUMNS,
+  DEFAULT_SPARSE_LAYER_THRESHOLD,
   findBinding,
   findKeyDef,
   formatKeycapActionLines,
   formatLayerLabel,
   formatLayerShortcut,
+  formatModifierLabel,
   formatShortcut,
   getBindingsForLayer,
   getContrastTextColor,
@@ -37,6 +39,7 @@ import {
   resolveBindingNote,
   resolveCategoryLabel,
   resolveKeymapLayout,
+  resolveLayerDisplayPlan,
   searchBindings,
   sortLayers,
   type Binding,
@@ -93,6 +96,10 @@ export interface StackedKeymapViewProps {
   readonly defaultView?: DefaultEmbedView;
   /** 默认紧凑模式（跟随设备设置） */
   readonly defaultCompactMode?: boolean;
+  /** 少量快捷键时紧凑显示开关（默认 true） */
+  readonly sparseLayerCompact?: boolean;
+  /** 稀疏层判定阈值（1–12，默认 6） */
+  readonly sparseLayerThreshold?: number;
   /** 紧凑列表：默认开启流式排布；关闭时按 listColumns 等宽列对齐 */
   readonly compactList?: boolean;
   /** 列对齐模式下的列数（1–6，默认 2） */
@@ -143,76 +150,6 @@ export interface StackedKeymapViewProps {
   }) => void;
 }
 
-interface ComputedLayerGeometry {
-  readonly visibleKeys: readonly KeyDef[];
-  readonly width: number;
-  readonly height: number;
-  readonly yOffset: number;
-  readonly isTrimmed: boolean;
-}
-
-function isFuncRowKey(key: KeyDef): boolean {
-  return key.y < 1;
-}
-
-function isNavZoneKey(key: KeyDef): boolean {
-  return key.x >= 15.25 && key.y <= 2.25;
-}
-
-function isArrowZoneKey(key: KeyDef): boolean {
-  return key.x >= 15.25 && key.y >= 4.25;
-}
-
-/**
- * 紧凑模式按区块裁剪无绑定的 F 区、导航区与方向键区，并重新计算包围盒以便按可用宽度等比放大。
- */
-function computeLayerGeometry(
-  allKeys: readonly KeyDef[],
-  fullWidth: number,
-  fullHeight: number,
-  boundCodes: ReadonlySet<string>,
-  compact: boolean,
-): ComputedLayerGeometry {
-  if (!compact) {
-    return {
-      visibleKeys: allKeys,
-      width: fullWidth,
-      height: fullHeight,
-      yOffset: 0,
-      isTrimmed: false,
-    };
-  }
-
-  const hasFuncBinding = allKeys.some(
-    (k) => isFuncRowKey(k) && boundCodes.has(k.code),
-  );
-  const hasNavBinding = allKeys.some(
-    (k) => isNavZoneKey(k) && boundCodes.has(k.code),
-  );
-  const hasArrowBinding = allKeys.some(
-    (k) => isArrowZoneKey(k) && boundCodes.has(k.code),
-  );
-  const showRightBlock = hasNavBinding || hasArrowBinding;
-
-  const visibleKeys = allKeys.filter((k) => {
-    if (isFuncRowKey(k)) {
-      if (!hasFuncBinding) return false;
-      if (k.x >= 15.25 && !hasNavBinding) return false;
-      return true;
-    }
-    if (isNavZoneKey(k)) return hasNavBinding;
-    if (isArrowZoneKey(k)) return hasArrowBinding;
-    return true;
-  });
-
-  const yOffset = hasFuncBinding ? 0 : 1.25;
-  const width = showRightBlock ? fullWidth : 15;
-  const height = fullHeight - yOffset;
-  const isTrimmed = !hasFuncBinding || !hasNavBinding || !hasArrowBinding;
-
-  return { visibleKeys, width, height, yOffset, isTrimmed };
-}
-
 export function StackedKeymapView({
   keymap,
   mode,
@@ -222,6 +159,8 @@ export function StackedKeymapView({
   headerActions,
   defaultView = "keyboard-and-list",
   defaultCompactMode = true,
+  sparseLayerCompact = true,
+  sparseLayerThreshold = DEFAULT_SPARSE_LAYER_THRESHOLD,
   compactList = true,
   listColumns = DEFAULT_LIST_COLUMNS,
   defaultExportScale = 2,
@@ -485,6 +424,8 @@ export function StackedKeymapView({
         layout,
         layers: expandedLayers,
         compactMode,
+        sparseLayerCompact,
+        sparseLayerThreshold,
         includeList: showList,
         compactList,
         listColumns: clampListColumns(listColumns),
@@ -1007,78 +948,218 @@ export function StackedKeymapView({
         <div className="mkn-embed-empty">
           没有匹配「{searchQuery.trim()}」的快捷键
         </div>
-      ) : (
-        <div className="mkn-embed-stack">
-          {visibleLayers.map((layer) => {
-            const layerKey = getLayerKey(layer);
-            const layerLabel = formatLayerLabel(layer, locale);
-            const layerBindings = getBindingsForLayer(keymap, layer);
-            const isCollapsed = collapsedLayers.has(layerKey);
-            const heldModSet = new Set<Modifier>(layer);
-            const matchedCodes = matchedCodesByLayer.get(layerKey);
+      ) : (() => {
+        const effectiveFullKeyboard =
+          !compactMode || practice.active || radarActive;
+        const plannedLayers = visibleLayers.map((layer) => {
+          const layerKey = getLayerKey(layer);
+          const layerBindings = getBindingsForLayer(keymap, layer);
+          const isCollapsed = collapsedLayers.has(layerKey);
+          const plan = resolveLayerDisplayPlan(layout, layer, layerBindings, {
+            fullKeyboard: effectiveFullKeyboard,
+            sparseLayerCompact,
+            sparseLayerThreshold,
+          });
+          return { layer, layerKey, layerBindings, isCollapsed, plan };
+        });
 
-            const bindingByCode = new Map<string, Binding>();
-            const boundCodeSet = new Set<string>();
-            for (const b of layerBindings) {
-              bindingByCode.set(b.code, b);
-              boundCodeSet.add(b.code);
-            }
+        const hasTrimmedExpandedLayer = plannedLayers.some(
+          (item) => !item.isCollapsed && item.plan.mode !== "full",
+        );
 
-            const geom = computeLayerGeometry(
-              layout.keys,
-              layout.width,
-              layout.height,
-              boundCodeSet,
-              compactMode,
-            );
+        return (
+          <div className="mkn-embed-stack">
+            {plannedLayers.map((item) => {
+              const { layer, layerKey, layerBindings, isCollapsed, plan } = item;
+              const isSparse = plan.mode === "sparse";
+              const layerLabel = formatLayerLabel(layer, locale);
+              const heldModSet = new Set<Modifier>(layer);
+              const matchedCodes = matchedCodesByLayer.get(layerKey);
 
-            return (
-              <section
-                key={layerKey || "__default__"}
-                className="mkn-embed-layer-section"
-                data-layer-key={layerKey || "default"}
-                data-compact={compactMode ? "true" : "false"}
-                aria-label={`${layerLabel}键盘`}
-              >
-                <button
-                  type="button"
-                  className="mkn-embed-layer-heading"
-                  aria-expanded={!isCollapsed}
-                  onClick={() => toggleCollapse(layerKey)}
+              const bindingByCode = new Map<string, Binding>();
+              for (const b of layerBindings) {
+                bindingByCode.set(b.code, b);
+              }
+
+              return (
+                <section
+                  key={layerKey || "__default__"}
+                  className={`mkn-embed-layer-section ${
+                    isSparse ? "mkn-embed-layer-section-sparse" : ""
+                  }`}
+                  data-layer-key={layerKey || "default"}
+                  data-compact={compactMode ? "true" : "false"}
+                  data-display-mode={plan.mode}
+                  aria-label={`${layerLabel}键盘`}
                 >
-                  <span className="mkn-embed-layer-title">
-                    {isCollapsed ? (
-                      <ChevronRight size={13} aria-hidden="true" />
-                    ) : (
-                      <ChevronDown size={13} aria-hidden="true" />
-                    )}
-                    <span>
-                      {showLayerCounts
-                        ? locale === "en"
-                          ? `${layerLabel} · ${layerBindings.length}`
-                          : `${layerLabel} · ${layerBindings.length} 条`
-                        : layerLabel}
-                    </span>
+              <button
+                type="button"
+                className="mkn-embed-layer-heading"
+                aria-expanded={!isCollapsed}
+                onClick={() => toggleCollapse(layerKey)}
+              >
+                <span className="mkn-embed-layer-title">
+                  {isCollapsed ? (
+                    <ChevronRight size={13} aria-hidden="true" />
+                  ) : (
+                    <ChevronDown size={13} aria-hidden="true" />
+                  )}
+                  <span>
+                    {showLayerCounts
+                      ? locale === "en"
+                        ? `${layerLabel} · ${layerBindings.length}`
+                        : `${layerLabel} · ${layerBindings.length} 条`
+                      : layerLabel}
                   </span>
-                  {hasQuery && matchedCodes ? (
-                    <span className="mkn-embed-match-count">
-                      {locale === "en"
-                        ? `${matchedCodes.size} matched`
-                        : `命中 ${matchedCodes.size} 项`}
-                    </span>
-                  ) : null}
-                </button>
+                </span>
+                {hasQuery && matchedCodes ? (
+                  <span className="mkn-embed-match-count">
+                    {locale === "en"
+                      ? `${matchedCodes.size} matched`
+                      : `命中 ${matchedCodes.size} 项`}
+                  </span>
+                ) : null}
+              </button>
 
-                {!isCollapsed ? (
-                  <>
+              {!isCollapsed ? (
+                <>
+                  {plan.mode === "sparse" ? (
+                    <div className="mkn-embed-stage mkn-embed-sparse-stage">
+                      <div className="mkn-embed-sparse-strip">
+                        {layer.length > 0 ? (
+                          <div
+                            className="mkn-embed-sparse-mod-group"
+                            aria-hidden="true"
+                          >
+                            {layer.map((mod) => (
+                              <span key={mod} className="mkn-embed-sparse-mod">
+                                {formatModifierLabel(mod, layout)}
+                              </span>
+                            ))}
+                            <span className="mkn-embed-sparse-plus">+</span>
+                          </div>
+                        ) : null}
+
+                        {plan.sparseItems.map(({ keyDef, binding }) => {
+                          const hideActions = practice.active;
+                          const customHex = !hideActions
+                            ? keymap.categoryColors?.[binding.category.trim()]
+                            : undefined;
+                          const boundCustomStyle: CSSProperties | undefined =
+                            customHex && isValidHexColor(customHex)
+                              ? boundKeyStyle === "accent-bar"
+                                ? ({
+                                    "--mkn-key-bar-color": customHex,
+                                  } as CSSProperties)
+                                : boundKeyStyle === "tinted"
+                                  ? ({
+                                      "--mkn-key-tint-color": customHex,
+                                      borderColor: customHex,
+                                    } as CSSProperties)
+                                  : {
+                                      backgroundColor: customHex,
+                                      borderColor: customHex,
+                                      color: getContrastTextColor(customHex),
+                                    }
+                              : undefined;
+                          const isMatched =
+                            !hideActions && Boolean(matchedCodes?.has(keyDef.code));
+                          const isHighlighted =
+                            !hideActions &&
+                            ((highlighted?.layerKey === layerKey &&
+                              highlighted.code === keyDef.code) ||
+                              (inspected &&
+                                getLayerKey(inspected.layer) === layerKey &&
+                                inspected.keyDef.code === keyDef.code));
+
+                          const classes = [
+                            "mkn-embed-key",
+                            "mkn-embed-sparse-key",
+                          ];
+                          if (!hideActions) {
+                            classes.push("mkn-embed-key-bound");
+                          }
+                          if (isMatched) {
+                            classes.push("mkn-embed-key-match");
+                          } else if (isHighlighted) {
+                            classes.push("mkn-embed-key-highlighted");
+                          }
+
+                          const fullAction = resolveBindingFullAction(
+                            binding,
+                            locale,
+                          );
+                          const fullNote = resolveBindingNote(
+                            binding,
+                            locale,
+                            keymap,
+                          ).trim();
+                          const tooltipText = !hideActions
+                            ? `${formatShortcut(layer, keyDef.label)}${t("：", ": ")}${
+                                fullAction || t("（未命名操作）", "(Untitled)")
+                              }${
+                                binding.category
+                                  ? ` [${resolveCategoryLabel(binding.category, locale, keymap.categoryLabels)}]`
+                                  : ""
+                              }${fullNote ? `\n${fullNote}` : ""}`
+                            : formatShortcut(layer, keyDef.label);
+
+                          return (
+                            <button
+                              key={keyDef.code}
+                              type="button"
+                              data-key-code={keyDef.code}
+                              data-held-modifier="false"
+                              data-has-binding="true"
+                              data-highlighted={isHighlighted ? "true" : "false"}
+                              data-search-match={isMatched ? "true" : "false"}
+                              title={tooltipText}
+                              className={classes.join(" ")}
+                              style={boundCustomStyle}
+                              onClick={(e) => {
+                                setHighlighted({
+                                  layerKey,
+                                  code: keyDef.code,
+                                });
+                                if (onKeyClick) {
+                                  onKeyClick({
+                                    layer,
+                                    keyDef,
+                                    binding,
+                                    anchorEl: e.currentTarget,
+                                  });
+                                } else {
+                                  setInspected({
+                                    layer: [...layer],
+                                    keyDef:
+                                      findKeyDef(layout, keyDef.code) ?? keyDef,
+                                    binding,
+                                  });
+                                }
+                              }}
+                            >
+                              <span className="mkn-embed-key-label">
+                                {keyDef.label}
+                              </span>
+                              {!hideActions ? (
+                                <span className="mkn-embed-sparse-action">
+                                  {fullAction || t("（未命名）", "(Untitled)")}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
                     <div className="mkn-embed-stage">
                       <div
                         className="mkn-embed-canvas"
                         style={{
-                          aspectRatio: `${geom.width} / ${geom.height}`,
+                          aspectRatio: `${plan.widthUnits} / ${plan.heightUnits}`,
                         }}
                       >
-                        {geom.visibleKeys.map((keyDef) => {
+                        {plan.visibleKeys.map((keyDef) => {
                           const isHeldMod = isKeyHeldAsModifier(
                             keyDef,
                             heldModSet,
@@ -1184,10 +1265,10 @@ export function StackedKeymapView({
                               key={`${keyDef.code}-${keyDef.x}-${keyDef.y}`}
                               className="mkn-embed-key-slot"
                               style={{
-                                left: `${(keyDef.x / geom.width) * 100}%`,
-                                top: `${((keyDef.y - geom.yOffset) / geom.height) * 100}%`,
-                                width: `${(keyDef.w / geom.width) * 100}%`,
-                                height: `${(keyDef.h / geom.height) * 100}%`,
+                                left: `${((keyDef.x - plan.xOffsetUnits) / plan.widthUnits) * 100}%`,
+                                top: `${((keyDef.y - plan.yOffsetUnits) / plan.heightUnits) * 100}%`,
+                                width: `${(keyDef.w / plan.widthUnits) * 100}%`,
+                                height: `${(keyDef.h / plan.heightUnits) * 100}%`,
                                 transform: hasRot
                                   ? `rotate(${keyDef.r}deg)`
                                   : undefined,
@@ -1296,8 +1377,9 @@ export function StackedKeymapView({
                         })}
                       </div>
                     </div>
+                  )}
 
-                    {/* Per-layer full shortcut list below keyboard: hidden during practice so answers stay secret */}
+                  {/* Per-layer full shortcut list below keyboard: hidden during practice so answers stay secret */}
                     {showList && !practice.active && layerBindings.length > 0 ? (
                       <div
                         className={`mkn-embed-layer-list ${
@@ -1417,13 +1499,35 @@ export function StackedKeymapView({
                         })}
                       </div>
                     ) : null}
-                  </>
-                ) : null}
-              </section>
-            );
-          })}
-        </div>
-      )}
+                </>
+              ) : null}
+            </section>
+              );
+            })}
+
+            {mode === "reference" &&
+            hasTrimmedExpandedLayer &&
+            !practice.active &&
+            !radarActive ? (
+              <div className="mkn-embed-sparse-hint">
+                <span>
+                  {t(
+                    "如需给未显示的键添加快捷键，请开启「完整键盘」",
+                    "Turn on Full Keyboard to bind keys not shown here",
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="mkn-embed-btn"
+                  onClick={() => setCompactMode(false)}
+                >
+                  {t("完整键盘", "Full keyboard")}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        );
+      })()}
     </div>
   );
 }

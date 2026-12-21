@@ -552,6 +552,8 @@ export function StoreView({
                     locale={locale}
                     fourCharMode={deviceSettings?.fourCharMode}
                     defaultCompactMode={deviceSettings?.compactMode}
+                    sparseLayerCompact={deviceSettings?.sparseLayerCompact}
+                    sparseLayerThreshold={deviceSettings?.sparseLayerThreshold}
                     compactList={deviceSettings?.compactList}
                     listColumns={deviceSettings?.listColumns}
                     omitModifierPrefix={deviceSettings?.omitModifierPrefix}
