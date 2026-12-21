@@ -54,6 +54,12 @@ export {
   type GlobalSearchModalProps,
 } from "./components/GlobalSearchModal.js";
 export { AboutView, type AboutViewProps } from "./components/AboutView.js";
+export { StoreView, type StoreViewProps } from "./components/StoreView.js";
+export {
+  StoreImportModal,
+  type StoreImportModalProps,
+  type StoreImportConfirmPayload,
+} from "./components/StoreImportModal.js";
 
 export * from "./shared/index.js";
 export * from "./theme/presets.js";

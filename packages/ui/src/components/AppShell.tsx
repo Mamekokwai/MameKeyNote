@@ -15,6 +15,7 @@ import {
   Radio,
   Search,
   Settings,
+  Store,
   Sun,
   Target,
 } from "lucide-react";
@@ -47,6 +48,7 @@ import {
   type Modifier,
   type SearchMatch,
   type Storage,
+  type StoreClient,
 } from "@mamekeynote/core";
 import { BindingSidebar } from "./BindingSidebar.js";
 import { KeyboardView } from "./KeyboardView.js";
@@ -57,6 +59,9 @@ import { TopBar, type CopyCodeBlockMode } from "./TopBar.js";
 
 const LazyAboutView = /*#__PURE__*/ lazy(() =>
   import("./AboutView.js").then((mod) => ({ default: mod.AboutView })),
+);
+const LazyStoreView = /*#__PURE__*/ lazy(() =>
+  import("./StoreView.js").then((mod) => ({ default: mod.StoreView })),
 );
 const LazySettingsView = /*#__PURE__*/ lazy(() =>
   import("./SettingsView.js").then((mod) => ({ default: mod.SettingsView })),
@@ -126,7 +131,9 @@ import type {
   UpdateInstaller,
 } from "../utils/updateService.js";
 
-export type AppViewTab = "workbench" | "settings" | "about";
+import type { StoreImportConfirmPayload } from "./StoreImportModal.js";
+
+export type AppViewTab = "workbench" | "store" | "settings" | "about";
 
 export type ResolveObsidianPathResult =
   | { readonly ok: true; readonly relativePath: string }
@@ -186,6 +193,8 @@ export interface AppShellProps {
   onCheckUpdate?: (config: UpdateChannelConfig) => Promise<UpdateCheckResult>;
   /** 桌面端注入的应用内安装器；未注入时只显示下载链接 */
   installer?: UpdateInstaller;
+  /** 可选注入的快捷键商店客户端（默认使用三源 HTTPS 官方源） */
+  storeClient?: StoreClient;
   /**
    * 供宿主壳（如 Tauri 桌面端）注册窗口关闭前的落盘钩子。
    * 返回 true 表示可安全关闭，返回 false 表示保存失败或冲突需阻止关闭。
@@ -215,6 +224,7 @@ export function AppShell({
   listSystemFonts,
   onCheckUpdate,
   installer,
+  storeClient,
   onRegisterBeforeClose,
   onRegisterAutoMerged,
 }: AppShellProps) {
@@ -455,6 +465,88 @@ export function AppShell({
       await loadAppFile(nextFileName);
     },
     [currentAppFile, flushPendingSave, loadAppFile],
+  );
+
+  const handleLoadAppForStore = useCallback(
+    async (fileName: string): Promise<Keymap> => {
+      if (fileName === currentAppFile && keymap) {
+        return keymap;
+      }
+      return storage.load(fileName);
+    },
+    [currentAppFile, keymap, storage],
+  );
+
+  const handleImportFromStore = useCallback(
+    async (payload: StoreImportConfirmPayload): Promise<string | null> => {
+      const flushed = await flushPendingSave();
+      if (!flushed) {
+        return "当前文件尚未成功保存，请先处理保存错误或冲突后再导入";
+      }
+
+      try {
+        await storage.save(payload.fileName, payload.keymap);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        return `写入本地失败：${detail}`;
+      }
+
+      globalSearchIndexRef.current?.upsertApp(payload.fileName, payload.keymap);
+
+      setApps((prev) => {
+        if (prev.includes(payload.fileName)) return prev;
+        return [...prev, payload.fileName].sort((a, b) =>
+          a.localeCompare(b, "zh-Hans-CN"),
+        );
+      });
+      isCorruptedRef.current = false;
+      setCurrentAppFile(payload.fileName);
+      setKeymap(payload.keymap);
+      setActiveMods([]);
+      setSelectedCode(null);
+      setSearchQuery("");
+      setLoadError(null);
+      setSaveError(null);
+      setConflictMessage(null);
+      setSaveStatus("saved");
+      setActiveTab("workbench");
+
+      const activeLocale = getResolvedLocale(deviceSettings.locale);
+      if (payload.mode === "create") {
+        setCopyNotice({
+          tone: "ready",
+          message: pickText(
+            activeLocale,
+            `已从商店导入「${payload.fileName}」（共 ${payload.addedCount} 条快捷键）`,
+            `Imported "${payload.fileName}" from Store (${payload.addedCount} shortcuts)`,
+          ),
+        });
+      } else {
+        setCopyNotice({
+          tone: "ready",
+          message: pickText(
+            activeLocale,
+            `已合并到「${payload.fileName}」：新增 ${payload.addedCount} 条，保留本地冲突 ${payload.keptLocalCount} 条${payload.overwrittenCount > 0 ? `，覆盖 ${payload.overwrittenCount} 条` : ""}`,
+            `Merged into "${payload.fileName}": +${payload.addedCount} added, ${payload.keptLocalCount} local conflicts kept${payload.overwrittenCount > 0 ? `, ${payload.overwrittenCount} overwritten` : ""}`,
+          ),
+        });
+      }
+      return null;
+    },
+    [
+      deviceSettings.locale,
+      flushPendingSave,
+      globalSearchIndexRef,
+      isCorruptedRef,
+      setApps,
+      setConflictMessage,
+      setCurrentAppFile,
+      setKeymap,
+      setLoadError,
+      setSaveError,
+      setSaveStatus,
+      storage,
+    ],
   );
 
   const handleCreateApp = useCallback(
@@ -1218,6 +1310,23 @@ export function AppShell({
           </QuietTooltip>
 
           <QuietTooltip
+            label={t("快捷键商店", "Shortcut Store")}
+            placement="right"
+          >
+            <button
+              type="button"
+              aria-current={activeTab === "store" ? "page" : undefined}
+              onClick={() => setActiveTab("store")}
+              className={`qp-nav-btn ${
+                activeTab === "store" ? "qp-nav-btn-active" : ""
+              }`}
+            >
+              <Store size={18} aria-hidden="true" />
+              <span>{t("商店", "Store")}</span>
+            </button>
+          </QuietTooltip>
+
+          <QuietTooltip
             label={t("设置与主题", "Settings & Theme")}
             actionId="app.openSettings"
             placement="right"
@@ -1569,6 +1678,18 @@ export function AppShell({
               onDeleteBinding={handleDeleteBinding}
             />
           </>
+        ) : activeTab === "store" ? (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-5">
+            <Suspense fallback={null}>
+              <LazyStoreView
+                storeClient={storeClient}
+                existingApps={apps}
+                loadExistingApp={handleLoadAppForStore}
+                onImportKeymap={handleImportFromStore}
+                deviceSettings={deviceSettings}
+              />
+            </Suspense>
+          </div>
         ) : activeTab === "settings" ? (
           <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5">
             <Suspense fallback={null}>

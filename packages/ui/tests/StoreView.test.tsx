@@ -1,0 +1,355 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  computeContentHashFromUtf8,
+  createMemoryStoreCache,
+  createStoreClient,
+  type Keymap,
+  type Storage,
+  type StoreIndex,
+  type StoreSource,
+} from "@mamekeynote/core";
+import { AppShell, StoreView } from "../src/index.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PREMIERE_RAW = fs.readFileSync(
+  path.resolve(HERE, "../../core/tests/fixtures/premiere-pro-2022.store.json"),
+  "utf8",
+);
+
+const TEST_SOURCES: readonly StoreSource[] = [
+  {
+    id: "mirror-primary",
+    label: "国内镜像",
+    labelEn: "Domestic Mirror",
+    baseUrl: "https://localhost/store-mirror",
+  },
+  {
+    id: "cdn-backup",
+    label: "备用 CDN",
+    labelEn: "Backup CDN",
+    baseUrl: "https://localhost/store-cdn",
+  },
+];
+
+function makePremiereIndexJson(generatedAt = "2026-12-21T00:00:00Z"): string {
+  const index: StoreIndex = {
+    schemaVersion: "1.0",
+    generatedAt,
+    keymaps: [
+      {
+        id: "premiere-pro-2022",
+        app: "Premiere Pro 2022",
+        appId: "premiere-pro",
+        appVersion: "2022",
+        name: "Premiere Pro 2022 默认键位",
+        nameEn: "Premiere Pro 2022 Default",
+        category: "video",
+        aliases: ["PR", "Pr2022", "Premiere"],
+        tags: ["视频剪辑", "时间轴"],
+        platforms: ["win", "mac"],
+        basePlatform: "win",
+        presetType: "official_default",
+        sourceType: "official_docs",
+        maintainerType: "maintainer",
+        sourceNote: "依据 Premiere Pro 2022 默认键位核对",
+        author: "Mamekokwai",
+        layout: "ansi-87",
+        entryCount: 77,
+        layerCount: 8,
+        categories: ["工具", "播放", "编辑", "文件"],
+        revision: 1,
+        updatedAt: "2026-12-21T00:00:00Z",
+        contentHash: computeContentHashFromUtf8(PREMIERE_RAW),
+        path: "keymaps/video/premiere-pro-2022.json",
+        license: "CC-BY-4.0",
+      },
+    ],
+  };
+  return `${JSON.stringify(index, null, 2)}\n`;
+}
+
+function makeResponse(body: string, status = 200): Response {
+  const bytes = new TextEncoder().encode(body);
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    arrayBuffer: async () =>
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    text: async () => body,
+  } as unknown as Response;
+}
+
+function createMemoryStorage(initial: Record<string, Keymap>): Storage & {
+  saved: Map<string, Keymap>;
+} {
+  const saved = new Map<string, Keymap>(Object.entries(initial));
+  return {
+    saved,
+    async list() {
+      return Array.from(saved.keys()).sort((a, b) =>
+        a.localeCompare(b, "zh-Hans-CN"),
+      );
+    },
+    async load(name: string) {
+      const found = saved.get(name);
+      if (!found) throw new Error(`Missing app: ${name}`);
+      return found;
+    },
+    async save(name: string, data: Keymap) {
+      saved.set(name, data);
+    },
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("StoreView & StoreImportModal", () => {
+  it("loads verified catalog, previews with StackedKeymapView, and supports Win/Mac whitelist switching", async () => {
+    const user = userEvent.setup();
+    const indexRaw = makePremiereIndexJson();
+    const client = createStoreClient({
+      sources: TEST_SOURCES,
+      cache: createMemoryStoreCache(),
+      fetcher: async (url) => {
+        if (url.endsWith("/index.json")) return makeResponse(indexRaw);
+        if (url.endsWith("premiere-pro-2022.json"))
+          return makeResponse(PREMIERE_RAW);
+        return makeResponse("not found", 404);
+      },
+    });
+
+    render(
+      <StoreView
+        storeClient={client}
+        existingApps={[]}
+        loadExistingApp={async () => {
+          throw new Error("unused");
+        }}
+        onImportKeymap={async () => null}
+      />,
+    );
+
+    // 等待索引与预览加载完成
+    expect(
+      await screen.findByRole("heading", { name: "Premiere Pro 2022 默认键位" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("store-source-badge")).toHaveTextContent("国内镜像");
+    expect(screen.queryByTestId("store-stale-banner")).not.toBeInTheDocument();
+
+    // 默认 Windows 视图下存在 Ctrl 层
+    expect(
+      screen.getByRole("region", { name: "Ctrl键盘" }),
+    ).toBeInTheDocument();
+
+    // 切换到 macOS 视图 -> 白名单内条目映射至 Meta，非白名单 Ctrl+Shift 保留
+    await user.click(screen.getByRole("radio", { name: "macOS" }));
+    expect(
+      screen.getByRole("region", { name: "Meta键盘" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Ctrl + Shift键盘" }),
+    ).toBeInTheDocument();
+  });
+
+  it("displays an explicit stale-cache banner when all remote sources fail and falls back to cached data", async () => {
+    const user = userEvent.setup();
+    const indexRaw = makePremiereIndexJson();
+    let online = true;
+    let nowMs = 1_700_000_000_000;
+
+    const client = createStoreClient({
+      sources: TEST_SOURCES,
+      cache: createMemoryStoreCache(),
+      indexTtlMs: 60_000,
+      now: () => nowMs,
+      fetcher: async (url) => {
+        if (!online) throw new Error("offline");
+        if (url.endsWith("/index.json")) return makeResponse(indexRaw);
+        if (url.endsWith("premiere-pro-2022.json"))
+          return makeResponse(PREMIERE_RAW);
+        return makeResponse("not found", 404);
+      },
+    });
+
+    // 先预热有效缓存
+    const firstIdx = await client.fetchIndex();
+    await client.fetchKeymap(firstIdx.index.keymaps[0]!);
+
+    // 过期后全部断网
+    nowMs += 120_000;
+    online = false;
+
+    render(
+      <StoreView
+        storeClient={client}
+        existingApps={[]}
+        loadExistingApp={async () => {
+          throw new Error("unused");
+        }}
+        onImportKeymap={async () => null}
+      />,
+    );
+
+    const banner = await screen.findByTestId("store-stale-banner");
+    expect(banner).toBeInTheDocument();
+    expect(banner).toHaveTextContent("本地旧缓存");
+    expect(screen.getByTestId("store-source-badge")).toHaveTextContent("离线旧缓存");
+    expect(
+      await screen.findByRole("heading", { name: "Premiere Pro 2022 默认键位" }),
+    ).toBeInTheDocument();
+
+    // 联网恢复后点击重试联网，横幅消失
+    online = true;
+    await user.click(within(banner).getByRole("button", { name: "重试联网" }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("store-stale-banner")).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows conflict list before import, preserves local bindings by default, and supports explicit overwrite", async () => {
+    const user = userEvent.setup();
+    const indexRaw = makePremiereIndexJson();
+    const client = createStoreClient({
+      sources: TEST_SOURCES,
+      cache: createMemoryStoreCache(),
+      fetcher: async (url) => {
+        if (url.endsWith("/index.json")) return makeResponse(indexRaw);
+        if (url.endsWith("premiere-pro-2022.json"))
+          return makeResponse(PREMIERE_RAW);
+        return makeResponse("not found", 404);
+      },
+    });
+
+    const localPremiere: Keymap = {
+      version: 1,
+      app: "Premiere Pro 2022",
+      layout: "ansi-87",
+      bindings: [
+        {
+          mods: [],
+          code: "KeyV",
+          action: "我的自定义选择",
+          note: "自定义",
+          category: "工具",
+        },
+      ],
+    };
+
+    const importedPayloads: Keymap[] = [];
+    render(
+      <StoreView
+        storeClient={client}
+        existingApps={["Premiere Pro 2022"]}
+        loadExistingApp={async () => localPremiere}
+        onImportKeymap={async (payload) => {
+          importedPayloads.push(payload.keymap);
+          return null;
+        }}
+      />,
+    );
+
+    await screen.findByRole("heading", { name: "Premiere Pro 2022 默认键位" });
+    await user.click(screen.getByRole("button", { name: "导入到本地" }));
+
+    // 自动选中智能合并并展示冲突清单
+    const dialog = await screen.findByRole("dialog");
+    const conflictList = await within(dialog).findByTestId(
+      "store-import-conflict-list",
+    );
+    expect(conflictList).toHaveTextContent("我的自定义选择");
+    expect(conflictList).toHaveTextContent("选择工具");
+    expect(conflictList).toHaveTextContent("保留本地");
+
+    // 确认默认开关关闭且不覆盖本地绑定
+    const overwriteSwitch = within(dialog).getByRole("switch", {
+      name: "覆盖冲突的本地绑定",
+    });
+    expect(overwriteSwitch).toHaveAttribute("aria-checked", "false");
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "确认合并（保留本地冲突项）" }),
+    );
+
+    await waitFor(() => expect(importedPayloads).toHaveLength(1));
+    const savedDefault = importedPayloads[0]!;
+    expect(
+      savedDefault.bindings.find((b) => b.mods.length === 0 && b.code === "KeyV")
+        ?.action,
+    ).toBe("我的自定义选择");
+    expect(savedDefault.bindings.length).toBe(77);
+    expect("meta" in savedDefault).toBe(false);
+
+    // 再次打开并显式开启覆盖冲突
+    await user.click(screen.getByRole("button", { name: "导入到本地" }));
+    const dialog2 = await screen.findByRole("dialog");
+    const overwriteSwitch2 = await within(dialog2).findByRole("switch", {
+      name: "覆盖冲突的本地绑定",
+    });
+    await user.click(overwriteSwitch2);
+    expect(overwriteSwitch2).toHaveAttribute("aria-checked", "true");
+    await user.click(
+      within(dialog2).getByRole("button", { name: "确认合并并覆盖冲突" }),
+    );
+
+    await waitFor(() => expect(importedPayloads).toHaveLength(2));
+    expect(
+      importedPayloads[1]!.bindings.find(
+        (b) => b.mods.length === 0 && b.code === "KeyV",
+      )?.action,
+    ).toBe("选择工具");
+  });
+
+  it("integrates Store tab in AppShell and imports cleanly into Workbench", async () => {
+    const user = userEvent.setup();
+    const indexRaw = makePremiereIndexJson();
+    const client = createStoreClient({
+      sources: TEST_SOURCES,
+      cache: createMemoryStoreCache(),
+      fetcher: async (url) => {
+        if (url.endsWith("/index.json")) return makeResponse(indexRaw);
+        if (url.endsWith("premiere-pro-2022.json"))
+          return makeResponse(PREMIERE_RAW);
+        return makeResponse("not found", 404);
+      },
+    });
+    const storage = createMemoryStorage({});
+
+    render(<AppShell storage={storage} storeClient={client} />);
+
+    // 点击左侧导航「商店 / Store」
+    await user.click(screen.getByRole("button", { name: /^(商店|Store)$/ }));
+    await screen.findByRole("heading", { name: /Premiere Pro 2022/ });
+
+    // 导入新档案
+    await user.click(
+      screen.getByRole("button", { name: /^(导入到本地|Import Locally)$/ }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /^(确认导入新档案|Confirm Import)$/,
+      }),
+    );
+
+    // 导入后自动切回工作台并落盘纯净 JSON
+    await waitFor(() => {
+      expect(storage.saved.has("Premiere Pro 2022")).toBe(true);
+    });
+    const saved = storage.saved.get("Premiere Pro 2022")!;
+    expect(saved.bindings).toHaveLength(77);
+    expect("meta" in saved).toBe(false);
+    expect(
+      await screen.findByText(/Premiere Pro 2022.*(77|快捷键|shortcuts)/),
+    ).toBeInTheDocument();
+  });
+});

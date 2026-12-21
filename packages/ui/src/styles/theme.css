@@ -1577,3 +1577,52 @@
   gap: 6px;
   flex-shrink: 0;
 }
+
+/* Shortcut Store */
+.qp-store-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-subpanel);
+  color: var(--qp-text-primary);
+  text-align: left;
+  transition:
+    border-color var(--qp-motion-fast) var(--qp-motion-ease),
+    background-color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-store-card:hover {
+  border-color: var(--qp-border-strong);
+  background-color: var(--qp-bg-control-hover);
+}
+
+.qp-store-card-active {
+  border-color: var(--qp-accent-default);
+  background-color: var(--qp-accent-muted);
+}
+
+.qp-store-conflict-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-subpanel);
+}
+
+.qp-store-conflict-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--qp-radius-button);
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-panel);
+}
