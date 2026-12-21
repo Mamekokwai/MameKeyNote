@@ -1,2 +1,3 @@
 @import "@mamekeynote/ui/styles.css";
+@import "../../obsidian/src/embed.css";
 @source "../../../packages/ui/src";

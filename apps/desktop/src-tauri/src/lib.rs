@@ -75,6 +75,15 @@ fn write_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String>
 }
 
 fn resolve_data_dir(app: &AppHandle) -> Result<(PathBuf, bool), String> {
+    if let Ok(override_dir) = std::env::var("MAMEKEYNOTE_DATA_DIR") {
+        let trimmed = override_dir.trim();
+        if !trimmed.is_empty() {
+            let dir = PathBuf::from(trimmed);
+            fs::create_dir_all(&dir).map_err(|e| format!("无法访问指定数据目录：{e}"))?;
+            return Ok((dir, false));
+        }
+    }
+
     let settings = read_settings(app);
     if let Some(custom) = settings.data_dir {
         let trimmed = custom.trim();

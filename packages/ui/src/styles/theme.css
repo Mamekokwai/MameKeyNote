@@ -1027,7 +1027,7 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: 92px;
+  width: 96px;
   flex-shrink: 0;
   padding: 14px 6px;
   border-right: 1px solid var(--qp-border-subtle);
@@ -1040,8 +1040,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  width: 100%;
-  max-width: 80px;
+  width: 82px;
   height: 48px;
   padding: 4px;
   border: 0;
@@ -1625,4 +1624,25 @@
   border-radius: var(--qp-radius-button);
   border: 1px solid var(--qp-border-subtle);
   background-color: var(--qp-bg-panel);
+}
+
+/* 桌面端 / AppShell 内嵌 StackedKeymapView 时映射 embed.css 所需语义 Token */
+.mkn-root .mkn-embed-root,
+.mkn-root .mkn-popover {
+  --mkn-accent: var(--qp-accent-default);
+  --mkn-on-accent: var(--qp-text-on-accent);
+  --mkn-accent-soft: var(--qp-accent-muted);
+  --background-primary: var(--qp-bg-panel);
+  --background-modifier-border: var(--qp-border-default);
+  --background-modifier-hover: var(--qp-bg-control-hover);
+  --font-interface: var(--qp-font-sans);
+  --font-monospace: var(--qp-font-mono);
+  --text-normal: var(--qp-text-primary);
+  --text-muted: var(--qp-text-secondary);
+  --text-error: var(--qp-status-danger);
+  --shadow-s: var(--qp-shadow-overlay);
+}
+
+.qp-store-preview .mkn-embed-header {
+  padding-right: 0;
 }

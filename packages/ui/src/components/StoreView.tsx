@@ -543,7 +543,7 @@ export function StoreView({
                 </div>
 
                 {/* Live Interactive Keyboard Preview & Practice */}
-                <div className="min-h-0 flex-1">
+                <div className="qp-store-preview min-h-0 flex-1">
                   <StackedKeymapView
                     keymap={previewKeymap}
                     mode="inline"
