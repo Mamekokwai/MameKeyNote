@@ -80,7 +80,7 @@ describe("KLE parser, custom layouts, fallback, and inline customLayout", () => 
     expect(reparsed.id).toBe(draft.layout.id);
     expect(reparsed.keys).toHaveLength(10);
 
-    // SVG export renders rotated keys and ISO secondary rects cleanly
+    // SVG export renders rotated keys and ISO secondary rects cleanly in full keyboard mode
     const svgRes = renderKeymapSvg({
       keymap: {
         version: 1,
@@ -89,6 +89,7 @@ describe("KLE parser, custom layouts, fallback, and inline customLayout", () => 
         bindings: [{ mods: [], code: "KeyA", action: "选择", note: "", category: "" }],
       },
       layout: reparsed,
+      compactMode: false,
     });
     expect(svgRes.svg).toContain('transform="rotate(15');
     expect(svgRes.svg).toContain('stroke-dasharray="3 2"');

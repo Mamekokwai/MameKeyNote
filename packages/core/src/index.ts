@@ -7,6 +7,7 @@ export * from "./layouts/index.js";
 export * from "./keymap.js";
 export * from "./search.js";
 export * from "./layers.js";
+export * from "./layerDisplay.js";
 export * from "./codeblock.js";
 export * from "./merge.js";
 export * from "./exportSvg.js";

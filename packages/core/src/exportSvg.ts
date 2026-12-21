@@ -4,11 +4,17 @@ import {
 } from "./bindingText.js";
 import type { ResolvedLocale } from "./i18n.js";
 import { getBindingsForLayer } from "./keymap.js";
+import {
+  clampSparseLayerThreshold,
+  DEFAULT_SPARSE_LAYER_THRESHOLD,
+  resolveLayerDisplayPlan,
+} from "./layerDisplay.js";
 import { collectSortedLayers } from "./layers.js";
 import { findKeyDef, getLayoutOrDefault } from "./layouts/index.js";
 import {
   formatLayerLabel,
   formatLayerShortcut,
+  formatModifierLabel,
   getContrastTextColor,
   isKeyHeldAsModifier,
   isValidHexColor,
@@ -82,8 +88,12 @@ export interface ExportSvgOptions {
   readonly layout?: KeyboardLayout;
   /** 要导出的层列表（仅包含当前展开且未被筛选掉的层，按顺序紧密拼接）；未传时自动取全部有绑定的层 */
   readonly layers?: readonly (readonly Modifier[])[];
-  /** 紧凑模式：按区块隐藏无绑定的 F 区 / 导航区 / 方向键区 */
+  /** 紧凑模式：false 表示「完整键盘」；true 时按稀疏层/键区规则精简显示 */
   readonly compactMode?: boolean;
+  /** 少量快捷键时紧凑显示开关（默认 true） */
+  readonly sparseLayerCompact?: boolean;
+  /** 稀疏层判定阈值（1–12，默认 6） */
+  readonly sparseLayerThreshold?: number;
   /** 是否在每个键盘下方包含快捷键列表（跟随当前视图模式） */
   readonly includeList?: boolean;
   /** 紧凑列表：开启时按内容自适应宽度流式换行，关闭时按 listColumns 等宽列对齐 */
@@ -290,67 +300,6 @@ export function truncateTextToWidth(
   return low > 0 ? chars.slice(0, low).join("") + ellipsis : ellipsis;
 }
 
-interface LayerGeometry {
-  readonly visibleKeys: readonly KeyDef[];
-  readonly widthUnits: number;
-  readonly heightUnits: number;
-  readonly yOffsetUnits: number;
-}
-
-function isFuncRowKey(key: KeyDef): boolean {
-  return key.y < 1;
-}
-
-function isNavZoneKey(key: KeyDef): boolean {
-  return key.x >= 15.25 && key.y <= 2.25;
-}
-
-function isArrowZoneKey(key: KeyDef): boolean {
-  return key.x >= 15.25 && key.y >= 4.25;
-}
-
-function computeSvgLayerGeometry(
-  layout: KeyboardLayout,
-  boundCodes: ReadonlySet<string>,
-  compact: boolean,
-): LayerGeometry {
-  if (!compact || layout.id !== "ansi-87") {
-    return {
-      visibleKeys: layout.keys,
-      widthUnits: layout.width,
-      heightUnits: layout.height,
-      yOffsetUnits: 0,
-    };
-  }
-
-  const hasFuncBinding = layout.keys.some(
-    (k) => isFuncRowKey(k) && boundCodes.has(k.code),
-  );
-  const hasNavBinding = layout.keys.some(
-    (k) => isNavZoneKey(k) && boundCodes.has(k.code),
-  );
-  const hasArrowBinding = layout.keys.some(
-    (k) => isArrowZoneKey(k) && boundCodes.has(k.code),
-  );
-  const showRightBlock = hasNavBinding || hasArrowBinding;
-
-  const visibleKeys = layout.keys.filter((k) => {
-    if (isFuncRowKey(k)) {
-      if (!hasFuncBinding) return false;
-      if (k.x >= 15.25 && !hasNavBinding) return false;
-      return true;
-    }
-    if (isNavZoneKey(k)) return hasNavBinding;
-    if (isArrowZoneKey(k)) return hasArrowBinding;
-    return true;
-  });
-
-  const yOffsetUnits = hasFuncBinding ? 0 : 1.25;
-  const widthUnits = showRightBlock ? layout.width : 15;
-  const heightUnits = layout.height - yOffsetUnits;
-  return { visibleKeys, widthUnits, heightUnits, yOffsetUnits };
-}
-
 function getKeyDisplayLabel(key: KeyDef): string {
   return COMPACT_KEY_LABELS[key.code] ?? key.label;
 }
@@ -454,6 +403,8 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
   const {
     keymap,
     compactMode = true,
+    sparseLayerCompact = true,
+    sparseLayerThreshold = DEFAULT_SPARSE_LAYER_THRESHOLD,
     includeList = true,
     compactList = true,
     listColumns = DEFAULT_LIST_COLUMNS,
@@ -544,7 +495,6 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     for (const b of layerBindings) {
       bindingByCode.set(b.code, b);
     }
-    const boundCodes = new Set(bindingByCode.keys());
     const activeModSet = new Set(mods);
 
     // 轻量层标题（无折叠箭头）
@@ -557,11 +507,181 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     );
     cursorY += SECTION_TITLE_HEIGHT;
 
-    // 键盘区域：按 INNER_WIDTH 等比缩放
-    const geom = computeSvgLayerGeometry(layout, boundCodes, compactMode);
-    const unitPx = Math.min(INNER_WIDTH / geom.widthUnits, 58);
-    const kbWidthPx = geom.widthUnits * unitPx;
-    const kbHeightPx = geom.heightUnits * unitPx;
+    const plan = resolveLayerDisplayPlan(layout, mods, layerBindings, {
+      fullKeyboard: !compactMode,
+      sparseLayerCompact,
+      sparseLayerThreshold: clampSparseLayerThreshold(sparseLayerThreshold),
+    });
+
+    if (plan.mode === "sparse") {
+      // 稀疏层紧凑排列：统一键帽高度，可比标准键宽，按内容自适应宽度并自动换行，修饰键标蓝不计入绑定数
+      const SPARSE_KEY_H = 56;
+      const SPARSE_GAP = Math.max(6, resolvedKeyGap * 2 + 2);
+      const SPARSE_MIN_W = 78;
+      const SPARSE_MAX_W = 168;
+      const calcW = (s: string, size: number, fam: string) =>
+        measureTextWidth ? measureTextWidth(s, size, fam) : estimateTextWidth(s, size);
+      const sparseLabelSize = Math.max(9, Math.min(baseKeyLabelSize - 2, 12));
+      const sparseActionSize = Math.max(10, Math.min(baseKeyActionSize + 1, 13));
+
+      let curX = PADDING_X;
+      let curY = cursorY;
+
+      // 修饰键标蓝（作为前缀徽章，不计入绑定数）
+      for (const mod of mods) {
+        const modText = formatModifierLabel(mod, layout);
+        const modW = Math.max(44, Math.ceil(calcW(modText, sparseLabelSize, keyLabelFamily) + 20));
+        if (curX > PADDING_X && curX + modW > PADDING_X + INNER_WIDTH) {
+          curX = PADDING_X;
+          curY += SPARSE_KEY_H + SPARSE_GAP;
+        }
+        elements.push(
+          `<rect x="${curX.toFixed(1)}" y="${curY.toFixed(1)}" width="${modW.toFixed(1)}" height="${SPARSE_KEY_H}" rx="${resolvedKeycapRadius}" fill="${palette.modBg}" stroke="${palette.modBorder}" stroke-width="1.2"/>`,
+        );
+        elements.push(
+          `<text x="${(curX + modW / 2).toFixed(1)}" y="${(curY + SPARSE_KEY_H / 2 + sparseLabelSize * 0.35).toFixed(1)}" text-anchor="middle" fill="${palette.modText}" font-family="${escapeXml(keyLabelFamily)}" font-size="${sparseLabelSize}" font-weight="700">${escapeXml(modText)}</text>`,
+        );
+        curX += modW + SPARSE_GAP;
+      }
+
+      for (const { keyDef, binding } of plan.sparseItems) {
+        const rawLabel = getKeyDisplayLabel(keyDef);
+        const displayAction = resolveBindingDisplayAction(
+          binding,
+          locale,
+          fourCharMode,
+        );
+        const actionLayout = formatKeycapActionLines(displayAction, fourCharMode);
+        const longestLine =
+          actionLayout.lines.reduce(
+            (max, line) => Math.max(max, calcW(line, sparseActionSize, keyActionFamily)),
+            0,
+          ) || calcW(displayAction, sparseActionSize, keyActionFamily);
+        const labelW = calcW(rawLabel, sparseLabelSize, keyLabelFamily);
+        const keyW = Math.min(
+          SPARSE_MAX_W,
+          Math.max(SPARSE_MIN_W, Math.ceil(Math.max(longestLine, labelW) + 22)),
+        );
+
+        if (curX > PADDING_X && curX + keyW > PADDING_X + INNER_WIDTH) {
+          curX = PADDING_X;
+          curY += SPARSE_KEY_H + SPARSE_GAP;
+        }
+
+        const customHex = keymap.categoryColors?.[binding.category.trim()];
+        const accentColor =
+          customHex && isValidHexColor(customHex) ? customHex : palette.boundBg;
+        let fill = palette.boundBg;
+        let stroke = palette.boundBorder;
+        let labelFill = palette.boundLabel;
+        let actionFill = palette.boundText;
+        let tintOverlayFill: string | null = null;
+        let accentBarColor: string | null = null;
+
+        if (boundKeyStyle === "tinted") {
+          fill = palette.keyBg;
+          tintOverlayFill = accentColor;
+          stroke = accentColor;
+          labelFill = palette.subtitle;
+          actionFill = palette.title;
+        } else if (boundKeyStyle === "accent-bar") {
+          fill = keycapStyle === "outlined" ? "none" : palette.keyBg;
+          stroke = palette.keyBorder;
+          accentBarColor = accentColor;
+          labelFill = palette.subtitle;
+          actionFill = palette.title;
+        } else if (customHex && isValidHexColor(customHex)) {
+          fill = customHex;
+          stroke = customHex;
+          const contrast = getContrastTextColor(customHex);
+          actionFill = contrast;
+          labelFill =
+            contrast === "#ffffff"
+              ? "rgba(255,255,255,0.82)"
+              : "rgba(17,24,39,0.78)";
+        }
+
+        elements.push(
+          `<rect x="${curX.toFixed(1)}" y="${curY.toFixed(1)}" width="${keyW.toFixed(1)}" height="${SPARSE_KEY_H}" rx="${resolvedKeycapRadius}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`,
+        );
+        if (tintOverlayFill) {
+          elements.push(
+            `<rect x="${(curX + 0.5).toFixed(1)}" y="${(curY + 0.5).toFixed(1)}" width="${(keyW - 1).toFixed(1)}" height="${(SPARSE_KEY_H - 1).toFixed(1)}" rx="${Math.max(1, resolvedKeycapRadius - 0.5)}" fill="${tintOverlayFill}" fill-opacity="${theme === "dark" ? "0.24" : "0.14"}"/>`,
+          );
+        }
+        if (accentBarColor) {
+          elements.push(
+            `<rect x="${(curX + 6).toFixed(1)}" y="${(curY + SPARSE_KEY_H - 4.5).toFixed(1)}" width="${Math.max(8, keyW - 12).toFixed(1)}" height="3" rx="1.5" fill="${accentBarColor}"/>`,
+          );
+        }
+
+        const fittedLabel = truncateTextToWidth(
+          rawLabel,
+          keyW - 12,
+          sparseLabelSize,
+          keyLabelFamily,
+          measureTextWidth,
+        );
+        elements.push(
+          `<text x="${(curX + 7).toFixed(1)}" y="${(curY + sparseLabelSize + 5).toFixed(1)}" fill="${labelFill}" font-family="${escapeXml(keyLabelFamily)}" font-size="${sparseLabelSize}" font-weight="600">${escapeXml(fittedLabel)}</text>`,
+        );
+
+        let renderLines: readonly string[];
+        if (actionLayout.twoLine && actionLayout.lines.length >= 2) {
+          renderLines = [
+            truncateTextToWidth(
+              actionLayout.lines[0]!,
+              keyW - 12,
+              sparseActionSize - 1,
+              keyActionFamily,
+              measureTextWidth,
+              "…",
+            ),
+            truncateTextToWidth(
+              actionLayout.lines[1]!,
+              keyW - 12,
+              sparseActionSize - 1,
+              keyActionFamily,
+              measureTextWidth,
+              "…",
+            ),
+          ];
+        } else {
+          renderLines = wrapWordToTwoLinesByWidth(
+            actionLayout.lines[0] ?? displayAction,
+            keyW - 12,
+            sparseActionSize - 1,
+            keyActionFamily,
+            measureTextWidth,
+          );
+        }
+
+        if (renderLines.length >= 2) {
+          const lineSize = sparseActionSize - 1;
+          const lineGap = lineSize + 2;
+          const line2Y = curY + SPARSE_KEY_H - 7;
+          const line1Y = line2Y - lineGap;
+          elements.push(
+            `<text x="${(curX + keyW / 2).toFixed(1)}" y="${line1Y.toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${lineSize}" font-weight="600">${escapeXml(renderLines[0]!)}</text>`,
+          );
+          elements.push(
+            `<text x="${(curX + keyW / 2).toFixed(1)}" y="${line2Y.toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${lineSize}" font-weight="600">${escapeXml(renderLines[1]!)}</text>`,
+          );
+        } else {
+          elements.push(
+            `<text x="${(curX + keyW / 2).toFixed(1)}" y="${(curY + SPARSE_KEY_H - 11).toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${sparseActionSize}" font-weight="600">${escapeXml(renderLines[0] ?? "")}</text>`,
+          );
+        }
+
+        curX += keyW + SPARSE_GAP;
+      }
+
+      cursorY = curY + SPARSE_KEY_H + 10;
+    } else {
+    // 键盘区域（完整键盘或按键区精简）：按 INNER_WIDTH 等比缩放
+    const unitPx = Math.min(INNER_WIDTH / plan.widthUnits, 58);
+    const kbWidthPx = plan.widthUnits * unitPx;
+    const kbHeightPx = plan.heightUnits * unitPx;
     const kbOriginX = PADDING_X + (INNER_WIDTH - kbWidthPx) / 2;
     const kbOriginY = cursorY;
 
@@ -569,9 +689,9 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     const rawLabelSize = Math.round(baseKeyLabelSize * scaleRatio);
     const rawActionSize = Math.round(baseKeyActionSize * scaleRatio);
 
-    for (const key of geom.visibleKeys) {
-      const x = kbOriginX + key.x * unitPx + KEY_GAP / 2;
-      const y = kbOriginY + (key.y - geom.yOffsetUnits) * unitPx + KEY_GAP / 2;
+    for (const key of plan.visibleKeys) {
+      const x = kbOriginX + (key.x - plan.xOffsetUnits) * unitPx + KEY_GAP / 2;
+      const y = kbOriginY + (key.y - plan.yOffsetUnits) * unitPx + KEY_GAP / 2;
       const w = Math.max(12, key.w * unitPx - KEY_GAP);
       const h = Math.max(12, key.h * unitPx - KEY_GAP);
 
@@ -642,8 +762,8 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       );
 
       const hasRotation = typeof key.r === "number" && key.r !== 0;
-      const rotCx = kbOriginX + (key.rx ?? 0) * unitPx;
-      const rotCy = kbOriginY + ((key.ry ?? 0) - geom.yOffsetUnits) * unitPx;
+      const rotCx = kbOriginX + ((key.rx ?? 0) - plan.xOffsetUnits) * unitPx;
+      const rotCy = kbOriginY + ((key.ry ?? 0) - plan.yOffsetUnits) * unitPx;
       if (hasRotation) {
         elements.push(
           `<g transform="rotate(${key.r} ${rotCx.toFixed(1)} ${rotCy.toFixed(1)})">`,
@@ -782,6 +902,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     }
 
     cursorY += Math.ceil(kbHeightPx) + 10;
+    }
 
     // 可选本层快捷键列表（跟随视图模式与紧凑/列对齐/列表样式设置）
     if (includeList && layerBindings.length > 0) {
