@@ -1,10 +1,21 @@
-import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   clampKeycapRadius,
   clampKeyGap,
+  computeKeycapTypography,
+  createKeyboardTypographyPolicy,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   formatKeycapActionLines,
   formatModifierLabel,
+  formatShortcut,
   getLayerKey,
   isKeyHeldAsModifier,
   resolveBindingDisplayAction,
@@ -27,6 +38,10 @@ import {
   type FontSetting,
 } from "../utils/deviceSettings.js";
 import { pickText, useLocale } from "../i18n/index.js";
+import {
+  KeycapHoverTooltip,
+  type KeycapHoverTooltipData,
+} from "../shared/KeycapHoverTooltip.js";
 
 export interface KeyboardViewProps {
   layout: KeyboardLayout;
@@ -62,6 +77,8 @@ export interface KeyboardViewProps {
   keyGap?: number;
   keyLabelFont?: FontSetting;
   keyActionFont?: FontSetting;
+  /** 是否启用单键帽级自适应字号（默认 true），确保窄屏/小键帽下绝不遮挡键名或穿模 */
+  adaptiveTypography?: boolean;
   /** 练习模式下隐藏键帽操作答案，并支持按错/提示高亮 */
   hideBindingActions?: boolean;
   radarHighlightCode?: string | null;
@@ -95,6 +112,7 @@ export const KeyboardView = memo(function KeyboardView({
   keyGap,
   keyLabelFont,
   keyActionFont,
+  adaptiveTypography = true,
   hideBindingActions = false,
   radarHighlightCode = null,
   wrongHighlightCode = null,
@@ -104,6 +122,39 @@ export const KeyboardView = memo(function KeyboardView({
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const activeLayerKey = useMemo(() => getLayerKey(activeMods), [activeMods]);
   const activeModSet = useMemo(() => new Set(activeMods), [activeMods]);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const [canvasWidthPx, setCanvasWidthPx] = useState(0);
+  const [hoverTip, setHoverTip] = useState<KeycapHoverTooltipData | null>(null);
+
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const updateWidth = () => {
+      const next = el.clientWidth;
+      if (next > 0) {
+        setCanvasWidthPx((prev) => (Math.abs(prev - next) >= 1 ? next : prev));
+      }
+    };
+    updateWidth();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [layout.id, compactMode, sparseLayerCompact, sparseLayerThreshold, layerBindings.length]);
+
+  useEffect(() => {
+    setHoverTip(null);
+  }, [activeLayerKey, layout.id]);
+
+  const typographyPolicy = useMemo(
+    () =>
+      createKeyboardTypographyPolicy({
+        baseKeyFontSize: keyLabelFont?.sizePx ?? 14,
+        baseActionFontSize: keyActionFont?.sizePx ?? 10,
+        adaptive: adaptiveTypography,
+      }),
+    [adaptiveTypography, keyActionFont?.sizePx, keyLabelFont?.sizePx],
+  );
 
   const bindingByCode = useMemo(() => {
     const map = new Map<string, Binding>();
@@ -272,17 +323,13 @@ export const KeyboardView = memo(function KeyboardView({
             }
 
             const fullAction = resolveBindingFullAction(binding, locale);
-            const fullNote = resolveBindingNote(binding, locale, { defaultLocale });
+            const fullNote = resolveBindingNote(binding, locale, { defaultLocale }).trim();
             const fullCat = resolveCategoryLabel(
               binding.category,
               locale,
               categoryLabels,
             );
-            const fullTitle = !hideBindingActions
-              ? `${keyDef.label} (${keyDef.code})${t("：", ": ")}${fullAction || t("（未命名操作）", "(Untitled action)")}${
-                  fullCat ? ` [${fullCat}]` : ""
-                }${fullNote ? `\n${fullNote}` : ""}`
-              : `${keyDef.label} (${keyDef.code})`;
+            const shortcutText = formatShortcut(activeMods, keyDef.label, layout);
 
             return (
               <button
@@ -295,12 +342,30 @@ export const KeyboardView = memo(function KeyboardView({
                   isCurrentMatch ? "current" : isOtherMatch ? "other" : "none"
                 }
                 aria-pressed={isSelected}
-                title={fullTitle}
+                aria-label={
+                  !hideBindingActions && fullAction
+                    ? `${shortcutText} ${fullAction}`
+                    : shortcutText
+                }
+                onMouseEnter={(e) =>
+                  setHoverTip({
+                    anchorEl: e.currentTarget,
+                    shortcut: shortcutText,
+                    code: keyDef.code,
+                    action: !hideBindingActions
+                      ? fullAction || t("（未命名操作）", "(Untitled action)")
+                      : undefined,
+                    category: !hideBindingActions ? fullCat || undefined : undefined,
+                    note: !hideBindingActions ? fullNote || undefined : undefined,
+                  })
+                }
+                onMouseLeave={() => setHoverTip(null)}
+                onBlur={() => setHoverTip(null)}
                 onClick={() => onSelectKey(keyDef.code)}
                 className={stateClasses.join(" ")}
                 style={computeBoundKeyStyle(binding)}
               >
-                <span className="qp-keycap-label" title={keyDef.label}>
+                <span className="qp-keycap-label">
                   {keyDef.label}
                 </span>
                 {isOtherMatch && otherMatchLayers ? (
@@ -322,6 +387,7 @@ export const KeyboardView = memo(function KeyboardView({
         </div>
       ) : (
         <div
+          ref={canvasRef}
           className="qp-keyboard-canvas"
           style={{
             aspectRatio: `${plan.widthUnits} / ${plan.heightUnits}`,
@@ -368,17 +434,39 @@ export const KeyboardView = memo(function KeyboardView({
               ? resolveBindingFullAction(binding, locale)
               : "";
             const fullNote = binding
-              ? resolveBindingNote(binding, locale, { defaultLocale })
+              ? resolveBindingNote(binding, locale, { defaultLocale }).trim()
               : "";
             const fullCat = binding
               ? resolveCategoryLabel(binding.category, locale, categoryLabels)
               : "";
-            const fullTitle =
+            const shortcutText = formatShortcut(activeMods, keyDef.label, layout);
+
+            const actionLayout =
               binding && !hideBindingActions
-                ? `${keyDef.label} (${keyDef.code})${t("：", ": ")}${fullAction || t("（未命名操作）", "(Untitled action)")}${
-                    fullCat ? ` [${fullCat}]` : ""
-                  }${fullNote ? `\n${fullNote}` : ""}`
-                : `${keyDef.label} (${keyDef.code})`;
+                ? formatKeycapActionLines(
+                    resolveBindingDisplayAction(binding, locale, fourCharMode) ||
+                      t("（未命名）", "(Untitled)"),
+                    fourCharMode,
+                  )
+                : null;
+
+            const effectiveGapPx = clampKeyGap(keyGap);
+            const unitPx =
+              canvasWidthPx > 0 && plan.widthUnits > 0
+                ? canvasWidthPx / plan.widthUnits
+                : 0;
+            const fittedTypography =
+              unitPx > 0
+                ? computeKeycapTypography({
+                    keyWidthPx: keyDef.w * unitPx - effectiveGapPx * 2,
+                    keyHeightPx: keyDef.h * unitPx - effectiveGapPx * 2,
+                    label: keyDef.label,
+                    actionLines: actionLayout ? actionLayout.lines : [],
+                    policy: typographyPolicy,
+                    padX: 4,
+                    padY: 3,
+                  })
+                : null;
 
             const isDecal = keyDef.d === true;
             const hasRot = typeof keyDef.r === "number" && keyDef.r !== 0;
@@ -426,12 +514,50 @@ export const KeyboardView = memo(function KeyboardView({
                           : "none"
                     }
                     aria-pressed={isSelected}
-                    title={fullTitle}
+                    aria-label={
+                      binding && !hideBindingActions && fullAction
+                        ? `${shortcutText} ${fullAction}`
+                        : shortcutText
+                    }
+                    onMouseEnter={(e) =>
+                      setHoverTip({
+                        anchorEl: e.currentTarget,
+                        shortcut: shortcutText,
+                        code: keyDef.code,
+                        action:
+                          binding && !hideBindingActions
+                            ? fullAction || t("（未命名操作）", "(Untitled action)")
+                            : undefined,
+                        category:
+                          binding && !hideBindingActions
+                            ? fullCat || undefined
+                            : undefined,
+                        note:
+                          binding && !hideBindingActions
+                            ? fullNote || undefined
+                            : undefined,
+                        statusHint:
+                          !binding && !hideBindingActions
+                            ? isActiveModKey
+                              ? t("当前层修饰键", "Active layer modifier")
+                              : t("未绑定 · 点击添加快捷键", "Unbound · Click to bind")
+                            : undefined,
+                      })
+                    }
+                    onMouseLeave={() => setHoverTip(null)}
+                    onBlur={() => setHoverTip(null)}
                     onClick={() => onSelectKey(keyDef.code)}
                     className={stateClasses.join(" ")}
                     style={keyStyle}
                   >
-                    <span className="qp-keycap-label" title={keyDef.label}>
+                    <span
+                      className="qp-keycap-label"
+                      style={
+                        fittedTypography
+                          ? { fontSize: `${fittedTypography.keyFontSize}px` }
+                          : undefined
+                      }
+                    >
                       {keyDef.label}
                     </span>
 
@@ -444,37 +570,56 @@ export const KeyboardView = memo(function KeyboardView({
                       </span>
                     ) : null}
 
-                    {binding && !hideBindingActions ? (() => {
-                      const displayAction = resolveBindingDisplayAction(
-                        binding,
-                        locale,
-                        fourCharMode,
-                      );
-                      const actionLayout = formatKeycapActionLines(
-                        displayAction || t("（未命名）", "(Untitled)"),
-                        fourCharMode,
-                      );
-                      if (actionLayout.twoLine && actionLayout.lines.length >= 2) {
-                        return (
-                          <span className="qp-keycap-action qp-keycap-action-two-line">
-                            <span className="max-w-full truncate">{actionLayout.lines[0]}</span>
-                            <span className="max-w-full truncate">{actionLayout.lines[1]}</span>
+                    {binding && !hideBindingActions && actionLayout ? (
+                      actionLayout.twoLine && actionLayout.lines.length >= 2 ? (
+                        <span
+                          className="qp-keycap-action qp-keycap-action-two-line"
+                          style={
+                            fittedTypography
+                              ? {
+                                  fontSize: `${fittedTypography.actionFontSize}px`,
+                                  lineHeight: fittedTypography.lineHeight,
+                                }
+                              : undefined
+                          }
+                        >
+                          <span className="max-w-full truncate">
+                            {actionLayout.lines[0]}
                           </span>
-                        );
-                      }
-                      if (actionLayout.wrapSingleWord) {
-                        return (
-                          <span className="qp-keycap-action qp-keycap-action-wrap">
-                            {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
+                          <span className="max-w-full truncate">
+                            {actionLayout.lines[1]}
                           </span>
-                        );
-                      }
-                      return (
-                        <span className="qp-keycap-action truncate">
+                        </span>
+                      ) : actionLayout.wrapSingleWord ? (
+                        <span
+                          className="qp-keycap-action qp-keycap-action-wrap"
+                          style={
+                            fittedTypography
+                              ? {
+                                  fontSize: `${fittedTypography.actionFontSize}px`,
+                                  lineHeight: fittedTypography.lineHeight,
+                                }
+                              : undefined
+                          }
+                        >
                           {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
                         </span>
-                      );
-                    })() : showSubLabels && keyDef.subLabel ? (
+                      ) : (
+                        <span
+                          className="qp-keycap-action truncate"
+                          style={
+                            fittedTypography
+                              ? {
+                                  fontSize: `${fittedTypography.actionFontSize}px`,
+                                  lineHeight: fittedTypography.lineHeight,
+                                }
+                              : undefined
+                          }
+                        >
+                          {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
+                        </span>
+                      )
+                    ) : showSubLabels && keyDef.subLabel ? (
                       <span className="qp-keycap-sublabel">{keyDef.subLabel}</span>
                     ) : null}
                   </button>
@@ -484,6 +629,8 @@ export const KeyboardView = memo(function KeyboardView({
           })}
         </div>
       )}
+
+      <KeycapHoverTooltip data={hoverTip} />
 
       {plan.mode !== "full" && onEnableFullKeyboard && !hideBindingActions ? (
         <div className="qp-sparse-hint-bar">

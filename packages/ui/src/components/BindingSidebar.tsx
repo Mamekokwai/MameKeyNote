@@ -188,7 +188,7 @@ export function BindingSidebar({
           </p>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-0.5">
+        <div className="-mx-1.5 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1.5 py-0.5">
           <div>
             <div className="truncate text-2xl font-bold tracking-tight">
               {formatShortcut(activeMods, selectedKey.label)}

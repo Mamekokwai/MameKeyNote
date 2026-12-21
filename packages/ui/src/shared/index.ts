@@ -5,6 +5,11 @@ export { QuietInput, type QuietInputProps } from "./QuietInput.js";
 export { QuietSelect, type QuietSelectProps, type QuietSelectOption } from "./QuietSelect.js";
 export { QuietSegmented, type QuietSegmentedProps, type QuietSegmentedOption } from "./QuietSegmented.js";
 export { QuietTooltip, type QuietTooltipProps } from "./QuietTooltip.js";
+export {
+  KeycapHoverTooltip,
+  type KeycapHoverTooltipData,
+  type KeycapHoverTooltipProps,
+} from "./KeycapHoverTooltip.js";
 export { QuietSwitch, type QuietSwitchProps } from "./QuietSwitch.js";
 export { QuietSettingRow, type QuietSettingRowProps } from "./QuietSettingRow.js";
 export { QuietSection, type QuietSectionProps } from "./QuietSection.js";

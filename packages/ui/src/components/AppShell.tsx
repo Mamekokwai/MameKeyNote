@@ -431,6 +431,32 @@ export function AppShell({
     scheduleAutoSave(currentAppFile, nextKeymap);
   }, [activeMods, currentAppFile, keymap, scheduleAutoSave, selectedCode]);
 
+  const handleDeleteLayer = useCallback(
+    (targetMods: Modifier[]) => {
+      if (!keymap || !currentAppFile || isCorruptedRef.current) {
+        return;
+      }
+      const targetKey = getLayerKey(targetMods);
+      const nextBindings = keymap.bindings.filter(
+        (b) => getLayerKey(b.mods) !== targetKey,
+      );
+      if (getLayerKey(activeMods) === targetKey) {
+        setActiveMods([]);
+        setSelectedCode(null);
+      }
+      if (nextBindings.length === keymap.bindings.length) {
+        return;
+      }
+      const nextKeymap: Keymap = {
+        ...keymap,
+        bindings: nextBindings,
+      };
+      setKeymap(nextKeymap);
+      scheduleAutoSave(currentAppFile, nextKeymap);
+    },
+    [activeMods, currentAppFile, keymap, scheduleAutoSave, setKeymap],
+  );
+
   const handleToggleThemeVariant = useCallback(() => {
     setThemePrefs((prev) => ({
       ...prev,
@@ -1633,6 +1659,7 @@ export function AppShell({
                     onClearMods={() => setActiveMods([])}
                     onAddCustomModifier={handleAddCustomModifier}
                     onRemoveCustomModifier={handleRemoveCustomModifier}
+                    onDeleteLayer={handleDeleteLayer}
                     disabled={isInteractionDisabled}
                   />
                 </div>

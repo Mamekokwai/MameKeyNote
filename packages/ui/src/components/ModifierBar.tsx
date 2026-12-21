@@ -31,6 +31,7 @@ export interface ModifierBarProps {
   onClearMods: () => void;
   onAddCustomModifier?: (code: string) => void;
   onRemoveCustomModifier?: (code: string) => void;
+  onDeleteLayer?: (mods: Modifier[]) => void;
   disabled?: boolean;
 }
 
@@ -63,6 +64,7 @@ export function ModifierBar({
   onClearMods,
   onAddCustomModifier,
   onRemoveCustomModifier,
+  onDeleteLayer,
   disabled = false,
 }: ModifierBarProps) {
   const locale = useLocale();
@@ -73,22 +75,31 @@ export function ModifierBar({
 
   const [addModOpen, setAddModOpen] = useState(false);
   const [comboDraft, setComboDraft] = useState<Modifier[]>([]);
+  const [confirmDeleteComboKey, setConfirmDeleteComboKey] = useState<string | null>(null);
   const [recordingMod, setRecordingMod] = useState(false);
   const [legendOpen, setLegendOpen] = useState(true);
   const addModRef = useRef<HTMLDivElement | null>(null);
+  const comboDeleteRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!addModOpen) return;
+    if (!addModOpen && !confirmDeleteComboKey) return;
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (addModOpen && addModRef.current && !addModRef.current.contains(target)) {
         setAddModOpen(false);
         setRecordingMod(false);
       }
+      if (
+        confirmDeleteComboKey &&
+        comboDeleteRef.current &&
+        !comboDeleteRef.current.contains(target)
+      ) {
+        setConfirmDeleteComboKey(null);
+      }
     };
     window.addEventListener("mousedown", onMouseDown);
     return () => window.removeEventListener("mousedown", onMouseDown);
-  }, [addModOpen]);
+  }, [addModOpen, confirmDeleteComboKey]);
 
   useEffect(() => {
     if (!recordingMod || !onAddCustomModifier) return;
@@ -264,23 +275,94 @@ export function ModifierBar({
 
         {displayedCombos.map((combo) => {
           const isCurrent = activeLayerKey === combo.key;
+          const canDeleteCombo = combo.count === 0 || Boolean(onDeleteLayer);
+          const isConfirming = confirmDeleteComboKey === combo.key;
           return (
-            <QuietButton
+            <div
               key={combo.key}
-              size="sm"
-              variant={isCurrent ? "primary" : "secondary"}
-              disabled={disabled}
-              onClick={() => onSelectLayer(combo.mods)}
-              aria-pressed={isCurrent}
+              ref={isConfirming ? comboDeleteRef : undefined}
+              className="relative inline-flex items-center"
             >
-              <span>{combo.label}</span>
-              <span
-                className="qp-mono opacity-80"
-                title={countTitle(combo.count)}
+              <QuietButton
+                size="sm"
+                variant={isCurrent ? "primary" : "secondary"}
+                disabled={disabled}
+                onClick={() => onSelectLayer(combo.mods)}
+                aria-pressed={isCurrent}
+                className={canDeleteCombo ? "rounded-r-none border-r-0" : undefined}
               >
-                {combo.count}
-              </span>
-            </QuietButton>
+                <span>{combo.label}</span>
+                <span
+                  className="qp-mono opacity-80"
+                  title={countTitle(combo.count)}
+                >
+                  {combo.count}
+                </span>
+              </QuietButton>
+              {canDeleteCombo ? (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-label={t(`删除组合层 ${combo.label}`, `Delete combo layer ${combo.label}`)}
+                  title={
+                    combo.count === 0
+                      ? t("关闭空组合层", "Close empty combo layer")
+                      : t(
+                          `清空 ${combo.label} 层的 ${combo.count} 条绑定`,
+                          `Delete ${combo.count} bindings in ${combo.label}`,
+                        )
+                  }
+                  onClick={() => {
+                    if (combo.count === 0) {
+                      setConfirmDeleteComboKey(null);
+                      onClearMods();
+                    } else {
+                      setConfirmDeleteComboKey((prev) =>
+                        prev === combo.key ? null : combo.key,
+                      );
+                    }
+                  }}
+                  className={`qp-btn qp-btn-sm rounded-l-none px-1 ${
+                    isCurrent ? "qp-btn-primary" : "qp-btn-secondary"
+                  }`}
+                >
+                  <X size={11} aria-hidden="true" />
+                </button>
+              ) : null}
+              {isConfirming ? (
+                <div
+                  role="dialog"
+                  aria-label={t("确认删除组合层", "Confirm delete combo layer")}
+                  className="qp-select-menu top-full left-0 z-30 mt-1 flex w-56 flex-col gap-2 p-2.5"
+                >
+                  <div className="text-xs leading-snug">
+                    {t(
+                      `确定清空「${combo.label}」层的 ${combo.count} 条快捷键？`,
+                      `Delete all ${combo.count} shortcuts in "${combo.label}"?`,
+                    )}
+                  </div>
+                  <div className="flex items-center justify-end gap-1.5">
+                    <QuietButton
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setConfirmDeleteComboKey(null)}
+                    >
+                      {t("取消", "Cancel")}
+                    </QuietButton>
+                    <QuietButton
+                      size="sm"
+                      variant="danger"
+                      onClick={() => {
+                        setConfirmDeleteComboKey(null);
+                        onDeleteLayer?.(combo.mods);
+                      }}
+                    >
+                      {t("删除", "Delete")}
+                    </QuietButton>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           );
         })}
 

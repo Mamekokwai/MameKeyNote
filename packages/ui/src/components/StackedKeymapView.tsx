@@ -10,6 +10,7 @@ import {
   Search,
   Settings,
   Target,
+  Type,
   X,
 } from "lucide-react";
 import {
@@ -18,6 +19,8 @@ import {
   clampListColumns,
   collectCustomModifiers,
   collectSortedLayers,
+  computeKeycapTypography,
+  createKeyboardTypographyPolicy,
   DEFAULT_LIST_COLUMNS,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   findBinding,
@@ -74,6 +77,10 @@ import {
 } from "../utils/practiceEngine.js";
 import { usePracticeSession } from "../hooks/usePracticeSession.js";
 import { PracticeSessionBar } from "./PracticeSessionBar.js";
+import {
+  KeycapHoverTooltip,
+  type KeycapHoverTooltipData,
+} from "../shared/KeycapHoverTooltip.js";
 
 export interface StackedKeyClickContext {
   readonly layer: readonly Modifier[];
@@ -249,6 +256,41 @@ export function StackedKeymapView({
   } | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const heldCustomModsRef = useRef<Set<string>>(new Set());
+  const [embedWidthPx, setEmbedWidthPx] = useState(0);
+  const [adaptiveTypography, setAdaptiveTypography] = useState(true);
+  const [hoverTip, setHoverTip] = useState<KeycapHoverTooltipData | null>(null);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const measure = () => {
+      const next = el.clientWidth;
+      if (next > 0) {
+        setEmbedWidthPx((prev) => (Math.abs(prev - next) >= 2 ? next : prev));
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const typographyPolicy = useMemo(
+    () =>
+      createKeyboardTypographyPolicy({
+        baseKeyFontSize: keyLabelFont?.sizePx ?? 14,
+        baseActionFontSize: keyActionFont?.sizePx ?? 10,
+        baseListFontSize: listFont?.sizePx ?? 12,
+        adaptive: adaptiveTypography,
+      }),
+    [
+      adaptiveTypography,
+      keyActionFont?.sizePx,
+      keyLabelFont?.sizePx,
+      listFont?.sizePx,
+    ],
+  );
 
   const resolvedLayout = useMemo(
     () =>
@@ -622,6 +664,33 @@ export function StackedKeymapView({
                 <span>{t("紧凑模式", "Compact")}</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            className={`mkn-embed-btn ${
+              !adaptiveTypography ? "mkn-embed-btn-primary" : ""
+            }`}
+            aria-pressed={adaptiveTypography}
+            onClick={() => setAdaptiveTypography((prev) => !prev)}
+            title={
+              adaptiveTypography
+                ? t(
+                    "当前为单键自适应字号（按可用空间自动防穿模），点击切换为严格原始字号（支持横向滚动）",
+                    "Adaptive per-key font sizing is ON. Click for fixed original font size with horizontal scroll.",
+                  )
+                : t(
+                    "当前为原始字号模式（严格按设置字号渲染，支持横向滚动），点击切回自适应字号",
+                    "Fixed original font size is ON (scrollable). Click to return to adaptive sizing.",
+                  )
+            }
+          >
+            <Type size={12} aria-hidden="true" />
+            <span>
+              {adaptiveTypography
+                ? t("自适应", "Adaptive")
+                : t("原始字号", "Original")}
+            </span>
           </button>
 
           <button
@@ -1104,15 +1173,14 @@ export function StackedKeymapView({
                             locale,
                             keymap,
                           ).trim();
-                          const tooltipText = !hideActions
-                            ? `${formatShortcut(layer, keyDef.label)}${t("：", ": ")}${
-                                fullAction || t("（未命名操作）", "(Untitled)")
-                              }${
-                                binding.category
-                                  ? ` [${resolveCategoryLabel(binding.category, locale, keymap.categoryLabels)}]`
-                                  : ""
-                              }${fullNote ? `\n${fullNote}` : ""}`
-                            : formatShortcut(layer, keyDef.label);
+                          const fullCat = binding.category
+                            ? resolveCategoryLabel(
+                                binding.category,
+                                locale,
+                                keymap.categoryLabels,
+                              )
+                            : "";
+                          const shortcutStr = formatShortcut(layer, keyDef.label, layout);
 
                           return (
                             <button
@@ -1123,9 +1191,27 @@ export function StackedKeymapView({
                               data-has-binding="true"
                               data-highlighted={isHighlighted ? "true" : "false"}
                               data-search-match={isMatched ? "true" : "false"}
-                              title={tooltipText}
+                              aria-label={
+                                !hideActions && fullAction
+                                  ? `${shortcutStr} ${fullAction}`
+                                  : shortcutStr
+                              }
                               className={classes.join(" ")}
                               style={boundCustomStyle}
+                              onMouseEnter={(e) =>
+                                setHoverTip({
+                                  anchorEl: e.currentTarget,
+                                  shortcut: shortcutStr,
+                                  code: keyDef.code,
+                                  action: !hideActions
+                                    ? fullAction || t("（未命名操作）", "(Untitled)")
+                                    : undefined,
+                                  category: !hideActions ? fullCat || undefined : undefined,
+                                  note: !hideActions ? fullNote || undefined : undefined,
+                                })
+                              }
+                              onMouseLeave={() => setHoverTip(null)}
+                              onBlur={() => setHoverTip(null)}
                               onClick={(e) => {
                                 setHighlighted({
                                   layerKey,
@@ -1162,12 +1248,23 @@ export function StackedKeymapView({
                       </div>
                     </div>
                   ) : (
-                    <div className="mkn-embed-stage">
+                    <div
+                      className={`mkn-embed-stage ${
+                        adaptiveTypography ? "" : "mkn-embed-stage-fixed"
+                      }`}
+                    >
                       <div
                         className="mkn-embed-canvas"
-                        style={{
-                          aspectRatio: `${plan.widthUnits} / ${plan.heightUnits}`,
-                        }}
+                        style={
+                          {
+                            aspectRatio: `${plan.widthUnits} / ${plan.heightUnits}`,
+                            ...(adaptiveTypography
+                              ? {}
+                              : {
+                                  "--mkn-fixed-canvas-min-width": `${Math.round(plan.widthUnits * 48)}px`,
+                                }),
+                          } as CSSProperties
+                        }
                       >
                         {plan.visibleKeys.map((keyDef) => {
                           const isHeldMod = isKeyHeldAsModifier(
@@ -1239,24 +1336,57 @@ export function StackedKeymapView({
                             classes.push("mkn-embed-key-highlighted");
                           }
 
-                          const tooltipText = isHeldMod
-                            ? `${keyDef.label}${t("（当前层修饰键）", " (active modifier)")}`
-                            : binding && !hideActions
-                              ? `${formatShortcut(layer, keyDef.label)}${t("：", ": ")}${
-                                  resolveBindingFullAction(binding, locale) ||
-                                  t("（未命名操作）", "(Untitled)")
-                                }${
-                                  binding.category
-                                    ? ` [${resolveCategoryLabel(binding.category, locale, keymap.categoryLabels)}]`
-                                    : ""
-                                }${
-                                  resolveBindingNote(binding, locale, keymap).trim()
-                                    ? `\n${resolveBindingNote(binding, locale, keymap).trim()}`
-                                    : ""
-                                }`
-                              : hideActions
-                                ? formatShortcut(layer, keyDef.label)
-                                : `${formatShortcut(layer, keyDef.label)}${t("（未绑定）", " (unbound)")}`;
+                          const shortcutStr = formatShortcut(layer, keyDef.label, layout);
+                          const fullAction =
+                            binding && !hideActions
+                              ? resolveBindingFullAction(binding, locale)
+                              : "";
+                          const fullCat =
+                            binding && !hideActions && binding.category
+                              ? resolveCategoryLabel(
+                                  binding.category,
+                                  locale,
+                                  keymap.categoryLabels,
+                                )
+                              : "";
+                          const fullNote =
+                            binding && !hideActions
+                              ? resolveBindingNote(binding, locale, keymap).trim()
+                              : "";
+
+                          const actionLayout =
+                            binding && !hideActions
+                              ? formatKeycapActionLines(
+                                  resolveBindingDisplayAction(
+                                    binding,
+                                    locale,
+                                    fourCharMode,
+                                  ) || t("（未命名）", "(Untitled)"),
+                                  fourCharMode,
+                                )
+                              : null;
+
+                          const effectiveGapPx = clampKeyGap(keyGap) * 0.75;
+                          const stageWidthPx =
+                            embedWidthPx > 0
+                              ? Math.max(200, embedWidthPx - 16)
+                              : 0;
+                          const unitPx =
+                            stageWidthPx > 0 && plan.widthUnits > 0
+                              ? stageWidthPx / plan.widthUnits
+                              : 0;
+                          const fittedTypography =
+                            unitPx > 0
+                              ? computeKeycapTypography({
+                                  keyWidthPx: keyDef.w * unitPx - effectiveGapPx * 2,
+                                  keyHeightPx: keyDef.h * unitPx - effectiveGapPx * 2,
+                                  label: keyDef.label,
+                                  actionLines: actionLayout ? actionLayout.lines : [],
+                                  policy: typographyPolicy,
+                                  padX: 3,
+                                  padY: 2,
+                                })
+                              : null;
 
                           const isDecal = keyDef.d === true;
                           const hasRot =
@@ -1312,9 +1442,33 @@ export function StackedKeymapView({
                                   isHighlighted ? "true" : "false"
                                 }
                                 data-search-match={isMatched ? "true" : "false"}
-                                title={tooltipText}
+                                aria-label={
+                                  binding && !hideActions && fullAction
+                                    ? `${shortcutStr} ${fullAction}`
+                                    : shortcutStr
+                                }
                                 className={classes.join(" ")}
                                 style={boundCustomStyle}
+                                onMouseEnter={(e) =>
+                                  setHoverTip({
+                                    anchorEl: e.currentTarget,
+                                    shortcut: isHeldMod ? keyDef.label : shortcutStr,
+                                    code: keyDef.code,
+                                    action:
+                                      binding && !hideActions
+                                        ? fullAction || t("（未命名操作）", "(Untitled)")
+                                        : undefined,
+                                    category: fullCat || undefined,
+                                    note: fullNote || undefined,
+                                    statusHint: isHeldMod
+                                      ? t("当前层修饰键", "Active modifier")
+                                      : !binding && !hideActions
+                                        ? t("未绑定", "Unbound")
+                                        : undefined,
+                                  })
+                                }
+                                onMouseLeave={() => setHoverTip(null)}
+                                onBlur={() => setHoverTip(null)}
                                 onClick={(e) => {
                                   if (isHeldMod) return;
                                   if (practice.active) {
@@ -1343,43 +1497,63 @@ export function StackedKeymapView({
                                   }
                                 }}
                               >
-                                <span className="mkn-embed-key-label">
+                                <span
+                                  className="mkn-embed-key-label"
+                                  style={
+                                    fittedTypography
+                                      ? { fontSize: `${fittedTypography.keyFontSize}px` }
+                                      : undefined
+                                  }
+                                >
                                   {keyDef.label}
                                 </span>
-                                {binding && !hideActions ? (() => {
-                                  const displayAction = resolveBindingDisplayAction(
-                                    binding,
-                                    locale,
-                                    fourCharMode,
-                                  );
-                                  const actionLayout = formatKeycapActionLines(
-                                    displayAction || t("（未命名）", "(Untitled)"),
-                                    fourCharMode,
-                                  );
-                                  if (
-                                    actionLayout.twoLine &&
-                                    actionLayout.lines.length >= 2
-                                  ) {
-                                    return (
-                                      <span className="mkn-embed-key-action mkn-embed-key-action-two-line">
-                                        <span>{actionLayout.lines[0]}</span>
-                                        <span>{actionLayout.lines[1]}</span>
-                                      </span>
-                                    );
-                                  }
-                                  if (actionLayout.wrapSingleWord) {
-                                    return (
-                                      <span className="mkn-embed-key-action mkn-embed-key-action-wrap">
-                                        {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
-                                      </span>
-                                    );
-                                  }
-                                  return (
-                                    <span className="mkn-embed-key-action">
+                                {binding && !hideActions && actionLayout ? (
+                                  actionLayout.twoLine &&
+                                  actionLayout.lines.length >= 2 ? (
+                                    <span
+                                      className="mkn-embed-key-action mkn-embed-key-action-two-line"
+                                      style={
+                                        fittedTypography
+                                          ? {
+                                              fontSize: `${fittedTypography.actionFontSize}px`,
+                                              lineHeight: fittedTypography.lineHeight,
+                                            }
+                                          : undefined
+                                      }
+                                    >
+                                      <span>{actionLayout.lines[0]}</span>
+                                      <span>{actionLayout.lines[1]}</span>
+                                    </span>
+                                  ) : actionLayout.wrapSingleWord ? (
+                                    <span
+                                      className="mkn-embed-key-action mkn-embed-key-action-wrap"
+                                      style={
+                                        fittedTypography
+                                          ? {
+                                              fontSize: `${fittedTypography.actionFontSize}px`,
+                                              lineHeight: fittedTypography.lineHeight,
+                                            }
+                                          : undefined
+                                      }
+                                    >
                                       {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
                                     </span>
-                                  );
-                                })() : null}
+                                  ) : (
+                                    <span
+                                      className="mkn-embed-key-action"
+                                      style={
+                                        fittedTypography
+                                          ? {
+                                              fontSize: `${fittedTypography.actionFontSize}px`,
+                                              lineHeight: fittedTypography.lineHeight,
+                                            }
+                                          : undefined
+                                      }
+                                    >
+                                      {actionLayout.lines[0] ?? t("（未命名）", "(Untitled)")}
+                                    </span>
+                                  )
+                                ) : null}
                               </button>
                               )}
                             </div>
@@ -1538,6 +1712,8 @@ export function StackedKeymapView({
           </div>
         );
       })()}
+
+      <KeycapHoverTooltip data={hoverTip} />
     </div>
   );
 }

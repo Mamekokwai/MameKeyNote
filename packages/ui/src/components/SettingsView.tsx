@@ -64,6 +64,8 @@ import {
   clampKeyGap,
   clampListColumns,
   clampSparseLayerThreshold,
+  computeKeycapTypography,
+  createKeyboardTypographyPolicy,
   formatKeycapActionLines,
   formatLayerShortcut,
   MAX_KEYCAP_RADIUS,
@@ -1041,36 +1043,78 @@ export function SettingsView({
               ),
               "--qp-size-list": `${deviceSettings.listFont.sizePx}px`,
             };
-            const previewRows: ReadonlyArray<{
-              readonly id: string;
-              readonly columns: string;
-              readonly keys: ReadonlyArray<{
-                readonly code: string;
-                readonly action: string;
-                readonly kind: "bound" | "unbound" | "modifier";
-              }>;
+            const fontPreviewPolicy = createKeyboardTypographyPolicy({
+              baseKeyFontSize: deviceSettings.keyLabelFont.sizePx,
+              baseActionFontSize: deviceSettings.keyActionFont.sizePx,
+              baseListFontSize: deviceSettings.listFont.sizePx,
+              adaptive: true,
+            });
+            const PREVIEW_COLS = 6;
+            const PREVIEW_ROWS = 2;
+            const PREVIEW_UNIT_PX = 56;
+            const previewGapPx = clampKeyGap(deviceSettings.keyGap);
+            const previewKeys: ReadonlyArray<{
+              readonly code: string;
+              readonly x: number;
+              readonly y: number;
+              readonly w: number;
+              readonly h: number;
+              readonly action: string;
+              readonly kind: "bound" | "unbound" | "modifier";
             }> = [
-              {
-                id: "row-1",
-                columns: "1.5fr 1fr 1fr 2.25fr",
-                keys: [
-                  { code: "Tab", action: "", kind: "unbound" },
-                  { code: "Q", action: t("绘制圆形", "Circle"), kind: "bound" },
-                  { code: "W", action: t("中心矩形", "Cent Rect"), kind: "bound" },
-                  { code: "Enter", action: t("确认草图", "Confirm"), kind: "bound" },
-                ],
-              },
-              {
-                id: "row-2",
-                columns: "1.25fr 1.25fr 1fr 2.25fr",
-                keys: [
-                  { code: "Ctrl", action: "", kind: "modifier" },
-                  { code: "Alt", action: "", kind: "unbound" },
-                  { code: "R", action: t("草图圆角", "Fillet"), kind: "bound" },
-                  { code: "Space", action: t("完成草图", "Finish"), kind: "bound" },
-                ],
-              },
+              { code: "Tab", x: 0, y: 0, w: 1.5, h: 1, action: "", kind: "unbound" },
+              { code: "Q", x: 1.5, y: 0, w: 1, h: 1, action: t("绘制圆形", "Circle"), kind: "bound" },
+              { code: "W", x: 2.5, y: 0, w: 1, h: 1, action: t("中心矩形", "Cent Rect"), kind: "bound" },
+              { code: "E", x: 3.5, y: 0, w: 1, h: 1, action: "", kind: "unbound" },
+              { code: "Ctrl", x: 0, y: 1, w: 1.25, h: 1, action: "", kind: "modifier" },
+              { code: "Alt", x: 1.25, y: 1, w: 1.25, h: 1, action: "", kind: "unbound" },
+              { code: "Space", x: 2.5, y: 1, w: 2.25, h: 1, action: t("完成草图", "Finish"), kind: "bound" },
             ];
+            const isoEnterActionLayout = formatKeycapActionLines(
+              t("确认草图", "Confirm"),
+              deviceSettings.fourCharMode,
+            );
+            const isoEnterTypo = computeKeycapTypography({
+              keyWidthPx: 1.25 * PREVIEW_UNIT_PX - previewGapPx * 2,
+              keyHeightPx: 2 * PREVIEW_UNIT_PX - previewGapPx * 2,
+              label: "Enter",
+              actionLines: isoEnterActionLayout.lines,
+              policy: fontPreviewPolicy,
+              padX: 4,
+              padY: 4,
+            });
+            const isoEnterFill =
+              deviceSettings.boundKeyStyle === "accent-bar"
+                ? deviceSettings.keycapStyle === "outlined"
+                  ? "transparent"
+                  : "var(--qp-bg-panel)"
+                : "var(--qp-accent-muted)";
+            const isoEnterStroke =
+              deviceSettings.boundKeyStyle === "accent-bar"
+                ? "var(--qp-border-default)"
+                : "var(--qp-accent-default)";
+            const isoEnterRadius = Math.min(
+              14,
+              Math.max(4, clampKeycapRadius(deviceSettings.keycapRadius) * 1.4),
+            );
+            const r = isoEnterRadius;
+            // ISO L-shaped Enter in 150x200 coordinate space (top arm 1.5u = 150, lower leg 1.25u = 125 starting at x=25)
+            const isoEnterPath = [
+              `M ${2 + r} 2`,
+              `H ${148 - r}`,
+              `Q 148 2 148 ${2 + r}`,
+              `V ${198 - r}`,
+              `Q 148 198 ${148 - r} 198`,
+              `H ${27 + r}`,
+              `Q 27 198 27 ${198 - r}`,
+              `V ${98 + 4}`,
+              `Q 27 98 ${27 - 4} 98`,
+              `H ${2 + r}`,
+              `Q 2 98 2 ${98 - r}`,
+              `V ${2 + r}`,
+              `Q 2 2 ${2 + r} 2`,
+              "Z",
+            ].join(" ");
             return (
               <>
                 <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
@@ -1153,37 +1197,63 @@ export function SettingsView({
                       data-bound-style={deviceSettings.boundKeyStyle}
                       style={fontPreviewVars}
                     >
-                      <div className="mx-auto flex w-full max-w-[356px] flex-col gap-1.5">
-                        {previewRows.map((row) => (
-                          <div
-                            key={row.id}
-                            className="grid gap-1.5"
-                            style={{ gridTemplateColumns: row.columns }}
-                          >
-                            {row.keys.map((k) => {
-                              const actionLayout =
-                                k.kind === "bound"
-                                  ? formatKeycapActionLines(
-                                      k.action,
-                                      deviceSettings.fourCharMode,
-                                    )
-                                  : null;
-                              const kindClass =
-                                k.kind === "bound"
-                                  ? "qp-keycap-bound"
-                                  : k.kind === "modifier"
-                                    ? "qp-keycap-modifier"
-                                    : "";
-                              return (
-                                <div
-                                  key={k.code}
-                                  className={`qp-keycap h-[52px] min-w-0 cursor-default ${kindClass}`}
-                                >
-                                  <span className="qp-keycap-label">{k.code}</span>
+                      <div className="mx-auto w-full max-w-[348px]">
+                        <div
+                          className="relative w-full select-none"
+                          style={{ aspectRatio: `${PREVIEW_COLS} / ${PREVIEW_ROWS}` }}
+                          aria-label={t("键帽比例与字体实时预览", "Proportional keycap font preview")}
+                        >
+                          {previewKeys.map((k) => {
+                            const actionLayout =
+                              k.kind === "bound"
+                                ? formatKeycapActionLines(
+                                    k.action,
+                                    deviceSettings.fourCharMode,
+                                  )
+                                : null;
+                            const typo = computeKeycapTypography({
+                              keyWidthPx: k.w * PREVIEW_UNIT_PX - previewGapPx * 2,
+                              keyHeightPx: k.h * PREVIEW_UNIT_PX - previewGapPx * 2,
+                              label: k.code,
+                              actionLines: actionLayout ? actionLayout.lines : [],
+                              policy: fontPreviewPolicy,
+                              padX: 4,
+                              padY: 3,
+                            });
+                            const kindClass =
+                              k.kind === "bound"
+                                ? "qp-keycap-bound"
+                                : k.kind === "modifier"
+                                  ? "qp-keycap-mod-active"
+                                  : "";
+                            return (
+                              <div
+                                key={k.code}
+                                className="qp-key-slot"
+                                style={{
+                                  left: `${(k.x / PREVIEW_COLS) * 100}%`,
+                                  top: `${(k.y / PREVIEW_ROWS) * 100}%`,
+                                  width: `${(k.w / PREVIEW_COLS) * 100}%`,
+                                  height: `${(k.h / PREVIEW_ROWS) * 100}%`,
+                                }}
+                              >
+                                <div className={`qp-keycap cursor-default ${kindClass}`}>
+                                  <span
+                                    className="qp-keycap-label"
+                                    style={{ fontSize: `${typo.keyFontSize}px` }}
+                                  >
+                                    {k.code}
+                                  </span>
                                   {k.kind === "bound" && actionLayout ? (
                                     actionLayout.twoLine &&
                                     actionLayout.lines.length >= 2 ? (
-                                      <span className="qp-keycap-action qp-keycap-action-two-line">
+                                      <span
+                                        className="qp-keycap-action qp-keycap-action-two-line"
+                                        style={{
+                                          fontSize: `${typo.actionFontSize}px`,
+                                          lineHeight: typo.lineHeight,
+                                        }}
+                                      >
                                         <span className="max-w-full truncate">
                                           {actionLayout.lines[0]}
                                         </span>
@@ -1192,16 +1262,101 @@ export function SettingsView({
                                         </span>
                                       </span>
                                     ) : (
-                                      <span className="qp-keycap-action truncate">
+                                      <span
+                                        className="qp-keycap-action truncate"
+                                        style={{
+                                          fontSize: `${typo.actionFontSize}px`,
+                                          lineHeight: typo.lineHeight,
+                                        }}
+                                      >
                                         {actionLayout.lines[0]}
                                       </span>
                                     )
                                   ) : null}
                                 </div>
-                              );
-                            })}
+                              </div>
+                            );
+                          })}
+
+                          {/* 异形 L 型 ISO Enter 键帽预览（固定 1.5u 上翼 + 1.25u 下身，不随窗口拉伸变形） */}
+                          <div
+                            className="qp-key-slot"
+                            style={{
+                              left: `${(4.5 / PREVIEW_COLS) * 100}%`,
+                              top: "0%",
+                              width: `${(1.5 / PREVIEW_COLS) * 100}%`,
+                              height: "100%",
+                            }}
+                          >
+                            <div className="relative h-full w-full">
+                              <svg
+                                viewBox="0 0 150 200"
+                                preserveAspectRatio="none"
+                                className="block h-full w-full"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  d={isoEnterPath}
+                                  fill={isoEnterFill}
+                                  stroke={isoEnterStroke}
+                                  strokeWidth={
+                                    deviceSettings.keycapStyle === "outlined" ||
+                                    deviceSettings.boundKeyStyle === "tinted"
+                                      ? 3
+                                      : 2
+                                  }
+                                />
+                                {deviceSettings.boundKeyStyle === "accent-bar" ? (
+                                  <rect
+                                    x="38"
+                                    y="186"
+                                    width="98"
+                                    height="6"
+                                    rx="3"
+                                    fill="var(--qp-accent-default)"
+                                  />
+                                ) : null}
+                              </svg>
+                              <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-1.5">
+                                <span
+                                  className="qp-keycap-label"
+                                  style={{ fontSize: `${isoEnterTypo.keyFontSize}px` }}
+                                >
+                                  Enter
+                                </span>
+                                <div className="pl-[18%] pb-0.5">
+                                  {isoEnterActionLayout.twoLine &&
+                                  isoEnterActionLayout.lines.length >= 2 ? (
+                                    <span
+                                      className="qp-keycap-action qp-keycap-action-two-line"
+                                      style={{
+                                        fontSize: `${isoEnterTypo.actionFontSize}px`,
+                                        lineHeight: isoEnterTypo.lineHeight,
+                                      }}
+                                    >
+                                      <span className="max-w-full truncate">
+                                        {isoEnterActionLayout.lines[0]}
+                                      </span>
+                                      <span className="max-w-full truncate">
+                                        {isoEnterActionLayout.lines[1]}
+                                      </span>
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className="qp-keycap-action truncate"
+                                      style={{
+                                        fontSize: `${isoEnterTypo.actionFontSize}px`,
+                                        lineHeight: isoEnterTypo.lineHeight,
+                                      }}
+                                    >
+                                      {isoEnterActionLayout.lines[0]}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
                           </div>
-                        ))}
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap gap-1.5">

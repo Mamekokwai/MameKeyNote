@@ -637,6 +637,64 @@
   color: var(--qp-text-tertiary);
 }
 
+/* 统一风格键帽悬浮气泡（替代浏览器/系统原生黑色 title 气泡） */
+.qp-keycap-tooltip {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 280px;
+  padding: 8px 10px;
+  border-radius: var(--qp-radius-panel);
+  border: 1px solid var(--qp-border-strong);
+  background-color: var(--qp-bg-panel);
+  color: var(--qp-text-primary);
+  box-shadow: var(--qp-shadow-overlay);
+  font-size: var(--qp-font-size-caption);
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.qp-keycap-tooltip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.qp-keycap-tooltip-code {
+  font-family: var(--qp-font-mono);
+  font-size: var(--qp-font-size-compact);
+  color: var(--qp-text-tertiary);
+}
+
+.qp-keycap-tooltip-cat {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--qp-bg-subpanel);
+  border: 1px solid var(--qp-border-subtle);
+  color: var(--qp-text-secondary);
+  font-size: var(--qp-font-size-compact);
+  font-weight: var(--qp-font-weight-medium);
+}
+
+.qp-keycap-tooltip-action {
+  font-size: var(--qp-font-size-body);
+  font-weight: var(--qp-font-weight-semibold);
+  color: var(--qp-text-primary);
+  word-break: break-word;
+}
+
+.qp-keycap-tooltip-note {
+  font-size: var(--qp-font-size-caption);
+  color: var(--qp-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .qp-kbd {
   display: inline-flex;
   align-items: center;
@@ -694,6 +752,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 1px;
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -832,12 +891,13 @@
   pointer-events: none;
 }
 
-/* 键帽文字：键名左上、操作名居中、最多两行、支持个性化字体与字号 */
+/* 键帽文字：键名左上不压缩不遮挡、操作名居中、最多两行、支持个性化字体与单键自适应字号 */
 .qp-keycap-label {
   align-self: flex-start;
+  flex-shrink: 0;
   max-width: 100%;
   font-family: var(--qp-font-key-label, var(--qp-font-mono));
-  font-size: clamp(8px, var(--qp-size-key-label, var(--qp-font-size-caption)), 16px);
+  font-size: clamp(7px, var(--qp-size-key-label, var(--qp-font-size-caption)), 16px);
   font-weight: 600;
   line-height: 1.1;
   opacity: 0.78;
@@ -849,10 +909,11 @@
 .qp-keycap-action {
   display: flex;
   width: 100%;
+  min-height: 0;
   margin-top: auto;
   justify-content: center;
   font-family: var(--qp-font-key-action, inherit);
-  font-size: clamp(8px, var(--qp-size-key-action, var(--qp-font-size-caption)), 15px);
+  font-size: clamp(7px, var(--qp-size-key-action, var(--qp-font-size-caption)), 15px);
   font-weight: 700;
   line-height: 1.15;
   text-align: center;
