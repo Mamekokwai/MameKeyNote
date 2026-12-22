@@ -59,19 +59,32 @@
   --qp-badge-subtle: #efefef;
   --qp-shadow-overlay: 0 10px 24px rgba(17, 24, 39, 0.08);
   --qp-backdrop: rgba(17, 24, 39, 0.38);
-
+  /* category-palette-light:start */
   --qp-cat-0-bg: #dbe8fb;
   --qp-cat-0-fg: #1d4f91;
-  --qp-cat-1-bg: #fdebd3;
-  --qp-cat-1-fg: #8a4b08;
-  --qp-cat-2-bg: #ebe3fa;
-  --qp-cat-2-fg: #5b3a99;
-  --qp-cat-3-bg: #ddf3e4;
-  --qp-cat-3-fg: #1f6a3a;
-  --qp-cat-4-bg: #fbe2e5;
-  --qp-cat-4-fg: #9b2335;
-  --qp-cat-5-bg: #dff2f6;
-  --qp-cat-5-fg: #165c6b;
+  --qp-cat-1-bg: #ffedd5;
+  --qp-cat-1-fg: #9a3412;
+  --qp-cat-2-bg: #ede9fe;
+  --qp-cat-2-fg: #5b21b6;
+  --qp-cat-3-bg: #dcfce7;
+  --qp-cat-3-fg: #15803d;
+  --qp-cat-4-bg: #ffe4e6;
+  --qp-cat-4-fg: #be123c;
+  --qp-cat-5-bg: #ccfbf1;
+  --qp-cat-5-fg: #0f766e;
+  --qp-cat-6-bg: #fef9c3;
+  --qp-cat-6-fg: #a16207;
+  --qp-cat-7-bg: #e2e8f0;
+  --qp-cat-7-fg: #334155;
+  --qp-cat-8-bg: #e0f2fe;
+  --qp-cat-8-fg: #0369a1;
+  --qp-cat-9-bg: #edf2e1;
+  --qp-cat-9-fg: #4d5d2b;
+  --qp-cat-10-bg: #fae8ff;
+  --qp-cat-10-fg: #86198f;
+  --qp-cat-11-bg: #fee2e2;
+  --qp-cat-11-fg: #b91c1c;
+  /* category-palette-light:end */
 }
 
 :root[data-theme="dark"] {
@@ -105,17 +118,30 @@
   --qp-badge-subtle: #3d3e3f;
   --qp-shadow-overlay: 0 10px 24px rgba(0, 0, 0, 0.30);
   --qp-backdrop: rgba(0, 0, 0, 0.55);
-
-  --qp-cat-0-bg: #24364f;
-  --qp-cat-0-fg: #9bc2f7;
-  --qp-cat-1-bg: #42311f;
-  --qp-cat-1-fg: #f3c182;
-  --qp-cat-2-bg: #332847;
-  --qp-cat-2-fg: #cbb6f5;
-  --qp-cat-3-bg: #213b2c;
-  --qp-cat-3-fg: #94d9ab;
-  --qp-cat-4-bg: #45252b;
-  --qp-cat-4-fg: #f3a2ae;
-  --qp-cat-5-bg: #1f3a40;
-  --qp-cat-5-fg: #8fd7e6;
+  /* category-palette-dark:start */
+  --qp-cat-0-bg: #162840;
+  --qp-cat-0-fg: #7aa7e8;
+  --qp-cat-1-bg: #331d0c;
+  --qp-cat-1-fg: #f59e0b;
+  --qp-cat-2-bg: #24153d;
+  --qp-cat-2-fg: #a78bfa;
+  --qp-cat-3-bg: #112e1d;
+  --qp-cat-3-fg: #4ade80;
+  --qp-cat-4-bg: #38121e;
+  --qp-cat-4-fg: #fb7185;
+  --qp-cat-5-bg: #0e2e2c;
+  --qp-cat-5-fg: #2dd4bf;
+  --qp-cat-6-bg: #2e260c;
+  --qp-cat-6-fg: #facc15;
+  --qp-cat-7-bg: #1c2430;
+  --qp-cat-7-fg: #94a3b8;
+  --qp-cat-8-bg: #0e293b;
+  --qp-cat-8-fg: #38bdf8;
+  --qp-cat-9-bg: #212915;
+  --qp-cat-9-fg: #a3b86c;
+  --qp-cat-10-bg: #311235;
+  --qp-cat-10-fg: #e879f9;
+  --qp-cat-11-bg: #361313;
+  --qp-cat-11-fg: #f87171;
+  /* category-palette-dark:end */
 }

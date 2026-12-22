@@ -136,24 +136,48 @@ export interface SemanticColorTokens {
   readonly "--qp-cat-4-fg": string;
   readonly "--qp-cat-5-bg": string;
   readonly "--qp-cat-5-fg": string;
+  readonly "--qp-cat-6-bg": string;
+  readonly "--qp-cat-6-fg": string;
+  readonly "--qp-cat-7-bg": string;
+  readonly "--qp-cat-7-fg": string;
+  readonly "--qp-cat-8-bg": string;
+  readonly "--qp-cat-8-fg": string;
+  readonly "--qp-cat-9-bg": string;
+  readonly "--qp-cat-9-fg": string;
+  readonly "--qp-cat-10-bg": string;
+  readonly "--qp-cat-10-fg": string;
+  readonly "--qp-cat-11-bg": string;
+  readonly "--qp-cat-11-fg": string;
 }
 
 const LIGHT_CATEGORY_PALETTE: readonly (readonly [string, string])[] = [
-  ["#dbe8fb", "#1d4f91"], // 蓝（文件等）
-  ["#fdebd3", "#8a4b08"], // 暖琥珀（编辑等）
-  ["#ebe3fa", "#5b3a99"], // 柔和紫（视图等）
-  ["#ddf3e4", "#1f6a3a"], // 柔翠绿（建模/草图等）
-  ["#fbe2e5", "#9b2335"], // 克制红（调试/删除等）
-  ["#dff2f6", "#165c6b"], // 青灰（导航/终端等）
+  ["#dbe8fb", "#1d4f91"], // C0 蓝（文件等）
+  ["#ffedd5", "#9a3412"], // C1 橙（编辑等）
+  ["#ede9fe", "#5b21b6"], // C2 紫（视图等）
+  ["#dcfce7", "#15803d"], // C3 绿（工具/建模等）
+  ["#ffe4e6", "#be123c"], // C4 玫红（调试/播放等）
+  ["#ccfbf1", "#0f766e"], // C5 青绿（导航/标记等）
+  ["#fef9c3", "#a16207"], // C6 琥珀黄（时间轴/选择等）
+  ["#e2e8f0", "#334155"], // C7 石板灰（动画/终端等）
+  ["#e0f2fe", "#0369a1"], // C8 天蓝
+  ["#edf2e1", "#4d5d2b"], // C9 橄榄绿
+  ["#fae8ff", "#86198f"], // C10 品红（效果等）
+  ["#fee2e2", "#b91c1c"], // C11 正红
 ];
 
 const DARK_CATEGORY_PALETTE: readonly (readonly [string, string])[] = [
-  ["#24364f", "#9bc2f7"],
-  ["#42311f", "#f3c182"],
-  ["#332847", "#cbb6f5"],
-  ["#213b2c", "#94d9ab"],
-  ["#45252b", "#f3a2ae"],
-  ["#1f3a40", "#8fd7e6"],
+  ["#162840", "#7aa7e8"],
+  ["#331d0c", "#f59e0b"],
+  ["#24153d", "#a78bfa"],
+  ["#112e1d", "#4ade80"],
+  ["#38121e", "#fb7185"],
+  ["#0e2e2c", "#2dd4bf"],
+  ["#2e260c", "#facc15"],
+  ["#1c2430", "#94a3b8"],
+  ["#0e293b", "#38bdf8"],
+  ["#212915", "#a3b86c"],
+  ["#311235", "#e879f9"],
+  ["#361313", "#f87171"],
 ];
 
 export function deriveThemeTokens(
@@ -261,6 +285,18 @@ export function deriveThemeTokens(
     "--qp-cat-4-fg": catPalette[4]![1],
     "--qp-cat-5-bg": catPalette[5]![0],
     "--qp-cat-5-fg": catPalette[5]![1],
+    "--qp-cat-6-bg": catPalette[6]![0],
+    "--qp-cat-6-fg": catPalette[6]![1],
+    "--qp-cat-7-bg": catPalette[7]![0],
+    "--qp-cat-7-fg": catPalette[7]![1],
+    "--qp-cat-8-bg": catPalette[8]![0],
+    "--qp-cat-8-fg": catPalette[8]![1],
+    "--qp-cat-9-bg": catPalette[9]![0],
+    "--qp-cat-9-fg": catPalette[9]![1],
+    "--qp-cat-10-bg": catPalette[10]![0],
+    "--qp-cat-10-fg": catPalette[10]![1],
+    "--qp-cat-11-bg": catPalette[11]![0],
+    "--qp-cat-11-fg": catPalette[11]![1],
   };
 }
 

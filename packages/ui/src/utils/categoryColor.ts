@@ -1,20 +1,13 @@
 import { isValidHexColor, normalizeHexColor } from "@mamekeynote/core";
+import {
+  ANCHORED_CATEGORY_SLOTS,
+  APP_CATEGORY_SLOT_OVERRIDES,
+  CATEGORY_COLOR_SWATCHES,
+  CATEGORY_PALETTE_12,
+  CATEGORY_SLOT_COUNT,
+} from "./categoryPalette.js";
 
-const CATEGORY_SLOT_COUNT = 6;
-
-/** 精选高可读分类色板（适用于深浅双模式与纯净导图） */
-export const CATEGORY_COLOR_SWATCHES: readonly string[] = [
-  "#2f5fa7",
-  "#0f766e",
-  "#15803d",
-  "#b45309",
-  "#be123c",
-  "#7c3aed",
-  "#0369a1",
-  "#c2410c",
-  "#4338ca",
-  "#475569",
-];
+export { CATEGORY_COLOR_SWATCHES };
 
 export interface CategoryColorVars {
   readonly bgVar: string;
@@ -22,21 +15,6 @@ export interface CategoryColorVars {
   readonly slot: number;
   readonly customHex?: string;
 }
-
-/**
- * 按分类名稳定分配 6 组 Quiet Pro 语义分类色变量（--qp-cat-0..5）。
- * 常见中文分类优先锚定到与设计稿一致的色槽，其余自由填写分类通过 FNV-1a 哈希稳定映射。
- */
-const ANCHORED_CATEGORIES: Record<string, number> = {
-  文件: 0,
-  编辑: 1,
-  视图: 2,
-  建模: 3,
-  草图: 3,
-  调试: 4,
-  导航: 5,
-  终端: 5,
-};
 
 function hashCategoryName(name: string): number {
   let hash = 2166136261;
@@ -63,10 +41,60 @@ function lightenForDarkMode(hex: string): string {
   return `#${toHex(mix(r))}${toHex(mix(g))}${toHex(mix(b))}`;
 }
 
+/**
+ * 为同一软件内的分类集合分配可复现的槽位（0..11）：
+ * 1. 按分类 key 稳定排序；
+ * 2. 优先读取单软件确定性互换覆盖（APP_CATEGORY_SLOT_OVERRIDES），其次固定锚定槽位（ANCHORED_CATEGORY_SLOTS），最后 FNV-1a 哈希；
+ * 3. 分类数 <= 12 时槽位被占用则顺延到下一个空槽；超过 12 时允许复用。
+ */
+export function allocateCategorySlots(
+  categories: readonly string[],
+  appName?: string,
+): Record<string, number> {
+  const normalizedApp = (appName ?? "").trim().toLowerCase();
+  const appOverrides =
+    APP_CATEGORY_SLOT_OVERRIDES[normalizedApp] ??
+    (normalizedApp.includes("premiere")
+      ? APP_CATEGORY_SLOT_OVERRIDES["premiere"]
+      : undefined);
+
+  const uniqueKeys = Array.from(
+    new Set(categories.map((c) => c.trim()).filter((c) => c.length > 0)),
+  ).sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
+
+  const used = new Set<number>();
+  const result: Record<string, number> = {};
+
+  for (const key of uniqueKeys) {
+    let slot =
+      appOverrides?.[key] ??
+      ANCHORED_CATEGORY_SLOTS[key] ??
+      hashCategoryName(key);
+    slot = ((slot % CATEGORY_SLOT_COUNT) + CATEGORY_SLOT_COUNT) % CATEGORY_SLOT_COUNT;
+
+    if (uniqueKeys.length <= CATEGORY_SLOT_COUNT) {
+      let guard = 0;
+      while (used.has(slot) && guard < CATEGORY_SLOT_COUNT) {
+        slot = (slot + 1) % CATEGORY_SLOT_COUNT;
+        guard += 1;
+      }
+    }
+    used.add(slot);
+    result[key] = slot;
+  }
+
+  return result;
+}
+
+/**
+ * 返回分类对应的语义 CSS 变量（--qp-cat-N-bg / --qp-cat-N-fg），
+ * 若用户设置了自定义 categoryColors，则仍保留自定义色值（不覆盖）。
+ */
 export function getCategoryColorVars(
   category: string,
   categoryColors?: Readonly<Record<string, string>>,
   themeVariant: "light" | "dark" = "light",
+  slotOverride?: number,
 ): CategoryColorVars {
   const trimmed = category.trim();
   if (!trimmed) {
@@ -95,10 +123,27 @@ export function getCategoryColorVars(
       customHex: hex,
     };
   }
-  const slot = ANCHORED_CATEGORIES[trimmed] ?? hashCategoryName(trimmed);
+
+  const slot =
+    typeof slotOverride === "number" &&
+    slotOverride >= 0 &&
+    slotOverride < CATEGORY_SLOT_COUNT
+      ? slotOverride
+      : (ANCHORED_CATEGORY_SLOTS[trimmed] ?? hashCategoryName(trimmed));
+
   return {
     bgVar: `var(--qp-cat-${slot}-bg)`,
     fgVar: `var(--qp-cat-${slot}-fg)`,
     slot,
   };
+}
+
+export function getCategoryPaletteHex(
+  slot: number,
+  themeVariant: "light" | "dark" = "light",
+): { readonly bg: string; readonly fg: string } {
+  const paletteSlot = CATEGORY_PALETTE_12[slot] ?? CATEGORY_PALETTE_12[0]!;
+  return themeVariant === "dark"
+    ? { bg: paletteSlot.darkBg, fg: paletteSlot.darkFg }
+    : { bg: paletteSlot.lightBg, fg: paletteSlot.lightFg };
 }
