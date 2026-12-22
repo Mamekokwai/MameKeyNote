@@ -33,4 +33,4 @@
 ## T6. 异构 Critic 终审、全量门禁与本地实装收口
 
 - [x] **T6.1** 通过研发中枢调度器派发异构模型 `[CRITIC]` 独立审查全量改动，修复所有 P0/P1 问题并将各子任务评分回写 Obsidian 台账
-- [ ] **T6.2** 全量通过 `cargo test`、`pnpm run check:all`、`build:obsidian`、`build:site` 与 `@mamekeynote/desktop build`，并将最新构建的 Obsidian 插件三件套同步至本地 `E:\Obsidian\.obsidian\plugins\mamekeynote\`
+- [x] **T6.2** 全量通过 `cargo test`、`pnpm run check:all`、`build:obsidian`、`build:site` 与 `@mamekeynote/desktop build`，并将最新构建的 Obsidian 插件三件套同步至本地 `E:\Obsidian\.obsidian\plugins\mamekeynote\`
