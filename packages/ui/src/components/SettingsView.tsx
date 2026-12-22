@@ -44,15 +44,24 @@ import {
   QuietSwitch,
 } from "../shared/index.js";
 import {
+  clampUiFontSize,
+  clampUiScale,
+  DEFAULT_UI_FONT_SIZE,
+  DEFAULT_UI_SCALE,
   exportPersonalizationJson,
   formatCssFontStack,
   matchPersonalizationPreset,
+  MAX_UI_FONT_SIZE,
+  MAX_UI_SCALE,
+  MIN_UI_FONT_SIZE,
+  MIN_UI_SCALE,
   parsePersonalizationJson,
   PERSONALIZATION_PRESETS,
   type DeviceSettings,
   type ExportImageScale,
   type ExportImageTheme,
   type FontSetting,
+  type NavPosition,
 } from "../utils/deviceSettings.js";
 import {
   filterSettingsCatalog,
@@ -64,8 +73,6 @@ import {
   clampKeyGap,
   clampListColumns,
   clampSparseLayerThreshold,
-  computeKeycapTypography,
-  createKeyboardTypographyPolicy,
   formatKeycapActionLines,
   formatLayerShortcut,
   MAX_KEYCAP_RADIUS,
@@ -83,6 +90,7 @@ import {
 } from "@mamekeynote/core";
 import { pickText, useLocale } from "../i18n/index.js";
 import { FontPickerInput } from "./FontPickerInput.js";
+import { KeycapGridDesigner } from "./KeycapGridDesigner.js";
 import { queryBrowserSystemFonts } from "../utils/systemFonts.js";
 import {
   APP_SHORTCUT_ACTIONS,
@@ -450,6 +458,184 @@ export function SettingsView({
                     })}
                   </div>
                 ) : null}
+              </div>
+              {deviceSettings && onChangeDeviceSettings ? (
+                <QuietSettingRow
+                  dataSettingId="appearance.navPosition"
+                  title={t("导航栏位置", "Navigation bar")}
+                  description={t(
+                    "侧边可伸缩导航轨，或横向顶部标签栏（把完整宽度留给键盘）",
+                    "Collapsible side rail or horizontal top tab bar",
+                  )}
+                  control={
+                    <QuietSegmented<NavPosition>
+                      ariaLabel={t("导航栏位置", "Navigation bar")}
+                      value={deviceSettings.navPosition}
+                      onChange={(navPosition) =>
+                        onChangeDeviceSettings({ navPosition })
+                      }
+                      options={[
+                        { value: "side", label: t("侧边", "Side") },
+                        { value: "top", label: t("顶部", "Top") },
+                      ]}
+                    />
+                  }
+                />
+              ) : null}
+            </QuietSection>
+          ) : null}
+
+          {section === "appearance" && deviceSettings && onChangeDeviceSettings ? (
+            <QuietSection
+              title={t("全局界面字体与缩放", "Interface Typography & Scale")}
+              description={t(
+                "对齐 Argus 全局排版引擎：统一控制整个软件界面的字体、基础字号与显示缩放",
+                "Control the font family, base font size, and UI zoom across the entire application",
+              )}
+              action={
+                <QuietButton
+                  size="sm"
+                  variant="ghost"
+                  icon={<RotateCcw size={13} />}
+                  onClick={() =>
+                    onChangeDeviceSettings({
+                      uiFontFamily: "",
+                      monoFontFamily: "",
+                      uiFontSize: DEFAULT_UI_FONT_SIZE,
+                      uiScale: DEFAULT_UI_SCALE,
+                    })
+                  }
+                >
+                  {t("恢复默认排版", "Reset typography")}
+                </QuietButton>
+              }
+            >
+              <div
+                className="qp-setting-row"
+                data-setting-id="appearance.uiScale"
+              >
+                <div className="qp-setting-row-text">
+                  <span className="qp-setting-row-title">
+                    {t("界面缩放", "Interface scale")}
+                  </span>
+                  <span className="qp-setting-row-description">
+                    {t(
+                      `按比例缩放文字与层级间距（${MIN_UI_SCALE}%–${MAX_UI_SCALE}%，默认 100%）`,
+                      `Scale text and UI hierarchy (${MIN_UI_SCALE}%–${MAX_UI_SCALE}%, default 100%)`,
+                    )}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <input
+                    type="range"
+                    aria-label={t("界面缩放", "Interface scale")}
+                    min={MIN_UI_SCALE}
+                    max={MAX_UI_SCALE}
+                    step={5}
+                    value={clampUiScale(deviceSettings.uiScale)}
+                    onChange={(e) =>
+                      onChangeDeviceSettings({
+                        uiScale: clampUiScale(Number(e.target.value)),
+                      })
+                    }
+                    className="w-28 cursor-pointer"
+                  />
+                  <span className="qp-mono w-11 text-right text-xs font-semibold">
+                    {clampUiScale(deviceSettings.uiScale)}%
+                  </span>
+                </div>
+              </div>
+
+              <div
+                className="qp-setting-row"
+                data-setting-id="appearance.uiFontSize"
+              >
+                <div className="qp-setting-row-text">
+                  <span className="qp-setting-row-title">
+                    {t("全局基础字号", "Base font size")}
+                  </span>
+                  <span className="qp-setting-row-description">
+                    {t(
+                      `基准 ${DEFAULT_UI_FONT_SIZE}px，标题与辅助字按比例变化（${MIN_UI_FONT_SIZE}–${MAX_UI_FONT_SIZE} px）`,
+                      `Baseline ${DEFAULT_UI_FONT_SIZE}px; headings and captions scale proportionally (${MIN_UI_FONT_SIZE}–${MAX_UI_FONT_SIZE} px)`,
+                    )}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <input
+                    type="range"
+                    aria-label={t("全局基础字号", "Base font size")}
+                    min={MIN_UI_FONT_SIZE}
+                    max={MAX_UI_FONT_SIZE}
+                    step={1}
+                    value={clampUiFontSize(deviceSettings.uiFontSize)}
+                    onChange={(e) =>
+                      onChangeDeviceSettings({
+                        uiFontSize: clampUiFontSize(Number(e.target.value)),
+                      })
+                    }
+                    className="w-28 cursor-pointer"
+                  />
+                  <span className="qp-mono w-11 text-right text-xs font-semibold">
+                    {clampUiFontSize(deviceSettings.uiFontSize)}px
+                  </span>
+                </div>
+              </div>
+
+              <div
+                className="qp-setting-row"
+                data-setting-id="appearance.uiFontFamily"
+              >
+                <div className="qp-setting-row-text">
+                  <span className="qp-setting-row-title">
+                    {t("界面字体", "Interface font")}
+                  </span>
+                  <span className="qp-setting-row-description">
+                    {t(
+                      "用于全软件菜单、按钮、侧栏与说明文字（留空使用系统主题字体）",
+                      "Used across menus, buttons, sidebars, and descriptions",
+                    )}
+                  </span>
+                </div>
+                <div className="w-60 shrink-0">
+                  <FontPickerInput
+                    ariaLabel={t("界面字体", "Interface font")}
+                    fonts={systemFonts}
+                    placeholder={t("默认（Segoe UI / 微软雅黑）", "Default (Segoe UI)")}
+                    value={deviceSettings.uiFontFamily}
+                    onChange={(uiFontFamily) =>
+                      onChangeDeviceSettings({ uiFontFamily })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div
+                className="qp-setting-row"
+                data-setting-id="appearance.monoFontFamily"
+              >
+                <div className="qp-setting-row-text">
+                  <span className="qp-setting-row-title">
+                    {t("等宽字体", "Monospace font")}
+                  </span>
+                  <span className="qp-setting-row-description">
+                    {t(
+                      "用于物理键码、存储路径与快捷键胶囊（留空使用 Cascadia / Consolas）",
+                      "Used for key codes, file paths, and shortcut badges",
+                    )}
+                  </span>
+                </div>
+                <div className="w-60 shrink-0">
+                  <FontPickerInput
+                    ariaLabel={t("等宽字体", "Monospace font")}
+                    fonts={systemFonts}
+                    placeholder={t("默认（Cascadia Mono）", "Default (Cascadia Mono)")}
+                    value={deviceSettings.monoFontFamily}
+                    onChange={(monoFontFamily) =>
+                      onChangeDeviceSettings({ monoFontFamily })
+                    }
+                  />
+                </div>
               </div>
             </QuietSection>
           ) : null}
@@ -1024,368 +1210,129 @@ export function SettingsView({
           ) : null}
 
           {section === "fonts" && deviceSettings && onChangeDeviceSettings ? (() => {
-            const fontPreviewVars: CSSProperties & Record<string, string> = {
-              "--qp-key-radius": `${clampKeycapRadius(deviceSettings.keycapRadius)}px`,
-              "--qp-key-gap": `${clampKeyGap(deviceSettings.keyGap)}px`,
-              "--qp-font-key-label": formatCssFontStack(
-                deviceSettings.keyLabelFont.family,
-                "var(--qp-font-mono)",
-              ),
-              "--qp-size-key-label": `${Math.min(deviceSettings.keyLabelFont.sizePx, 16)}px`,
-              "--qp-font-key-action": formatCssFontStack(
-                deviceSettings.keyActionFont.family,
-                "var(--qp-font-sans)",
-              ),
-              "--qp-size-key-action": `${Math.min(deviceSettings.keyActionFont.sizePx, 15)}px`,
+            const listPreviewVars: CSSProperties & Record<string, string> = {
               "--qp-font-list": formatCssFontStack(
                 deviceSettings.listFont.family,
                 "var(--qp-font-sans)",
               ),
               "--qp-size-list": `${deviceSettings.listFont.sizePx}px`,
             };
-            const fontPreviewPolicy = createKeyboardTypographyPolicy({
-              baseKeyFontSize: deviceSettings.keyLabelFont.sizePx,
-              baseActionFontSize: deviceSettings.keyActionFont.sizePx,
-              baseListFontSize: deviceSettings.listFont.sizePx,
-              adaptive: true,
-            });
-            const PREVIEW_COLS = 6;
-            const PREVIEW_ROWS = 2;
-            const PREVIEW_UNIT_PX = 56;
-            const previewGapPx = clampKeyGap(deviceSettings.keyGap);
-            const previewKeys: ReadonlyArray<{
-              readonly code: string;
-              readonly x: number;
-              readonly y: number;
-              readonly w: number;
-              readonly h: number;
-              readonly action: string;
-              readonly kind: "bound" | "unbound" | "modifier";
-            }> = [
-              { code: "Tab", x: 0, y: 0, w: 1.5, h: 1, action: "", kind: "unbound" },
-              { code: "Q", x: 1.5, y: 0, w: 1, h: 1, action: t("绘制圆形", "Circle"), kind: "bound" },
-              { code: "W", x: 2.5, y: 0, w: 1, h: 1, action: t("中心矩形", "Cent Rect"), kind: "bound" },
-              { code: "E", x: 3.5, y: 0, w: 1, h: 1, action: "", kind: "unbound" },
-              { code: "Ctrl", x: 0, y: 1, w: 1.25, h: 1, action: "", kind: "modifier" },
-              { code: "Alt", x: 1.25, y: 1, w: 1.25, h: 1, action: "", kind: "unbound" },
-              { code: "Space", x: 2.5, y: 1, w: 2.25, h: 1, action: t("完成草图", "Finish"), kind: "bound" },
-            ];
-            const isoEnterActionLayout = formatKeycapActionLines(
-              t("确认草图", "Confirm"),
-              deviceSettings.fourCharMode,
-            );
-            const isoEnterTypo = computeKeycapTypography({
-              keyWidthPx: 1.25 * PREVIEW_UNIT_PX - previewGapPx * 2,
-              keyHeightPx: 2 * PREVIEW_UNIT_PX - previewGapPx * 2,
-              label: "Enter",
-              actionLines: isoEnterActionLayout.lines,
-              policy: fontPreviewPolicy,
-              padX: 4,
-              padY: 4,
-            });
-            const isoEnterFill =
-              deviceSettings.boundKeyStyle === "accent-bar"
-                ? deviceSettings.keycapStyle === "outlined"
-                  ? "transparent"
-                  : "var(--qp-bg-panel)"
-                : "var(--qp-accent-muted)";
-            const isoEnterStroke =
-              deviceSettings.boundKeyStyle === "accent-bar"
-                ? "var(--qp-border-default)"
-                : "var(--qp-accent-default)";
-            const isoEnterRadius = Math.min(
-              14,
-              Math.max(4, clampKeycapRadius(deviceSettings.keycapRadius) * 1.4),
-            );
-            const r = isoEnterRadius;
-            // ISO L-shaped Enter in 150x200 coordinate space (top arm 1.5u = 150, lower leg 1.25u = 125 starting at x=25)
-            const isoEnterPath = [
-              `M ${2 + r} 2`,
-              `H ${148 - r}`,
-              `Q 148 2 148 ${2 + r}`,
-              `V ${198 - r}`,
-              `Q 148 198 ${148 - r} 198`,
-              `H ${27 + r}`,
-              `Q 27 198 27 ${198 - r}`,
-              `V ${98 + 4}`,
-              `Q 27 98 ${27 - 4} 98`,
-              `H ${2 + r}`,
-              `Q 2 98 2 ${98 - r}`,
-              `V ${2 + r}`,
-              `Q 2 2 ${2 + r} 2`,
-              "Z",
-            ].join(" ");
             return (
               <>
-                <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+                <div data-setting-id="fonts.keycapGrid">
                   <QuietSection
-                    title={t("字体", "Fonts")}
+                    title={t("键帽网格与基准尺寸", "Keycap Grid & Base Size")}
+                    description={t(
+                      "固定物理 1u 键帽尺寸（小/中/大），并在等分网格内自由拖拽排布键值、符号与描述区域",
+                      "Choose a fixed 1u keycap size (S/M/L) and arrange Key Label, Symbol, and Action boxes on a proportional grid",
+                    )}
                     action={
                       onResetDeviceSettings ? (
-                        <QuietButton size="sm" variant="ghost" icon={<RotateCcw size={13} />} onClick={onResetDeviceSettings}>
+                        <QuietButton
+                          size="sm"
+                          variant="ghost"
+                          icon={<RotateCcw size={13} />}
+                          onClick={onResetDeviceSettings}
+                        >
                           {t("恢复默认", "Reset")}
                         </QuietButton>
                       ) : null
                     }
                   >
-                    <div className="qp-font-row qp-font-row-header" aria-hidden="true">
-                      <span className="qp-font-row-name">{t("名称", "Element")}</span>
-                      <span>{t("字体", "Font")}</span>
-                      <span>{t("字号 (px)", "Size (px)")}</span>
-                    </div>
-                    {(
-                      [
-                        ["keyLabelFont", t("键帽按键名", "Keycap label"), 8, 16],
-                        ["keyActionFont", t("键帽操作名", "Keycap action"), 8, 15],
-                        ["listFont", t("快捷键列表", "Shortcut list"), 10, 22],
-                      ] as const
-                    ).map(([fieldKey, title, minSize, maxSize]) => {
-                      const fontVal = deviceSettings[fieldKey];
-                      const fontSettingId =
-                        fieldKey === "keyLabelFont"
-                          ? "fonts.keyLabel"
-                          : fieldKey === "keyActionFont"
-                            ? "fonts.keyAction"
-                            : "fonts.list";
-                      return (
-                        <div
-                          key={fieldKey}
-                          className="qp-font-row"
-                          data-setting-id={fontSettingId}
-                        >
-                          <span className="qp-font-row-name">{title}</span>
-                          <FontPickerInput
-                            ariaLabel={title}
-                            fonts={systemFonts}
-                            placeholder={
-                              systemFonts.length > 0
-                                ? t("搜索或输入字体", "Search or type font")
-                                : t("输入字体名", "Type font name")
-                            }
-                            value={fontVal.family}
-                            onChange={(nextFamily) => updateFontField(fieldKey, { family: nextFamily })}
-                          />
-                          <QuietInput
-                            aria-label={`${title}${t("字号", " size")}`}
-                            type="number"
-                            min={minSize}
-                            max={maxSize}
-                            value={fontVal.sizePx}
-                            onChange={(e) => {
-                              const n = Number(e.target.value);
-                              if (Number.isFinite(n) && n >= minSize && n <= maxSize) {
-                                updateFontField(fieldKey, { sizePx: Math.round(n) });
-                              }
-                            }}
-                            className="qp-font-row-size"
-                          />
-                        </div>
-                      );
-                    })}
-                  </QuietSection>
-
-                  <QuietSection
-                    title={t("预览效果", "Live Preview")}
-                    description={t(
-                      "实时反映键帽键名、操作名与下方列表的字体及字号",
-                      "Live preview of keycap label, action, and shortcut list fonts",
-                    )}
-                  >
-                    <div
-                      className="qp-subpanel-inset flex flex-col gap-3 p-3"
-                      data-keycap-style={deviceSettings.keycapStyle}
-                      data-bound-style={deviceSettings.boundKeyStyle}
-                      style={fontPreviewVars}
-                    >
-                      <div className="mx-auto w-full max-w-[348px]">
-                        <div
-                          className="relative w-full select-none"
-                          style={{ aspectRatio: `${PREVIEW_COLS} / ${PREVIEW_ROWS}` }}
-                          aria-label={t("键帽比例与字体实时预览", "Proportional keycap font preview")}
-                        >
-                          {previewKeys.map((k) => {
-                            const actionLayout =
-                              k.kind === "bound"
-                                ? formatKeycapActionLines(
-                                    k.action,
-                                    deviceSettings.fourCharMode,
-                                  )
-                                : null;
-                            const typo = computeKeycapTypography({
-                              keyWidthPx: k.w * PREVIEW_UNIT_PX - previewGapPx * 2,
-                              keyHeightPx: k.h * PREVIEW_UNIT_PX - previewGapPx * 2,
-                              label: k.code,
-                              actionLines: actionLayout ? actionLayout.lines : [],
-                              policy: fontPreviewPolicy,
-                              padX: 4,
-                              padY: 3,
-                            });
-                            const kindClass =
-                              k.kind === "bound"
-                                ? "qp-keycap-bound"
-                                : k.kind === "modifier"
-                                  ? "qp-keycap-mod-active"
-                                  : "";
-                            return (
-                              <div
-                                key={k.code}
-                                className="qp-key-slot"
-                                style={{
-                                  left: `${(k.x / PREVIEW_COLS) * 100}%`,
-                                  top: `${(k.y / PREVIEW_ROWS) * 100}%`,
-                                  width: `${(k.w / PREVIEW_COLS) * 100}%`,
-                                  height: `${(k.h / PREVIEW_ROWS) * 100}%`,
-                                }}
-                              >
-                                <div className={`qp-keycap cursor-default ${kindClass}`}>
-                                  <span
-                                    className="qp-keycap-label"
-                                    style={{ fontSize: `${typo.keyFontSize}px` }}
-                                  >
-                                    {k.code}
-                                  </span>
-                                  {k.kind === "bound" && actionLayout ? (
-                                    actionLayout.twoLine &&
-                                    actionLayout.lines.length >= 2 ? (
-                                      <span
-                                        className="qp-keycap-action qp-keycap-action-two-line"
-                                        style={{
-                                          fontSize: `${typo.actionFontSize}px`,
-                                          lineHeight: typo.lineHeight,
-                                        }}
-                                      >
-                                        <span className="max-w-full truncate">
-                                          {actionLayout.lines[0]}
-                                        </span>
-                                        <span className="max-w-full truncate">
-                                          {actionLayout.lines[1]}
-                                        </span>
-                                      </span>
-                                    ) : (
-                                      <span
-                                        className="qp-keycap-action truncate"
-                                        style={{
-                                          fontSize: `${typo.actionFontSize}px`,
-                                          lineHeight: typo.lineHeight,
-                                        }}
-                                      >
-                                        {actionLayout.lines[0]}
-                                      </span>
-                                    )
-                                  ) : null}
-                                </div>
-                              </div>
-                            );
-                          })}
-
-                          {/* 异形 L 型 ISO Enter 键帽预览（固定 1.5u 上翼 + 1.25u 下身，不随窗口拉伸变形） */}
-                          <div
-                            className="qp-key-slot"
-                            style={{
-                              left: `${(4.5 / PREVIEW_COLS) * 100}%`,
-                              top: "0%",
-                              width: `${(1.5 / PREVIEW_COLS) * 100}%`,
-                              height: "100%",
-                            }}
-                          >
-                            <div className="relative h-full w-full">
-                              <svg
-                                viewBox="0 0 150 200"
-                                preserveAspectRatio="none"
-                                className="block h-full w-full"
-                                aria-hidden="true"
-                              >
-                                <path
-                                  d={isoEnterPath}
-                                  fill={isoEnterFill}
-                                  stroke={isoEnterStroke}
-                                  strokeWidth={
-                                    deviceSettings.keycapStyle === "outlined" ||
-                                    deviceSettings.boundKeyStyle === "tinted"
-                                      ? 3
-                                      : 2
-                                  }
-                                />
-                                {deviceSettings.boundKeyStyle === "accent-bar" ? (
-                                  <rect
-                                    x="38"
-                                    y="186"
-                                    width="98"
-                                    height="6"
-                                    rx="3"
-                                    fill="var(--qp-accent-default)"
-                                  />
-                                ) : null}
-                              </svg>
-                              <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-1.5">
-                                <span
-                                  className="qp-keycap-label"
-                                  style={{ fontSize: `${isoEnterTypo.keyFontSize}px` }}
-                                >
-                                  Enter
-                                </span>
-                                <div className="pl-[18%] pb-0.5">
-                                  {isoEnterActionLayout.twoLine &&
-                                  isoEnterActionLayout.lines.length >= 2 ? (
-                                    <span
-                                      className="qp-keycap-action qp-keycap-action-two-line"
-                                      style={{
-                                        fontSize: `${isoEnterTypo.actionFontSize}px`,
-                                        lineHeight: isoEnterTypo.lineHeight,
-                                      }}
-                                    >
-                                      <span className="max-w-full truncate">
-                                        {isoEnterActionLayout.lines[0]}
-                                      </span>
-                                      <span className="max-w-full truncate">
-                                        {isoEnterActionLayout.lines[1]}
-                                      </span>
-                                    </span>
-                                  ) : (
-                                    <span
-                                      className="qp-keycap-action truncate"
-                                      style={{
-                                        fontSize: `${isoEnterTypo.actionFontSize}px`,
-                                        lineHeight: isoEnterTypo.lineHeight,
-                                      }}
-                                    >
-                                      {isoEnterActionLayout.lines[0]}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {[
-                          { k: "Ctrl + S", v: t("保存当前文档", "Save current document") },
-                          { k: "Ctrl + Z", v: t("撤销上一步", "Undo last action") },
-                        ].map((row) => (
-                          <div
-                            key={row.k}
-                            className="qp-overview-row pointer-events-none"
-                            style={{
-                              fontFamily: "var(--qp-font-list)",
-                              fontSize: "var(--qp-size-list)",
-                            }}
-                          >
-                            <span className="qp-kbd">{row.k}</span>
-                            <span>{row.v}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    <KeycapGridDesigner
+                      value={deviceSettings.keycapGrid}
+                      keyboardScale={deviceSettings.keyboardScale}
+                      systemFonts={systemFonts}
+                      onChange={(nextGrid) =>
+                        onChangeDeviceSettings({
+                          keycapGrid: nextGrid,
+                          keyLabelFont: {
+                            family: nextGrid.elements.label.family,
+                            sizePx: nextGrid.elements.label.sizePx,
+                          },
+                          keyActionFont: {
+                            family: nextGrid.elements.action.family,
+                            sizePx: nextGrid.elements.action.sizePx,
+                          },
+                        })
+                      }
+                      onChangeKeyboardScale={(keyboardScale) =>
+                        onChangeDeviceSettings({ keyboardScale })
+                      }
+                      onReset={onResetDeviceSettings}
+                    />
                   </QuietSection>
                 </div>
+
+                <QuietSection
+                  title={t("字体", "Fonts")}
+                  description={t(
+                    "键盘下方快捷键总览列表的字体与字号（键帽内部字体请在上方网格元素卡片中配置）",
+                    "Font family and size for the shortcut overview list below the keyboard",
+                  )}
+                >
+                  <div
+                    className="qp-font-row"
+                    data-setting-id="fonts.list"
+                  >
+                    <span className="qp-font-row-name">
+                      {t("快捷键列表", "Shortcut list")}
+                    </span>
+                    <FontPickerInput
+                      ariaLabel={t("快捷键列表", "Shortcut list")}
+                      fonts={systemFonts}
+                      placeholder={
+                        systemFonts.length > 0
+                          ? t("搜索或输入字体", "Search or type font")
+                          : t("输入字体名", "Type font name")
+                      }
+                      value={deviceSettings.listFont.family}
+                      onChange={(nextFamily) =>
+                        updateFontField("listFont", { family: nextFamily })
+                      }
+                    />
+                    <QuietInput
+                      aria-label={`${t("快捷键列表", "Shortcut list")}${t("字号", " size")}`}
+                      type="number"
+                      min={10}
+                      max={22}
+                      value={deviceSettings.listFont.sizePx}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        if (Number.isFinite(n) && n >= 10 && n <= 22) {
+                          updateFontField("listFont", { sizePx: Math.round(n) });
+                        }
+                      }}
+                      className="qp-font-row-size"
+                    />
+                  </div>
+                  <div
+                    className="qp-subpanel-inset mt-2 flex flex-wrap gap-2 p-2.5"
+                    style={listPreviewVars}
+                  >
+                    {[
+                      { k: "Ctrl + S", v: t("保存当前文档", "Save current document") },
+                      { k: "Ctrl + Z", v: t("撤销上一步", "Undo last action") },
+                    ].map((row) => (
+                      <div
+                        key={row.k}
+                        className="qp-overview-row pointer-events-none"
+                        style={{
+                          fontFamily: "var(--qp-font-list)",
+                          fontSize: "var(--qp-size-list)",
+                        }}
+                      >
+                        <span className="qp-kbd">{row.k}</span>
+                        <span>{row.v}</span>
+                      </div>
+                    ))}
+                  </div>
+                </QuietSection>
 
                 <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
                   <QuietSection title={t("键盘显示", "Keyboard Display")}>
                     {switchRow("compactMode", t("紧凑键盘", "Compact keyboard"), t("隐藏无绑定的功能键、导航与方向键区", "Hide unused function/nav/arrow keys"), "fonts.compactMode")}
-                    {switchRow("fourCharMode", t("简化描述", "Short labels"), t("键帽上中文最多 4 个字，英文最多 2 个单词", "Up to 4 Chinese characters or 2 English words on keycaps"), "fonts.fourCharMode")}
-                    {switchRow("showSubLabels", t("显示副符号", "Show sub-labels"), t("键帽右上角显示 ! @ # 等副符号", "Show secondary symbols such as ! @ #"), "fonts.showSubLabels")}
+                    {switchRow("showSubLabels", t("显示副符号", "Show sub-labels"), t("键帽按网格布局显示 ! @ # 等副符号", "Show secondary symbols such as ! @ # in symbol grid boxes"), "fonts.showSubLabels")}
                     {switchRow("compactList", t("紧凑列表", "Compact list"), t("按内容自适应宽度流式排布", "Auto-width flowing layout"), "fonts.compactList")}
                     {!deviceSettings.compactList ? (
                       <QuietSettingRow

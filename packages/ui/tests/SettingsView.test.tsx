@@ -115,4 +115,25 @@ describe("SettingsView redesign", () => {
       document.querySelector('[data-setting-id="fonts.showSubLabels"]'),
     ).toBeInTheDocument();
   });
+
+  it("exposes Argus global UI typography/navigation controls, embeds KeycapGridDesigner, and omits redundant Short labels switch", async () => {
+    const user = userEvent.setup();
+    const { onChangeDeviceSettings } = renderSettings();
+
+    // Appearance section: top/side navigation & global UI typography
+    await user.click(screen.getByRole("radio", { name: "顶部" }));
+    expect(onChangeDeviceSettings).toHaveBeenCalledWith({ navPosition: "top" });
+    expect(screen.getByLabelText("界面缩放")).toBeInTheDocument();
+    expect(screen.getByLabelText("全局基础字号")).toBeInTheDocument();
+
+    // Fonts & Export section: KeycapGridDesigner present, redundant 简化描述 switch removed
+    await user.click(screen.getByRole("button", { name: "字体与导出" }));
+    expect(
+      screen.getByRole("heading", { name: "键帽网格与基准尺寸" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("scale-preset-medium")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: "简化描述" }),
+    ).not.toBeInTheDocument();
+  });
 });

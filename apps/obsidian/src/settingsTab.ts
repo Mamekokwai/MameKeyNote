@@ -22,6 +22,7 @@ import {
   MIN_SPARSE_LAYER_THRESHOLD,
   type AppLocale,
   type BoundKeyVisualStyle,
+  type KeyboardScalePreset,
   type KeycapVisualStyle,
   type ListItemVisualStyle,
 } from "@mamekeynote/core";
@@ -248,17 +249,24 @@ export function renderDeviceSettingsPanel(
     });
 
   new Setting(containerEl)
-    .setName(t("简化描述", "Short labels"))
+    .setName(t("键盘基准尺寸", "Keyboard base size"))
     .setDesc(
       t(
-        "键帽上中文最多 4 个字，英文最多 2 个单词",
-        "Up to 4 Chinese characters or 2 English words on keycaps",
+        "固定物理 1u 键帽像素尺寸，确保笔记内与图片导出的键帽排版一致。",
+        "Fixed 1u keycap size in pixels for consistent layout across notes and exported images.",
       ),
     )
-    .addToggle((toggle) => {
-      toggle.setValue(settings.fourCharMode).onChange((checked) => {
-        updateObsidianDeviceSettings(app, { fourCharMode: checked });
-      });
+    .addDropdown((dd) => {
+      dd.addOption("small", t("小（44px）", "Small (44px)"))
+        .addOption("medium", t("中（54px，默认）", "Medium (54px, default)"))
+        .addOption("large", t("大（64px）", "Large (64px)"))
+        .setValue(settings.keyboardScale)
+        .onChange((v) => {
+          updateObsidianDeviceSettings(app, {
+            keyboardScale: v as KeyboardScalePreset,
+          });
+          options.onRerender();
+        });
     });
 
   new Setting(containerEl)

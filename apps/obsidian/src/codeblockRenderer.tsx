@@ -279,6 +279,9 @@ export function ReferenceBlockView({
         keyLabelFont={deviceSettings.keyLabelFont}
         keyActionFont={deviceSettings.keyActionFont}
         listFont={deviceSettings.listFont}
+        keyboardScale={deviceSettings.keyboardScale}
+        keycapGrid={deviceSettings.keycapGrid}
+        showSubLabels={deviceSettings.showSubLabels}
         omitModifierPrefix={deviceSettings.omitModifierPrefix}
         keycapStyle={deviceSettings.keycapStyle}
         boundKeyStyle={deviceSettings.boundKeyStyle}
@@ -509,6 +512,9 @@ function InlineBlockView({
       keyLabelFont={deviceSettings.keyLabelFont}
       keyActionFont={deviceSettings.keyActionFont}
       listFont={deviceSettings.listFont}
+      keyboardScale={deviceSettings.keyboardScale}
+      keycapGrid={deviceSettings.keycapGrid}
+      showSubLabels={deviceSettings.showSubLabels}
       omitModifierPrefix={deviceSettings.omitModifierPrefix}
       keycapStyle={deviceSettings.keycapStyle}
       boundKeyStyle={deviceSettings.boundKeyStyle}

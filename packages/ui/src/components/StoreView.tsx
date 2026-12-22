@@ -567,6 +567,9 @@ export function StoreView({
                     keyLabelFont={deviceSettings?.keyLabelFont}
                     keyActionFont={deviceSettings?.keyActionFont}
                     listFont={deviceSettings?.listFont}
+                    keyboardScale={deviceSettings?.keyboardScale}
+                    keycapGrid={deviceSettings?.keycapGrid}
+                    showSubLabels={deviceSettings?.showSubLabels}
                   />
                 </div>
               </>
