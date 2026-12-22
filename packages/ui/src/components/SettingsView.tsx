@@ -276,36 +276,12 @@ export function SettingsView({
     }
   }, [measuredSummaryHeight, stickyPlan.mode, section]);
 
-  // 窄布局临时展开的预览：点击外部或按 Esc 自动收起；切到宽布局时重置
+  // 切到宽布局时重置窄布局展开态；展开期间点击下方设置项不自动收起，仅点击「收起预览」或切换页面时收起
   useEffect(() => {
     if (stickyPlan.mode === "wide" && narrowPreviewExpanded) {
       setNarrowPreviewExpanded(false);
     }
   }, [narrowPreviewExpanded, stickyPlan.mode]);
-
-  useEffect(() => {
-    if (!narrowPreviewExpanded) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (
-        narrowPreviewRef.current &&
-        e.target instanceof Node &&
-        !narrowPreviewRef.current.contains(e.target)
-      ) {
-        setNarrowPreviewExpanded(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setNarrowPreviewExpanded(false);
-      }
-    };
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [narrowPreviewExpanded]);
 
   const [pendingResetScope, setPendingResetScope] = useState<ResetScope | null>(
     null,
@@ -326,6 +302,7 @@ export function SettingsView({
     (next: SettingsSection) => {
       const normalized = normalizeSettingsSection(next);
       setPendingResetScope(null);
+      setNarrowPreviewExpanded(false);
       if (onSectionChange) onSectionChange(normalized);
       else setInternalSection(normalized);
     },
@@ -1222,16 +1199,6 @@ export function SettingsView({
                         data-sticky-enabled={
                           stickyPlan.narrowStickyEnabled ? "true" : "false"
                         }
-                        onBlur={(e) => {
-                          if (
-                            narrowPreviewExpanded &&
-                            narrowPreviewRef.current &&
-                            e.relatedTarget instanceof Node &&
-                            !narrowPreviewRef.current.contains(e.relatedTarget)
-                          ) {
-                            setNarrowPreviewExpanded(false);
-                          }
-                        }}
                       >
                         <div
                           ref={narrowSummaryBarRef}
