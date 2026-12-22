@@ -25,6 +25,33 @@
   --qp-status-warning-bg: #fdebd3;
   --qp-status-danger: #9b1c1c;
   --qp-status-danger-bg: #fae6e6;
+  /* obsidian-category-palette-light:start */
+  --qp-cat-0-bg: #dbe8fb;
+  --qp-cat-0-fg: #1d4f91;
+  --qp-cat-1-bg: #ffedd5;
+  --qp-cat-1-fg: #9a3412;
+  --qp-cat-2-bg: #ede9fe;
+  --qp-cat-2-fg: #5b21b6;
+  --qp-cat-3-bg: #dcfce7;
+  --qp-cat-3-fg: #15803d;
+  --qp-cat-4-bg: #ffe4e6;
+  --qp-cat-4-fg: #be123c;
+  --qp-cat-5-bg: #ccfbf1;
+  --qp-cat-5-fg: #0f766e;
+  --qp-cat-6-bg: #fef9c3;
+  --qp-cat-6-fg: #a16207;
+  --qp-cat-7-bg: #e2e8f0;
+  --qp-cat-7-fg: #334155;
+  --qp-cat-8-bg: #e0f2fe;
+  --qp-cat-8-fg: #0369a1;
+  --qp-cat-9-bg: #edf2e1;
+  --qp-cat-9-fg: #4d5d2b;
+  --qp-cat-10-bg: #fae8ff;
+  --qp-cat-10-fg: #86198f;
+  --qp-cat-11-bg: #fee2e2;
+  --qp-cat-11-fg: #b91c1c;
+  /* obsidian-category-palette-light:end */
+
 
   --mkn-accent: var(--interactive-accent, var(--qp-accent-default));
   --mkn-on-accent: var(--text-on-accent, var(--qp-text-on-accent));
@@ -55,6 +82,32 @@
   --qp-status-danger: #e28989;
   --qp-status-danger-bg: #462b2b;
 
+  /* obsidian-category-palette-dark:start */
+  --qp-cat-0-bg: #162840;
+  --qp-cat-0-fg: #7aa7e8;
+  --qp-cat-1-bg: #331d0c;
+  --qp-cat-1-fg: #f59e0b;
+  --qp-cat-2-bg: #24153d;
+  --qp-cat-2-fg: #a78bfa;
+  --qp-cat-3-bg: #112e1d;
+  --qp-cat-3-fg: #4ade80;
+  --qp-cat-4-bg: #38121e;
+  --qp-cat-4-fg: #fb7185;
+  --qp-cat-5-bg: #0e2e2c;
+  --qp-cat-5-fg: #2dd4bf;
+  --qp-cat-6-bg: #2e260c;
+  --qp-cat-6-fg: #facc15;
+  --qp-cat-7-bg: #1c2430;
+  --qp-cat-7-fg: #94a3b8;
+  --qp-cat-8-bg: #0e293b;
+  --qp-cat-8-fg: #38bdf8;
+  --qp-cat-9-bg: #212915;
+  --qp-cat-9-fg: #a3b86c;
+  --qp-cat-10-bg: #311235;
+  --qp-cat-10-fg: #e879f9;
+  --qp-cat-11-bg: #361313;
+  --qp-cat-11-fg: #f87171;
+  /* obsidian-category-palette-dark:end */
   --mkn-accent: var(--interactive-accent, var(--qp-accent-default));
   --mkn-on-accent: var(--text-on-accent, var(--qp-text-on-accent));
   --mkn-accent-soft: color-mix(in srgb, var(--mkn-accent) 18%, var(--qp-bg-panel));

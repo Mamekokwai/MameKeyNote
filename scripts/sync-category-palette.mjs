@@ -20,6 +20,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PALETTE_PATH = path.join(ROOT, "packages/ui/src/utils/categoryPalette.ts");
 const TOKENS_PATH = path.join(ROOT, "packages/ui/src/styles/tokens.css");
 
+const OBSIDIAN_TOKENS_PATH = path.join(ROOT, "apps/obsidian/src/tokens.css");
 const paletteSrc = fs.readFileSync(PALETTE_PATH, "utf8");
 const slotRegex =
   /\{\s*index:\s*(\d+),\s*name:\s*"[^"]+",\s*lightFg:\s*"(#[0-9a-fA-F]{6})",\s*lightBg:\s*"(#[0-9a-fA-F]{6})",\s*darkFg:\s*"(#[0-9a-fA-F]{6})",\s*darkBg:\s*"(#[0-9a-fA-F]{6})"\s*\}/g;
@@ -107,14 +108,58 @@ if (darkBlockRe.test(nextTokens)) {
     nextTokens.slice(last.index + last[0].length);
 }
 
+const obsidianLightLines = slots
+  .map(
+    (s) =>
+      `  --qp-cat-${s.index}-bg: ${s.lightBg};\n  --qp-cat-${s.index}-fg: ${s.lightFg};`,
+  )
+  .join("\n");
+
+const obsidianDarkLines = slots
+  .map(
+    (s) =>
+      `  --qp-cat-${s.index}-bg: ${s.darkBg};\n  --qp-cat-${s.index}-fg: ${s.darkFg};`,
+  )
+  .join("\n");
+
+const obsidianSrc = fs.readFileSync(OBSIDIAN_TOKENS_PATH, "utf8");
+const obsLightRe =
+  /(\/\* obsidian-category-palette-light:start \*\/)[\s\S]*?(\/\* obsidian-category-palette-light:end \*\/)/;
+const obsDarkRe =
+  /(\/\* obsidian-category-palette-dark:start \*\/)[\s\S]*?(\/\* obsidian-category-palette-dark:end \*\/)/;
+
+let nextObsidian = obsidianSrc;
+if (obsLightRe.test(nextObsidian)) {
+  nextObsidian = nextObsidian.replace(obsLightRe, `$1\n${obsidianLightLines}\n  $2`);
+} else {
+  nextObsidian = nextObsidian.replace(
+    /(\n\s*--mkn-accent:[^\n]*\n)/,
+    `\n  /* obsidian-category-palette-light:start */\n${obsidianLightLines}\n  /* obsidian-category-palette-light:end */\n$1`,
+  );
+}
+if (obsDarkRe.test(nextObsidian)) {
+  nextObsidian = nextObsidian.replace(obsDarkRe, `$1\n${obsidianDarkLines}\n  $2`);
+} else {
+  const darkAnchor = "  --mkn-accent: var(--interactive-accent, var(--qp-accent-default));\n  --mkn-on-accent: var(--text-on-accent, var(--qp-text-on-accent));\n  --mkn-accent-soft: color-mix(in srgb, var(--mkn-accent) 18%, var(--qp-bg-panel));";
+  const lastIdx = nextObsidian.lastIndexOf(darkAnchor);
+  if (lastIdx !== -1) {
+    nextObsidian =
+      nextObsidian.slice(0, lastIdx) +
+      `  /* obsidian-category-palette-dark:start */\n${obsidianDarkLines}\n  /* obsidian-category-palette-dark:end */\n` +
+      nextObsidian.slice(lastIdx);
+  }
+}
+
 if (CHECK_ONLY) {
-  if (nextTokens !== tokensSrc) {
+  if (nextTokens !== tokensSrc || nextObsidian !== obsidianSrc) {
     console.error(
-      "[sync-category-palette] tokens.css 与 categoryPalette.ts 不一致，请运行 node scripts/sync-category-palette.mjs",
+      "[sync-category-palette] tokens.css / apps/obsidian/src/tokens.css 与 categoryPalette.ts 不一致，请运行 node scripts/sync-category-palette.mjs",
     );
     process.exit(1);
   }
-  console.log("[sync-category-palette] OK: tokens.css 与 categoryPalette.ts 12 档一致");
+  console.log(
+    "[sync-category-palette] OK: tokens.css 与 apps/obsidian/src/tokens.css 均与 categoryPalette.ts 12 档一致",
+  );
   process.exit(0);
 }
 
@@ -123,4 +168,11 @@ if (nextTokens !== tokensSrc) {
   console.log("[sync-category-palette] 已同步更新 tokens.css");
 } else {
   console.log("[sync-category-palette] tokens.css 已是最新");
+}
+
+if (nextObsidian !== obsidianSrc) {
+  fs.writeFileSync(OBSIDIAN_TOKENS_PATH, nextObsidian, "utf8");
+  console.log("[sync-category-palette] 已同步更新 apps/obsidian/src/tokens.css");
+} else {
+  console.log("[sync-category-palette] apps/obsidian/src/tokens.css 已是最新");
 }
