@@ -670,6 +670,127 @@ export function KeycapGridDesigner({
   const focusedTypo = value.elements[focusedKind];
   const focusedFontStack = formatCssFontStack(focusedTypo.family, "var(--qp-font-sans)");
 
+  const selectedBoxInspectorPanel = selectedBox ? (
+    <div
+      ref={boxInspectorRef}
+      data-testid="selected-box-inspector"
+      className={
+        boxInspectorHost
+          ? "qp-preview-sticky-panel qp-box-inspector-compact"
+          : "qp-subpanel-inset qp-box-inspector-compact min-w-[260px] flex-1"
+      }
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold">
+          {t("当前方框属性", "Selected box")}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <QuietTooltip label={deleteTooltipLabel} placement="top">
+            <QuietButton
+              variant="danger"
+              size="sm"
+              data-testid="delete-selected-grid-box"
+              disabled={!canDelete.allowed}
+              onClick={handleDeleteBox}
+            >
+              {t("删除方框", "Delete")}
+            </QuietButton>
+          </QuietTooltip>
+          <button
+            type="button"
+            aria-label={t("收起方框属性", "Close box properties")}
+            onClick={() => setSelectedBoxId(null)}
+            className="qp-icon-hit-btn"
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          <label className="qp-field-label">
+            {t("水平对齐", "H-align")}
+          </label>
+          <QuietSegmented
+            value={selectedBox.hAlign}
+            options={hAlignOptions}
+            onChange={(v) => applyBoxEdit({ ...selectedBox, hAlign: v })}
+            ariaLabel={t("水平对齐", "Horizontal align")}
+          />
+        </div>
+        <div className="flex min-w-0 flex-col gap-1">
+          <label className="qp-field-label">
+            {t("垂直对齐", "V-align")}
+          </label>
+          <QuietSegmented
+            value={selectedBox.vAlign}
+            options={vAlignOptions}
+            onChange={(v) => applyBoxEdit({ ...selectedBox, vAlign: v })}
+            ariaLabel={t("垂直对齐", "Vertical align")}
+          />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        <QuietInput
+          type="number"
+          label={t("列", "Col")}
+          min={0}
+          max={activeRule.cols - 1}
+          data-testid="box-col"
+          value={selectedBox.col}
+          onChange={(e) =>
+            applyBoxEdit({
+              ...selectedBox,
+              col: clampInt(Number(e.target.value), 0, activeRule.cols - 1),
+            })
+          }
+        />
+        <QuietInput
+          type="number"
+          label={t("行", "Row")}
+          min={0}
+          max={activeRule.rows - 1}
+          data-testid="box-row"
+          value={selectedBox.row}
+          onChange={(e) =>
+            applyBoxEdit({
+              ...selectedBox,
+              row: clampInt(Number(e.target.value), 0, activeRule.rows - 1),
+            })
+          }
+        />
+        <QuietInput
+          type="number"
+          label={t("列跨", "Col span")}
+          min={1}
+          max={activeRule.cols}
+          data-testid="box-colspan"
+          value={selectedBox.colSpan}
+          onChange={(e) =>
+            applyBoxEdit({
+              ...selectedBox,
+              colSpan: clampInt(Number(e.target.value), 1, activeRule.cols),
+            })
+          }
+        />
+        <QuietInput
+          type="number"
+          label={t("行跨", "Row span")}
+          min={1}
+          max={activeRule.rows}
+          data-testid="box-rowspan"
+          value={selectedBox.rowSpan}
+          onChange={(e) =>
+            applyBoxEdit({
+              ...selectedBox,
+              rowSpan: clampInt(Number(e.target.value), 1, activeRule.rows),
+            })
+          }
+        />
+      </div>
+    </div>
+  ) : null;
+
   return (
     <div className="keycap-grid-designer space-y-4">
       <div className="flex items-center justify-between gap-2">
@@ -854,7 +975,7 @@ export function KeycapGridDesigner({
         </div>
       </section>
 
-      {/* ④ 等比放大 N×N 交互网格画布 */}
+      {/* ④ 等比放大 N×N 交互网格画布（窄布局时选中方框属性紧贴画布右侧空位显示） */}
       <section className="space-y-2">
         <div className="qp-caption">
           {t(
@@ -862,9 +983,10 @@ export function KeycapGridDesigner({
             "Zoomed preview (drag box to move / bottom-right handle to resize / click empty cell to add)",
           )}
         </div>
+        <div className="flex flex-wrap items-start gap-3">
         <div
           data-testid="grid-canvas"
-          className="relative overflow-hidden select-none"
+          className="relative shrink-0 overflow-hidden select-none"
           style={{
             width: canvasWidthPx,
             height: EDITOR_UNIT_PX,
@@ -990,6 +1112,8 @@ export function KeycapGridDesigner({
             );
           })}
         </div>
+        {!boxInspectorHost ? selectedBoxInspectorPanel : null}
+        </div>
       </section>
 
       {/* ⑤ 双层属性编辑面板 */}
@@ -1108,152 +1232,8 @@ export function KeycapGridDesigner({
           </div>
         </div>
 
-        {selectedBox
-          ? (() => {
-              const panel = (
-                <div
-                  ref={boxInspectorRef}
-                  data-testid="selected-box-inspector"
-                  className={
-                    boxInspectorHost
-                      ? "qp-preview-sticky-panel qp-box-inspector-compact"
-                      : "qp-subpanel-inset qp-box-inspector-compact"
-                  }
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold">
-                      {t("当前方框属性", "Selected box")}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <QuietTooltip label={deleteTooltipLabel} placement="top">
-                        <QuietButton
-                          variant="danger"
-                          size="sm"
-                          data-testid="delete-selected-grid-box"
-                          disabled={!canDelete.allowed}
-                          onClick={handleDeleteBox}
-                        >
-                          {t("删除方框", "Delete")}
-                        </QuietButton>
-                      </QuietTooltip>
-                      <button
-                        type="button"
-                        aria-label={t("收起方框属性", "Close box properties")}
-                        onClick={() => setSelectedBoxId(null)}
-                        className="qp-icon-hit-btn"
-                      >
-                        <X size={13} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <label className="qp-field-label">
-                        {t("水平对齐", "H-align")}
-                      </label>
-                      <QuietSegmented
-                        value={selectedBox.hAlign}
-                        options={hAlignOptions}
-                        onChange={(v) =>
-                          applyBoxEdit({ ...selectedBox, hAlign: v })
-                        }
-                        ariaLabel={t("水平对齐", "Horizontal align")}
-                      />
-                    </div>
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <label className="qp-field-label">
-                        {t("垂直对齐", "V-align")}
-                      </label>
-                      <QuietSegmented
-                        value={selectedBox.vAlign}
-                        options={vAlignOptions}
-                        onChange={(v) =>
-                          applyBoxEdit({ ...selectedBox, vAlign: v })
-                        }
-                        ariaLabel={t("垂直对齐", "Vertical align")}
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                    <QuietInput
-                      type="number"
-                      label={t("列", "Col")}
-                      min={0}
-                      max={activeRule.cols - 1}
-                      data-testid="box-col"
-                      value={selectedBox.col}
-                      onChange={(e) =>
-                        applyBoxEdit({
-                          ...selectedBox,
-                          col: clampInt(
-                            Number(e.target.value),
-                            0,
-                            activeRule.cols - 1,
-                          ),
-                        })
-                      }
-                    />
-                    <QuietInput
-                      type="number"
-                      label={t("行", "Row")}
-                      min={0}
-                      max={activeRule.rows - 1}
-                      data-testid="box-row"
-                      value={selectedBox.row}
-                      onChange={(e) =>
-                        applyBoxEdit({
-                          ...selectedBox,
-                          row: clampInt(
-                            Number(e.target.value),
-                            0,
-                            activeRule.rows - 1,
-                          ),
-                        })
-                      }
-                    />
-                    <QuietInput
-                      type="number"
-                      label={t("列跨", "Col span")}
-                      min={1}
-                      max={activeRule.cols}
-                      data-testid="box-colspan"
-                      value={selectedBox.colSpan}
-                      onChange={(e) =>
-                        applyBoxEdit({
-                          ...selectedBox,
-                          colSpan: clampInt(
-                            Number(e.target.value),
-                            1,
-                            activeRule.cols,
-                          ),
-                        })
-                      }
-                    />
-                    <QuietInput
-                      type="number"
-                      label={t("行跨", "Row span")}
-                      min={1}
-                      max={activeRule.rows}
-                      data-testid="box-rowspan"
-                      value={selectedBox.rowSpan}
-                      onChange={(e) =>
-                        applyBoxEdit({
-                          ...selectedBox,
-                          rowSpan: clampInt(
-                            Number(e.target.value),
-                            1,
-                            activeRule.rows,
-                          ),
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-              );
-              return boxInspectorHost
-                ? createPortal(panel, boxInspectorHost)
-                : panel;
-            })()
+        {boxInspectorHost && selectedBoxInspectorPanel
+          ? createPortal(selectedBoxInspectorPanel, boxInspectorHost)
           : null}
       </section>
       {dragGhost ? (

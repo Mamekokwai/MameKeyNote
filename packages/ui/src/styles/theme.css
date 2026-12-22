@@ -21,12 +21,39 @@
   background-color: var(--qp-bg-app);
 }
 
-.mkn-root button,
-.mkn-root input,
-.mkn-root select,
-.mkn-root textarea {
+:where(.mkn-root) :where(button, input, select, textarea) {
   font: inherit;
   color: inherit;
+}
+
+/* 精致细滚动条（仅限定在 .mkn-root 内，不污染 Obsidian 宿主，零硬编码色值） */
+.mkn-root * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--qp-border-strong) transparent;
+}
+
+.mkn-root *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.mkn-root *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mkn-root *::-webkit-scrollbar-thumb {
+  background-color: var(--qp-border-strong);
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+
+.mkn-root *::-webkit-scrollbar-thumb:hover {
+  background-color: var(--qp-text-tertiary);
+}
+
+.mkn-root *::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .mkn-root button {
