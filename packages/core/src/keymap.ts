@@ -198,26 +198,65 @@ export function getBindingsForLayer(
 
 export function upsertBinding(keymap: Keymap, binding: Binding): Keymap {
   const cleanedI18n = cleanBindingI18n(binding.i18n);
-  const normalizedBinding: Binding = {
-    mods: normalizeModifiers(binding.mods),
-    code: binding.code,
-    action: binding.action,
-    note: binding.note,
-    category: binding.category,
-    ...(cleanedI18n ? { i18n: cleanedI18n } : {}),
+  const knownBindingKeys = new Set([
+    "mods",
+    "code",
+    "action",
+    "note",
+    "category",
+    "i18n",
+  ]);
+  const extractExtra = (src: Binding | undefined): Record<string, unknown> => {
+    if (!src) return {};
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(src as unknown as Record<string, unknown>)) {
+      if (
+        knownBindingKeys.has(k) ||
+        k === "__proto__" ||
+        k === "constructor" ||
+        k === "prototype" ||
+        v === undefined
+      ) {
+        continue;
+      }
+      out[k] = typeof structuredClone === "function" ? structuredClone(v) : v;
+    }
+    return out;
   };
-  const targetId = getBindingId(normalizedBinding.mods, normalizedBinding.code);
+  const normalizedMods = normalizeModifiers(binding.mods);
+  const targetId = getBindingId(normalizedMods, binding.code);
 
   let replaced = false;
+  let existingExtra: Record<string, unknown> = {};
   const nextBindings = keymap.bindings.map((item) => {
     if (getBindingId(item.mods, item.code) === targetId) {
       replaced = true;
-      return normalizedBinding;
+      existingExtra = extractExtra(item);
+      const mergedBinding: Binding = {
+        ...existingExtra,
+        ...extractExtra(binding),
+        mods: normalizedMods,
+        code: binding.code,
+        action: binding.action,
+        note: binding.note,
+        category: binding.category,
+        ...(cleanedI18n ? { i18n: cleanedI18n } : {}),
+      };
+      return mergedBinding;
     }
     return item;
   });
 
   if (!replaced) {
+    const normalizedBinding: Binding = {
+      ...extractExtra(binding),
+      mods: normalizedMods,
+      code: binding.code,
+      action: binding.action,
+      note: binding.note,
+      category: binding.category,
+      ...(cleanedI18n ? { i18n: cleanedI18n } : {}),
+    };
     nextBindings.push(normalizedBinding);
   }
 
