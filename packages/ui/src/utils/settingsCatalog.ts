@@ -5,13 +5,35 @@ import {
 
 export type SettingsSection =
   | "appearance"
-  | "personalization"
+  | "keycaps"
+  | "export"
   | "data"
-  | "fonts"
   | "shortcuts";
 
 /**
+ * 兼容旧版设置分区名（personalization → keycaps，fonts → export），
+ * 避免历史书签、测试或外部调用失效。
+ */
+export function normalizeSettingsSection(
+  raw: string | undefined,
+): SettingsSection {
+  if (
+    raw === "appearance" ||
+    raw === "keycaps" ||
+    raw === "export" ||
+    raw === "data" ||
+    raw === "shortcuts"
+  ) {
+    return raw;
+  }
+  if (raw === "personalization") return "keycaps";
+  if (raw === "fonts") return "export";
+  return "appearance";
+}
+
+/**
  * 设置项统一目录：设置页筛选、全局搜索设置组共用同一份元数据，避免文案与关键词漂移。
+ * 重组分区后保留全部历史 id 与原有中英文关键词，确保旧搜索词 100% 仍能命中。
  */
 export interface SettingsCatalogItem extends GlobalSearchTextItem {
   readonly id: string;
@@ -32,7 +54,7 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     titleEn: "Interface language",
     description: "自动跟随系统，或切换中文 / English",
     descriptionEn: "Follow system or pick a language.",
-    keywords: ["language", "locale", "中文", "英文", "语言"],
+    keywords: ["language", "locale", "中文", "英文", "语言", "界面"],
   },
   {
     id: "appearance.variant",
@@ -42,7 +64,7 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     titleEn: "Appearance",
     description: "浅色或深色外观",
     descriptionEn: "Light or dark theme",
-    keywords: ["theme", "dark", "light", "深色", "浅色", "主题", "外观"],
+    keywords: ["theme", "dark", "light", "深色", "浅色", "主题", "外观", "界面"],
   },
   {
     id: "appearance.scheme",
@@ -107,27 +129,27 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
   {
     id: "personalization.preset",
     group: "settings",
-    section: "personalization",
+    section: "keycaps",
     title: "视觉预设",
     titleEn: "Visual presets",
     description: "一键切换经典克制、拟真机械、极简蓝图、柔和胶囊风格",
     descriptionEn: "Apply curated Quiet Pro, Mechanical, Blueprint, or Soft Pill presets",
-    keywords: ["preset", "personalization", "style", "预设", "个性化", "机械", "蓝图"],
+    keywords: ["preset", "personalization", "style", "keycaps", "预设", "个性化", "机械", "蓝图", "键帽"],
   },
   {
     id: "personalization.keycapStyle",
     group: "settings",
-    section: "personalization",
+    section: "keycaps",
     title: "键帽造型",
     titleEn: "Keycap style",
     description: "切换扁平、拟真机械或极简线框键帽",
     descriptionEn: "Switch between flat, sculpted mechanical, and outlined keycaps",
-    keywords: ["keycap", "sculpted", "flat", "outlined", "键帽", "造型", "机械"],
+    keywords: ["keycap", "sculpted", "flat", "outlined", "personalization", "键帽", "造型", "机械", "个性化"],
   },
   {
     id: "personalization.boundKeyStyle",
     group: "settings",
-    section: "personalization",
+    section: "keycaps",
     title: "已绑定键样式",
     titleEn: "Bound key style",
     description: "实心高亮、护眼浅底描边或底部色条",
@@ -137,7 +159,7 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
   {
     id: "personalization.keycapRadius",
     group: "settings",
-    section: "personalization",
+    section: "keycaps",
     title: "键帽圆角",
     titleEn: "Keycap corner radius",
     description: "自由调节键帽圆角弧度（2–12 px）",
@@ -147,7 +169,7 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
   {
     id: "personalization.keyGap",
     group: "settings",
-    section: "personalization",
+    section: "keycaps",
     title: "按键间距",
     titleEn: "Key spacing",
     description: "自由调节键帽之间的间距档位（1–5）",
@@ -155,49 +177,39 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     keywords: ["gap", "spacing", "density", "间距", "密度", "键帽"],
   },
   {
-    id: "personalization.listItemStyle",
+    id: "fonts.keycapGrid",
     group: "settings",
-    section: "personalization",
-    title: "列表项样式",
-    titleEn: "List item style",
-    description: "切换卡片、胶囊或极简无框列表项",
-    descriptionEn: "Switch between card, pill, and minimal list items",
-    keywords: ["list", "pill", "card", "minimal", "列表", "胶囊", "卡片"],
+    section: "keycaps",
+    title: "键帽网格与基准尺寸",
+    titleEn: "Keycap Grid & Base Size",
+    description: "选择小/中/大固定键帽尺寸，并在 N×N 等分网格内拖拽排布键值、符号与描述及字重",
+    descriptionEn: "Pick S/M/L fixed keycap scale and design keycap grid boxes, font weights, and alignments",
+    keywords: ["grid", "keycap", "weight", "scale", "font", "网格", "九宫格", "字重", "粗细", "键帽", "大小", "字体"],
   },
   {
-    id: "personalization.omitModifierPrefix",
+    id: "fonts.showSubLabels",
     group: "settings",
-    section: "personalization",
-    title: "省略组合键前置修饰键",
-    titleEn: "Omit modifier prefix in combo lists",
-    description: "修饰键层下方列表显示 + A 节省横向空间",
-    descriptionEn: "Show compact + A in modifier layers to save horizontal space",
-    keywords: ["omit", "prefix", "modifier", "combo", "省略", "前置", "组合键"],
+    section: "keycaps",
+    title: "显示副符号",
+    titleEn: "Show sub-labels",
+    description: "键帽右上角显示 ! @ # 等副符号",
+    descriptionEn: "Show secondary symbols such as ! @ #",
+    keywords: ["sublabel", "symbol", "副符号", "符号", "键帽"],
   },
   {
-    id: "personalization.showCategoryDot",
+    id: "fonts.compactMode",
     group: "settings",
-    section: "personalization",
-    title: "列表显示分类色圆点",
-    titleEn: "Show category dots in list",
-    description: "在每条快捷键列表项旁显示分类颜色标识圆点",
-    descriptionEn: "Show category color indicator dot beside each shortcut item",
-    keywords: ["category", "dot", "color", "分类", "圆点", "颜色"],
-  },
-  {
-    id: "personalization.showLayerCounts",
-    group: "settings",
-    section: "personalization",
-    title: "显示层快捷键统计",
-    titleEn: "Show per-layer shortcut counts",
-    description: "在修饰键层标题旁显示绑定条数",
-    descriptionEn: "Show shortcut count next to each layer heading",
-    keywords: ["count", "layer", "统计", "条数", "层"],
+    section: "keycaps",
+    title: "紧凑键盘",
+    titleEn: "Compact keyboard",
+    description: "隐藏无绑定的功能键、导航与方向键区",
+    descriptionEn: "Hide unused function/nav/arrow keys",
+    keywords: ["compact", "keyboard", "紧凑", "键盘", "功能键"],
   },
   {
     id: "personalization.sparseLayerCompact",
     group: "settings",
-    section: "personalization",
+    section: "keycaps",
     title: "少量快捷键时紧凑显示",
     titleEn: "Compact sparse layers",
     description: "非完整键盘模式下，绑定数不超过阈值时只紧凑渲染已绑定按键",
@@ -207,7 +219,7 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
   {
     id: "personalization.sparseLayerThreshold",
     group: "settings",
-    section: "personalization",
+    section: "keycaps",
     title: "稀疏层阈值",
     titleEn: "Sparse layer threshold",
     description: "设置触发紧凑显示的快捷键数量上限（1–12，默认 6）",
@@ -215,14 +227,114 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     keywords: ["sparse", "threshold", "limit", "阈值", "数量", "稀疏"],
   },
   {
+    id: "personalization.listItemStyle",
+    group: "settings",
+    section: "keycaps",
+    title: "列表项样式",
+    titleEn: "List item style",
+    description: "切换卡片、胶囊或极简无框列表项",
+    descriptionEn: "Switch between card, pill, and minimal list items",
+    keywords: ["list", "pill", "card", "minimal", "列表", "胶囊", "卡片"],
+  },
+  {
+    id: "fonts.compactList",
+    group: "settings",
+    section: "keycaps",
+    title: "紧凑列表",
+    titleEn: "Compact list",
+    description: "按内容自适应宽度流式排布",
+    descriptionEn: "Auto-width flowing layout",
+    keywords: ["compact", "list", "紧凑", "列表", "自适应"],
+  },
+  {
+    id: "fonts.listColumns",
+    group: "settings",
+    section: "keycaps",
+    title: "列表列数",
+    titleEn: "List columns",
+    description: "列对齐模式下的列表列数",
+    descriptionEn: "Column count in aligned list mode",
+    keywords: ["columns", "grid", "列表", "列数"],
+  },
+  {
+    id: "fonts.list",
+    group: "settings",
+    section: "keycaps",
+    title: "快捷键列表字体",
+    titleEn: "Shortcut list font",
+    description: "本层快捷键列表的字体与字号",
+    descriptionEn: "Font and size for the shortcut list",
+    keywords: ["font", "list", "字体", "列表", "快捷键"],
+  },
+  {
+    id: "personalization.omitModifierPrefix",
+    group: "settings",
+    section: "keycaps",
+    title: "省略组合键前置修饰键",
+    titleEn: "Omit modifier prefix in combo lists",
+    description: "修饰键层下方列表显示 + A 节省横向空间",
+    descriptionEn: "Show compact + A in modifier layers to save horizontal space",
+    keywords: ["omit", "prefix", "modifier", "combo", "省略", "前置", "组合键"],
+  },
+  {
+    id: "personalization.showCategoryDot",
+    group: "settings",
+    section: "keycaps",
+    title: "列表显示分类色圆点",
+    titleEn: "Show category dots in list",
+    description: "在每条快捷键列表项旁显示分类颜色标识圆点",
+    descriptionEn: "Show category color indicator dot beside each shortcut item",
+    keywords: ["category", "dot", "color", "分类", "圆点", "颜色"],
+  },
+  {
+    id: "personalization.showLayerCounts",
+    group: "settings",
+    section: "keycaps",
+    title: "显示层快捷键统计",
+    titleEn: "Show per-layer shortcut counts",
+    description: "在修饰键层标题旁显示绑定条数",
+    descriptionEn: "Show shortcut count next to each layer heading",
+    keywords: ["count", "layer", "统计", "条数", "层"],
+  },
+  {
     id: "personalization.portable",
     group: "settings",
-    section: "personalization",
+    section: "keycaps",
     title: "跨端个性化配置导入/导出",
     titleEn: "Portable personalization import/export",
     description: "复制或导入个性化 JSON，在 Obsidian、桌面端与网页端同步外观",
     descriptionEn: "Copy or import personalization JSON across Obsidian, Desktop, and Web",
     keywords: ["import", "export", "portable", "json", "同步", "移植", "导入", "导出"],
+  },
+  {
+    id: "fonts.exportScale",
+    group: "settings",
+    section: "export",
+    title: "默认导出倍率",
+    titleEn: "Default export scale",
+    description: "导出图片的像素倍率",
+    descriptionEn: "Pixel scale for exported images",
+    keywords: ["export", "scale", "png", "导出", "倍率", "图片"],
+  },
+  {
+    id: "fonts.exportTheme",
+    group: "settings",
+    section: "export",
+    title: "默认导出背景",
+    titleEn: "Default export theme",
+    description: "导出图片使用浅色或深色背景",
+    descriptionEn: "Light or dark background for exports",
+    keywords: ["export", "theme", "background", "导出", "背景", "深色"],
+  },
+  {
+    id: "fonts.showNotes",
+    group: "settings",
+    section: "export",
+    title: "导出列表时显示备注",
+    titleEn: "Include notes in exported lists",
+    description: "导出图片时保留备注文字",
+    descriptionEn: "Keep note text in exported images",
+    keywords: ["export", "note", "导出", "备注"],
   },
   {
     id: "data.dir",
@@ -253,96 +365,6 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     description: "回到默认应用数据目录",
     descriptionEn: "Return to the default app data directory",
     keywords: ["reset", "default", "folder", "恢复", "默认", "目录"],
-  },
-  {
-    id: "fonts.keycapGrid",
-    group: "settings",
-    section: "fonts",
-    title: "键帽网格与基准尺寸",
-    titleEn: "Keycap Grid & Base Size",
-    description: "选择小/中/大固定键帽尺寸，并在 N×N 等分网格内拖拽排布键值、符号与描述及字重",
-    descriptionEn: "Pick S/M/L fixed keycap scale and design keycap grid boxes, font weights, and alignments",
-    keywords: ["grid", "keycap", "weight", "scale", "网格", "九宫格", "字重", "粗细", "键帽", "大小"],
-  },
-  {
-    id: "fonts.list",
-    group: "settings",
-    section: "fonts",
-    title: "快捷键列表",
-    titleEn: "Shortcut list",
-    description: "本层快捷键列表的字体与字号",
-    descriptionEn: "Font and size for the shortcut list",
-    keywords: ["font", "list", "字体", "列表", "快捷键"],
-  },
-  {
-    id: "fonts.compactMode",
-    group: "settings",
-    section: "fonts",
-    title: "紧凑键盘",
-    titleEn: "Compact keyboard",
-    description: "隐藏无绑定的功能键、导航与方向键区",
-    descriptionEn: "Hide unused function/nav/arrow keys",
-    keywords: ["compact", "keyboard", "紧凑", "键盘", "功能键"],
-  },
-  {
-    id: "fonts.showSubLabels",
-    group: "settings",
-    section: "fonts",
-    title: "显示副符号",
-    titleEn: "Show sub-labels",
-    description: "键帽右上角显示 ! @ # 等副符号",
-    descriptionEn: "Show secondary symbols such as ! @ #",
-    keywords: ["sublabel", "symbol", "副符号", "符号", "键帽"],
-  },
-  {
-    id: "fonts.compactList",
-    group: "settings",
-    section: "fonts",
-    title: "紧凑列表",
-    titleEn: "Compact list",
-    description: "按内容自适应宽度流式排布",
-    descriptionEn: "Auto-width flowing layout",
-    keywords: ["compact", "list", "紧凑", "列表", "自适应"],
-  },
-  {
-    id: "fonts.listColumns",
-    group: "settings",
-    section: "fonts",
-    title: "列表列数",
-    titleEn: "List columns",
-    description: "列对齐模式下的列表列数",
-    descriptionEn: "Column count in aligned list mode",
-    keywords: ["columns", "grid", "列表", "列数"],
-  },
-  {
-    id: "fonts.exportScale",
-    group: "settings",
-    section: "fonts",
-    title: "默认导出倍率",
-    titleEn: "Default export scale",
-    description: "导出图片的像素倍率",
-    descriptionEn: "Pixel scale for exported images",
-    keywords: ["export", "scale", "png", "导出", "倍率", "图片"],
-  },
-  {
-    id: "fonts.exportTheme",
-    group: "settings",
-    section: "fonts",
-    title: "默认导出背景",
-    titleEn: "Default export theme",
-    description: "导出图片使用浅色或深色背景",
-    descriptionEn: "Light or dark background for exports",
-    keywords: ["export", "theme", "background", "导出", "背景", "深色"],
-  },
-  {
-    id: "fonts.showNotes",
-    group: "settings",
-    section: "fonts",
-    title: "导出列表时显示备注",
-    titleEn: "Include notes in exported lists",
-    description: "导出图片时保留备注文字",
-    descriptionEn: "Keep note text in exported images",
-    keywords: ["export", "note", "导出", "备注"],
   },
   {
     id: "shortcuts.customize",

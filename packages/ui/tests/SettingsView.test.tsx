@@ -1,34 +1,53 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsView } from "../src/index.js";
-import { DEFAULT_DEVICE_SETTINGS } from "../src/utils/deviceSettings.js";
+import {
+  DEFAULT_DEVICE_SETTINGS,
+  type DeviceSettings,
+} from "../src/utils/deviceSettings.js";
+import { resetAllShortcuts } from "../src/utils/shortcutStore.js";
 
 afterEach(() => {
+  resetAllShortcuts();
   cleanup();
 });
 
-function renderSettings() {
-  const onChangeDeviceSettings = vi.fn();
+function renderSettings(overrides?: {
+  deviceSettings?: DeviceSettings;
+  onChangeDeviceSettings?: ReturnType<typeof vi.fn>;
+  onResetDeviceSettings?: ReturnType<typeof vi.fn>;
+  onChangeVariant?: ReturnType<typeof vi.fn>;
+  onChangeScheme?: ReturnType<typeof vi.fn>;
+}) {
+  const onChangeDeviceSettings = overrides?.onChangeDeviceSettings ?? vi.fn();
+  const onResetDeviceSettings = overrides?.onResetDeviceSettings ?? vi.fn();
+  const onChangeVariant = overrides?.onChangeVariant ?? vi.fn();
+  const onChangeScheme = overrides?.onChangeScheme ?? vi.fn();
   render(
     <SettingsView
       themePrefs={{ variant: "light", scheme: "default" }}
-      onChangeVariant={vi.fn()}
-      onChangeScheme={vi.fn()}
+      onChangeVariant={onChangeVariant}
+      onChangeScheme={onChangeScheme}
       dataDir="C:\\Demo\\MameKeyNote"
       canChooseDataDir
       canResetDataDir
       onChooseDataDir={vi.fn()}
       onResetDataDir={vi.fn()}
-      deviceSettings={DEFAULT_DEVICE_SETTINGS}
+      deviceSettings={overrides?.deviceSettings ?? DEFAULT_DEVICE_SETTINGS}
       onChangeDeviceSettings={onChangeDeviceSettings}
-      onResetDeviceSettings={vi.fn()}
+      onResetDeviceSettings={onResetDeviceSettings}
       listSystemFonts={async () => []}
     />,
   );
-  return { onChangeDeviceSettings };
+  return {
+    onChangeDeviceSettings,
+    onResetDeviceSettings,
+    onChangeVariant,
+    onChangeScheme,
+  };
 }
 
 describe("SettingsView redesign", () => {
@@ -38,22 +57,29 @@ describe("SettingsView redesign", () => {
     expect(screen.queryByText("Quiet Pro")).not.toBeInTheDocument();
   });
 
-  it("shows all five section nav items and switches to Data", async () => {
+  it("shows all five reorganized section nav items and switches to Data", async () => {
     const user = userEvent.setup();
     renderSettings();
-    for (const name of ["外观", "个性化", "数据", "字体与导出", "快捷键"]) {
+    for (const name of ["界面", "键帽与布局", "导出", "数据", "快捷键"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     await user.click(screen.getByRole("button", { name: "数据" }));
     expect(screen.getByTestId("data-dir-path")).toHaveTextContent("MameKeyNote");
   });
 
-  it("renders Personalization section with live preview, presets, toggles, and JSON import", async () => {
+  it("renders Keycaps & Layout with multi-width live preview, presets, toggles, KeycapGridDesigner, and JSON import", async () => {
     const user = userEvent.setup();
     const { onChangeDeviceSettings } = renderSettings();
-    await user.click(screen.getByRole("button", { name: "个性化" }));
+    await user.click(screen.getByRole("button", { name: "键帽与布局" }));
     expect(screen.getByTestId("personalization-preview")).toBeInTheDocument();
     expect(screen.getByText("+ D")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "键帽网格与基准尺寸" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("scale-preset-medium")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("switch", { name: "简化描述" }),
+    ).not.toBeInTheDocument();
 
     // Apply Mechanical preset
     await user.click(screen.getByRole("button", { name: /拟真机械/ }));
@@ -69,6 +95,12 @@ describe("SettingsView redesign", () => {
       omitModifierPrefix: false,
     });
 
+    // Toggle showSubLabels on
+    const subSwitch = screen.getByRole("switch", { name: "显示副符号" });
+    expect(subSwitch).toHaveAttribute("aria-checked", "false");
+    await user.click(subSwitch);
+    expect(onChangeDeviceSettings).toHaveBeenCalledWith({ showSubLabels: true });
+
     // Import portable JSON
     await user.click(screen.getByRole("button", { name: "导入配置 JSON" }));
     const box = screen.getByLabelText("粘贴个性化配置 JSON");
@@ -80,60 +112,101 @@ describe("SettingsView redesign", () => {
     );
   });
 
-  it("splits Fonts & Export into Fonts / Keyboard Display / Export with showSubLabels switch", async () => {
+  it("places Export settings in dedicated Export section", async () => {
     const user = userEvent.setup();
     const { onChangeDeviceSettings } = renderSettings();
-    await user.click(screen.getByRole("button", { name: "字体与导出" }));
-    expect(screen.getByRole("heading", { name: "字体" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "键盘显示" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "导出" })).toBeInTheDocument();
-    const sw = screen.getByRole("switch", { name: "显示副符号" });
-    expect(sw).toHaveAttribute("aria-checked", "false");
-    await user.click(sw);
-    expect(onChangeDeviceSettings).toHaveBeenCalledWith({ showSubLabels: true });
+    await user.click(screen.getByRole("button", { name: "导出" }));
+    expect(
+      screen.getByRole("heading", { name: "图片导出默认项" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "3x" }));
+    expect(onChangeDeviceSettings).toHaveBeenCalledWith({ exportScale: 3 });
   });
 
-  it("expands shortcuts section by default (no Expand button)", async () => {
+  it("filters settings by legacy and new keywords and jumps to the matching row", async () => {
+    const user = userEvent.setup();
+    renderSettings();
+    const input = screen.getByRole("textbox", { name: "筛选设置项" });
+
+    // Legacy keyword "sublabel" -> Keycaps & Layout
+    await user.type(input, "sublabel");
+    const option = await screen.findByRole("option", { name: /显示副符号/ });
+    await user.click(option);
+    expect(
+      document.querySelector('[data-setting-id="fonts.showSubLabels"]'),
+    ).toBeInTheDocument();
+
+    // Legacy keyword "个性化" -> still finds Visual presets in Keycaps & Layout
+    await user.type(input, "个性化");
+    expect(
+      await screen.findByRole("option", { name: /视觉预设/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("scopes per-section Reset strictly to that section with confirmation and Undo", async () => {
+    const user = userEvent.setup();
+    const customSettings: DeviceSettings = {
+      ...DEFAULT_DEVICE_SETTINGS,
+      locale: "en",
+      uiFontSize: 16,
+      keycapStyle: "sculpted",
+      keycapRadius: 10,
+      exportScale: 3,
+    };
+    const { onChangeDeviceSettings, onResetDeviceSettings } = renderSettings({
+      deviceSettings: customSettings,
+    });
+
+    await user.click(screen.getByRole("button", { name: "键帽与布局" }));
+    await user.click(screen.getByTestId("reset-section-keycaps"));
+    expect(screen.getByTestId("reset-confirm-keycaps")).toBeInTheDocument();
+    expect(onChangeDeviceSettings).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "确认重置" }));
+    expect(onResetDeviceSettings).not.toHaveBeenCalled();
+    const resetPatch = onChangeDeviceSettings.mock.calls[0]?.[0] as Partial<DeviceSettings>;
+    expect(resetPatch.keycapStyle).toBe(DEFAULT_DEVICE_SETTINGS.keycapStyle);
+    expect(resetPatch.keycapRadius).toBe(DEFAULT_DEVICE_SETTINGS.keycapRadius);
+    // Must NOT touch appearance or export fields
+    expect("locale" in resetPatch).toBe(false);
+    expect("uiFontSize" in resetPatch).toBe(false);
+    expect("exportScale" in resetPatch).toBe(false);
+
+    // Undo bar restores previous keycaps snapshot
+    expect(screen.getByTestId("reset-undo-bar")).toBeInTheDocument();
+    await user.click(screen.getByTestId("reset-undo-btn"));
+    const undoPatch = onChangeDeviceSettings.mock.calls[1]?.[0] as Partial<DeviceSettings>;
+    expect(undoPatch.keycapStyle).toBe("sculpted");
+    expect(undoPatch.keycapRadius).toBe(10);
+  });
+
+  it("shows shortcut conflict warning and keeps bound/unbound rows aligned", async () => {
     const user = userEvent.setup();
     renderSettings();
     await user.click(screen.getByRole("button", { name: "快捷键" }));
     expect(screen.queryByRole("button", { name: "展开" })).not.toBeInTheDocument();
+
+    // Record Ctrl+F (already used by "聚焦快捷键搜索") onto "新建软件档案"
+    const recordBtn = screen.getByRole("button", {
+      name: "录制快捷键：新建软件档案",
+    });
+    await user.click(recordBtn);
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+
+    expect(screen.getByTestId("shortcut-conflict-notice")).toHaveTextContent(
+      "聚焦快捷键搜索",
+    );
     expect(
-      screen.getByRole("button", { name: "录制快捷键：新建软件档案" }),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: "录制快捷键：聚焦快捷键搜索" }),
+    ).toHaveTextContent("未绑定");
   });
 
-  it("filters settings by keyword and jumps to the matching row", async () => {
-    const user = userEvent.setup();
-    renderSettings();
-    const input = screen.getByRole("textbox", { name: "筛选设置项" });
-    await user.type(input, "sublabel");
-    const option = await screen.findByRole("option", { name: /显示副符号/ });
-    await user.click(option);
-    expect(screen.getByRole("heading", { name: "键盘显示" })).toBeInTheDocument();
-    expect(
-      document.querySelector('[data-setting-id="fonts.showSubLabels"]'),
-    ).toBeInTheDocument();
-  });
-
-  it("exposes Argus global UI typography/navigation controls, embeds KeycapGridDesigner, and omits redundant Short labels switch", async () => {
+  it("exposes Argus global UI typography/navigation controls in Interface section", async () => {
     const user = userEvent.setup();
     const { onChangeDeviceSettings } = renderSettings();
-
-    // Appearance section: top/side navigation & global UI typography
     await user.click(screen.getByRole("radio", { name: "顶部" }));
     expect(onChangeDeviceSettings).toHaveBeenCalledWith({ navPosition: "top" });
     expect(screen.getByLabelText("界面缩放")).toBeInTheDocument();
     expect(screen.getByLabelText("全局基础字号")).toBeInTheDocument();
-
-    // Fonts & Export section: KeycapGridDesigner present, redundant 简化描述 switch removed
-    await user.click(screen.getByRole("button", { name: "字体与导出" }));
-    expect(
-      screen.getByRole("heading", { name: "键帽网格与基准尺寸" }),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId("scale-preset-medium")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("switch", { name: "简化描述" }),
-    ).not.toBeInTheDocument();
   });
 });

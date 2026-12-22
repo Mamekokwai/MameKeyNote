@@ -122,6 +122,7 @@ import {
 } from "../utils/deviceSettings.js";
 import {
   findSettingsCatalogItem,
+  normalizeSettingsSection,
   type SettingsSection,
 } from "../utils/settingsCatalog.js";
 import { useShortcuts } from "../utils/shortcutStore.js";
@@ -1312,15 +1313,9 @@ export function AppShell({
       setActiveTab("about");
       return;
     }
-    const section = id.replace("page.settings.", "") as SettingsSection;
-    if (
-      section === "appearance" ||
-      section === "personalization" ||
-      section === "data" ||
-      section === "fonts" ||
-      section === "shortcuts"
-    ) {
-      setGlobalSearchSection(section);
+    if (id.startsWith("page.settings.")) {
+      const raw = id.replace("page.settings.", "");
+      setGlobalSearchSection(normalizeSettingsSection(raw));
       setHighlightedSettingId(null);
       setActiveTab("settings");
     }
