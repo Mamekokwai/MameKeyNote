@@ -264,6 +264,31 @@ export function TopBar({
           className="w-44 shrink-0"
         />
 
+        <QuietTooltip
+          label={
+            isCreating
+              ? t("关闭新建表单", "Close form")
+              : t("新建软件档案", "Create new app profile")
+          }
+          actionId="app.newSoftware"
+        >
+          <QuietButton
+            variant={isCreating ? "secondary" : "primary"}
+            size="md"
+            icon={isCreating ? <X size={15} /> : <Plus size={15} />}
+            aria-label={
+              isCreating ? t("取消", "Cancel") : t("新建软件", "New App")
+            }
+            onClick={() => {
+              onToggleCreating(!isCreating);
+              setCreateError(null);
+              setRenamingFile(null);
+              setDeletingFile(null);
+            }}
+            className="shrink-0 px-2.5"
+          />
+        </QuietTooltip>
+
         <div className="relative min-w-[140px] flex-1">
           <Search
             size={15}
@@ -405,43 +430,16 @@ export function TopBar({
           </QuietButton>
         ) : null}
 
-        <QuietTooltip
-          label={isCreating ? t("关闭新建表单", "Close form") : t("新建软件档案", "Create new app profile")}
-          actionId="app.newSoftware"
-        >
-          <QuietButton
-            variant={isCreating ? "secondary" : "primary"}
-            size="md"
-            icon={isCreating ? <X size={14} /> : <Plus size={14} />}
-            onClick={() => {
-              onToggleCreating(!isCreating);
-              setCreateError(null);
-              setRenamingFile(null);
-              setDeletingFile(null);
-            }}
-          >
-            {isCreating ? t("取消", "Cancel") : t("新建软件", "New App")}
-          </QuietButton>
-        </QuietTooltip>
-
-        {onToggleInspector ? (
+        {!inspectorOpen && onToggleInspector ? (
           <QuietTooltip
-            label={
-              inspectorOpen
-                ? t("隐藏右侧编辑栏", "Hide inspector sidebar")
-                : t("展开右侧编辑栏", "Show inspector sidebar")
-            }
+            label={t("展开右侧编辑栏", "Show inspector sidebar")}
           >
             <QuietButton
-              variant={inspectorOpen ? "secondary" : "ghost"}
+              variant="secondary"
               size="md"
               icon={<PanelRight size={15} />}
-              aria-label={
-                inspectorOpen
-                  ? t("隐藏右侧编辑栏", "Hide inspector sidebar")
-                  : t("展开右侧编辑栏", "Show inspector sidebar")
-              }
-              aria-pressed={inspectorOpen}
+              aria-label={t("展开右侧编辑栏", "Show inspector sidebar")}
+              aria-pressed={false}
               onClick={onToggleInspector}
               data-testid="toggle-inspector-btn"
               className="shrink-0 px-2.5"

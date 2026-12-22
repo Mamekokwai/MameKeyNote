@@ -2187,6 +2187,7 @@ export function AppShell({
                 onChangeCategoryColor={handleChangeCategoryColor}
                 onChangeBinding={handleChangeBinding}
                 onDeleteBinding={handleDeleteBinding}
+                onCollapseInspector={handleToggleInspector}
               />
             ) : null}
           </>

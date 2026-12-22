@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { Check, ChevronDown, ChevronRight, RotateCcw, Trash2 } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  PanelRight,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import {
   formatLayerLabel,
   formatShortcut,
@@ -48,6 +55,7 @@ export interface BindingSidebarProps {
   onChangeCategoryColor?: (category: string, hexColor: string | null) => void;
   onChangeBinding: (patch: BindingLocaleEditPatch) => void;
   onDeleteBinding: () => void;
+  onCollapseInspector?: () => void;
 }
 
 function getSaveStatusView(
@@ -110,6 +118,7 @@ export function BindingSidebar({
   onChangeCategoryColor,
   onChangeBinding,
   onDeleteBinding,
+  onCollapseInspector,
 }: BindingSidebarProps) {
   const locale = useLocale();
   const otherLocale = getOtherLocale(locale);
@@ -178,6 +187,25 @@ export function BindingSidebar({
       className="qp-inspector-rail"
       aria-label={t("快捷键编辑侧栏", "Shortcut inspector")}
     >
+      {onCollapseInspector ? (
+        <div className="mb-1 flex shrink-0 items-center justify-start">
+          <QuietTooltip
+            label={t("隐藏右侧编辑栏", "Hide inspector sidebar")}
+            placement="bottom"
+          >
+            <button
+              type="button"
+              aria-label={t("隐藏右侧编辑栏", "Hide inspector sidebar")}
+              aria-pressed={true}
+              onClick={onCollapseInspector}
+              data-testid="toggle-inspector-btn"
+              className="qp-icon-hit-btn"
+            >
+              <PanelRight size={15} aria-hidden="true" />
+            </button>
+          </QuietTooltip>
+        </div>
+      ) : null}
       {!selectedKey ? (
         <div className="flex flex-1 flex-col items-center justify-center text-center">
           <p className="qp-caption m-0 max-w-[22ch]">
