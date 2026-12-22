@@ -288,13 +288,18 @@ export function AppShell({
   const [narrowAutoCollapsed, setNarrowAutoCollapsed] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth < 1180 : false,
   );
+  const [railLockedCompact, setRailLockedCompact] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth <= 1080 : false,
+  );
   const [manualNavOverride, setManualNavOverride] = useState<boolean | null>(
     null,
   );
   useEffect(() => {
     const onResize = () => {
       const isNarrow = window.innerWidth < 1180;
+      const isLocked = window.innerWidth <= 1080;
       setNarrowAutoCollapsed(isNarrow);
+      setRailLockedCompact(isLocked);
       if (!isNarrow) {
         setManualNavOverride(null);
       }
@@ -1687,12 +1692,21 @@ export function AppShell({
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {deviceSettings.navPosition !== "top" ? (() => {
-          const effectiveNavExpanded =
-            manualNavOverride !== null
+          const effectiveNavExpanded = railLockedCompact
+            ? false
+            : manualNavOverride !== null
               ? manualNavOverride
               : narrowAutoCollapsed
                 ? false
                 : deviceSettings.navExpanded;
+          const navToggleLabel = railLockedCompact
+            ? t(
+                "空间不足，请尝试拉大窗口",
+                "Not enough space — try widening the window",
+              )
+            : effectiveNavExpanded
+              ? t("收起侧边导航栏", "Collapse navigation rail")
+              : t("展开侧边导航栏", "Expand navigation rail");
           return (
           <nav
             className="qp-nav-rail"
@@ -1701,22 +1715,24 @@ export function AppShell({
           >
             <div className="flex w-full items-center justify-between px-1 pb-1">
               <QuietTooltip
-                label={
-                  effectiveNavExpanded
-                    ? t("收起侧边导航栏", "Collapse navigation rail")
-                    : t("展开侧边导航栏", "Expand navigation rail")
-                }
+                label={navToggleLabel}
                 placement="right"
               >
                 <button
                   type="button"
-                  aria-label={
-                    effectiveNavExpanded
-                      ? t("收起侧边导航栏", "Collapse navigation rail")
-                      : t("展开侧边导航栏", "Expand navigation rail")
-                  }
+                  aria-label={navToggleLabel}
                   aria-expanded={effectiveNavExpanded}
                   onClick={() => {
+                    if (railLockedCompact) {
+                      setCopyNotice({
+                        tone: "warning",
+                        message: t(
+                          "空间不足，请尝试拉大窗口",
+                          "Not enough space — try widening the window",
+                        ),
+                      });
+                      return;
+                    }
                     const next = !effectiveNavExpanded;
                     if (narrowAutoCollapsed) {
                       setManualNavOverride(next);

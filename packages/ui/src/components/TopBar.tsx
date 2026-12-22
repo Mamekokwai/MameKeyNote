@@ -187,8 +187,8 @@ export function TopBar({
 
   return (
     <header className="flex shrink-0 flex-col gap-2">
-      {/* Single compact top row: App Select + Search Input + New App */}
-      <div className="flex items-center gap-2.5">
+      {/* Compact responsive top row: wraps cleanly on narrow windows so buttons are never occluded */}
+      <div className="flex flex-wrap items-center gap-2">
         <QuietSelect
           ariaLabel={t("选择软件", "Select software")}
           value={currentAppFile ?? ""}
@@ -261,10 +261,10 @@ export function TopBar({
                 )
               : undefined
           }
-          className="w-48 shrink-0"
+          className="w-44 shrink-0"
         />
 
-        <div className="relative min-w-0 flex-1">
+        <div className="relative min-w-[140px] flex-1">
           <Search
             size={15}
             className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 opacity-55"
