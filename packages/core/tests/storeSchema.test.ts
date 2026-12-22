@@ -11,6 +11,7 @@ import {
   parseKeymapJson,
   parseStoreKeymapJson,
   resolveStoreKeymapForPlatform,
+  stripStoreMetaForLocalImport,
   type Keymap,
 } from "../src/index.js";
 
@@ -21,14 +22,17 @@ const PREMIERE_RAW = fs.readFileSync(
 );
 
 describe("storeSchema & Stage 0 compatibility verification", () => {
-  it("parses Premiere Pro 2022 store JSON with existing parseKeymapJson directly (zero engine refactor) and strips meta", () => {
-    const pureKeymap = parseKeymapJson(PREMIERE_RAW);
+  it("parses Premiere Pro 2022 store JSON with parseStoreKeymapJson and strips meta on local import conversion", () => {
+    const storeDoc = parseStoreKeymapJson(PREMIERE_RAW);
+    const pureKeymap = stripStoreMetaForLocalImport(storeDoc);
     expect(pureKeymap.version).toBe(1);
     expect(pureKeymap.app).toBe("Premiere Pro 2022");
     expect(pureKeymap.layout).toBe("ansi-87");
     expect(pureKeymap.bindings.length).toBeGreaterThanOrEqual(70);
     // 导入本地后保持 100% 纯净 Keymap，绝不残留顶层 meta
     expect("meta" in (pureKeymap as unknown as Record<string, unknown>)).toBe(false);
+    // 原 storeDoc 契约不变，仍保留 meta
+    expect(storeDoc.meta.id).toBe("premiere-pro-2022");
 
     // 验证全部键码均存在于内置 ANSI-87 配列，杜绝悬空键码
     for (const binding of pureKeymap.bindings) {

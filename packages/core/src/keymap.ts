@@ -59,6 +59,33 @@ export function duplicateKeymap(source: Keymap, newAppName: string): Keymap {
     }
     next.categoryLabels = clonedLabels;
   }
+  const knownKeys = new Set([
+    "version",
+    "app",
+    "layout",
+    "defaultLocale",
+    "customModifiers",
+    "categoryColors",
+    "categoryLabels",
+    "bindings",
+  ]);
+  for (const [k, v] of Object.entries(source as unknown as Record<string, unknown>)) {
+    if (
+      knownKeys.has(k) ||
+      k === "__proto__" ||
+      k === "constructor" ||
+      k === "prototype" ||
+      v === undefined
+    ) {
+      continue;
+    }
+    Object.defineProperty(next, k, {
+      value: structuredClone ? structuredClone(v) : v,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
   return next;
 }
 

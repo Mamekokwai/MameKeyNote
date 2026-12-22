@@ -17,9 +17,41 @@ import {
   type BindingI18n,
   type BindingLocaleText,
   type CategoryLabelsMap,
+  type CategoryLocaleLabels,
   type Keymap,
   type Modifier,
 } from "./types.js";
+
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const KNOWN_KEYMAP_KEYS = new Set(["version", "app", "layout", "defaultLocale", "customModifiers", "categoryColors", "categoryLabels", "bindings"]);
+const KNOWN_BINDING_KEYS = new Set(["mods", "code", "action", "note", "category", "i18n"]);
+const KNOWN_I18N_LOCALE_KEYS = new Set(["action", "note", "short"]);
+
+function isSafeKey(key: string): boolean {
+  return !FORBIDDEN_KEYS.has(key);
+}
+
+function cloneUnknownValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => cloneUnknownValue(item));
+  if (isRecord(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (!isSafeKey(k) || v === undefined) continue;
+      Object.defineProperty(out, k, { value: cloneUnknownValue(v), enumerable: true, writable: true, configurable: true });
+    }
+    return out;
+  }
+  return value;
+}
+
+function extractUnknownFields(record: Record<string, unknown>, knownKeys: ReadonlySet<string>): Record<string, unknown> | undefined {
+  const extra: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (knownKeys.has(k) || !isSafeKey(k) || v === undefined) continue;
+    Object.defineProperty(extra, k, { value: cloneUnknownValue(v), enumerable: true, writable: true, configurable: true });
+  }
+  return Object.keys(extra).length > 0 ? extra : undefined;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -136,8 +168,9 @@ export function validateKeymap(input: unknown): Keymap {
             }
           }
         }
-        if (entry.zh || entry.en) {
-          normalizedLabels[trimmedCat] = entry;
+        const extraLocals = extractUnknownFields(locObj, new Set(SUPPORTED_LOCALES));
+        if (entry.zh || entry.en || extraLocals) {
+          normalizedLabels[trimmedCat] = { ...entry, ...(extraLocals as CategoryLocaleLabels | undefined) };
         }
       }
       if (Object.keys(normalizedLabels).length > 0) {
@@ -249,9 +282,14 @@ export function validateKeymap(input: unknown): Keymap {
               entry.short = rawEntry["short"];
             }
           }
-          draftI18n[loc] = entry;
+          const extraLocaleFields = extractUnknownFields(rawEntry, KNOWN_I18N_LOCALE_KEYS);
+          draftI18n[loc] = extraLocaleFields ? ({ ...entry, ...extraLocaleFields } as BindingLocaleText) : entry;
         }
-        normalizedI18n = cleanBindingI18n(draftI18n);
+        const extraI18nLocales = extractUnknownFields(rawI18n, new Set(SUPPORTED_LOCALES));
+        const cleaned = cleanBindingI18n(draftI18n);
+        if (cleaned || extraI18nLocales) {
+          normalizedI18n = { ...(cleaned ?? {}), ...(extraI18nLocales as BindingI18n | undefined) };
+        }
       }
 
       if (!modsValid) {
@@ -266,6 +304,7 @@ export function validateKeymap(input: unknown): Keymap {
       }
       seenIds.add(bindingId);
 
+      const bindingExtra = extractUnknownFields(item, KNOWN_BINDING_KEYS);
       bindings.push({
         mods: normalizedMods,
         code,
@@ -273,6 +312,7 @@ export function validateKeymap(input: unknown): Keymap {
         note,
         category,
         ...(normalizedI18n ? { i18n: normalizedI18n } : {}),
+        ...(bindingExtra ? bindingExtra : {}),
       });
     });
   }
@@ -301,6 +341,10 @@ export function validateKeymap(input: unknown): Keymap {
   }
   if (categoryLabels && Object.keys(categoryLabels).length > 0) {
     result.categoryLabels = categoryLabels;
+  }
+  const topExtra = extractUnknownFields(input, KNOWN_KEYMAP_KEYS);
+  if (topExtra) {
+    Object.assign(result, topExtra);
   }
   return result;
 }

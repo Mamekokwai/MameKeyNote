@@ -376,7 +376,25 @@ export function parseStoreKeymapJson(rawJson: string): StoreKeymapDocument {
     const detail = error instanceof Error ? error.message : String(error);
     throw new KeymapValidationError(`JSON 解析失败：${detail}`, [detail]);
   }
-  return validateStoreKeymapFile(parsed);
+  const doc = validateStoreKeymapFile(parsed);
+  return doc;
+}
+
+/**
+ * 将商店文档转换为纯本地 Keymap，显式剥离顶层 meta，不修改 storeDoc 本身。
+ */
+export function stripStoreMetaForLocalImport(
+  storeDoc: StoreKeymapDocument,
+): Keymap {
+  const { meta: _ignored, keymap, ...rest } = storeDoc as StoreKeymapDocument & {
+    meta?: unknown;
+    keymap?: Keymap & { meta?: unknown };
+  };
+  const source = keymap && typeof keymap === "object" ? keymap : rest;
+  const { meta: _innerMeta, ...cleanKeymap } = source as Keymap & {
+    meta?: unknown;
+  };
+  return cleanKeymap as Keymap;
 }
 
 /**

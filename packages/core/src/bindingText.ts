@@ -346,7 +346,28 @@ export function cleanBindingI18n(
       cleaned[loc] = entry;
     }
   }
-  return cleaned.zh || cleaned.en ? cleaned : undefined;
+  const record = i18n as Record<string, unknown>;
+  const extraLocales: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (
+      k === "zh" ||
+      k === "en" ||
+      k === "__proto__" ||
+      k === "constructor" ||
+      k === "prototype" ||
+      v === undefined
+    ) {
+      continue;
+    }
+    extraLocales[k] = v;
+  }
+  const hasSupported = Boolean(cleaned.zh || cleaned.en);
+  const hasExtra = Object.keys(extraLocales).length > 0;
+  if (!hasSupported && !hasExtra) return undefined;
+  return {
+    ...cleaned,
+    ...(hasExtra ? (extraLocales as unknown as BindingI18n) : {}),
+  };
 }
 
 export interface BindingLocaleFieldPatch {
@@ -447,14 +468,38 @@ export function applyBindingLocalePatch(
   const nextCategory =
     patch.category !== undefined ? patch.category : existing.category;
 
+  const existingRecord = existing as unknown as Record<string, unknown>;
+  const knownKeys = new Set([
+    "mods",
+    "code",
+    "action",
+    "note",
+    "category",
+    "i18n",
+  ]);
+  const extraFields: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(existingRecord)) {
+    if (
+      knownKeys.has(k) ||
+      k === "__proto__" ||
+      k === "constructor" ||
+      k === "prototype" ||
+      v === undefined
+    ) {
+      continue;
+    }
+    extraFields[k] = v;
+  }
+
   return {
+    ...(Object.keys(extraFields).length > 0 ? extraFields : {}),
     mods: normalizedMods,
     code,
     action: nextBaseAction,
     note: nextBaseNote,
     category: nextCategory,
     ...(nextI18n ? { i18n: nextI18n } : {}),
-  };
+  } as Binding;
 }
 
 const CJK_CHAR_RE = /[\u2e80-\u9fff\u3040-\u30ff\uac00-\ud7af]/u;
