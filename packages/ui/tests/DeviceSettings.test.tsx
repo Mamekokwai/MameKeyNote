@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   applyGlobalUiTypography,
+  applyThemePreferences,
   clampUiFontSize,
   clampUiScale,
   DEFAULT_DEVICE_SETTINGS,
@@ -220,5 +221,30 @@ describe("DeviceSettings & Theme auto defaults", () => {
     expect(migrated.keycapGrid.elements.action.family).toBe("微软雅黑");
     expect(migrated.keycapGrid.elements.action.sizePx).toBe(12);
     expect(migrated.keyboardScale).toBe("medium");
+  });
+
+  it("preserves custom global UI font and scale across theme and color scheme switches", () => {
+    const target = document.createElement("div");
+    applyGlobalUiTypography(
+      {
+        uiFontFamily: "仓耳与墨",
+        monoFontFamily: "JetBrains Mono",
+        uiFontSize: 16,
+        uiScale: 120,
+      },
+      target,
+    );
+    const bodyBefore = target.style.getPropertyValue("--qp-font-size-body");
+
+    applyThemePreferences({ variant: "dark", scheme: "catppuccin" }, target);
+    expect(target.style.getPropertyValue("--qp-font-sans")).toContain('"仓耳与墨"');
+    expect(target.style.getPropertyValue("--qp-font-mono")).toContain('"JetBrains Mono"');
+    expect(target.style.getPropertyValue("--qp-font-size-body")).toBe(bodyBefore);
+    expect(target.style.getPropertyValue("--qp-ui-scale")).toBe("1.2");
+
+    applyThemePreferences({ variant: "light", scheme: "argus" }, target);
+    expect(target.style.getPropertyValue("--qp-font-sans")).toContain('"仓耳与墨"');
+    expect(target.style.getPropertyValue("--qp-font-mono")).toContain('"JetBrains Mono"');
+    expect(target.style.getPropertyValue("--qp-font-size-body")).toBe(bodyBefore);
   });
 });

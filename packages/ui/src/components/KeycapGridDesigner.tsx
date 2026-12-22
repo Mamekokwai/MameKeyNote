@@ -230,6 +230,11 @@ export function KeycapGridDesigner({
   const [focusedKind, setFocusedKind] = useState<KeycapElementKind>("label");
   const [customWidthDraft, setCustomWidthDraft] = useState<string>("");
   const [customWidthError, setCustomWidthError] = useState<string | null>(null);
+  const [dragGhost, setDragGhost] = useState<{
+    readonly kind: KeycapElementKind;
+    readonly x: number;
+    readonly y: number;
+  } | null>(null);
 
   const dragRef = useRef<DragState>(null);
   const cardDragRef = useRef<{
@@ -447,7 +452,8 @@ export function KeycapGridDesigner({
   }
 
   function startMove(e: ReactPointerEvent<HTMLDivElement>, box: KeycapGridBox): void {
-    if (e.button !== 0) return;
+    if (typeof e.button === "number" && e.button !== 0) return;
+    e.preventDefault();
     e.stopPropagation();
     setSelectedBoxId(box.id);
     const el = e.currentTarget;
@@ -465,6 +471,7 @@ export function KeycapGridDesigner({
       originCol: box.col,
       originRow: box.row,
     };
+    setDragGhost({ kind: box.kind, x: e.clientX, y: e.clientY });
   }
 
   function startResize(
@@ -497,6 +504,7 @@ export function KeycapGridDesigner({
     if (e.pointerId !== drag.pointerId) return;
     const box = activeRule.boxes.find((b) => b.id === drag.boxId);
     if (!box) return;
+    setDragGhost({ kind: box.kind, x: e.clientX, y: e.clientY });
     const { cellW, cellH } = computeCellSize(activeRule);
     const deltaCol = Math.round((e.clientX - drag.startClientX) / cellW);
     const deltaRow = Math.round((e.clientY - drag.startClientY) / cellH);
@@ -546,6 +554,7 @@ export function KeycapGridDesigner({
 
   function endDrag(e: ReactPointerEvent<HTMLDivElement>): void {
     const drag = dragRef.current;
+    setDragGhost(null);
     if (!drag) return;
     if (e.pointerId !== drag.pointerId) return;
     const el = e.currentTarget;
@@ -561,7 +570,8 @@ export function KeycapGridDesigner({
     e: ReactPointerEvent<HTMLButtonElement>,
     kind: KeycapElementKind,
   ): void {
-    if (e.button !== 0) return;
+    if (typeof e.button === "number" && e.button !== 0) return;
+    e.preventDefault();
     setFocusedKind(kind);
     const el = e.currentTarget;
     try {
@@ -570,11 +580,19 @@ export function KeycapGridDesigner({
       // ignore
     }
     cardDragRef.current = { kind, pointerId: e.pointerId };
+    setDragGhost({ kind, x: e.clientX, y: e.clientY });
+  }
+
+  function moveCardDrag(e: ReactPointerEvent<HTMLButtonElement>): void {
+    const drag = cardDragRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    setDragGhost({ kind: drag.kind, x: e.clientX, y: e.clientY });
   }
 
   function endCardDrag(e: ReactPointerEvent<HTMLButtonElement>): void {
     const drag = cardDragRef.current;
     cardDragRef.current = null;
+    setDragGhost(null);
     if (!drag) return;
     const el = e.currentTarget;
     try {
@@ -605,6 +623,7 @@ export function KeycapGridDesigner({
   function cancelCardDrag(e: ReactPointerEvent<HTMLButtonElement>): void {
     const drag = cardDragRef.current;
     cardDragRef.current = null;
+    setDragGhost(null);
     if (!drag) return;
     try {
       e.currentTarget.releasePointerCapture?.(e.pointerId);
@@ -727,7 +746,6 @@ export function KeycapGridDesigner({
         <div className="flex flex-wrap items-center gap-1.5">
           {COMMON_KEYCAP_WIDTH_PRESETS.map((widthU) => {
             const key = formatWidthRuleKey(widthU);
-            const exists = overrideKeys.includes(key);
             const active = activeWidthKey === key;
             return (
               <button
@@ -736,7 +754,7 @@ export function KeycapGridDesigner({
                 data-testid={`width-preset-${widthU}`}
                 onClick={() => handlePresetClick(widthU)}
                 aria-pressed={active}
-                className={`qp-btn qp-btn-sm ${active ? "qp-btn-primary" : exists ? "qp-btn-secondary" : "qp-btn-ghost"}`}
+                className={`qp-btn qp-btn-sm ${active ? "qp-btn-primary" : "qp-btn-secondary"}`}
               >
                 {widthU}u
               </button>
@@ -825,12 +843,13 @@ export function KeycapGridDesigner({
         </div>
         <div
           data-testid="grid-canvas"
-          className="relative overflow-hidden"
+          className="relative overflow-hidden select-none"
           style={{
             width: canvasWidthPx,
             height: EDITOR_UNIT_PX,
             backgroundColor: "var(--qp-bg-subpanel)",
             borderRadius: "var(--qp-radius-control)",
+            userSelect: "none",
           }}
         >
           {Array.from({ length: activeRule.rows }, (_, row) =>
@@ -882,7 +901,7 @@ export function KeycapGridDesigner({
                     setSelectedBoxId(box.id);
                   }
                 }}
-                className="absolute"
+                className="absolute select-none"
                 style={{
                   left: `${(box.col / activeRule.cols) * 100}%`,
                   top: `${(box.row / activeRule.rows) * 100}%`,
@@ -897,6 +916,7 @@ export function KeycapGridDesigner({
                   alignItems: vAlignToAlign(box.vAlign),
                   padding: 4,
                   cursor: "move",
+                  userSelect: "none",
                 }}
               >
                 {box.kind === "action" ? (
@@ -973,16 +993,21 @@ export function KeycapGridDesigner({
                 type="button"
                 data-testid={`element-card-${kind}`}
                 onPointerDown={(e) => startCardDrag(e, kind)}
+                onPointerMove={moveCardDrag}
                 onPointerUp={endCardDrag}
                 onPointerCancel={cancelCardDrag}
                 aria-pressed={isFocused}
-                className={`qp-btn qp-btn-sm ${isFocused ? "qp-btn-primary" : "qp-btn-secondary"}`}
+                className={`qp-btn select-none ${isFocused ? "qp-btn-primary" : "qp-btn-secondary"}`}
                 style={{
                   flexDirection: "column",
                   gap: 4,
                   alignItems: "center",
-                  minWidth: 72,
-                  padding: "8px 10px",
+                  justifyContent: "center",
+                  minWidth: 84,
+                  minHeight: 54,
+                  height: "auto",
+                  padding: "8px 14px",
+                  userSelect: "none",
                 }}
               >
                 <span
@@ -990,12 +1015,21 @@ export function KeycapGridDesigner({
                     fontFamily,
                     fontWeight: typo.weight,
                     fontSize: typo.sizePx,
-                    lineHeight: 1.1,
+                    lineHeight: 1.15,
                   }}
                 >
                   {preview}
                 </span>
-                <span className="qp-caption">{elementLabel(kind)}</span>
+                <span
+                  className="text-[11px] font-medium leading-tight"
+                  style={{
+                    color: isFocused
+                      ? "var(--qp-text-on-accent)"
+                      : "var(--qp-text-secondary)",
+                  }}
+                >
+                  {elementLabel(kind)}
+                </span>
               </button>
             );
           })}
@@ -1148,6 +1182,31 @@ export function KeycapGridDesigner({
           </div>
         ) : null}
       </section>
+      {dragGhost ? (
+        <div
+          data-testid="grid-drag-ghost"
+          aria-hidden="true"
+          className="pointer-events-none fixed z-50 flex flex-col items-center justify-center rounded-md px-3 py-1.5 select-none"
+          style={{
+            left: dragGhost.x + 12,
+            top: dragGhost.y + 12,
+            border: "1.5px solid var(--qp-accent-default)",
+            backgroundColor: "var(--qp-bg-panel)",
+            color: "var(--qp-text-primary)",
+            boxShadow: "var(--qp-shadow-overlay)",
+            opacity: 0.92,
+          }}
+        >
+          <span className="text-xs font-semibold">
+            {dragGhost.kind === "label"
+              ? "Q"
+              : dragGhost.kind === "symbol"
+                ? "!"
+                : t("显示/隐藏", "Show/Hide")}
+          </span>
+          <span className="qp-caption">{elementLabel(dragGhost.kind)}</span>
+        </div>
+      ) : null}
     </div>
   );
 }

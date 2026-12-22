@@ -145,4 +145,49 @@ describe("KeycapGridDesigner", () => {
     await user.click(screen.getByTestId("grid-box-symbol-default"));
     expect(screen.getByTestId("delete-selected-grid-box")).not.toBeDisabled();
   });
+
+  it("renders floating drag ghost following pointer, disables text selection on grid canvas, and gives unselected width chips clear border/fill", () => {
+    renderDesigner();
+
+    // 画布禁用文字选中
+    const canvas = screen.getByTestId("grid-canvas");
+    expect(canvas).toHaveClass("select-none");
+
+    // 未选中的键宽预设芯片应使用 qp-btn-secondary 而非无底透明 qp-btn-ghost
+    const preset15 = screen.getByTestId("width-preset-1.5");
+    expect(preset15).toHaveClass("qp-btn-secondary");
+    expect(preset15).not.toHaveClass("qp-btn-ghost");
+
+    // 拖拽顶层元素卡片时出现跟随指针的悬浮卡，松手/取消后消失
+    const labelCard = screen.getByTestId("element-card-label");
+    expect(screen.queryByTestId("grid-drag-ghost")).not.toBeInTheDocument();
+
+    fireEvent(
+      labelCard,
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        clientX: 120,
+        clientY: 200,
+      }),
+    );
+    const ghost = screen.getByTestId("grid-drag-ghost");
+    expect(ghost).toHaveStyle({ left: "132px", top: "212px" });
+
+    fireEvent(
+      labelCard,
+      new MouseEvent("pointermove", {
+        bubbles: true,
+        clientX: 180,
+        clientY: 260,
+      }),
+    );
+    expect(screen.getByTestId("grid-drag-ghost")).toHaveStyle({
+      left: "192px",
+      top: "272px",
+    });
+
+    fireEvent(labelCard, new MouseEvent("pointercancel", { bubbles: true }));
+    expect(screen.queryByTestId("grid-drag-ghost")).not.toBeInTheDocument();
+  });
 });

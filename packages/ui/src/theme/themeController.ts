@@ -100,6 +100,11 @@ export function saveThemePreferences(prefs: ThemePreferences): void {
   }
 }
 
+const lastTypographyByTarget = new WeakMap<
+  HTMLElement,
+  GlobalUiTypographyOptions
+>();
+
 export function applyThemePreferences(
   prefs: ThemePreferences,
   targetElement?: HTMLElement | null,
@@ -122,6 +127,11 @@ export function applyThemePreferences(
   for (const key of Object.keys(colorTokens) as Array<keyof typeof colorTokens>) {
     root.style.setProperty(key, colorTokens[key]);
   }
+  // 切换浅/深色或配色方案后保留用户已应用的全局字体、字号与缩放，防止被默认 typoTokens 覆盖。
+  const savedTypography = lastTypographyByTarget.get(root);
+  if (savedTypography) {
+    applyGlobalUiTypography(savedTypography, root);
+  }
   return resolvedVariant;
 }
 
@@ -141,6 +151,9 @@ export function applyGlobalUiTypography(
 ): void {
   if (typeof document === "undefined") return;
   const root = targetElement ?? document.documentElement;
+  if (options) {
+    lastTypographyByTarget.set(root, { ...options });
+  }
   const basePx =
     typeof options?.uiFontSize === "number" && Number.isFinite(options.uiFontSize)
       ? Math.min(18, Math.max(11, Math.round(options.uiFontSize)))

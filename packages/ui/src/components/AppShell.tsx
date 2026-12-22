@@ -524,6 +524,7 @@ export function AppShell({
     deviceSettings.uiFontSize,
     deviceSettings.uiScale,
     resolvedThemeVariant,
+    themePrefs.scheme,
   ]);
 
   const handleChangeVariant = useCallback((variant: ThemeVariantPreference) => {
