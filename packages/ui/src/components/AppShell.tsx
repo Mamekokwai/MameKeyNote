@@ -265,6 +265,43 @@ export function AppShell({
 
   const [copyNotice, setCopyNotice] = useState<AppNotice | null>(null);
   const [exportImageOpen, setExportImageOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem("mamekeynote.inspector-open.v1");
+      if (saved === "false") return false;
+    } catch {
+      // ignore
+    }
+    return true;
+  });
+  const handleToggleInspector = useCallback(() => {
+    setInspectorOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("mamekeynote.inspector-open.v1", String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+  const [narrowAutoCollapsed, setNarrowAutoCollapsed] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth < 1180 : false,
+  );
+  const [manualNavOverride, setManualNavOverride] = useState<boolean | null>(
+    null,
+  );
+  useEffect(() => {
+    const onResize = () => {
+      const isNarrow = window.innerWidth < 1180;
+      setNarrowAutoCollapsed(isNarrow);
+      if (!isNarrow) {
+        setManualNavOverride(null);
+      }
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const [pendingLegacyLocaleEdit, setPendingLegacyLocaleEdit] = useState<{
     readonly fileName: string;
     readonly patch: BindingLocaleEditPatch;
@@ -1649,16 +1686,23 @@ export function AppShell({
       ) : null}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {deviceSettings.navPosition !== "top" ? (
+        {deviceSettings.navPosition !== "top" ? (() => {
+          const effectiveNavExpanded =
+            manualNavOverride !== null
+              ? manualNavOverride
+              : narrowAutoCollapsed
+                ? false
+                : deviceSettings.navExpanded;
+          return (
           <nav
             className="qp-nav-rail"
-            data-expanded={deviceSettings.navExpanded ? "true" : "false"}
+            data-expanded={effectiveNavExpanded ? "true" : "false"}
             aria-label={t("主导航", "Main navigation")}
           >
             <div className="flex w-full items-center justify-between px-1 pb-1">
               <QuietTooltip
                 label={
-                  deviceSettings.navExpanded
+                  effectiveNavExpanded
                     ? t("收起侧边导航栏", "Collapse navigation rail")
                     : t("展开侧边导航栏", "Expand navigation rail")
                 }
@@ -1667,16 +1711,20 @@ export function AppShell({
                 <button
                   type="button"
                   aria-label={
-                    deviceSettings.navExpanded
+                    effectiveNavExpanded
                       ? t("收起侧边导航栏", "Collapse navigation rail")
                       : t("展开侧边导航栏", "Expand navigation rail")
                   }
-                  aria-expanded={deviceSettings.navExpanded}
-                  onClick={() =>
-                    handleUpdateDeviceSettings({
-                      navExpanded: !deviceSettings.navExpanded,
-                    })
-                  }
+                  aria-expanded={effectiveNavExpanded}
+                  onClick={() => {
+                    const next = !effectiveNavExpanded;
+                    if (narrowAutoCollapsed) {
+                      setManualNavOverride(next);
+                    } else {
+                      setManualNavOverride(null);
+                      handleUpdateDeviceSettings({ navExpanded: next });
+                    }
+                  }}
                   className="qp-nav-toggle-btn"
                 >
                   <PanelLeft size={16} aria-hidden="true" />
@@ -1801,7 +1849,8 @@ export function AppShell({
               </QuietTooltip>
             </div>
           </nav>
-        ) : null}
+          );
+        })() : null}
 
         {activeTab === "workbench" ? (
           <>
@@ -1831,7 +1880,17 @@ export function AppShell({
                 onDeleteApp={handleDeleteApp}
                 onCopyCodeBlock={handleCopyCodeBlock}
                 onOpenExportImage={() => setExportImageOpen(true)}
-                onOpenGlobalSearch={openGlobalSearch}
+                onQuickCopyImage={() =>
+                  handleCopyPng({
+                    scale: deviceSettings.exportScale,
+                    theme: deviceSettings.exportTheme,
+                    scope: "all-bound",
+                    includeList: true,
+                    compactMode: deviceSettings.compactMode,
+                  })
+                }
+                inspectorOpen={inspectorOpen}
+                onToggleInspector={handleToggleInspector}
                 onSearchQueryChange={setSearchQuery}
                 onSelectSearchMatch={handleSelectSearchMatch}
               />
@@ -2095,21 +2154,25 @@ export function AppShell({
               )}
             </main>
 
-            {/* Fixed Right Binding Inspector Rail (300px, 256px on narrow windows) */}
-            <BindingSidebar
-              selectedKey={selectedKey}
-              activeMods={activeMods}
-              binding={selectedBinding}
-              defaultLocale={keymap?.defaultLocale}
-              categoryLabels={keymap?.categoryLabels}
-              saveStatus={saveStatus}
-              disabled={isInteractionDisabled || Boolean(pendingLegacyLocaleEdit)}
-              categoryColors={keymap?.categoryColors}
-              themeVariant={resolvedThemeVariant}
-              onChangeCategoryColor={handleChangeCategoryColor}
-              onChangeBinding={handleChangeBinding}
-              onDeleteBinding={handleDeleteBinding}
-            />
+            {/* Collapsible Right Binding Inspector Rail (300px, 256px on narrow windows) */}
+            {inspectorOpen ? (
+              <BindingSidebar
+                selectedKey={selectedKey}
+                activeMods={activeMods}
+                binding={selectedBinding}
+                defaultLocale={keymap?.defaultLocale}
+                categoryLabels={keymap?.categoryLabels}
+                saveStatus={saveStatus}
+                disabled={
+                  isInteractionDisabled || Boolean(pendingLegacyLocaleEdit)
+                }
+                categoryColors={keymap?.categoryColors}
+                themeVariant={resolvedThemeVariant}
+                onChangeCategoryColor={handleChangeCategoryColor}
+                onChangeBinding={handleChangeBinding}
+                onDeleteBinding={handleDeleteBinding}
+              />
+            ) : null}
           </>
         ) : activeTab === "store" ? (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-5">

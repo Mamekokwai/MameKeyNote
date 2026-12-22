@@ -4,6 +4,7 @@ import {
   Copy,
   CopyPlus,
   Image as ImageIcon,
+  PanelRight,
   Pencil,
   Plus,
   Redo2,
@@ -61,6 +62,9 @@ export interface TopBarProps {
     currentLayerOnly: boolean,
   ) => Promise<void>;
   onOpenExportImage?: () => void;
+  onQuickCopyImage?: () => void;
+  inspectorOpen?: boolean;
+  onToggleInspector?: () => void;
   onOpenGlobalSearch?: () => void;
   onSearchQueryChange: (nextQuery: string) => void;
   onSelectSearchMatch: (match: SearchMatch) => void;
@@ -90,7 +94,9 @@ export function TopBar({
   onDeleteApp,
   onCopyCodeBlock,
   onOpenExportImage,
-  onOpenGlobalSearch,
+  onQuickCopyImage,
+  inspectorOpen = true,
+  onToggleInspector,
   onSearchQueryChange,
   onSelectSearchMatch,
 }: TopBarProps) {
@@ -323,18 +329,23 @@ export function TopBar({
           </div>
         ) : null}
 
-        {onOpenGlobalSearch ? (
+        {canCopyCodeBlock && onQuickCopyImage ? (
           <QuietTooltip
-            label={t("打开全局搜索", "Open global search")}
-            actionId="app.globalSearch"
+            label={t(
+              "直接按默认参数复制到剪切板",
+              "Copy image to clipboard with default settings",
+            )}
           >
             <QuietButton
               variant="secondary"
               size="md"
-              icon={<Search size={14} />}
-              aria-label={t("打开全局搜索", "Open global search")}
+              icon={<Copy size={14} />}
+              aria-label={t(
+                "直接按默认参数复制到剪切板",
+                "Copy image to clipboard with default settings",
+              )}
               disabled={searchDisabled}
-              onClick={onOpenGlobalSearch}
+              onClick={onQuickCopyImage}
               className="shrink-0 px-2.5"
             />
           </QuietTooltip>
@@ -412,6 +423,31 @@ export function TopBar({
             {isCreating ? t("取消", "Cancel") : t("新建软件", "New App")}
           </QuietButton>
         </QuietTooltip>
+
+        {onToggleInspector ? (
+          <QuietTooltip
+            label={
+              inspectorOpen
+                ? t("隐藏右侧编辑栏", "Hide inspector sidebar")
+                : t("展开右侧编辑栏", "Show inspector sidebar")
+            }
+          >
+            <QuietButton
+              variant={inspectorOpen ? "secondary" : "ghost"}
+              size="md"
+              icon={<PanelRight size={15} />}
+              aria-label={
+                inspectorOpen
+                  ? t("隐藏右侧编辑栏", "Hide inspector sidebar")
+                  : t("展开右侧编辑栏", "Show inspector sidebar")
+              }
+              aria-pressed={inspectorOpen}
+              onClick={onToggleInspector}
+              data-testid="toggle-inspector-btn"
+              className="shrink-0 px-2.5"
+            />
+          </QuietTooltip>
+        ) : null}
       </div>
 
       {/* Inline New App Creation Form */}

@@ -212,6 +212,8 @@ export function SettingsView({
   const highlightTarget = highlightedSettingId ?? localHighlight;
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [compactPreviewOpen, setCompactPreviewOpen] = useState(true);
+  const [boxInspectorHost, setBoxInspectorHost] =
+    useState<HTMLDivElement | null>(null);
 
   const [pendingResetScope, setPendingResetScope] = useState<ResetScope | null>(
     null,
@@ -1121,6 +1123,10 @@ export function SettingsView({
                           <KeycapStylePreview deviceSettings={deviceSettings} />
                         ) : null}
                       </div>
+                      <div
+                        ref={setBoxInspectorHost}
+                        className="qp-box-inspector-slot mt-3 empty:hidden"
+                      />
                     </aside>
 
                     {/* 主设置列 */}
@@ -1330,6 +1336,7 @@ export function SettingsView({
                             onChangeKeyboardScale={(keyboardScale) =>
                               onChangeDeviceSettings({ keyboardScale })
                             }
+                            boxInspectorHost={boxInspectorHost}
                           />
                         </QuietSection>
                       </div>
