@@ -265,6 +265,13 @@ export function AppShell({
 
   const [copyNotice, setCopyNotice] = useState<AppNotice | null>(null);
   const [exportImageOpen, setExportImageOpen] = useState(false);
+  useEffect(() => {
+    if (!copyNotice || copyNotice.tone === "danger") return;
+    const timer = window.setTimeout(() => {
+      setCopyNotice((prev) => (prev === copyNotice ? null : prev));
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [copyNotice]);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem("mamekeynote.inspector-open.v1");
@@ -294,12 +301,28 @@ export function AppShell({
   const [manualNavOverride, setManualNavOverride] = useState<boolean | null>(
     null,
   );
+  const pendingNavExpandRef = useRef(false);
   useEffect(() => {
     const onResize = () => {
       const isNarrow = window.innerWidth < 1180;
       const isLocked = window.innerWidth <= 1080;
       setNarrowAutoCollapsed(isNarrow);
       setRailLockedCompact(isLocked);
+      if (!isLocked && pendingNavExpandRef.current) {
+        pendingNavExpandRef.current = false;
+        setCopyNotice(null);
+        if (isNarrow) {
+          setManualNavOverride(true);
+        } else {
+          setManualNavOverride(null);
+          setDeviceSettings((prev) => {
+            const next = { ...prev, navExpanded: true };
+            saveDeviceSettings(next, "desktop");
+            return next;
+          });
+        }
+        return;
+      }
       if (!isNarrow) {
         setManualNavOverride(null);
       }
@@ -1724,6 +1747,7 @@ export function AppShell({
                   aria-expanded={effectiveNavExpanded}
                   onClick={() => {
                     if (railLockedCompact) {
+                      pendingNavExpandRef.current = true;
                       setCopyNotice({
                         tone: "warning",
                         message: t(
@@ -1733,6 +1757,7 @@ export function AppShell({
                       });
                       return;
                     }
+                    pendingNavExpandRef.current = false;
                     const next = !effectiveNavExpanded;
                     if (narrowAutoCollapsed) {
                       setManualNavOverride(next);
