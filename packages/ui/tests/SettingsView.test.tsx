@@ -3,7 +3,11 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingsView } from "../src/index.js";
+import {
+  KEYCAPS_WIDE_MIN_WIDTH_PX,
+  resolveKeycapsStickyLayout,
+  SettingsView,
+} from "../src/index.js";
 import {
   DEFAULT_DEVICE_SETTINGS,
   type DeviceSettings,
@@ -208,5 +212,48 @@ describe("SettingsView redesign", () => {
     expect(onChangeDeviceSettings).toHaveBeenCalledWith({ navPosition: "top" });
     expect(screen.getByLabelText("界面缩放")).toBeInTheDocument();
     expect(screen.getByLabelText("全局基础字号")).toBeInTheDocument();
+  });
+
+  it("switches wide/narrow layout strictly by content container width and degrades sticky when height exceeds 30%", () => {
+    // 低于 900px 阈值走窄布局：一行摘要吸顶，属性面板随正文滚动（绝不吸顶）
+    const narrow = resolveKeycapsStickyLayout({
+      contentWidth: KEYCAPS_WIDE_MIN_WIDTH_PX - 1,
+      viewportHeight: 600,
+      narrowPreviewExpanded: false,
+      measuredStickyHeightPx: 44,
+    });
+    expect(narrow.mode).toBe("narrow");
+    expect(narrow.narrowStickyEnabled).toBe(true);
+    expect(narrow.boxInspectorPlacement).toBe("inline-below-grid");
+    expect(narrow.maxStickyHeightPx).toBe(180);
+
+    // 高度极矮导致连 48px 摘要条都超过可视高度 30% 时，自动降级取消吸顶
+    const degraded = resolveKeycapsStickyLayout({
+      contentWidth: 820,
+      viewportHeight: 140,
+      narrowPreviewExpanded: false,
+      measuredStickyHeightPx: 48,
+    });
+    expect(degraded.mode).toBe("narrow");
+    expect(degraded.narrowStickyEnabled).toBe(false);
+
+    // 实测吸顶条异常超过 30% 时同样降级取消吸顶
+    const overBudget = resolveKeycapsStickyLayout({
+      contentWidth: 820,
+      viewportHeight: 500,
+      narrowPreviewExpanded: false,
+      measuredStickyHeightPx: 200,
+    });
+    expect(overBudget.narrowStickyEnabled).toBe(false);
+
+    // 达到 900px 容器宽度阈值切换宽布局：右栏吸顶，属性面板位于右栏预览下方
+    const wide = resolveKeycapsStickyLayout({
+      contentWidth: KEYCAPS_WIDE_MIN_WIDTH_PX,
+      viewportHeight: 700,
+      narrowPreviewExpanded: true,
+    });
+    expect(wide.mode).toBe("wide");
+    expect(wide.boxInspectorPlacement).toBe("wide-aside");
+    expect(wide.showNarrowExpandedPopover).toBe(false);
   });
 });

@@ -92,6 +92,8 @@ import { pickText, useLocale } from "../i18n/index.js";
 import { FontPickerInput } from "./FontPickerInput.js";
 import { KeycapGridDesigner } from "./KeycapGridDesigner.js";
 import { KeycapStylePreview } from "./KeycapStylePreview.js";
+import { resolveKeycapsStickyLayout } from "../utils/settingsStickyLayout.js";
+import { resolveKeyboardUnitPx } from "@mamekeynote/core";
 import { queryBrowserSystemFonts } from "../utils/systemFonts.js";
 import {
   APP_SHORTCUT_ACTIONS,
@@ -211,9 +213,99 @@ export function SettingsView({
   const [localHighlight, setLocalHighlight] = useState<string | null>(null);
   const highlightTarget = highlightedSettingId ?? localHighlight;
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const [compactPreviewOpen, setCompactPreviewOpen] = useState(true);
+  const narrowPreviewRef = useRef<HTMLDivElement | null>(null);
+  const narrowSummaryBarRef = useRef<HTMLDivElement | null>(null);
+  const [narrowPreviewExpanded, setNarrowPreviewExpanded] = useState(false);
   const [boxInspectorHost, setBoxInspectorHost] =
     useState<HTMLDivElement | null>(null);
+  const [contentSize, setContentSize] = useState<{
+    readonly width: number;
+    readonly height: number;
+  }>({ width: 1000, height: 700 });
+  const [measuredSummaryHeight, setMeasuredSummaryHeight] = useState<
+    number | undefined
+  >(undefined);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const sync = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.round(rect.width || el.clientWidth);
+      const h = Math.round(rect.height || el.clientHeight);
+      if (w > 0 || h > 0) {
+        setContentSize((prev) =>
+          prev.width === w && prev.height === h ? prev : { width: w, height: h },
+        );
+      }
+    };
+    sync();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(sync);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, [section]);
+
+  const stickyPlan = useMemo(
+    () =>
+      resolveKeycapsStickyLayout({
+        contentWidth: contentSize.width,
+        viewportHeight: contentSize.height,
+        narrowPreviewExpanded,
+        measuredStickyHeightPx: measuredSummaryHeight,
+      }),
+    [
+      contentSize.height,
+      contentSize.width,
+      measuredSummaryHeight,
+      narrowPreviewExpanded,
+    ],
+  );
+
+  // 窄布局下测量吸顶一行摘要条的实际高度，超 30% 时自动降级取消吸顶
+  useEffect(() => {
+    if (stickyPlan.mode !== "narrow") return;
+    const bar = narrowSummaryBarRef.current;
+    if (!bar) return;
+    const h = Math.round(bar.getBoundingClientRect().height);
+    if (h > 0 && h !== measuredSummaryHeight) {
+      setMeasuredSummaryHeight(h);
+    }
+  }, [measuredSummaryHeight, stickyPlan.mode, section]);
+
+  // 窄布局临时展开的预览：点击外部或按 Esc 自动收起；切到宽布局时重置
+  useEffect(() => {
+    if (stickyPlan.mode === "wide" && narrowPreviewExpanded) {
+      setNarrowPreviewExpanded(false);
+    }
+  }, [narrowPreviewExpanded, stickyPlan.mode]);
+
+  useEffect(() => {
+    if (!narrowPreviewExpanded) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        narrowPreviewRef.current &&
+        e.target instanceof Node &&
+        !narrowPreviewRef.current.contains(e.target)
+      ) {
+        setNarrowPreviewExpanded(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setNarrowPreviewExpanded(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [narrowPreviewExpanded]);
 
   const [pendingResetScope, setPendingResetScope] = useState<ResetScope | null>(
     null,
@@ -1080,18 +1172,23 @@ export function SettingsView({
                 };
 
                 return (
-                  <div className="qp-keycaps-split">
-                    {/* 窄屏顶部紧凑吸顶预览；宽屏（>=1180px）自动放到右侧 sticky 栏 */}
-                    <aside
-                      className="qp-keycaps-preview-aside"
-                      aria-label={t("实时预览", "Live Preview")}
-                    >
-                      <div className="qp-preview-sticky-panel">
-                        <div className="flex items-center justify-between gap-2 pb-2">
-                          <span className="qp-section-title">
-                            {t("实时预览", "Live Preview")}
-                          </span>
-                          <div className="flex items-center gap-1.5">
+                  <div
+                    className="qp-keycaps-split"
+                    data-layout-mode={stickyPlan.mode}
+                  >
+                    {/* 宽布局（内容区 >=900px）：右栏整体吸顶且不超可视高度（内部可滚动）；
+                        窄布局（内容区 <900px）：默认一行摘要条吸顶（<=30%可视高度），点击临时展开浮层 */}
+                    {stickyPlan.mode === "wide" ? (
+                      <aside
+                        className="qp-keycaps-preview-aside"
+                        data-layout-mode="wide"
+                        aria-label={t("实时预览", "Live Preview")}
+                      >
+                        <div className="qp-preview-sticky-panel">
+                          <div className="flex items-center justify-between gap-2 pb-2">
+                            <span className="qp-section-title">
+                              {t("实时预览", "Live Preview")}
+                            </span>
                             <QuietButton
                               size="sm"
                               variant="ghost"
@@ -1105,29 +1202,109 @@ export function SettingsView({
                             >
                               {t("恢复键帽默认", "Reset keycaps")}
                             </QuietButton>
-                            <button
-                              type="button"
-                              aria-expanded={compactPreviewOpen}
-                              onClick={() => setCompactPreviewOpen((v) => !v)}
-                              className="qp-preview-collapse-btn qp-btn qp-btn-ghost qp-btn-sm"
+                          </div>
+                          <KeycapStylePreview deviceSettings={deviceSettings} />
+                        </div>
+                        <div
+                          ref={setBoxInspectorHost}
+                          className="qp-box-inspector-slot mt-3 empty:hidden"
+                        />
+                      </aside>
+                    ) : (
+                      <div
+                        ref={narrowPreviewRef}
+                        className={`qp-keycaps-preview-aside ${
+                          stickyPlan.narrowStickyEnabled
+                            ? "qp-keycaps-preview-aside-sticky"
+                            : ""
+                        }`}
+                        data-layout-mode="narrow"
+                        data-sticky-enabled={
+                          stickyPlan.narrowStickyEnabled ? "true" : "false"
+                        }
+                        onBlur={(e) => {
+                          if (
+                            narrowPreviewExpanded &&
+                            narrowPreviewRef.current &&
+                            e.relatedTarget instanceof Node &&
+                            !narrowPreviewRef.current.contains(e.relatedTarget)
+                          ) {
+                            setNarrowPreviewExpanded(false);
+                          }
+                        }}
+                      >
+                        <div
+                          ref={narrowSummaryBarRef}
+                          className="qp-preview-summary-bar"
+                          data-testid="keycaps-narrow-summary"
+                          data-keycap-style={deviceSettings.keycapStyle}
+                          data-bound-style={deviceSettings.boundKeyStyle}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className="qp-preview-mini-swatch qp-keycap qp-keycap-bound"
+                              style={{
+                                borderRadius: `${clampKeycapRadius(deviceSettings.keycapRadius)}px`,
+                              }}
+                              aria-hidden="true"
                             >
-                              {compactPreviewOpen ? (
-                                <ChevronDown size={14} />
-                              ) : (
-                                <ChevronRight size={14} />
-                              )}
-                            </button>
+                              Q
+                            </span>
+                            <span className="truncate text-xs font-medium">
+                              {t("实时预览", "Preview")}
+                            </span>
+                            <span className="qp-caption qp-mono truncate">
+                              {resolveKeyboardUnitPx(deviceSettings.keyboardScale)}px ·{" "}
+                              {clampKeycapRadius(deviceSettings.keycapRadius)}px ·{" "}
+                              {t("间距", "Gap")} {clampKeyGap(deviceSettings.keyGap)}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <QuietButton
+                              size="sm"
+                              variant="secondary"
+                              onClick={() =>
+                                setNarrowPreviewExpanded((v) => !v)
+                              }
+                              aria-expanded={narrowPreviewExpanded}
+                              data-testid="toggle-narrow-preview-btn"
+                            >
+                              {narrowPreviewExpanded
+                                ? t("收起预览", "Hide")
+                                : t("展开预览", "Preview")}
+                            </QuietButton>
+                            <QuietButton
+                              size="sm"
+                              variant="ghost"
+                              icon={<RotateCcw size={13} />}
+                              onClick={() =>
+                                setPendingResetScope((prev) =>
+                                  prev === "keycaps" ? null : "keycaps",
+                                )
+                              }
+                              data-testid="reset-section-keycaps"
+                            >
+                              {t("恢复键帽默认", "Reset keycaps")}
+                            </QuietButton>
                           </div>
                         </div>
-                        {compactPreviewOpen ? (
-                          <KeycapStylePreview deviceSettings={deviceSettings} />
+
+                        {stickyPlan.showNarrowExpandedPopover ? (
+                          <div
+                            className="qp-preview-expanded-popover"
+                            data-testid="keycaps-narrow-expanded-popover"
+                            style={{
+                              maxHeight: `${stickyPlan.maxExpandedPopoverHeightPx}px`,
+                            }}
+                          >
+                            <KeycapStylePreview
+                              deviceSettings={deviceSettings}
+                              compact
+                            />
+                          </div>
                         ) : null}
                       </div>
-                      <div
-                        ref={setBoxInspectorHost}
-                        className="qp-box-inspector-slot mt-3 empty:hidden"
-                      />
-                    </aside>
+                    )}
 
                     {/* 主设置列 */}
                     <div className="qp-keycaps-main flex min-w-0 flex-1 flex-col gap-3">
@@ -1336,7 +1513,11 @@ export function SettingsView({
                             onChangeKeyboardScale={(keyboardScale) =>
                               onChangeDeviceSettings({ keyboardScale })
                             }
-                            boxInspectorHost={boxInspectorHost}
+                            boxInspectorHost={
+                              stickyPlan.boxInspectorPlacement === "wide-aside"
+                                ? boxInspectorHost
+                                : null
+                            }
                           />
                         </QuietSection>
                       </div>

@@ -1,10 +1,12 @@
 import {
+  useEffect,
   useRef,
   useState,
   type ChangeEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 import {
   boxesOverlap,
   canDeleteKeycapGridBox,
@@ -246,6 +248,21 @@ export function KeycapGridDesigner({
     pointerId: number;
   } | null>(null);
   const boxIdSeqRef = useRef<number>(0);
+  const boxInspectorRef = useRef<HTMLDivElement | null>(null);
+
+  // 选中方框后，若属性面板不在可视范围内则自动滚动到它
+  useEffect(() => {
+    if (!selectedBoxId) return;
+    const node = boxInspectorRef.current;
+    if (!node || typeof node.scrollIntoView !== "function") return;
+    const rect = node.getBoundingClientRect();
+    const outOfView =
+      rect.bottom <= 0 ||
+      rect.top >= (typeof window !== "undefined" ? window.innerHeight : 800);
+    if (outOfView) {
+      node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [selectedBoxId, boxInspectorHost]);
 
   const activeRule = resolveActiveRule(value, activeWidthKey);
   const overrideKeys = Object.keys(value.overrides);
@@ -1095,30 +1112,44 @@ export function KeycapGridDesigner({
           ? (() => {
               const panel = (
                 <div
+                  ref={boxInspectorRef}
                   data-testid="selected-box-inspector"
                   className={
                     boxInspectorHost
-                      ? "qp-preview-sticky-panel space-y-3"
-                      : "qp-subpanel-inset space-y-3"
+                      ? "qp-preview-sticky-panel qp-box-inspector-compact"
+                      : "qp-subpanel-inset qp-box-inspector-compact"
                   }
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="qp-section-title">
-                      {t("当前方框属性", "Selected box properties")}
+                    <span className="text-xs font-semibold">
+                      {t("当前方框属性", "Selected box")}
                     </span>
-                    <button
-                      type="button"
-                      aria-label={t("收起方框属性", "Close box properties")}
-                      onClick={() => setSelectedBoxId(null)}
-                      className="qp-btn qp-btn-ghost qp-btn-sm px-2 text-xs"
-                    >
-                      {t("关闭", "Close")}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <QuietTooltip label={deleteTooltipLabel} placement="top">
+                        <QuietButton
+                          variant="danger"
+                          size="sm"
+                          data-testid="delete-selected-grid-box"
+                          disabled={!canDelete.allowed}
+                          onClick={handleDeleteBox}
+                        >
+                          {t("删除方框", "Delete")}
+                        </QuietButton>
+                      </QuietTooltip>
+                      <button
+                        type="button"
+                        aria-label={t("收起方框属性", "Close box properties")}
+                        onClick={() => setSelectedBoxId(null)}
+                        className="qp-icon-hit-btn"
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 gap-3">
-                    <div className="flex flex-col gap-1">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex min-w-0 flex-col gap-1">
                       <label className="qp-field-label">
-                        {t("水平对齐", "Horizontal align")}
+                        {t("水平对齐", "H-align")}
                       </label>
                       <QuietSegmented
                         value={selectedBox.hAlign}
@@ -1129,9 +1160,9 @@ export function KeycapGridDesigner({
                         ariaLabel={t("水平对齐", "Horizontal align")}
                       />
                     </div>
-                    <div className="flex flex-col gap-1">
+                    <div className="flex min-w-0 flex-col gap-1">
                       <label className="qp-field-label">
-                        {t("垂直对齐", "Vertical align")}
+                        {t("垂直对齐", "V-align")}
                       </label>
                       <QuietSegmented
                         value={selectedBox.vAlign}
@@ -1143,7 +1174,7 @@ export function KeycapGridDesigner({
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                     <QuietInput
                       type="number"
                       label={t("列", "Col")}
@@ -1217,17 +1248,6 @@ export function KeycapGridDesigner({
                       }
                     />
                   </div>
-                  <QuietTooltip label={deleteTooltipLabel} placement="top">
-                    <QuietButton
-                      variant="danger"
-                      size="sm"
-                      data-testid="delete-selected-grid-box"
-                      disabled={!canDelete.allowed}
-                      onClick={handleDeleteBox}
-                    >
-                      {t("删除方框", "Delete box")}
-                    </QuietButton>
-                  </QuietTooltip>
                 </div>
               );
               return boxInspectorHost

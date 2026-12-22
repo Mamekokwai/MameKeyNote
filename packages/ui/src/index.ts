@@ -73,6 +73,7 @@ export * from "./theme/themeController.js";
 export * from "./utils/categoryColor.js";
 export * from "./utils/deviceSettings.js";
 export * from "./utils/settingsCatalog.js";
+export * from "./utils/settingsStickyLayout.js";
 export * from "./utils/imageExport.js";
 export * from "./utils/systemFonts.js";
 export * from "./i18n/index.js";
