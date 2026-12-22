@@ -1,6 +1,7 @@
 import {
   resolveBindingDisplayAction,
   resolveBindingNote,
+  resolveKeycapActionLines,
 } from "./bindingText.js";
 import type { ResolvedLocale } from "./i18n.js";
 import { getBindingsForLayer } from "./keymap.js";
@@ -111,6 +112,8 @@ export interface ExportSvgOptions {
   readonly showNotes?: boolean;
   /** 四字描述模式：键帽仅展示前 4 字（4字上2下2，3字上2下1，1-2字底部对齐）；关闭则单行省略 */
   readonly fourCharMode?: boolean;
+  /** 是否显示键帽副符号（默认 false，隐藏时允许同行键值自动横向延展） */
+  readonly showSubLabels?: boolean;
   /** 导出文案语言（zh / en） */
   readonly locale?: ResolvedLocale;
   /** 背景与配色主题 */
@@ -421,6 +424,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     listColumns = DEFAULT_LIST_COLUMNS,
     showNotes = true,
     fourCharMode = false,
+    showSubLabels = false,
     locale = "zh",
     theme = "light",
     fonts,
@@ -564,7 +568,11 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           locale,
           fourCharMode,
         );
-        const actionLayout = formatKeycapActionLines(displayAction, fourCharMode);
+        const hasExplicitShort = Boolean(binding.i18n?.[locale]?.short?.trim());
+        const actionLayout =
+          fourCharMode && hasExplicitShort
+            ? resolveKeycapActionLines(binding, locale)
+            : formatKeycapActionLines(displayAction, fourCharMode);
         const longestLine =
           actionLayout.lines.reduce(
             (max, line) => Math.max(max, calcW(line, sparseActionSize, keyActionFamily)),
@@ -837,7 +845,9 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         const widthRule = resolveWidthRuleForKey(grid, key.w);
         const effectiveBoxes = resolveEffectiveGridBoxes(widthRule, {
           hasSymbol:
-            typeof key.subLabel === "string" && key.subLabel.trim().length > 0,
+            Boolean(showSubLabels) &&
+            typeof key.subLabel === "string" &&
+            key.subLabel.trim().length > 0,
           hasAction: true,
         });
         const displayAction = resolveBindingDisplayAction(
@@ -845,7 +855,11 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           locale,
           fourCharMode,
         );
-        const actionLayout = formatKeycapActionLines(displayAction, fourCharMode);
+        const hasExplicitShort = Boolean(binding.i18n?.[locale]?.short?.trim());
+        const actionLayout =
+          fourCharMode && hasExplicitShort
+            ? resolveKeycapActionLines(binding, locale)
+            : formatKeycapActionLines(displayAction, fourCharMode);
         const actionTexts =
           actionLayout.twoLine && actionLayout.lines.length >= 2
             ? [actionLayout.lines[0]!, actionLayout.lines[1]!]

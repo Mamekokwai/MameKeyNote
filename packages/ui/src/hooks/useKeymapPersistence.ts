@@ -42,6 +42,7 @@ export function useKeymapPersistence({
   const [apps, setApps] = useState<string[]>([]);
   const [currentAppFile, setCurrentAppFile] = useState<string | null>(null);
   const [keymap, setKeymap] = useState<Keymap | null>(null);
+  const [isLoadingFile, setIsLoadingFile] = useState(false);
   const [dataDir, setDataDir] = useState<string | null>(null);
 
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
@@ -166,6 +167,7 @@ export function useKeymapPersistence({
       clearDebounceTimer();
       pendingSaveRef.current = null;
       const seq = ++loadSeqRef.current;
+      setIsLoadingFile(true);
       setCurrentAppFile(fileName);
       onResetSelection();
       setLoadError(null);
@@ -181,6 +183,7 @@ export function useKeymapPersistence({
           return;
         }
         setKeymap(loaded);
+        setIsLoadingFile(false);
         setSaveStatus("idle");
       } catch (error) {
         if (seq !== loadSeqRef.current) {
@@ -190,6 +193,7 @@ export function useKeymapPersistence({
         isCorruptedRef.current = true;
         globalSearchIndexRef.current?.markCorrupted(fileName);
         setKeymap(null);
+        setIsLoadingFile(false);
         setLoadError(
           t(
             `读取「${fileName}.json」失败，已进入只读保护模式且不会自动覆盖原文件：${detail}`,
@@ -316,6 +320,7 @@ export function useKeymapPersistence({
     setCurrentAppFile,
     keymap,
     setKeymap,
+    isLoadingFile,
     dataDir,
     setDataDir,
     saveStatus,

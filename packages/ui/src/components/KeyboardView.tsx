@@ -187,7 +187,10 @@ export const KeyboardView = memo(function KeyboardView({
   const unitPx = resolveKeyboardUnitPx(keyboardScale);
 
   const effectiveGrid = useMemo<KeycapGridConfig>(() => {
-    const base = keycapGrid ?? DEFAULT_KEYCAP_GRID_CONFIG;
+    if (keycapGrid) {
+      return keycapGrid;
+    }
+    const base = DEFAULT_KEYCAP_GRID_CONFIG;
     const label = { ...base.elements.label };
     const action = { ...base.elements.action };
     if (keyLabelFont?.family) label.family = keyLabelFont.family;
@@ -660,14 +663,12 @@ export const KeyboardView = memo(function KeyboardView({
                             boxStyle.justifyContent = H_ALIGN[box.hAlign];
                             boxStyle.alignItems = V_ALIGN[box.vAlign];
                           }
-                          if (typo.family) {
-                            boxStyle.fontFamily = formatCssFontStack(
-                              typo.family,
-                              box.kind === "action"
-                                ? "var(--qp-font-sans)"
-                                : "var(--qp-font-mono)",
-                            );
-                          }
+                          boxStyle.fontFamily = formatCssFontStack(
+                            typo.family,
+                            box.kind === "action"
+                              ? "var(--qp-font-sans)"
+                              : "var(--qp-font-mono)",
+                          );
 
                           if (box.kind === "label") {
                             return (

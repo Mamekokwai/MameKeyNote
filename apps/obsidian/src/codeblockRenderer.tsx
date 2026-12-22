@@ -316,8 +316,7 @@ export function ReferenceBlockView({
 
       {addingCombo ? (
         <div
-          className="mkn-embed-root"
-          style={{ marginTop: 6 }}
+          className="mkn-embed-root mkn-embed-combo-wrap"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >

@@ -602,6 +602,17 @@ export function KeycapGridDesigner({
     tryCreateBoxAt(col, row, drag.kind);
   }
 
+  function cancelCardDrag(e: ReactPointerEvent<HTMLButtonElement>): void {
+    const drag = cardDragRef.current;
+    cardDragRef.current = null;
+    if (!drag) return;
+    try {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    } catch {
+      // ignore
+    }
+  }
+
   const canDelete: {
     allowed: boolean;
     reason?: "last-label" | "last-action" | "not-found";
@@ -963,6 +974,7 @@ export function KeycapGridDesigner({
                 data-testid={`element-card-${kind}`}
                 onPointerDown={(e) => startCardDrag(e, kind)}
                 onPointerUp={endCardDrag}
+                onPointerCancel={cancelCardDrag}
                 aria-pressed={isFocused}
                 className={`qp-btn qp-btn-sm ${isFocused ? "qp-btn-primary" : "qp-btn-secondary"}`}
                 style={{

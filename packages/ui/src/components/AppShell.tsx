@@ -303,6 +303,7 @@ export function AppShell({
     setCurrentAppFile,
     keymap,
     setKeymap,
+    isLoadingFile,
     dataDir,
     setDataDir,
     saveStatus,
@@ -350,47 +351,126 @@ export function AppShell({
     setDeviceSettings(next);
   }, []);
 
-  // Argus 撤销/重做栈（50 步）：present 与 keymap 保持一致，切换软件或重新载入时重置。
-  const [historyState, setHistoryState] = useState<KeymapHistoryState>(() =>
-    createKeymapHistory(createEmptyKeymap("")),
-  );
-  const lastMutationKeymapRef = useRef<Keymap | null>(null);
+  // Argus 撤销/重做栈（50 步）：绑定当前软件文件名并在异步切换窗口期冻结，杜绝跨软件串档。
+  const [historySlot, setHistorySlot] = useState<{
+    readonly fileName: string | null;
+    readonly state: KeymapHistoryState;
+  }>(() => ({
+    fileName: null,
+    state: createKeymapHistory(createEmptyKeymap("")),
+  }));
+  const lastMutationRef = useRef<{
+    readonly fileName: string | null;
+    readonly keymap: Keymap | null;
+  }>({ fileName: null, keymap: null });
 
   useEffect(() => {
-    if (!keymap || keymap === lastMutationKeymapRef.current) return;
-    if (historyState.present === keymap) return;
-    setHistoryState(createKeymapHistory(keymap));
-  }, [keymap, historyState.present]);
+    if (isLoadingFile || !keymap || !currentAppFile) return;
+    if (
+      lastMutationRef.current.fileName === currentAppFile &&
+      lastMutationRef.current.keymap === keymap &&
+      historySlot.fileName === currentAppFile
+    ) {
+      return;
+    }
+    if (
+      historySlot.fileName === currentAppFile &&
+      historySlot.state.present === keymap
+    ) {
+      return;
+    }
+    setHistorySlot({
+      fileName: currentAppFile,
+      state: createKeymapHistory(keymap),
+    });
+  }, [
+    currentAppFile,
+    historySlot.fileName,
+    historySlot.state.present,
+    isLoadingFile,
+    keymap,
+  ]);
+
+  const isHistoryBound = Boolean(
+    !isLoadingFile &&
+      keymap &&
+      currentAppFile &&
+      historySlot.fileName === currentAppFile,
+  );
 
   const commitKeymapMutation = useCallback(
     (nextKeymap: Keymap, coalesceKey?: string) => {
-      lastMutationKeymapRef.current = nextKeymap;
-      setHistoryState((prev) =>
-        pushKeymapHistory(prev, nextKeymap, { coalesceKey }),
-      );
+      if (isLoadingFile) return;
+      lastMutationRef.current = {
+        fileName: currentAppFile,
+        keymap: nextKeymap,
+      };
+      setHistorySlot((prev) => ({
+        fileName: currentAppFile,
+        state:
+          prev.fileName === currentAppFile
+            ? pushKeymapHistory(prev.state, nextKeymap, { coalesceKey })
+            : pushKeymapHistory(
+                createKeymapHistory(keymap ?? nextKeymap),
+                nextKeymap,
+                { coalesceKey },
+              ),
+      }));
       setKeymap(nextKeymap);
       if (currentAppFile) {
         scheduleAutoSave(currentAppFile, nextKeymap);
       }
     },
-    [currentAppFile, scheduleAutoSave],
+    [currentAppFile, isLoadingFile, keymap, scheduleAutoSave, setKeymap],
   );
 
   const handleUndo = useCallback(() => {
-    if (!keymap || !currentAppFile || !canUndoKeymap(historyState)) return;
-    const nextState = undoKeymapHistory(historyState);
-    setHistoryState(nextState);
+    if (
+      !isHistoryBound ||
+      !currentAppFile ||
+      !canUndoKeymap(historySlot.state)
+    ) {
+      return;
+    }
+    const nextState = undoKeymapHistory(historySlot.state);
+    lastMutationRef.current = {
+      fileName: currentAppFile,
+      keymap: nextState.present,
+    };
+    setHistorySlot({ fileName: currentAppFile, state: nextState });
     setKeymap(nextState.present);
     scheduleAutoSave(currentAppFile, nextState.present);
-  }, [currentAppFile, historyState, keymap, scheduleAutoSave]);
+  }, [
+    currentAppFile,
+    historySlot.state,
+    isHistoryBound,
+    scheduleAutoSave,
+    setKeymap,
+  ]);
 
   const handleRedo = useCallback(() => {
-    if (!keymap || !currentAppFile || !canRedoKeymap(historyState)) return;
-    const nextState = redoKeymapHistory(historyState);
-    setHistoryState(nextState);
+    if (
+      !isHistoryBound ||
+      !currentAppFile ||
+      !canRedoKeymap(historySlot.state)
+    ) {
+      return;
+    }
+    const nextState = redoKeymapHistory(historySlot.state);
+    lastMutationRef.current = {
+      fileName: currentAppFile,
+      keymap: nextState.present,
+    };
+    setHistorySlot({ fileName: currentAppFile, state: nextState });
     setKeymap(nextState.present);
     scheduleAutoSave(currentAppFile, nextState.present);
-  }, [currentAppFile, historyState, keymap, scheduleAutoSave]);
+  }, [
+    currentAppFile,
+    historySlot.state,
+    isHistoryBound,
+    scheduleAutoSave,
+    setKeymap,
+  ]);
 
   const [kleImportOpen, setKleImportOpen] = useState(false);
   const [kleImportBusy, setKleImportBusy] = useState(false);
@@ -949,12 +1029,18 @@ export function AppShell({
         },
       );
       const nextKeymap = upsertBinding(workingKeymap, nextBinding);
-      lastMutationKeymapRef.current = nextKeymap;
-      setHistoryState((prev) =>
-        pushKeymapHistory(prev, nextKeymap, {
-          coalesceKey: `edit:${getLayerKey(mods)}:${code}`,
-        }),
-      );
+      lastMutationRef.current = { fileName, keymap: nextKeymap };
+      setHistorySlot((prev) => ({
+        fileName,
+        state:
+          prev.fileName === fileName
+            ? pushKeymapHistory(prev.state, nextKeymap, {
+                coalesceKey: `edit:${getLayerKey(mods)}:${code}`,
+              })
+            : pushKeymapHistory(createKeymapHistory(workingKeymap), nextKeymap, {
+                coalesceKey: `edit:${getLayerKey(mods)}:${code}`,
+              }),
+      }));
       setKeymap(nextKeymap);
       scheduleAutoSave(fileName, nextKeymap);
     },
@@ -1737,8 +1823,8 @@ export function AppShell({
                 canDuplicateApp={true}
                 canDeleteApp={typeof storage.remove === "function"}
                 canCopyCodeBlock={Boolean(keymap)}
-                canUndo={Boolean(keymap) && canUndoKeymap(historyState)}
-                canRedo={Boolean(keymap) && canRedoKeymap(historyState)}
+                canUndo={isHistoryBound && canUndoKeymap(historySlot.state)}
+                canRedo={isHistoryBound && canRedoKeymap(historySlot.state)}
                 onUndo={handleUndo}
                 onRedo={handleRedo}
                 onToggleCreating={setIsCreatingApp}

@@ -913,7 +913,7 @@
 }
 
 .qp-keycap-action {
-  font-family: var(--qp-font-key-action, inherit);
+  font-family: var(--qp-font-key-action, var(--qp-font-sans));
   line-height: 1.15;
   overflow: hidden;
   text-overflow: ellipsis;

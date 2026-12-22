@@ -328,7 +328,10 @@ export function StackedKeymapView({
   const unitPx = resolveKeyboardUnitPx(keyboardScale);
 
   const effectiveGrid = useMemo<KeycapGridConfig>(() => {
-    const base = keycapGrid ?? DEFAULT_KEYCAP_GRID_CONFIG;
+    if (keycapGrid) {
+      return keycapGrid;
+    }
+    const base = DEFAULT_KEYCAP_GRID_CONFIG;
     const label = { ...base.elements.label };
     const action = { ...base.elements.action };
     if (keyLabelFont?.family) label.family = keyLabelFont.family;
@@ -523,6 +526,7 @@ export function StackedKeymapView({
         listColumns: clampListColumns(listColumns),
         showNotes,
         fourCharMode,
+        showSubLabels,
         locale,
         theme: resolvedSvgTheme,
         omitModifierPrefix,
@@ -532,6 +536,8 @@ export function StackedKeymapView({
         keyGap,
         listItemStyle,
         showCategoryDot,
+        keyboardScale,
+        keycapGrid: effectiveGrid,
         fonts: {
           keyLabel: keyLabelFont,
           keyAction: keyActionFont,
@@ -1569,14 +1575,12 @@ export function StackedKeymapView({
                                       boxStyle.justifyContent = H_ALIGN[box.hAlign];
                                       boxStyle.alignItems = V_ALIGN[box.vAlign];
                                     }
-                                    if (typo.family) {
-                                      boxStyle.fontFamily = formatCssFontStack(
-                                        typo.family,
-                                        box.kind === "action"
-                                          ? "var(--font-interface, inherit)"
-                                          : "var(--font-monospace, Consolas, monospace)",
-                                      );
-                                    }
+                                    boxStyle.fontFamily = formatCssFontStack(
+                                      typo.family,
+                                      box.kind === "action"
+                                        ? "var(--font-interface, var(--qp-font-sans, sans-serif))"
+                                        : "var(--font-monospace, Consolas, monospace)",
+                                    );
 
                                     if (box.kind === "label") {
                                       return (

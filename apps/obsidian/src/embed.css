@@ -264,6 +264,10 @@
   gap: 14px;
 }
 
+.mkn-embed-combo-wrap {
+  margin-top: 6px;
+}
+
 .mkn-embed-layer-section {
   display: flex;
   flex-direction: column;

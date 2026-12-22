@@ -89,6 +89,7 @@ export function useImageExportActions({
         listColumns: deviceSettings.listColumns,
         showNotes: deviceSettings.showNotes,
         fourCharMode: deviceSettings.fourCharMode,
+        showSubLabels: deviceSettings.showSubLabels,
         locale: resolvedLocale,
         theme: resolveExportTheme(params.theme, resolvedThemeVariant),
         omitModifierPrefix: deviceSettings.omitModifierPrefix,
@@ -98,6 +99,8 @@ export function useImageExportActions({
         keyGap: deviceSettings.keyGap,
         listItemStyle: deviceSettings.listItemStyle,
         showCategoryDot: deviceSettings.showCategoryDot,
+        keyboardScale: deviceSettings.keyboardScale,
+        keycapGrid: deviceSettings.keycapGrid,
         fonts: {
           keyLabel: deviceSettings.keyLabelFont,
           keyAction: deviceSettings.keyActionFont,

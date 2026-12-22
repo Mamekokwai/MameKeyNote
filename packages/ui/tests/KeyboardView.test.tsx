@@ -2,11 +2,13 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  Binding,
-  KeyboardLayout,
-  KeyDef,
-  SearchMatch,
+import {
+  DEFAULT_KEYCAP_GRID_CONFIG,
+  type Binding,
+  type KeycapGridConfig,
+  type KeyboardLayout,
+  type KeyDef,
+  type SearchMatch,
 } from "@mamekeynote/core";
 import { KeyboardView } from "../src/index.js";
 
@@ -304,5 +306,40 @@ describe("KeyboardView", () => {
     const fullBtn = screen.getByRole("button", { name: "开启完整键盘" });
     fullBtn.click();
     expect(onEnableFull).toHaveBeenCalledTimes(1);
+  });
+
+  it("显式传入 keycapGrid 时优先采用网格字号/字重且描述不串染键帽字体", () => {
+    const customGrid: KeycapGridConfig = {
+      ...DEFAULT_KEYCAP_GRID_CONFIG,
+      elements: {
+        ...DEFAULT_KEYCAP_GRID_CONFIG.elements,
+        label: { family: "JetBrains Mono", weight: 700, sizePx: 15 },
+        action: { family: "", weight: 500, sizePx: 12 },
+      },
+    };
+    render(
+      <KeyboardView
+        layout={SMALL_KLE_LAYOUT}
+        activeMods={[]}
+        layerBindings={[binding("KeyA", "编辑")]}
+        selectedCode={null}
+        searchMatches={[]}
+        onSelectKey={vi.fn()}
+        keycapGrid={customGrid}
+        keyLabelFont={{ family: "LegacyFont", sizePx: 11 }}
+        keyActionFont={{ family: "LegacyAction", sizePx: 9 }}
+      />,
+    );
+
+    const keyBtn = document.querySelector(
+      'button[data-key-code="KeyA"]',
+    ) as HTMLElement;
+    const labelSpan = keyBtn.querySelector(".qp-keycap-label") as HTMLElement;
+    const actionSpan = keyBtn.querySelector(".qp-keycap-action") as HTMLElement;
+
+    expect(labelSpan.style.fontSize).toBe("15px");
+    expect(labelSpan.style.fontFamily).toContain("JetBrains Mono");
+    expect(actionSpan.style.fontSize).toBe("12px");
+    expect(actionSpan.style.fontFamily).toBe("var(--qp-font-sans)");
   });
 });
