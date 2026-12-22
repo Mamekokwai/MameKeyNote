@@ -17,6 +17,10 @@ import {
   type Modifier,
   type ResolvedLocale,
 } from "@mamekeynote/core";
+import {
+  CategoryFilterBar,
+  type CategoryFilterChip,
+} from "./CategoryFilterBar.js";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
 import {
   formatCssFontStack,
@@ -41,6 +45,7 @@ export interface LayerOverviewPanelProps {
   listFont?: FontSetting;
   categoryColors?: Readonly<Record<string, string>>;
   themeVariant?: "light" | "dark";
+  selectedCategories?: readonly string[];
   onSelectKey: (code: string) => void;
 }
 
@@ -61,11 +66,24 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   listFont,
   categoryColors,
   themeVariant = "light",
+  selectedCategories = [],
   onSelectKey,
 }: LayerOverviewPanelProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const layerLabel = formatLayerLabel(activeMods, locale);
+  const selectedCategorySet = new Set(selectedCategories);
+  const hasCategoryFilter = selectedCategorySet.size > 0;
+  const groupedBindings = (() => {
+    const groups = new Map<string, Binding[]>();
+    for (const binding of layerBindings) {
+      const key = binding.category.trim() || "__uncategorized__";
+      const list = groups.get(key) ?? [];
+      list.push(binding);
+      groups.set(key, list);
+    }
+    return Array.from(groups.entries());
+  })();
   const panelVars: CSSProperties & Record<string, string> = {};
   if (listFont?.family) {
     panelVars["--qp-font-list"] = formatCssFontStack(
@@ -107,127 +125,177 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
             )}
           </div>
         ) : (
-          <div
-            className={
-              compactList
-                ? "qp-overview-bubble-list"
-                : "grid gap-x-4 gap-y-1"
-            }
-            style={
-              compactList
-                ? undefined
-                : {
-                    gridTemplateColumns: `repeat(${clampListColumns(listColumns)}, minmax(0, 1fr))`,
-                  }
-            }
-          >
-            {layerBindings.map((binding) => {
-              const keyDef = findKeyDef(layout, binding.code);
-              const isOrphan = !keyDef;
-              const keyLabel = keyDef?.label ?? binding.code;
-              const fullShortcutText = formatShortcut(binding.mods, keyLabel, layout);
-              const badgeShortcutText = formatLayerShortcut(
-                binding.mods,
-                keyLabel,
-                omitModifierPrefix,
-                layout,
-              );
-              const catColors = getCategoryColorVars(
-                binding.category,
-                categoryColors,
-                themeVariant,
-              );
-              const isSelected = selectedCode === binding.code;
-              const actionText =
-                resolveBindingDisplayAction(binding, locale, fourCharMode) ||
-                t("（未命名操作）", "(Untitled)");
-              const fullAction =
-                resolveBindingFullAction(binding, locale) ||
-                t("（未命名操作）", "(Untitled)");
-              const fullCat = resolveCategoryLabel(
-                binding.category,
-                locale,
-                categoryLabels,
-              );
-              const fullNote = resolveBindingNote(binding, locale, {
-                defaultLocale,
-              }).trim();
-              const hoverTitle = `${fullAction} — ${fullShortcutText}${
-                isOrphan ? t(" [当前配列无此键]", " [Not in layout]") : ""
-              }${fullCat ? ` [${fullCat}]` : ""}${fullNote ? `\n${fullNote}` : ""}`;
-
-              return compactList ? (
-                <button
-                  key={binding.code}
-                  type="button"
-                  onClick={() => onSelectKey(binding.code)}
-                  title={hoverTitle}
-                  className={`qp-overview-bubble ${
-                    isSelected ? "qp-overview-bubble-selected" : ""
-                  }`}
+          <div className="flex flex-col gap-3">
+            {groupedBindings.map(([groupKey, groupBindings]) => {
+              const groupLabel =
+                groupKey === "__uncategorized__"
+                  ? t("未分类", "Uncategorized")
+                  : resolveCategoryLabel(groupKey, locale, categoryLabels);
+              const groupMatches =
+                !hasCategoryFilter || selectedCategorySet.has(groupKey);
+              const groupColors =
+                groupKey === "__uncategorized__"
+                  ? null
+                  : getCategoryColorVars(groupKey, categoryColors, themeVariant);
+              return (
+                <div
+                  key={groupKey}
+                  data-testid={`layer-category-group-${groupKey}`}
+                  className="flex flex-col gap-1.5"
+                  style={{ opacity: groupMatches ? 1 : 0.45 }}
                 >
-                  {showCategoryDot ? (
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: catColors.fgVar }}
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                  <span className="qp-overview-bubble-key">
-                    {badgeShortcutText}
-                  </span>
-                  <span className="qp-overview-bubble-action">
-                    {actionText}
-                  </span>
-                  {isOrphan ? (
-                    <span
-                      className="shrink-0 rounded px-1 py-0.5 text-[10px]"
-                      style={{
-                        backgroundColor: "var(--qp-status-warning-bg)",
-                        color: "var(--qp-status-warning-fg)",
-                      }}
-                    >
-                      {t("当前配列无此键", "Not in layout")}
-                    </span>
-                  ) : null}
-                </button>
-              ) : (
-                <button
-                  key={binding.code}
-                  type="button"
-                  onClick={() => onSelectKey(binding.code)}
-                  title={hoverTitle}
-                  className={`qp-overview-row min-w-0 ${
-                    isSelected ? "qp-overview-row-selected" : ""
-                  }`}
-                >
-                  <span className="flex min-w-0 flex-1 items-center gap-2">
-                    {showCategoryDot ? (
+                  <div className="flex items-center gap-1.5">
+                    {groupColors ? (
                       <span
                         className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: catColors.fgVar }}
+                        style={{ backgroundColor: groupColors.fgVar }}
                         aria-hidden="true"
                       />
                     ) : null}
-                    <span className="min-w-0 truncate text-xs font-medium">
-                      {actionText}
+                    <h3 className="qp-caption m-0 text-[11px] font-medium">
+                      {groupLabel}
+                    </h3>
+                    <span className="qp-caption qp-mono text-[11px]">
+                      {groupBindings.length}
                     </span>
-                    {isOrphan ? (
-                      <span
-                        className="shrink-0 rounded px-1 py-0.5 text-[10px]"
-                        style={{
-                          backgroundColor: "var(--qp-status-warning-bg)",
-                          color: "var(--qp-status-warning-fg)",
-                        }}
-                      >
-                        {t("当前配列无此键", "Not in layout")}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="qp-caption qp-mono shrink-0">
-                    {badgeShortcutText}
-                  </span>
-                </button>
+                  </div>
+                  <div
+                    className={
+                      compactList
+                        ? "qp-overview-bubble-list"
+                        : "grid gap-x-4 gap-y-1"
+                    }
+                    style={
+                      compactList
+                        ? undefined
+                        : {
+                            gridTemplateColumns: `repeat(${clampListColumns(listColumns)}, minmax(0, 1fr))`,
+                          }
+                    }
+                  >
+                    {groupBindings.map((binding) => {
+                      const keyDef = findKeyDef(layout, binding.code);
+                      const isOrphan = !keyDef;
+                      const keyLabel = keyDef?.label ?? binding.code;
+                      const fullShortcutText = formatShortcut(
+                        binding.mods,
+                        keyLabel,
+                        layout,
+                      );
+                      const badgeShortcutText = formatLayerShortcut(
+                        binding.mods,
+                        keyLabel,
+                        omitModifierPrefix,
+                        layout,
+                      );
+                      const catColors = getCategoryColorVars(
+                        binding.category,
+                        categoryColors,
+                        themeVariant,
+                      );
+                      const isSelected = selectedCode === binding.code;
+                      const isMatched =
+                        !hasCategoryFilter ||
+                        selectedCategorySet.has(binding.category.trim());
+                      const actionText =
+                        resolveBindingDisplayAction(
+                          binding,
+                          locale,
+                          fourCharMode,
+                        ) || t("（未命名操作）", "(Untitled)");
+                      const fullAction =
+                        resolveBindingFullAction(binding, locale) ||
+                        t("（未命名操作）", "(Untitled)");
+                      const fullCat = resolveCategoryLabel(
+                        binding.category,
+                        locale,
+                        categoryLabels,
+                      );
+                      const fullNote = resolveBindingNote(binding, locale, {
+                        defaultLocale,
+                      }).trim();
+                      const hoverTitle = `${fullAction} — ${fullShortcutText}${
+                        isOrphan ? t(" [当前配列无此键]", " [Not in layout]") : ""
+                      }${fullCat ? ` [${fullCat}]` : ""}${fullNote ? `\n${fullNote}` : ""}`;
+
+                      return compactList ? (
+                        <button
+                          key={binding.code}
+                          type="button"
+                          onClick={() => onSelectKey(binding.code)}
+                          title={hoverTitle}
+                          className={`qp-overview-bubble ${
+                            isSelected ? "qp-overview-bubble-selected" : ""
+                          }`}
+                          style={{ opacity: isMatched ? 1 : 0.42 }}
+                        >
+                          {showCategoryDot ? (
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: catColors.fgVar }}
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                          <span className="qp-overview-bubble-key">
+                            {badgeShortcutText}
+                          </span>
+                          <span className="qp-overview-bubble-action">
+                            {actionText}
+                          </span>
+                          {isOrphan ? (
+                            <span
+                              className="shrink-0 rounded px-1 py-0.5 text-[10px]"
+                              style={{
+                                backgroundColor: "var(--qp-status-warning-bg)",
+                                color: "var(--qp-status-warning-fg)",
+                              }}
+                            >
+                              {t("当前配列无此键", "Not in layout")}
+                            </span>
+                          ) : null}
+                        </button>
+                      ) : (
+                        <button
+                          key={binding.code}
+                          type="button"
+                          onClick={() => onSelectKey(binding.code)}
+                          title={hoverTitle}
+                          className={`qp-overview-row min-w-0 ${
+                            isSelected ? "qp-overview-row-selected" : ""
+                          }`}
+                          style={{ opacity: isMatched ? 1 : 0.42 }}
+                        >
+                          <span className="flex min-w-0 flex-1 items-center gap-2">
+                            {showCategoryDot ? (
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: catColors.fgVar }}
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                            <span className="min-w-0 truncate text-xs font-medium">
+                              {actionText}
+                            </span>
+                            {isOrphan ? (
+                              <span
+                                className="shrink-0 rounded px-1 py-0.5 text-[10px]"
+                                style={{
+                                  backgroundColor: "var(--qp-status-warning-bg)",
+                                  color: "var(--qp-status-warning-fg)",
+                                }}
+                              >
+                                {t("当前配列无此键", "Not in layout")}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="qp-caption qp-mono shrink-0">
+                            {badgeShortcutText}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               );
             })}
           </div>

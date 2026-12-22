@@ -238,6 +238,8 @@ export interface DeviceSettings {
   readonly fourCharMode: boolean;
   /** 键帽副符号（如 ! @ #）：默认隐藏，开启后统一以弱化灰色显示。 */
   readonly showSubLabels: boolean;
+  /** 工作台分类胶囊栏是否折叠（默认展开 false，由设备设置持久化） */
+  readonly categoryBarCollapsed: boolean;
   readonly exportScale: ExportImageScale;
   /** 默认导出背景：默认自动跟随当前深浅色主题，也可固定浅色/深色 */
   readonly exportTheme: ExportImageTheme;
@@ -290,6 +292,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   showNotes: true,
   fourCharMode: true,
   showSubLabels: false,
+  categoryBarCollapsed: false,
   exportScale: 2,
   exportTheme: "auto",
   keyLabelFont: { family: "", sizePx: 14 },
@@ -504,6 +507,10 @@ export function normalizeDeviceSettings(
       typeof parsed.showSubLabels === "boolean"
         ? parsed.showSubLabels
         : DEFAULT_DEVICE_SETTINGS.showSubLabels,
+    categoryBarCollapsed:
+      typeof parsed.categoryBarCollapsed === "boolean"
+        ? parsed.categoryBarCollapsed
+        : DEFAULT_DEVICE_SETTINGS.categoryBarCollapsed,
     exportScale:
       parsed.exportScale === 1 ||
       parsed.exportScale === 2 ||
