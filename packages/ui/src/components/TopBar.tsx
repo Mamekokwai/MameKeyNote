@@ -187,8 +187,9 @@ export function TopBar({
 
   return (
     <header className="flex shrink-0 flex-col gap-2">
-      {/* Compact responsive top row: wraps cleanly on narrow windows so buttons are never occluded */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Compact responsive top row: wraps main controls cleanly while keeping inspector toggle pinned top-right */}
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <QuietSelect
           ariaLabel={t("选择软件", "Select software")}
           value={currentAppFile ?? ""}
@@ -202,66 +203,66 @@ export function TopBar({
           renderOptionActions={
             canRenameApp || canDuplicateApp || canDeleteApp
               ? (opt, closeMenu) => (
-                  <>
-                    {canRenameApp ? (
-                      <button
-                        type="button"
-                        aria-label={t(`重命名软件：${opt.label}`, `Rename app: ${opt.label}`)}
-                        title={t("重命名软件", "Rename app")}
-                        className="qp-select-action-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          closeMenu();
-                          onToggleCreating(false);
-                          setDeletingFile(null);
-                          setDeleteError(null);
-                          setRenamingFile(opt.value);
-                          setRenameInput(opt.label);
-                          setRenameError(null);
-                        }}
-                      >
-                        <Pencil size={12} aria-hidden="true" />
-                      </button>
-                    ) : null}
-                    {canDuplicateApp && onDuplicateApp ? (
-                      <button
-                        type="button"
-                        aria-label={t(`复制软件：${opt.label}`, `Duplicate app: ${opt.label}`)}
-                        title={t("复制软件", "Duplicate app")}
-                        className="qp-select-action-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          closeMenu();
-                          void onDuplicateApp(opt.value);
-                        }}
-                      >
-                        <CopyPlus size={12} aria-hidden="true" />
-                      </button>
-                    ) : null}
-                    {canDeleteApp ? (
-                      <button
-                        type="button"
-                        aria-label={t(`删除软件：${opt.label}`, `Delete app: ${opt.label}`)}
-                        title={t("移入回收站", "Move to Trash")}
-                        className="qp-select-action-btn qp-select-action-btn-danger"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          closeMenu();
-                          onToggleCreating(false);
-                          setRenamingFile(null);
-                          setRenameError(null);
-                          setDeletingFile(opt.value);
-                          setDeleteError(null);
-                        }}
-                      >
-                        <Trash2 size={12} aria-hidden="true" />
-                      </button>
-                    ) : null}
-                  </>
-                )
+                <>
+                  {canRenameApp ? (
+                    <button
+                      type="button"
+                      aria-label={t(`重命名软件：${opt.label}`, `Rename app: ${opt.label}`)}
+                      title={t("重命名软件", "Rename app")}
+                      className="qp-select-action-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeMenu();
+                        onToggleCreating(false);
+                        setDeletingFile(null);
+                        setDeleteError(null);
+                        setRenamingFile(opt.value);
+                        setRenameInput(opt.label);
+                        setRenameError(null);
+                      }}
+                    >
+                      <Pencil size={12} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  {canDuplicateApp && onDuplicateApp ? (
+                    <button
+                      type="button"
+                      aria-label={t(`复制软件：${opt.label}`, `Duplicate app: ${opt.label}`)}
+                      title={t("复制软件", "Duplicate app")}
+                      className="qp-select-action-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeMenu();
+                        void onDuplicateApp(opt.value);
+                      }}
+                    >
+                      <CopyPlus size={12} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  {canDeleteApp ? (
+                    <button
+                      type="button"
+                      aria-label={t(`删除软件：${opt.label}`, `Delete app: ${opt.label}`)}
+                      title={t("移入回收站", "Move to Trash")}
+                      className="qp-select-action-btn qp-select-action-btn-danger"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeMenu();
+                        onToggleCreating(false);
+                        setRenamingFile(null);
+                        setRenameError(null);
+                        setDeletingFile(opt.value);
+                        setDeleteError(null);
+                      }}
+                    >
+                      <Trash2 size={12} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </>
+              )
               : undefined
           }
-          className="w-44 shrink-0"
+          className="qp-app-select shrink-0"
         />
 
         <QuietTooltip
@@ -285,7 +286,7 @@ export function TopBar({
               setRenamingFile(null);
               setDeletingFile(null);
             }}
-            className="shrink-0 px-2.5"
+            className="qp-btn-icon"
           />
         </QuietTooltip>
 
@@ -318,7 +319,7 @@ export function TopBar({
         </div>
 
         {onUndo || onRedo ? (
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
             {onUndo ? (
               <QuietTooltip
                 label={t("撤销上一步修改", "Undo last change")}
@@ -331,7 +332,7 @@ export function TopBar({
                   aria-label={t("撤销上一步修改", "Undo last change")}
                   disabled={searchDisabled || !canUndo}
                   onClick={onUndo}
-                  className="px-2.5"
+                  className="qp-btn-icon"
                 />
               </QuietTooltip>
             ) : null}
@@ -347,7 +348,7 @@ export function TopBar({
                   aria-label={t("重做上一步修改", "Redo last change")}
                   disabled={searchDisabled || !canRedo}
                   onClick={onRedo}
-                  className="px-2.5"
+                  className="qp-btn-icon"
                 />
               </QuietTooltip>
             ) : null}
@@ -357,7 +358,7 @@ export function TopBar({
         {canCopyCodeBlock && onQuickCopyImage ? (
           <QuietTooltip
             label={t(
-              "直接按默认参数复制到剪切板",
+              "按默认参数复制图片键位图",
               "Copy image to clipboard with default settings",
             )}
           >
@@ -366,12 +367,12 @@ export function TopBar({
               size="md"
               icon={<Copy size={14} />}
               aria-label={t(
-                "直接按默认参数复制到剪切板",
+                "按默认参数复制键位图",
                 "Copy image to clipboard with default settings",
               )}
               disabled={searchDisabled}
               onClick={onQuickCopyImage}
-              className="shrink-0 px-2.5"
+              className="qp-btn-icon"
             />
           </QuietTooltip>
         ) : null}
@@ -429,6 +430,7 @@ export function TopBar({
             {t("导出图片", "Export Image")}
           </QuietButton>
         ) : null}
+        </div>
 
         {!inspectorOpen && onToggleInspector ? (
           <QuietTooltip
@@ -442,7 +444,7 @@ export function TopBar({
               aria-pressed={false}
               onClick={onToggleInspector}
               data-testid="toggle-inspector-btn"
-              className="shrink-0 px-2.5"
+              className="qp-btn-icon"
             />
           </QuietTooltip>
         ) : null}

@@ -60,6 +60,27 @@
   cursor: pointer;
 }
 
+/* 按钮与交互控件内部文字禁止选取（保留输入框、文本域与正文内容正常选取） */
+.mkn-root :is(
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="option"],
+  [role="switch"],
+  [role="radio"],
+  [role="checkbox"],
+  [role="combobox"],
+  .qp-btn,
+  .qp-nav-item,
+  .mkn-category-bar,
+  .mkn-category-chip,
+  .mkn-category-toggle
+) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* 统一细焦点环：去掉浏览器默认粗白框，键盘导航时清晰可辨。 */
 .mkn-root :is(button, input, select, option, textarea, [role="switch"], [role="menuitem"], [role="tab"]):focus-visible {
   outline: 2px solid var(--qp-accent-default);
@@ -146,6 +167,14 @@
   height: 38px;
   padding: 0 14px;
   font-size: var(--qp-font-size-body);
+}
+
+/* 顶栏等纯图标按钮：严格 38×38 正方形边框 */
+.qp-btn-icon {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  flex-shrink: 0;
 }
 
 .qp-btn-primary {
@@ -852,6 +881,18 @@
 .qp-select-trigger:hover:not(:disabled) {
   background-color: var(--qp-bg-control-hover);
   border-color: var(--qp-accent-default);
+}
+
+/* 工作台软件选择下拉：按当前软件名自适应宽度，长名在上限处省略 */
+.qp-app-select {
+  width: auto;
+  max-width: 240px;
+}
+
+.qp-app-select .qp-select-trigger {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* 工作台配列下拉：与修饰键工具条同高，避免撑高工具行。 */

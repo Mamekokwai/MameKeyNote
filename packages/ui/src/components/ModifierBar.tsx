@@ -499,7 +499,7 @@ export function ModifierBar({
           </QuietButton>
           {legendOpen ? (
             <div
-              className="flex flex-wrap items-center gap-2"
+              className="flex flex-wrap items-center gap-2 select-none"
               aria-label={t("分类图例", "Category legend")}
             >
               {categories.map((cat) => {

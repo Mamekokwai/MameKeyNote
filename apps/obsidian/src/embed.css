@@ -33,6 +33,14 @@
   box-shadow: none;
   font-family: inherit;
   line-height: 1.2;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mkn-embed-root :is([role="button"], [role="tab"], [role="switch"], .mkn-category-bar),
+.mkn-popover :is([role="button"], [role="tab"], [role="switch"]) {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .mkn-embed-root svg,
