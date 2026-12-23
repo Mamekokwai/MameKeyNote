@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -48,6 +48,7 @@ export interface BindingSidebarProps {
   binding: Binding | undefined;
   defaultLocale?: ResolvedLocale;
   categoryLabels?: Readonly<CategoryLabelsMap>;
+  existingCategories?: readonly string[];
   saveStatus: SaveStatus;
   disabled?: boolean;
   categoryColors?: Readonly<Record<string, string>>;
@@ -111,6 +112,7 @@ export function BindingSidebar({
   binding,
   defaultLocale,
   categoryLabels,
+  existingCategories = [],
   saveStatus,
   disabled = false,
   categoryColors,
@@ -125,6 +127,26 @@ export function BindingSidebar({
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const statusView = getSaveStatusView(saveStatus, locale);
   const [otherOpen, setOtherOpen] = useState(false);
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const categoryBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setCategoryOpen(false);
+  }, [selectedKey?.code]);
+
+  useEffect(() => {
+    if (!categoryOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        categoryBoxRef.current &&
+        !categoryBoxRef.current.contains(e.target as Node)
+      ) {
+        setCategoryOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [categoryOpen]);
 
   const baseLocale = binding
     ? resolveBaseFieldLocale({ defaultLocale }, binding)
@@ -152,6 +174,27 @@ export function BindingSidebar({
   const otherCatLabel = trimmedCat
     ? (categoryLabels?.[trimmedCat]?.[otherLocale] ?? "")
     : "";
+
+  const visibleCategoryOptions = useMemo(() => {
+    if (existingCategories.length === 0) return [];
+    const query = trimmedCat.toLocaleLowerCase();
+    if (!query) return existingCategories;
+    const exactMatch = existingCategories.some((cat) => {
+      const display = resolveCategoryLabel(cat, locale, categoryLabels);
+      return (
+        cat.toLocaleLowerCase() === query ||
+        display.toLocaleLowerCase() === query
+      );
+    });
+    if (exactMatch) return existingCategories;
+    return existingCategories.filter((cat) => {
+      const display = resolveCategoryLabel(cat, locale, categoryLabels);
+      return (
+        cat.toLocaleLowerCase().includes(query) ||
+        display.toLocaleLowerCase().includes(query)
+      );
+    });
+  }, [categoryLabels, existingCategories, locale, trimmedCat]);
 
   const currentShortCheck = validateShortLabelInput(currentShort, locale);
   const otherShortCheck = validateShortLabelInput(otherShort, otherLocale);
@@ -288,19 +331,80 @@ export function BindingSidebar({
             ) : null}
           </div>
 
-          <div className="flex flex-col gap-1">
+          <div ref={categoryBoxRef} className="relative flex flex-col gap-1">
             <QuietInput
               label={t("分类", "Category")}
               disabled={disabled}
               value={category}
+              autoComplete="off"
               placeholder={t("例如：文件、编辑、视图", "e.g. File, Edit, View")}
-              onChange={(e) =>
+              onFocus={() => {
+                if (existingCategories.length > 0) setCategoryOpen(true);
+              }}
+              onClick={() => {
+                if (existingCategories.length > 0) setCategoryOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setCategoryOpen(false);
+                }
+              }}
+              onChange={(e) => {
                 onChangeBinding({
                   locale,
                   category: e.target.value,
-                })
-              }
+                });
+                if (existingCategories.length > 0) setCategoryOpen(true);
+              }}
             />
+            {categoryOpen && !disabled && visibleCategoryOptions.length > 0 ? (
+              <div
+                role="listbox"
+                aria-label={t("已有分类", "Existing categories")}
+                data-testid="category-suggestions-popover"
+                className="qp-category-popover"
+              >
+                {visibleCategoryOptions.map((cat) => {
+                  const display = resolveCategoryLabel(
+                    cat,
+                    locale,
+                    categoryLabels,
+                  );
+                  const isActive = trimmedCat === cat;
+                  const colors = getCategoryColorVars(
+                    cat,
+                    categoryColors,
+                    themeVariant,
+                  );
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        onChangeBinding({
+                          locale,
+                          category: cat,
+                        });
+                        setCategoryOpen(false);
+                      }}
+                      className={`qp-category-pill ${
+                        isActive ? "qp-category-pill-active" : ""
+                      }`}
+                    >
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: colors.fgVar }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{display}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             {trimmedCat && currentCatDisplay !== trimmedCat ? (
               <span className="qp-caption">
                 {t(

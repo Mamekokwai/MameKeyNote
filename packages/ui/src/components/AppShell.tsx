@@ -1293,6 +1293,19 @@ export function AppShell({
   );
 
   const t = (zh: string, en: string) => pickText(resolvedLocale, zh, en);
+  const existingCategories = useMemo(() => {
+    if (!keymap) return [];
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const b of keymap.bindings) {
+      const c = b.category.trim();
+      if (c && !seen.has(c)) {
+        seen.add(c);
+        list.push(c);
+      }
+    }
+    return list;
+  }, [keymap]);
   const layoutOptions = useMemo(
     () =>
       availableLayouts.map((item) => ({
@@ -2264,6 +2277,7 @@ export function AppShell({
                 binding={selectedBinding}
                 defaultLocale={keymap?.defaultLocale}
                 categoryLabels={keymap?.categoryLabels}
+                existingCategories={existingCategories}
                 saveStatus={saveStatus}
                 disabled={
                   isInteractionDisabled || Boolean(pendingLegacyLocaleEdit)

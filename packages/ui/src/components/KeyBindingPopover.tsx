@@ -14,6 +14,7 @@ import {
   resolveBaseFieldLocale,
   resolveBindingFullAction,
   resolveBindingNote,
+  resolveCategoryLabel,
   validateShortLabelInput,
   type Binding,
   type CategoryLabelsMap,
@@ -21,7 +22,10 @@ import {
   type Modifier,
   type ResolvedLocale,
 } from "@mamekeynote/core";
-import { CATEGORY_COLOR_SWATCHES } from "../utils/categoryColor.js";
+import {
+  CATEGORY_COLOR_SWATCHES,
+  getCategoryColorVars,
+} from "../utils/categoryColor.js";
 import { pickText } from "../i18n/index.js";
 
 export interface PopoverSavePayload {
@@ -60,6 +64,7 @@ export interface KeyBindingPopoverProps {
   readonly initialBinding: Binding | undefined;
   readonly defaultLocale?: ResolvedLocale;
   readonly categoryLabels?: Readonly<CategoryLabelsMap>;
+  readonly existingCategories?: readonly string[];
   readonly locale?: ResolvedLocale;
   readonly categoryColors?: Readonly<Record<string, string>>;
   readonly isMobile?: boolean;
@@ -85,6 +90,7 @@ export function KeyBindingPopover({
   initialBinding,
   defaultLocale,
   categoryLabels,
+  existingCategories = [],
   locale = "zh",
   categoryColors,
   isMobile,
@@ -96,6 +102,23 @@ export function KeyBindingPopover({
 }: KeyBindingPopoverProps) {
   const otherLocale = getOtherLocale(locale);
   const t = (zh: string, en: string) => pickText(locale, zh, en);
+
+  const [categoryOpen, setCategoryOpen] = useState(false);
+  const categoryBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!categoryOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        categoryBoxRef.current &&
+        !categoryBoxRef.current.contains(e.target as Node)
+      ) {
+        setCategoryOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [categoryOpen]);
 
   const baseLocale = initialBinding
     ? resolveBaseFieldLocale({ defaultLocale }, initialBinding)
@@ -121,6 +144,26 @@ export function KeyBindingPopover({
   const [action, setAction] = useState(initAction);
   const [shortLabel, setShortLabel] = useState(initShort);
   const [category, setCategory] = useState(initCategory);
+  const visibleCategoryOptions = (() => {
+    if (existingCategories.length === 0) return [];
+    const query = category.trim().toLocaleLowerCase();
+    if (!query) return existingCategories;
+    const exactMatch = existingCategories.some((cat) => {
+      const display = resolveCategoryLabel(cat, locale, categoryLabels);
+      return (
+        cat.toLocaleLowerCase() === query ||
+        display.toLocaleLowerCase() === query
+      );
+    });
+    if (exactMatch) return existingCategories;
+    return existingCategories.filter((cat) => {
+      const display = resolveCategoryLabel(cat, locale, categoryLabels);
+      return (
+        cat.toLocaleLowerCase().includes(query) ||
+        display.toLocaleLowerCase().includes(query)
+      );
+    });
+  })();
   const [note, setNote] = useState(initNote);
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherAction, setOtherAction] = useState(initOtherAction);
@@ -513,18 +556,71 @@ export function KeyBindingPopover({
         ) : null}
       </label>
 
-      <label className="mkn-popover-field">
+      <div ref={categoryBoxRef} className="mkn-popover-field mkn-popover-category-wrap">
         <span className="mkn-popover-label">{t("分类", "Category")}</span>
         <input
           type="text"
           value={category}
           disabled={saving}
+          autoComplete="off"
           placeholder={t("例如：文件、编辑、视图", "e.g. File, Edit, View")}
-          onChange={(e) => setCategory(e.target.value)}
-          onKeyDown={handleFieldKeyDown}
+          onFocus={() => {
+            if (existingCategories.length > 0) setCategoryOpen(true);
+          }}
+          onClick={() => {
+            if (existingCategories.length > 0) setCategoryOpen(true);
+          }}
+          onChange={(e) => {
+            setCategory(e.target.value);
+            if (existingCategories.length > 0) setCategoryOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && categoryOpen) {
+              e.stopPropagation();
+              setCategoryOpen(false);
+              return;
+            }
+            handleFieldKeyDown(e);
+          }}
           className="mkn-popover-input"
         />
-      </label>
+        {categoryOpen && !saving && visibleCategoryOptions.length > 0 ? (
+          <div
+            role="listbox"
+            aria-label={t("已有分类", "Existing categories")}
+            className="mkn-popover-category-menu"
+          >
+            {visibleCategoryOptions.map((cat) => {
+              const display = resolveCategoryLabel(cat, locale, categoryLabels);
+              const isActive = trimmedCat === cat;
+              const colors = getCategoryColorVars(cat, categoryColors);
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  role="option"
+                  aria-selected={isActive}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setCategory(cat);
+                    setCategoryOpen(false);
+                  }}
+                  className={`mkn-popover-category-pill ${
+                    isActive ? "mkn-popover-category-pill-active" : ""
+                  }`}
+                >
+                  <span
+                    className="mkn-popover-category-dot"
+                    style={{ backgroundColor: colors.fgVar }}
+                    aria-hidden="true"
+                  />
+                  <span>{display}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
 
       {onChangeCategoryColor && trimmedCat.length > 0 ? (() => {
         const activeHex = categoryColors?.[trimmedCat];

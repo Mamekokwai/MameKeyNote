@@ -901,6 +901,13 @@ export function LandingPage({
           layer={activeEdit.layer}
           keyDef={activeEdit.keyDef}
           initialBinding={activeEdit.baseBinding}
+          existingCategories={Array.from(
+            new Set(
+              demoKeymap.bindings
+                .map((b) => b.category.trim())
+                .filter((c) => c.length > 0),
+            ),
+          )}
           isMobile={typeof window !== "undefined" && window.innerWidth < 640}
           onClose={() => setActiveEdit(null)}
           onDiscardAndRefresh={() => setActiveEdit(null)}

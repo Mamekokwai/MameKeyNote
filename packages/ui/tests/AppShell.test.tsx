@@ -968,4 +968,39 @@ describe("AppShell UI", () => {
       expect(saveSpy.mock.calls.at(-1)?.[1]?.layout).toBe("ansi-87");
     });
   });
+
+  it("shows existing categories as compact pills below the category input and selects on click", async () => {
+    const user = userEvent.setup();
+    const { storage, saveSpy } = createMemoryStorage({
+      SolidWorks: {
+        ...SOLIDWORKS_KEYMAP,
+        bindings: [
+          ...SOLIDWORKS_KEYMAP.bindings,
+          { mods: [], code: "KeyG", action: "草图绘制", note: "", category: "草图" },
+        ],
+      },
+    });
+
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    await user.click(document.querySelector('button[data-key-code="KeyF"]')!);
+    const catInput = screen.getByLabelText("分类");
+    await user.click(catInput);
+
+    const popover = await screen.findByTestId("category-suggestions-popover");
+    expect(within(popover).getByRole("option", { name: "视图" })).toBeInTheDocument();
+    expect(within(popover).getByRole("option", { name: "草图" })).toBeInTheDocument();
+
+    await user.click(within(popover).getByRole("option", { name: "草图" }));
+    expect(catInput).toHaveValue("草图");
+    expect(screen.queryByTestId("category-suggestions-popover")).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      const saved = saveSpy.mock.calls.at(-1)?.[1];
+      expect(
+        saved?.bindings.find((item) => item.code === "KeyF")?.category,
+      ).toBe("草图");
+    });
+  });
 });

@@ -392,6 +392,13 @@ export function ReferenceBlockView({
           initialBinding={activeEdit.baseBinding}
           defaultLocale={keymap.defaultLocale}
           categoryLabels={keymap.categoryLabels}
+          existingCategories={Array.from(
+            new Set(
+              keymap.bindings
+                .map((b) => b.category.trim())
+                .filter((c) => c.length > 0),
+            ),
+          )}
           locale={resolvedLocale}
           categoryColors={keymap.categoryColors}
           isMobile={Platform.isMobile}
