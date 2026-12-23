@@ -196,6 +196,9 @@ export function PracticeSessionBar({
                 <span className={chipCls} data-testid="practice-hint-answer">
                   {t("提示：", "Hint: ")}
                   {currentItem.shortcutText}
+                  {currentItem.accessPathLabel
+                    ? ` ⟨${currentItem.accessPathLabel}⟩`
+                    : ""}
                 </span>
               ) : null}
             </div>

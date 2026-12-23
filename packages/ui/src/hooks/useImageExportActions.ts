@@ -30,6 +30,7 @@ export interface UseImageExportActionsOptions {
   currentAppFile: string | null;
   layout: KeyboardLayout;
   activeMods: readonly Modifier[];
+  activeLayoutLayer?: number;
   deviceSettings: DeviceSettings;
   resolvedLocale: ResolvedLocale;
   resolvedThemeVariant?: ThemeVariant;
@@ -60,6 +61,7 @@ export function useImageExportActions({
   currentAppFile,
   layout,
   activeMods,
+  activeLayoutLayer = 0,
   deviceSettings,
   resolvedLocale,
   resolvedThemeVariant,
@@ -91,6 +93,7 @@ export function useImageExportActions({
         fourCharMode: deviceSettings.fourCharMode,
         showSubLabels: deviceSettings.showSubLabels,
         locale: resolvedLocale,
+        activeLayoutLayer,
         theme: resolveExportTheme(params.theme, resolvedThemeVariant),
         omitModifierPrefix: deviceSettings.omitModifierPrefix,
         keycapStyle: deviceSettings.keycapStyle,
@@ -109,7 +112,14 @@ export function useImageExportActions({
         measureTextWidth: getBrowserTextMeasurer(),
       });
     },
-    [activeMods, deviceSettings, layout, resolvedLocale, resolvedThemeVariant],
+    [
+      activeLayoutLayer,
+      activeMods,
+      deviceSettings,
+      layout,
+      resolvedLocale,
+      resolvedThemeVariant,
+    ],
   );
 
   const handleCopyPng = useCallback(

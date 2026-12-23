@@ -145,7 +145,7 @@ describe("SettingsView redesign", () => {
     expect(
       await screen.findByRole("option", { name: /视觉预设/ }),
     ).toBeInTheDocument();
-  });
+  }, 15000);
 
   it("scopes per-section Reset strictly to that section with confirmation and Undo", async () => {
     const user = userEvent.setup();

@@ -27,6 +27,8 @@ export interface UsePracticeSessionOptions {
   readonly defaultScope?: PracticeScope;
   /** 当显示提示或进入下一题时，可选通知宿主切换到对应层 */
   readonly onRevealLayer?: (mods: readonly Modifier[]) => void;
+  /** 当显示提示涉及多层配列时，可选通知宿主切换到对应配列层（0 为基础层） */
+  readonly onRevealLayoutLayer?: (layerIndex: number) => void;
 }
 
 export interface PracticeSessionState {
@@ -63,6 +65,7 @@ export function usePracticeSession({
   locale,
   defaultScope = "all",
   onRevealLayer,
+  onRevealLayoutLayer,
 }: UsePracticeSessionOptions): PracticeSessionState {
   const [active, setActive] = useState(false);
   const [scope, setScopeState] = useState<PracticeScope>(defaultScope);
@@ -191,14 +194,18 @@ export function usePracticeSession({
           setBestStreak((best) => Math.max(best, next));
           return next;
         });
+        const pathTag = currentItem.accessPathLabel
+          ? ` ⟨${currentItem.accessPathLabel}⟩`
+          : "";
         setFeedback({
           tone: "correct",
           message: pickText(
             locale,
-            `正确！${currentItem.shortcutText} (${elapsed}ms)`,
-            `Correct! ${currentItem.shortcutText} (${elapsed}ms)`,
+            `正确！${currentItem.shortcutText}${pathTag} (${elapsed}ms)`,
+            `Correct! ${currentItem.shortcutText}${pathTag} (${elapsed}ms)`,
           ),
         });
+        onRevealLayoutLayer?.(0);
         advance(currentIndex + 1);
       } else {
         const pressedDef = findKeyDef(layout, code);
@@ -239,6 +246,7 @@ export function usePracticeSession({
       currentItem,
       layout,
       locale,
+      onRevealLayoutLayer,
     ],
   );
 
@@ -251,7 +259,8 @@ export function usePracticeSession({
       return next;
     });
     onRevealLayer?.(currentItem.binding.mods);
-  }, [currentItem, onRevealLayer]);
+    onRevealLayoutLayer?.(currentItem.accessLayerIndex ?? 0);
+  }, [currentItem, onRevealLayer, onRevealLayoutLayer]);
 
   const skipCurrent = useCallback(() => {
     if (!currentItem) return;
@@ -261,16 +270,20 @@ export function usePracticeSession({
       next.add(currentItem.id);
       return next;
     });
+    const pathTag = currentItem.accessPathLabel
+      ? ` ⟨${currentItem.accessPathLabel}⟩`
+      : "";
     setFeedback({
       tone: "wrong",
       message: pickText(
         locale,
-        `已跳过，正确答案：${currentItem.shortcutText}`,
-        `Skipped. Answer: ${currentItem.shortcutText}`,
+        `已跳过，正确答案：${currentItem.shortcutText}${pathTag}`,
+        `Skipped. Answer: ${currentItem.shortcutText}${pathTag}`,
       ),
     });
+    onRevealLayoutLayer?.(0);
     advance(currentIndex + 1);
-  }, [advance, currentIndex, currentItem, locale]);
+  }, [advance, currentIndex, currentItem, locale, onRevealLayoutLayer]);
 
   const restart = useCallback(() => {
     start(scope);

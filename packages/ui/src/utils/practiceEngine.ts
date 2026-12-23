@@ -1,10 +1,13 @@
 import {
   findKeyDef,
+  formatAccessPathLabel,
   formatLayerLabel,
+  formatLayerSwitchMode,
   formatShortcut,
   getLayerKey,
   normalizeModifiers,
   resolveBindingFullAction,
+  resolveBindingInLayout,
   resolveBindingNote,
   resolveCategoryLabel,
   type Binding,
@@ -26,6 +29,10 @@ export interface PracticeItem {
   readonly actionText: string;
   readonly categoryLabel: string;
   readonly noteText: string;
+  /** 可选：仅在点击提示或揭晓答案时展示的换层路径（不提前剧透） */
+  readonly accessPathLabel?: string;
+  readonly accessLayerIndex?: number;
+  readonly accessPathHint?: string;
 }
 
 export interface PhysicalCombo {
@@ -135,6 +142,19 @@ export function buildPracticeDeck(
     if (scope === "current" && layerKey !== targetLayerKey) continue;
     const keyDef = findKeyDef(layout, binding.code);
     const keyLabel = keyDef?.label ?? binding.code;
+    const resolution = resolveBindingInLayout(layout, binding.code, binding.mods);
+    const accessPathLabel =
+      resolution.status === "layered"
+        ? formatAccessPathLabel(resolution.primary)
+        : undefined;
+    const accessLayerIndex =
+      resolution.status === "layered"
+        ? resolution.primary.targetLayer
+        : undefined;
+    const accessPathHint =
+      resolution.status === "layered" && resolution.primary.triggers[0]
+        ? `${formatLayerSwitchMode(resolution.primary.triggers[0].kind, locale)} ${accessPathLabel}`
+        : undefined;
     items.push({
       id: `${layerKey}::${binding.code}`,
       binding,
@@ -149,6 +169,9 @@ export function buildPracticeDeck(
         keymap.categoryLabels,
       ),
       noteText: resolveBindingNote(binding, locale, keymap),
+      ...(accessPathLabel ? { accessPathLabel } : {}),
+      ...(accessLayerIndex !== undefined ? { accessLayerIndex } : {}),
+      ...(accessPathHint ? { accessPathHint } : {}),
     });
   }
 

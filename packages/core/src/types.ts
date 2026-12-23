@@ -133,7 +133,8 @@ export type SearchMatchField =
   | "note"
   | "category"
   | "code"
-  | "label";
+  | "label"
+  | "path";
 
 export interface SearchMatch {
   binding: Binding;
@@ -141,6 +142,10 @@ export interface SearchMatch {
   layerLabel: string;
   keyLabel: string;
   matchedFields: SearchMatchField[];
+  /** 可选：经由换层可达时的路径简写（如 "TT1+T"） */
+  accessPathLabel?: string;
+  /** 可选：经由换层可达时的目标配列层号（如 1） */
+  accessLayerIndex?: number;
 }
 
 /**

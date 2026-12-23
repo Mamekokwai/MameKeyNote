@@ -25,15 +25,19 @@ import {
   clampKeyGap,
   clampListColumns,
   collectCustomModifiers,
+  collectReachableLayoutLayers,
   collectSortedLayers,
   DEFAULT_KEYCAP_GRID_CONFIG,
   DEFAULT_LIST_COLUMNS,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   findBinding,
   findKeyDef,
+  formatAccessPathLabel,
   formatKeycapActionLines,
   formatLayerLabel,
   formatLayerShortcut,
+  formatLayerSwitchMode,
+  formatLayerSwitchState,
   formatModifierLabel,
   formatShortcut,
   getBindingsForLayer,
@@ -42,9 +46,11 @@ import {
   isKeyHeldAsModifier,
   isValidHexColor,
   normalizeModifiers,
+  projectLayoutForLayer,
   renderKeymapSvg,
   resolveBindingDisplayAction,
   resolveBindingFullAction,
+  resolveBindingInLayout,
   resolveBindingNote,
   resolveCategoryLabel,
   resolveEffectiveGridBoxes,
@@ -351,6 +357,15 @@ export function StackedKeymapView({
   );
   const layout = resolvedLayout.layout;
 
+  // 每个修饰键层卡片独立记录当前选中的配列层（默认 0 基础层）
+  const [layoutLayerByModKey, setLayoutLayerByModKey] = useState<
+    Record<string, number>
+  >({});
+
+  useEffect(() => {
+    setLayoutLayerByModKey({});
+  }, [layout.id, keymap.app]);
+
   const revealLayerByMods = useCallback((mods: readonly Modifier[]) => {
     const key = getLayerKey(mods);
     setCollapsedLayers((prev) => {
@@ -361,6 +376,19 @@ export function StackedKeymapView({
     });
   }, []);
 
+  const revealLayoutLayerForPractice = useCallback(
+    (layerIndex: number) => {
+      const activeModKey = filterLayer ? getLayerKey(filterLayer) : "";
+      setLayoutLayerByModKey((prev) => {
+        if (layerIndex <= 0) {
+          return Object.keys(prev).length === 0 ? prev : {};
+        }
+        return { ...prev, [activeModKey]: layerIndex };
+      });
+    },
+    [filterLayer],
+  );
+
   const practice = usePracticeSession({
     keymap,
     layout,
@@ -368,6 +396,7 @@ export function StackedKeymapView({
     locale,
     defaultScope: filterLayer ? "current" : "all",
     onRevealLayer: revealLayerByMods,
+    onRevealLayoutLayer: revealLayoutLayerForPractice,
   });
 
   // 实体键盘实时雷达：开启后按下任意物理组合键，自动展开并高亮对应层键帽与操作说明
@@ -402,6 +431,20 @@ export function StackedKeymapView({
         layout,
       );
       revealLayerByMods(combo.mods);
+      const bindingRes = resolveBindingInLayout(layout, combo.code, combo.mods);
+      if (bindingRes.status === "layered") {
+        setLayoutLayerByModKey((prev) => ({
+          ...prev,
+          [combo.layerKey]: bindingRes.primary.targetLayer,
+        }));
+      } else if (bindingRes.status === "direct") {
+        setLayoutLayerByModKey((prev) => {
+          if (!prev[combo.layerKey]) return prev;
+          const next = { ...prev };
+          delete next[combo.layerKey];
+          return next;
+        });
+      }
       setHighlighted({ layerKey: combo.layerKey, code: combo.code });
       setRadarHit({
         layerKey: combo.layerKey,
@@ -1095,12 +1138,42 @@ export function StackedKeymapView({
           const layerKey = getLayerKey(layer);
           const layerBindings = getBindingsForLayer(keymap, layer);
           const isCollapsed = collapsedLayers.has(layerKey);
-          const plan = resolveLayerDisplayPlan(layout, layer, layerBindings, {
-            fullKeyboard: effectiveFullKeyboard,
-            sparseLayerCompact,
-            sparseLayerThreshold,
-          });
-          return { layer, layerKey, layerBindings, isCollapsed, plan };
+          const reachableLayoutLayers = collectReachableLayoutLayers(
+            layout,
+            layerBindings,
+          );
+          const rawSelectedLayer = layoutLayerByModKey[layerKey] ?? 0;
+          const activeLayoutLayer =
+            rawSelectedLayer > 0 &&
+            (practice.active ||
+              reachableLayoutLayers.some(
+                (l) => l.layerIndex === rawSelectedLayer,
+              ))
+              ? rawSelectedLayer
+              : 0;
+          const projectedView = projectLayoutForLayer(layout, activeLayoutLayer);
+          const effectiveLayout = projectedView.layout;
+          const plan = resolveLayerDisplayPlan(
+            effectiveLayout,
+            layer,
+            layerBindings,
+            {
+              fullKeyboard: effectiveFullKeyboard,
+              sparseLayerCompact,
+              sparseLayerThreshold,
+            },
+          );
+          return {
+            layer,
+            layerKey,
+            layerBindings,
+            isCollapsed,
+            reachableLayoutLayers,
+            activeLayoutLayer,
+            projectedView,
+            effectiveLayout,
+            plan,
+          };
         });
 
         const hasTrimmedExpandedLayer = plannedLayers.some(
@@ -1110,7 +1183,17 @@ export function StackedKeymapView({
         return (
           <div className="mkn-embed-stack">
             {plannedLayers.map((item) => {
-              const { layer, layerKey, layerBindings, isCollapsed, plan } = item;
+              const {
+                layer,
+                layerKey,
+                layerBindings,
+                isCollapsed,
+                reachableLayoutLayers,
+                activeLayoutLayer,
+                projectedView,
+                effectiveLayout,
+                plan,
+              } = item;
               const isSparse = plan.mode === "sparse";
               const layerLabel = formatLayerLabel(layer, locale);
               const heldModSet = new Set<Modifier>(layer);
@@ -1120,6 +1203,14 @@ export function StackedKeymapView({
               for (const b of layerBindings) {
                 bindingByCode.set(b.code, b);
               }
+
+              const sparseTriggerKeys =
+                projectedView.activeLayerIndex > 0
+                  ? effectiveLayout.keys.filter(
+                      (k) =>
+                        Boolean(k.id) && k.id! in projectedView.triggerKeyStates,
+                    )
+                  : [];
 
               return (
                 <section
@@ -1132,34 +1223,89 @@ export function StackedKeymapView({
                   data-display-mode={plan.mode}
                   aria-label={`${layerLabel}键盘`}
                 >
-              <button
-                type="button"
-                className="mkn-embed-layer-heading"
-                aria-expanded={!isCollapsed}
-                onClick={() => toggleCollapse(layerKey)}
-              >
-                <span className="mkn-embed-layer-title">
-                  {isCollapsed ? (
-                    <ChevronRight size={13} aria-hidden="true" />
-                  ) : (
-                    <ChevronDown size={13} aria-hidden="true" />
-                  )}
-                  <span>
-                    {showLayerCounts
-                      ? locale === "en"
-                        ? `${layerLabel} · ${layerBindings.length}`
-                        : `${layerLabel} · ${layerBindings.length} 条`
-                      : layerLabel}
+              <div className="mkn-embed-layer-header-row">
+                <button
+                  type="button"
+                  className="mkn-embed-layer-heading"
+                  aria-expanded={!isCollapsed}
+                  onClick={() => toggleCollapse(layerKey)}
+                >
+                  <span className="mkn-embed-layer-title">
+                    {isCollapsed ? (
+                      <ChevronRight size={13} aria-hidden="true" />
+                    ) : (
+                      <ChevronDown size={13} aria-hidden="true" />
+                    )}
+                    <span>
+                      {showLayerCounts
+                        ? locale === "en"
+                          ? `${layerLabel} · ${layerBindings.length}`
+                          : `${layerLabel} · ${layerBindings.length} 条`
+                        : layerLabel}
+                    </span>
                   </span>
-                </span>
-                {hasQuery && matchedCodes ? (
-                  <span className="mkn-embed-match-count">
-                    {locale === "en"
-                      ? `${matchedCodes.size} matched`
-                      : `命中 ${matchedCodes.size} 项`}
-                  </span>
+                  {hasQuery && matchedCodes ? (
+                    <span className="mkn-embed-match-count">
+                      {locale === "en"
+                        ? `${matchedCodes.size} matched`
+                        : `命中 ${matchedCodes.size} 项`}
+                    </span>
+                  ) : null}
+                </button>
+                {!isCollapsed &&
+                reachableLayoutLayers.length > 0 &&
+                !practice.active ? (
+                  <div
+                    role="tablist"
+                    aria-label={t("配列层切换", "Layout layer")}
+                    data-testid={`embed-layout-layer-switcher-${layerKey || "default"}`}
+                    className="mkn-embed-layer-seg"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeLayoutLayer === 0}
+                      className={`mkn-embed-layer-seg-btn ${
+                        activeLayoutLayer === 0
+                          ? "mkn-embed-layer-seg-btn-active"
+                          : ""
+                      }`}
+                      onClick={() =>
+                        setLayoutLayerByModKey((prev) => ({
+                          ...prev,
+                          [layerKey]: 0,
+                        }))
+                      }
+                    >
+                      {t("基础层", "Base")}
+                    </button>
+                    {reachableLayoutLayers.map((rl) => (
+                      <button
+                        key={rl.layerIndex}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeLayoutLayer === rl.layerIndex}
+                        className={`mkn-embed-layer-seg-btn ${
+                          activeLayoutLayer === rl.layerIndex
+                            ? "mkn-embed-layer-seg-btn-active"
+                            : ""
+                        }`}
+                        onClick={() =>
+                          setLayoutLayerByModKey((prev) => ({
+                            ...prev,
+                            [layerKey]: rl.layerIndex,
+                          }))
+                        }
+                      >
+                        <span>{rl.name}</span>
+                        <span className="mkn-embed-layer-seg-count">
+                          {rl.count}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 ) : null}
-              </button>
+              </div>
 
               {!isCollapsed ? (
                 <>
@@ -1179,6 +1325,31 @@ export function StackedKeymapView({
                             <span className="mkn-embed-sparse-plus">+</span>
                           </div>
                         ) : null}
+
+                        {sparseTriggerKeys.map((trigKey) => {
+                          const trigKind = trigKey.id
+                            ? projectedView.triggerKeyStates[trigKey.id]
+                            : undefined;
+                          const stateText = trigKind
+                            ? formatLayerSwitchState(trigKind, locale)
+                            : "";
+                          return (
+                            <div
+                              key={`trig-${trigKey.id ?? trigKey.code}`}
+                              className="mkn-embed-key mkn-embed-sparse-key mkn-embed-key-layer-switch"
+                              data-layer-switch-active="true"
+                            >
+                              <span className="mkn-embed-key-label">
+                                {trigKey.label}
+                              </span>
+                              {stateText ? (
+                                <span className="mkn-embed-sparse-action">
+                                  {stateText}
+                                </span>
+                              ) : null}
+                            </div>
+                          );
+                        })}
 
                         {plan.sparseItems.map(({ keyDef, binding }) => {
                           const hideActions = practice.active;
@@ -1326,13 +1497,24 @@ export function StackedKeymapView({
                         }}
                       >
                         {plan.visibleKeys.map((keyDef) => {
+                          const triggerKind = keyDef.id
+                            ? projectedView.triggerKeyStates[keyDef.id]
+                            : undefined;
+                          const isLayerTrigger = Boolean(triggerKind);
+                          const isTransparentKey =
+                            Boolean(keyDef.id) &&
+                            projectedView.transparentKeyIds.has(keyDef.id!);
+                          const isBlockedKey =
+                            Boolean(keyDef.id) &&
+                            projectedView.blockedKeyIds.has(keyDef.id!);
                           const isHeldMod = isKeyHeldAsModifier(
                             keyDef,
                             heldModSet,
                           );
-                          const binding = isHeldMod
-                            ? undefined
-                            : bindingByCode.get(keyDef.code);
+                          const binding =
+                            isHeldMod || isLayerTrigger || isBlockedKey
+                              ? undefined
+                              : bindingByCode.get(keyDef.code);
                           const hideActions = practice.active;
                           const customHex =
                             binding && !hideActions
@@ -1378,10 +1560,22 @@ export function StackedKeymapView({
                                 inspected.keyDef.code === keyDef.code));
 
                           const classes = ["mkn-embed-key"];
-                          if (isHeldMod) {
+                          if (isBlockedKey) {
+                            classes.push("mkn-embed-key-layer-blocked");
+                          } else if (isLayerTrigger) {
+                            classes.push("mkn-embed-key-layer-switch");
+                          } else if (isHeldMod) {
                             classes.push("mkn-embed-key-held");
                           } else if (binding && !hideActions) {
                             classes.push("mkn-embed-key-bound");
+                          }
+                          if (
+                            isTransparentKey &&
+                            !binding &&
+                            !isHeldMod &&
+                            !isLayerTrigger
+                          ) {
+                            classes.push("mkn-embed-key-layer-transparent");
                           }
                           if (isWrongKey) {
                             classes.push("mkn-embed-key-wrong");
@@ -1416,11 +1610,19 @@ export function StackedKeymapView({
                           const hasSymbol = Boolean(
                             showSubLabels && keyDef.subLabel,
                           );
-                          const hasAction = Boolean(binding && !hideActions);
+                          const triggerStateText = triggerKind
+                            ? formatLayerSwitchState(triggerKind, locale)
+                            : "";
+                          const hasAction = Boolean(
+                            (binding && !hideActions) || triggerStateText,
+                          );
 
                           let actionLines: readonly string[] = [];
                           let actionTwoLine = false;
-                          if (binding && !hideActions) {
+                          if (triggerStateText) {
+                            actionLines = [triggerStateText];
+                            actionTwoLine = false;
+                          } else if (binding && !hideActions) {
                             if (fourCharMode === false) {
                               const la = formatKeycapActionLines(
                                 resolveBindingDisplayAction(binding, locale, false),
@@ -1487,10 +1689,19 @@ export function StackedKeymapView({
                               ) : (
                               <button
                                 type="button"
-                                disabled={isHeldMod}
+                                disabled={isHeldMod || isBlockedKey}
                                 data-key-code={keyDef.code}
                                 data-held-modifier={isHeldMod ? "true" : "false"}
                                 data-has-binding={binding ? "true" : "false"}
+                                data-layer-switch-active={
+                                  isLayerTrigger ? "true" : undefined
+                                }
+                                data-layer-transparent={
+                                  isTransparentKey ? "true" : undefined
+                                }
+                                data-layer-blocked={
+                                  isBlockedKey ? "true" : undefined
+                                }
                                 data-highlighted={
                                   isHighlighted ? "true" : "false"
                                 }
@@ -1523,7 +1734,7 @@ export function StackedKeymapView({
                                 onMouseLeave={() => setHoverTip(null)}
                                 onBlur={() => setHoverTip(null)}
                                 onClick={(e) => {
-                                  if (isHeldMod) return;
+                                  if (isHeldMod || isLayerTrigger || isBlockedKey) return;
                                   if (practice.active) {
                                     practice.submitCombo(layer, keyDef.code);
                                     return;
@@ -1656,7 +1867,24 @@ export function StackedKeymapView({
                       >
                         {layerBindings.map((binding) => {
                           const keyDef = findKeyDef(layout, binding.code);
-                          const isOrphan = !keyDef;
+                          const bindingRes = resolveBindingInLayout(
+                            layout,
+                            binding.code,
+                            binding.mods,
+                          );
+                          const isMissing = bindingRes.status === "missing";
+                          const isModUnavailable =
+                            bindingRes.status === "modifier-unavailable";
+                          const isLayered = bindingRes.status === "layered";
+                          const pathLabel = isLayered
+                            ? formatAccessPathLabel(bindingRes.primary)
+                            : null;
+                          const modUnavailableText = isModUnavailable
+                            ? t(
+                                `该路径下 ${bindingRes.unavailableModifiers.join("+")} 不可用`,
+                                `${bindingRes.unavailableModifiers.join("+")} unavailable on path`,
+                              )
+                            : null;
                           const keyLabel = keyDef?.label ?? binding.code;
                           const fullShortcutText = formatShortcut(
                             layer,
@@ -1671,10 +1899,13 @@ export function StackedKeymapView({
                           );
                           const customHex =
                             keymap.categoryColors?.[binding.category.trim()];
-                          const dotColor =
-                            customHex && isValidHexColor(customHex)
-                              ? customHex
-                              : "var(--mkn-accent)";
+                          const dotColor = isMissing
+                            ? "var(--qp-status-danger)"
+                            : isModUnavailable
+                              ? "var(--qp-status-warning)"
+                              : customHex && isValidHexColor(customHex)
+                                ? customHex
+                                : "var(--mkn-accent)";
                           const isItemActive =
                             highlighted?.layerKey === layerKey &&
                             highlighted.code === binding.code;
@@ -1697,7 +1928,18 @@ export function StackedKeymapView({
                             locale,
                             keymap.categoryLabels,
                           );
-                          const listHoverTitle = `${fullShortcutText} — ${fullActionText}${
+                          const pathHover = isLayered
+                            ? ` [${
+                                bindingRes.primary.triggers[0]
+                                  ? `${formatLayerSwitchMode(bindingRes.primary.triggers[0].kind, locale)} `
+                                  : ""
+                              }⟨${pathLabel}⟩ · L${bindingRes.primary.targetLayer}]`
+                            : isModUnavailable
+                              ? ` [${modUnavailableText}]`
+                              : isMissing
+                                ? t(" [当前配列无此键]", " [Not in layout]")
+                                : "";
+                          const listHoverTitle = `${fullShortcutText} — ${fullActionText}${pathHover}${
                             fullCatText ? ` [${fullCatText}]` : ""
                           }${fullNoteText ? `\n${fullNoteText}` : ""}`;
                           return (
@@ -1706,7 +1948,11 @@ export function StackedKeymapView({
                               type="button"
                               title={listHoverTitle}
                               className={`mkn-embed-list-item ${
-                                isOrphan ? "mkn-embed-list-item-orphan" : ""
+                                isMissing ? "mkn-embed-list-item-orphan" : ""
+                              } ${
+                                isModUnavailable
+                                  ? "mkn-embed-list-item-mod-unavail"
+                                  : ""
                               } ${
                                 isItemActive ? "mkn-embed-list-item-active" : ""
                               }`}
@@ -1715,6 +1961,17 @@ export function StackedKeymapView({
                                   layerKey,
                                   code: binding.code,
                                 });
+                                if (isLayered) {
+                                  setLayoutLayerByModKey((prev) => ({
+                                    ...prev,
+                                    [layerKey]: bindingRes.primary.targetLayer,
+                                  }));
+                                } else if (bindingRes.status === "direct") {
+                                  setLayoutLayerByModKey((prev) => ({
+                                    ...prev,
+                                    [layerKey]: 0,
+                                  }));
+                                }
                                 if (!onKeyClick) {
                                   setInspected({
                                     layer: [...layer],
@@ -1735,11 +1992,7 @@ export function StackedKeymapView({
                               {showCategoryDot ? (
                                 <span
                                   className="mkn-embed-list-dot"
-                                  style={{
-                                    backgroundColor: isOrphan
-                                      ? "var(--qp-status-danger)"
-                                      : dotColor,
-                                  }}
+                                  style={{ backgroundColor: dotColor }}
                                   aria-hidden="true"
                                 />
                               ) : null}
@@ -1752,8 +2005,27 @@ export function StackedKeymapView({
                                   ? ` · ${fullNoteText}`
                                   : ""}
                               </span>
-                              {isOrphan ? (
-                                <span className="mkn-embed-badge mkn-embed-badge-orphan">
+                              {pathLabel ? (
+                                <span
+                                  className="mkn-embed-path-badge"
+                                  data-testid={`embed-path-badge-${binding.code}`}
+                                >
+                                  {`⟨${pathLabel}⟩`}
+                                </span>
+                              ) : null}
+                              {isModUnavailable ? (
+                                <span
+                                  className="mkn-embed-badge mkn-embed-badge-mod-unavail"
+                                  data-testid={`embed-mod-unavail-badge-${binding.code}`}
+                                >
+                                  {modUnavailableText}
+                                </span>
+                              ) : null}
+                              {isMissing ? (
+                                <span
+                                  className="mkn-embed-badge mkn-embed-badge-orphan"
+                                  data-testid={`embed-missing-badge-${binding.code}`}
+                                >
                                   {t("当前配列无此键", "Not in layout")}
                                 </span>
                               ) : null}

@@ -1,6 +1,7 @@
 import type { ResolvedLocale } from "./i18n.js";
 import { isStandardModifier } from "./modifiers.js";
 import type {
+  Binding,
   KeyboardLayout,
   KeyboardLayoutLayer,
   KeyDef,
@@ -717,4 +718,189 @@ export function resolveLogicalKeyInLayout(
   logicalCode: string,
 ): LogicalKeyResolution {
   return resolveBindingInLayout(layout, logicalCode, []);
+}
+
+export interface ReachableLayoutLayerSummary {
+  readonly layerIndex: number;
+  readonly name: string;
+  readonly count: number;
+  readonly triggerKinds: Readonly<Record<string, LayerSwitchKind>>;
+}
+
+/**
+ * 统计给定绑定集合中，确有经由换层可达的非基础配列层（仅当至少存在 1 条 layered 绑定时返回非空）。
+ * 供工作台与 Obsidian/StackedKeymapView 按需渲染「配列层」分段控件。
+ */
+export function collectReachableLayoutLayers(
+  layout: KeyboardLayout,
+  bindings: readonly Binding[],
+): ReachableLayoutLayerSummary[] {
+  const layerNameByIdx = new Map<number, string>();
+  for (const l of layout.layers ?? []) {
+    if (l.name?.trim()) {
+      layerNameByIdx.set(l.index, l.name.trim());
+    }
+  }
+
+  const byLayer = new Map<
+    number,
+    { count: number; triggerKinds: Record<string, LayerSwitchKind> }
+  >();
+
+  for (const b of bindings) {
+    const res = resolveBindingInLayout(layout, b.code, b.mods);
+    if (res.status !== "layered") continue;
+    const layerIdx = res.primary.targetLayer;
+    if (layerIdx <= 0) continue;
+    let entry = byLayer.get(layerIdx);
+    if (!entry) {
+      entry = { count: 0, triggerKinds: {} };
+      byLayer.set(layerIdx, entry);
+    }
+    entry.count += 1;
+    for (const trig of res.primary.triggers) {
+      if (!entry.triggerKinds[trig.keyId]) {
+        entry.triggerKinds[trig.keyId] = trig.kind;
+      }
+    }
+  }
+
+  return Array.from(byLayer.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([layerIndex, info]) => ({
+      layerIndex,
+      name: layerNameByIdx.get(layerIndex) ?? `L${layerIndex}`,
+      count: info.count,
+      triggerKinds: info.triggerKinds,
+    }));
+}
+
+export interface ProjectedLayoutLayerView {
+  readonly layout: KeyboardLayout;
+  readonly activeLayerIndex: number;
+  /** 激活该层的换层物理键 keyId -> 换层方式 */
+  readonly triggerKeyStates: Readonly<Record<string, LayerSwitchKind>>;
+  /** 该层上处于透明穿透（淡显基础层）状态的物理键 keyId 集合 */
+  readonly transparentKeyIds: ReadonlySet<string>;
+  /** 该层上被 KC_NO / &none 阻断的物理键 keyId 集合 */
+  readonly blockedKeyIds: ReadonlySet<string>;
+}
+
+/**
+ * 将配列投影到指定配列层（0 为基础层原样返回；> 0 时按有效层输出重画各物理键，
+ * 同时返回激活的换层键、透明穿透键与阻断键集合，供画布、稀疏层与 SVG 导出共享）。
+ */
+export function projectLayoutForLayer(
+  layout: KeyboardLayout,
+  activeLayerIndex: number,
+): ProjectedLayoutLayerView {
+  if (!Number.isInteger(activeLayerIndex) || activeLayerIndex <= 0) {
+    return {
+      layout,
+      activeLayerIndex: 0,
+      triggerKeyStates: {},
+      transparentKeyIds: new Set(),
+      blockedKeyIds: new Set(),
+    };
+  }
+
+  const index = buildLayoutKeyIdIndex(layout);
+  const layerMap = buildLayerMap(layout);
+  const triggerKeyStates: Record<string, LayerSwitchKind> = {};
+  const transparentKeyIds = new Set<string>();
+  const blockedKeyIds = new Set<string>();
+
+  // 收集基础层或手动映射中指向 activeLayerIndex 的换层键
+  for (const keyId of index.orderedIds) {
+    const eff0 = resolveEffectiveKeyOnStack(layout, keyId, [0], index, layerMap);
+    if (
+      eff0?.layerSwitch &&
+      STAGE_1A_SUPPORTED_SWITCH_KINDS.has(eff0.layerSwitch.kind) &&
+      eff0.layerSwitch.targetLayer === activeLayerIndex
+    ) {
+      triggerKeyStates[keyId] = eff0.layerSwitch.kind;
+    }
+  }
+  const manualByTargetId = new Map<string, string>();
+  for (const m of layout.manualMappings ?? []) {
+    if ((m.layerIndex ?? 1) !== activeLayerIndex) continue;
+    manualByTargetId.set(m.targetKeyId, m.code);
+    for (const t of m.triggers) {
+      if (!triggerKeyStates[t.keyId]) {
+        triggerKeyStates[t.keyId] = t.kind;
+      }
+    }
+  }
+
+  const hasLayerData = layerMap.has(activeLayerIndex);
+  const effectiveKeys = resolveEffectiveLayerKeys(
+    layout,
+    hasLayerData ? [0, activeLayerIndex] : [0],
+  );
+
+  const projectedKeys: KeyDef[] = effectiveKeys.map((eff) => {
+    const keyId = eff.keyId;
+    const isTrigger = keyId in triggerKeyStates;
+    const manualCode = manualByTargetId.get(keyId);
+
+    if (isTrigger) {
+      return {
+        ...eff.keyDef,
+        id: keyId,
+      };
+    }
+
+    if (manualCode && (!hasLayerData || eff.penetrated)) {
+      return {
+        ...eff.keyDef,
+        id: keyId,
+        code: manualCode,
+        label: manualCode,
+        subLabel: eff.keyDef.label || undefined,
+      };
+    }
+
+    if (eff.blocked) {
+      blockedKeyIds.add(keyId);
+      return {
+        ...eff.keyDef,
+        id: keyId,
+        code: `Blocked_${keyId}`,
+        label: "",
+        subLabel: undefined,
+      };
+    }
+
+    if (eff.penetrated || !hasLayerData) {
+      transparentKeyIds.add(keyId);
+      return {
+        ...eff.keyDef,
+        id: keyId,
+      };
+    }
+
+    const nextCode = eff.code ?? eff.keyDef.code;
+    const nextLabel = eff.label ?? nextCode;
+    return {
+      ...eff.keyDef,
+      id: keyId,
+      code: nextCode,
+      label: nextLabel,
+      subLabel:
+        eff.keyDef.label && eff.keyDef.label !== nextLabel
+          ? eff.keyDef.label
+          : undefined,
+    };
+  });
+
+  return {
+    layout: {
+      ...layout,
+      keys: projectedKeys,
+    },
+    activeLayerIndex,
+    triggerKeyStates,
+    transparentKeyIds,
+    blockedKeyIds,
+  };
 }

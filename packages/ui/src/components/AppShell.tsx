@@ -36,8 +36,10 @@ import {
   type GlobalSearchBindingResult,
   type KeymapHistoryState,
   collectCustomModifiers,
+  collectReachableLayoutLayers,
   createEmptyKeymap,
   duplicateKeymap,
+  ensureLayoutKeyIds,
   findBinding,
   findKeyDef,
   formatLayerLabel,
@@ -49,6 +51,7 @@ import {
   removeBinding,
   removeCustomModifier,
   resolveBaseFieldLocale,
+  resolveBindingInLayout,
   resolveKeymapLayout,
   resolveUniqueFileName,
   searchBindings,
@@ -58,6 +61,7 @@ import {
   validateNewAppName,
   type KeyboardLayout,
   type Keymap,
+  type ManualKeyMapping,
   type Modifier,
   type ResolvedLocale,
   type SearchMatch,
@@ -257,6 +261,7 @@ export function AppShell({
   const shortcuts = useShortcuts();
 
   const [activeMods, setActiveMods] = useState<Modifier[]>([]);
+  const [activeLayoutLayer, setActiveLayoutLayer] = useState<number>(0);
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreatingApp, setIsCreatingApp] = useState(false);
@@ -1193,6 +1198,7 @@ export function AppShell({
   const handleSelectSearchMatch = useCallback((match: SearchMatch) => {
     setActiveMods(normalizeModifiers(match.binding.mods));
     setSelectedCode(match.binding.code);
+    setActiveLayoutLayer(match.accessLayerIndex ?? 0);
   }, []);
 
   const writeClipboardText = useCallback(async (text: string) => {
@@ -1272,6 +1278,81 @@ export function AppShell({
   const layerBindings = useMemo(
     () => (keymap ? getBindingsForLayer(keymap, activeMods) : []),
     [activeMods, keymap],
+  );
+
+  const reachableLayoutLayers = useMemo(
+    () => collectReachableLayoutLayers(layout, layerBindings),
+    [layout, layerBindings],
+  );
+
+  // 防止配列层状态卡死：切换软件或配列后重置回基础层 0
+  useEffect(() => {
+    setActiveLayoutLayer(0);
+  }, [currentAppFile, layout.id]);
+
+  const handleAddManualMapping = useCallback(
+    async (mapping: ManualKeyMapping) => {
+      if (layout.id === "ansi-87") return;
+      const baseLayout = ensureLayoutKeyIds(customLayouts[layout.id] ?? layout);
+      const prevMappings = baseLayout.manualMappings ?? [];
+      const nextMappings = [
+        ...prevMappings.filter((m) => m.code !== mapping.code),
+        mapping,
+      ];
+      const updatedLayout: KeyboardLayout = {
+        ...baseLayout,
+        manualMappings: nextMappings,
+      };
+      if (saveCustomLayout) {
+        await saveCustomLayout(updatedLayout);
+      }
+      setCustomLayouts((prev) => ({
+        ...prev,
+        [updatedLayout.id]: updatedLayout,
+      }));
+      setCopyNotice({
+        tone: "ready",
+        message: pickText(
+          resolvedLocale,
+          `已将「${mapping.code}」的换层映射保存到当前配列`,
+          `Saved layer mapping for "${mapping.code}" to current layout`,
+        ),
+      });
+    },
+    [customLayouts, layout, resolvedLocale, saveCustomLayout],
+  );
+
+  const handleRemoveManualMapping = useCallback(
+    async (code: string) => {
+      if (layout.id === "ansi-87") return;
+      const baseLayout = ensureLayoutKeyIds(customLayouts[layout.id] ?? layout);
+      const prevMappings = baseLayout.manualMappings ?? [];
+      const nextMappings = prevMappings.filter((m) => m.code !== code);
+      if (nextMappings.length === prevMappings.length) return;
+      const updatedLayout: KeyboardLayout = {
+        ...baseLayout,
+        ...(nextMappings.length > 0 ? { manualMappings: nextMappings } : {}),
+      };
+      if (nextMappings.length === 0) {
+        delete updatedLayout.manualMappings;
+      }
+      if (saveCustomLayout) {
+        await saveCustomLayout(updatedLayout);
+      }
+      setCustomLayouts((prev) => ({
+        ...prev,
+        [updatedLayout.id]: updatedLayout,
+      }));
+      setCopyNotice({
+        tone: "ready",
+        message: pickText(
+          resolvedLocale,
+          `已从当前配列移除「${code}」的手动映射`,
+          `Removed manual mapping for "${code}" from current layout`,
+        ),
+      });
+    },
+    [customLayouts, layout, resolvedLocale, saveCustomLayout],
   );
 
   const searchMatches = useMemo(
@@ -1425,7 +1506,19 @@ export function AppShell({
     locale: resolvedLocale,
     defaultScope: "all",
     onRevealLayer: revealPracticeLayer,
+    onRevealLayoutLayer: setActiveLayoutLayer,
   });
+
+  // 切换修饰键层或移除绑定后，若当前配列层已不在可达层列表中，自动重置回基础层 0
+  useEffect(() => {
+    if (
+      activeLayoutLayer > 0 &&
+      !practice.active &&
+      !reachableLayoutLayers.some((l) => l.layerIndex === activeLayoutLayer)
+    ) {
+      setActiveLayoutLayer(0);
+    }
+  }, [activeLayoutLayer, practice.active, reachableLayoutLayers]);
 
   // 切换标签页或软件时清理实体键雷达高亮
   useEffect(() => {
@@ -1480,6 +1573,12 @@ export function AppShell({
       setActiveMods(combo.mods);
       setSelectedCode(combo.code);
       setRadarHighlightCode(combo.code);
+      const res = resolveBindingInLayout(layout, combo.code, combo.mods);
+      if (res.status === "layered") {
+        setActiveLayoutLayer(res.primary.targetLayer);
+      } else if (res.status === "direct") {
+        setActiveLayoutLayer(0);
+      }
       if (radarTimerRef.current !== null) {
         window.clearTimeout(radarTimerRef.current);
       }
@@ -1520,6 +1619,7 @@ export function AppShell({
     keymap,
     kleImportOpen,
     deletingCustomLayout,
+    layout,
     loadError,
     practice.active,
     radarActive,
@@ -1544,6 +1644,7 @@ export function AppShell({
       currentAppFile,
       layout,
       activeMods,
+      activeLayoutLayer,
       deviceSettings,
       resolvedLocale,
       resolvedThemeVariant,
@@ -1557,6 +1658,44 @@ export function AppShell({
   const keyboardStageToolbar = useMemo(
     () => (
       <div className="flex flex-wrap items-center gap-2">
+        {reachableLayoutLayers.length > 0 && !practice.active ? (
+          <div
+            role="tablist"
+            aria-label={pickText(resolvedLocale, "配列层切换", "Layout layer")}
+            data-testid="workbench-layout-layer-switcher"
+            className="qp-layer-seg"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeLayoutLayer === 0}
+              className={`qp-layer-seg-btn ${
+                activeLayoutLayer === 0 ? "qp-layer-seg-btn-active" : ""
+              }`}
+              onClick={() => setActiveLayoutLayer(0)}
+            >
+              {pickText(resolvedLocale, "基础层", "Base")}
+            </button>
+            {reachableLayoutLayers.map((item) => (
+              <button
+                key={item.layerIndex}
+                type="button"
+                role="tab"
+                aria-selected={activeLayoutLayer === item.layerIndex}
+                className={`qp-layer-seg-btn ${
+                  activeLayoutLayer === item.layerIndex
+                    ? "qp-layer-seg-btn-active"
+                    : ""
+                }`}
+                onClick={() => setActiveLayoutLayer(item.layerIndex)}
+              >
+                <span>{item.name}</span>
+                <span className="qp-layer-seg-count">{item.count}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         <QuietTooltip
           label={pickText(
             resolvedLocale,
@@ -1635,6 +1774,8 @@ export function AppShell({
       </div>
     ),
     [
+      activeLayoutLayer,
+      reachableLayoutLayers,
       resolvedLocale,
       radarActive,
       practice,
@@ -2216,6 +2357,7 @@ export function AppShell({
                     keyboardScale={deviceSettings.keyboardScale}
                     keycapGrid={deviceSettings.keycapGrid}
                     hideBindingActions={practice.active}
+                    activeLayoutLayer={activeLayoutLayer}
                     radarHighlightCode={radarActive ? radarHighlightCode : null}
                     wrongHighlightCode={
                       practice.active &&
@@ -2250,7 +2392,12 @@ export function AppShell({
                       listFont={deviceSettings.listFont}
                       categoryColors={keymap.categoryColors}
                       themeVariant={resolvedThemeVariant}
-                      onSelectKey={setSelectedCode}
+                      onSelectKey={(code, targetLayer) => {
+                        setSelectedCode(code);
+                        if (targetLayer !== undefined) {
+                          setActiveLayoutLayer(targetLayer);
+                        }
+                      }}
                     />
                   ) : null}
                 </>
@@ -2273,6 +2420,8 @@ export function AppShell({
             {inspectorOpen ? (
               <BindingSidebar
                 selectedKey={selectedKey}
+                selectedCode={selectedCode}
+                layout={layout}
                 activeMods={activeMods}
                 binding={selectedBinding}
                 defaultLocale={keymap?.defaultLocale}
@@ -2287,6 +2436,8 @@ export function AppShell({
                 onChangeCategoryColor={handleChangeCategoryColor}
                 onChangeBinding={handleChangeBinding}
                 onDeleteBinding={handleDeleteBinding}
+                onAddManualMapping={handleAddManualMapping}
+                onRemoveManualMapping={handleRemoveManualMapping}
                 onCollapseInspector={handleToggleInspector}
               />
             ) : null}

@@ -8,16 +8,23 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  buildLayoutKeyIdIndex,
+  formatAccessPathLabel,
   formatLayerLabel,
+  formatLayerSwitchMode,
   formatShortcut,
   getOtherLocale,
   resolveBaseFieldLocale,
+  resolveBindingInLayout,
   resolveBindingNote,
   resolveCategoryLabel,
   validateShortLabelInput,
   type Binding,
   type CategoryLabelsMap,
+  type KeyboardLayout,
   type KeyDef,
+  type LayerSwitchKind,
+  type ManualKeyMapping,
   type Modifier,
   type ResolvedLocale,
 } from "@mamekeynote/core";
@@ -44,6 +51,9 @@ export interface BindingLocaleEditPatch {
 
 export interface BindingSidebarProps {
   selectedKey: KeyDef | null;
+  /** 当选中了当前配列基础层不存在的绑定（如换层键或缺失键）时的逻辑键码 */
+  selectedCode?: string | null;
+  layout?: KeyboardLayout;
   activeMods: readonly Modifier[];
   binding: Binding | undefined;
   defaultLocale?: ResolvedLocale;
@@ -56,6 +66,10 @@ export interface BindingSidebarProps {
   onChangeCategoryColor?: (category: string, hexColor: string | null) => void;
   onChangeBinding: (patch: BindingLocaleEditPatch) => void;
   onDeleteBinding: () => void;
+  /** 可选：仅可编辑工作台传入，为当前自定义配列添加手动换层映射（不修改快捷键文件） */
+  onAddManualMapping?: (mapping: ManualKeyMapping) => Promise<void> | void;
+  /** 可选：仅可编辑工作台传入，移除当前自定义配列中指定逻辑键的手动换层映射 */
+  onRemoveManualMapping?: (code: string) => Promise<void> | void;
   onCollapseInspector?: () => void;
 }
 
@@ -108,6 +122,8 @@ function getSaveStatusView(
 
 export function BindingSidebar({
   selectedKey,
+  selectedCode = null,
+  layout,
   activeMods,
   binding,
   defaultLocale,
@@ -120,6 +136,8 @@ export function BindingSidebar({
   onChangeCategoryColor,
   onChangeBinding,
   onDeleteBinding,
+  onAddManualMapping,
+  onRemoveManualMapping,
   onCollapseInspector,
 }: BindingSidebarProps) {
   const locale = useLocale();
@@ -128,11 +146,38 @@ export function BindingSidebar({
   const statusView = getSaveStatusView(saveStatus, locale);
   const [otherOpen, setOtherOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualTriggerKeyId, setManualTriggerKeyId] = useState("");
+  const [manualTriggerKind, setManualTriggerKind] =
+    useState<LayerSwitchKind>("tt");
+  const [manualTargetKeyId, setManualTargetKeyId] = useState("");
+  const [manualBusy, setManualBusy] = useState(false);
   const categoryBoxRef = useRef<HTMLDivElement | null>(null);
+
+  const effectiveSelectedCode = selectedKey?.code ?? selectedCode ?? null;
+  const effectiveSelectedLabel =
+    selectedKey?.label ?? binding?.code ?? selectedCode ?? "";
 
   useEffect(() => {
     setCategoryOpen(false);
-  }, [selectedKey?.code]);
+    setManualOpen(false);
+  }, [effectiveSelectedCode]);
+
+  const bindingResolution = useMemo(() => {
+    if (!layout || !effectiveSelectedCode) return null;
+    return resolveBindingInLayout(layout, effectiveSelectedCode, activeMods);
+  }, [activeMods, effectiveSelectedCode, layout]);
+
+  const layoutKeyOptions = useMemo(() => {
+    if (!layout) return [];
+    const index = buildLayoutKeyIdIndex(layout);
+    return index.orderedIds
+      .map((id) => {
+        const kd = index.byId.get(id)!;
+        return { id, kd };
+      })
+      .filter(({ kd }) => kd.d !== true);
+  }, [layout]);
 
   useEffect(() => {
     if (!categoryOpen) return;
@@ -249,7 +294,7 @@ export function BindingSidebar({
           </QuietTooltip>
         </div>
       ) : null}
-      {!selectedKey ? (
+      {!effectiveSelectedCode ? (
         <div className="flex flex-1 flex-col items-center justify-center text-center">
           <p className="qp-caption m-0 max-w-[22ch]">
             {t(
@@ -262,14 +307,209 @@ export function BindingSidebar({
         <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-1">
           <div>
             <div className="truncate text-2xl font-bold tracking-tight">
-              {formatShortcut(activeMods, selectedKey.label)}
+              {formatShortcut(activeMods, effectiveSelectedLabel, layout)}
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <span className="qp-kbd">{selectedKey.code}</span>
+              <span className="qp-kbd">{effectiveSelectedCode}</span>
               <span className="qp-caption">
                 {formatLayerLabel(activeMods, locale)}
               </span>
             </div>
+            {bindingResolution?.status === "layered" ? (
+              <div
+                className="qp-caption mt-1.5 flex flex-wrap items-center gap-1.5"
+                data-testid="sidebar-layer-path-info"
+              >
+                <span className="qp-path-badge">
+                  {`⟨${formatAccessPathLabel(bindingResolution.primary)}⟩`}
+                </span>
+                <span>
+                  {bindingResolution.primary.triggers[0]
+                    ? `${formatLayerSwitchMode(bindingResolution.primary.triggers[0].kind, locale)} · L${bindingResolution.primary.targetLayer}`
+                    : `L${bindingResolution.primary.targetLayer}`}
+                </span>
+                {bindingResolution.alternatives.length > 0 ? (
+                  <span>
+                    {t(
+                      `（另有 ${bindingResolution.alternatives.length} 条路径）`,
+                      `(${bindingResolution.alternatives.length} more)`,
+                    )}
+                  </span>
+                ) : null}
+                {bindingResolution.primary.source === "manual" &&
+                onRemoveManualMapping &&
+                layout &&
+                layout.id !== "ansi-87" ? (
+                  <button
+                    type="button"
+                    disabled={disabled || manualBusy}
+                    data-testid="remove-manual-mapping-btn"
+                    className="qp-btn qp-btn-ghost h-5 px-1.5 text-[11px]"
+                    style={{ color: "var(--qp-status-danger)" }}
+                    onClick={async () => {
+                      setManualBusy(true);
+                      try {
+                        await onRemoveManualMapping(effectiveSelectedCode);
+                      } finally {
+                        setManualBusy(false);
+                      }
+                    }}
+                  >
+                    {t("移除该配列映射", "Remove layout mapping")}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {bindingResolution?.status === "modifier-unavailable" ? (
+              <div
+                className="qp-alert qp-alert-warning mt-2 text-xs"
+                data-testid="sidebar-mod-unavailable-info"
+              >
+                {t(
+                  `该路径下 ${bindingResolution.unavailableModifiers.join("+")} 不可用（目标层覆盖或占用了修饰键物理位）`,
+                  `${bindingResolution.unavailableModifiers.join("+")} unavailable on path (modifier key overwritten or occupied on target layer)`,
+                )}
+              </div>
+            ) : null}
+            {bindingResolution?.status === "missing" &&
+            onAddManualMapping &&
+            layout &&
+            layout.id !== "ansi-87" ? (
+              <div className="mt-2 flex flex-col gap-2">
+                {!manualOpen ? (
+                  <QuietButton
+                    size="sm"
+                    variant="secondary"
+                    disabled={disabled}
+                    data-testid="open-manual-mapping-btn"
+                    onClick={() => {
+                      const defaultTrig =
+                        layoutKeyOptions.find((k) =>
+                          /^(TT|MO|TG|TO|Fn)\d*$/i.test(k.kd.code),
+                        )?.id ??
+                        layoutKeyOptions[0]?.id ??
+                        "";
+                      const defaultTarget =
+                        layoutKeyOptions.find((k) => k.id !== defaultTrig)?.id ??
+                        layoutKeyOptions[0]?.id ??
+                        "";
+                      setManualTriggerKeyId(defaultTrig);
+                      setManualTargetKeyId(defaultTarget);
+                      setManualOpen(true);
+                    }}
+                  >
+                    {t("添加到当前配列映射", "Add to layout mapping")}
+                  </QuietButton>
+                ) : (
+                  <div
+                    className="qp-subpanel-inset flex flex-col gap-2 p-2.5"
+                    data-testid="manual-mapping-form"
+                  >
+                    <div className="qp-caption font-medium">
+                      {t(
+                        `为「${effectiveSelectedCode}」添加配列换层路径（仅写入配列文件）`,
+                        `Map "${effectiveSelectedCode}" in this layout (layout file only)`,
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="qp-caption" htmlFor="mkn-manual-trigger">
+                        {t("换层键", "Layer key")}
+                      </label>
+                      <select
+                        id="mkn-manual-trigger"
+                        value={manualTriggerKeyId}
+                        onChange={(e) => setManualTriggerKeyId(e.target.value)}
+                        className="qp-input h-8 text-xs"
+                      >
+                        {layoutKeyOptions.map(({ id, kd }) => (
+                          <option key={id} value={id}>
+                            {kd.label || kd.code} ({kd.code})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="qp-caption" htmlFor="mkn-manual-kind">
+                        {t("换层方式", "Switch mode")}
+                      </label>
+                      <select
+                        id="mkn-manual-kind"
+                        value={manualTriggerKind}
+                        onChange={(e) =>
+                          setManualTriggerKind(e.target.value as LayerSwitchKind)
+                        }
+                        className="qp-input h-8 text-xs"
+                      >
+                        <option value="tt">{t("点按切换 / 按住 (TT)", "Tap-toggle / Hold (TT)")}</option>
+                        <option value="mo">{t("按住 (MO)", "Hold (MO)")}</option>
+                        <option value="tg">{t("切换 (TG)", "Toggle (TG)")}</option>
+                        <option value="lt">{t("按住切层 (LT)", "Hold for layer (LT)")}</option>
+                        <option value="to">{t("跳转切换 (TO)", "Switch to (TO)")}</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="qp-caption" htmlFor="mkn-manual-target">
+                        {t("目标物理键", "Target physical key")}
+                      </label>
+                      <select
+                        id="mkn-manual-target"
+                        value={manualTargetKeyId}
+                        onChange={(e) => setManualTargetKeyId(e.target.value)}
+                        className="qp-input h-8 text-xs"
+                      >
+                        {layoutKeyOptions.map(({ id, kd }) => (
+                          <option key={id} value={id}>
+                            {kd.label || kd.code} ({kd.code})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5 pt-1">
+                      <QuietButton
+                        size="sm"
+                        variant="ghost"
+                        disabled={manualBusy}
+                        onClick={() => setManualOpen(false)}
+                      >
+                        {t("取消", "Cancel")}
+                      </QuietButton>
+                      <QuietButton
+                        size="sm"
+                        variant="primary"
+                        disabled={
+                          manualBusy ||
+                          !manualTriggerKeyId ||
+                          !manualTargetKeyId ||
+                          manualTriggerKeyId === manualTargetKeyId
+                        }
+                        onClick={async () => {
+                          if (!manualTriggerKeyId || !manualTargetKeyId) return;
+                          setManualBusy(true);
+                          try {
+                            await onAddManualMapping({
+                              code: effectiveSelectedCode,
+                              triggers: [
+                                {
+                                  keyId: manualTriggerKeyId,
+                                  kind: manualTriggerKind,
+                                },
+                              ],
+                              targetKeyId: manualTargetKeyId,
+                              layerIndex: 1,
+                            });
+                            setManualOpen(false);
+                          } finally {
+                            setManualBusy(false);
+                          }
+                        }}
+                      >
+                        {t("保存映射", "Save mapping")}
+                      </QuietButton>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : null}
           </div>
 
           <div className="flex flex-col gap-1">

@@ -3,11 +3,14 @@ import {
   clampListColumns,
   DEFAULT_LIST_COLUMNS,
   findKeyDef,
+  formatAccessPathLabel,
   formatLayerLabel,
   formatLayerShortcut,
+  formatLayerSwitchMode,
   formatShortcut,
   resolveBindingDisplayAction,
   resolveBindingFullAction,
+  resolveBindingInLayout,
   resolveBindingNote,
   resolveCategoryLabel,
   type Binding,
@@ -46,7 +49,7 @@ export interface LayerOverviewPanelProps {
   categoryColors?: Readonly<Record<string, string>>;
   themeVariant?: "light" | "dark";
   selectedCategories?: readonly string[];
-  onSelectKey: (code: string) => void;
+  onSelectKey: (code: string, targetLayoutLayer?: number) => void;
 }
 
 const ORPHAN_GROUP_KEY = "__orphan_warning__";
@@ -83,7 +86,11 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
     const categorizedGroups = new Map<string, Binding[]>();
 
     for (const binding of layerBindings) {
-      if (!findKeyDef(layout, binding.code)) {
+      const resolution = resolveBindingInLayout(layout, binding.code, binding.mods);
+      if (
+        resolution.status === "missing" ||
+        resolution.status === "modifier-unavailable"
+      ) {
         orphanBindings.push(binding);
         continue;
       }
@@ -224,7 +231,24 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                   >
                     {groupBindings.map((binding) => {
                       const keyDef = findKeyDef(layout, binding.code);
-                      const isOrphan = !keyDef;
+                      const resolution = resolveBindingInLayout(
+                        layout,
+                        binding.code,
+                        binding.mods,
+                      );
+                      const isMissing = resolution.status === "missing";
+                      const isModUnavailable =
+                        resolution.status === "modifier-unavailable";
+                      const isLayered = resolution.status === "layered";
+                      const pathLabel = isLayered
+                        ? formatAccessPathLabel(resolution.primary)
+                        : null;
+                      const modUnavailableText = isModUnavailable
+                        ? t(
+                            `该路径下 ${resolution.unavailableModifiers.join("+")} 不可用`,
+                            `${resolution.unavailableModifiers.join("+")} unavailable on path`,
+                          )
+                        : null;
                       const keyLabel = keyDef?.label ?? binding.code;
                       const fullShortcutText = formatShortcut(
                         binding.mods,
@@ -263,29 +287,71 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                       const fullNote = resolveBindingNote(binding, locale, {
                         defaultLocale,
                       }).trim();
-                      const hoverTitle = `${fullAction} — ${fullShortcutText}${
-                        isOrphan ? t(" [当前配列无此键]", " [Not in layout]") : ""
-                      }${fullCat ? ` [${fullCat}]` : ""}${fullNote ? `\n${fullNote}` : ""}`;
+                      const pathDetail = (() => {
+                        if (isLayered) {
+                          const trig = resolution.primary.triggers[0];
+                          const modeStr = trig
+                            ? formatLayerSwitchMode(trig.kind, locale)
+                            : "";
+                          const altNote =
+                            resolution.alternatives.length > 0
+                              ? t(
+                                  `（另有 ${resolution.alternatives.length} 条路径：${resolution.alternatives
+                                    .slice(0, 2)
+                                    .map((p) => `⟨${formatAccessPathLabel(p)}⟩`)
+                                    .join("、")}）`,
+                                  ` (${resolution.alternatives.length} more: ${resolution.alternatives
+                                    .slice(0, 2)
+                                    .map((p) => `⟨${formatAccessPathLabel(p)}⟩`)
+                                    .join(", ")})`,
+                                )
+                              : "";
+                          return t(
+                            ` [换层路径：${modeStr ? `${modeStr} ` : ""}⟨${pathLabel}⟩ · L${resolution.primary.targetLayer}${altNote}]`,
+                            ` [Path: ${modeStr ? `${modeStr} ` : ""}⟨${pathLabel}⟩ · L${resolution.primary.targetLayer}${altNote}]`,
+                          );
+                        }
+                        if (isModUnavailable) {
+                          const blockedStr = resolution.blockedPaths
+                            .slice(0, 2)
+                            .map((p) => `⟨${formatAccessPathLabel(p)}⟩`)
+                            .join("、");
+                          return ` [${modUnavailableText}${blockedStr ? `：${blockedStr}` : ""}]`;
+                        }
+                        if (isMissing) {
+                          return t(" [当前配列无此键]", " [Not in layout]");
+                        }
+                        return "";
+                      })();
+                      const hoverTitle = `${fullAction} — ${fullShortcutText}${pathDetail}${fullCat ? ` [${fullCat}]` : ""}${fullNote ? `\n${fullNote}` : ""}`;
+                      const targetLayer = isLayered
+                        ? resolution.primary.targetLayer
+                        : 0;
+                      const dotColor = isMissing
+                        ? "var(--qp-status-danger)"
+                        : isModUnavailable
+                          ? "var(--qp-status-warning)"
+                          : catColors.fgVar;
 
                       return compactList ? (
                         <button
                           key={binding.code}
                           type="button"
-                          onClick={() => onSelectKey(binding.code)}
+                          onClick={() => onSelectKey(binding.code, targetLayer)}
                           title={hoverTitle}
                           className={`qp-overview-bubble ${
-                            isOrphan ? "qp-overview-bubble-orphan" : ""
+                            isMissing ? "qp-overview-bubble-orphan" : ""
+                          } ${
+                            isModUnavailable
+                              ? "qp-overview-bubble-mod-unavail"
+                              : ""
                           } ${isSelected ? "qp-overview-bubble-selected" : ""}`}
                           style={{ opacity: isMatched ? 1 : 0.42 }}
                         >
                           {showCategoryDot ? (
                             <span
                               className="h-2 w-2 shrink-0 rounded-full"
-                              style={{
-                                backgroundColor: isOrphan
-                                  ? "var(--qp-status-danger)"
-                                  : catColors.fgVar,
-                              }}
+                              style={{ backgroundColor: dotColor }}
                               aria-hidden="true"
                             />
                           ) : null}
@@ -295,8 +361,27 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                           <span className="qp-overview-bubble-action">
                             {actionText}
                           </span>
-                          {isOrphan ? (
-                            <span className="qp-orphan-badge shrink-0 rounded px-1 py-0.5 text-[10px]">
+                          {pathLabel ? (
+                            <span
+                              className="qp-path-badge shrink-0"
+                              data-testid={`binding-path-badge-${binding.code}`}
+                            >
+                              {`⟨${pathLabel}⟩`}
+                            </span>
+                          ) : null}
+                          {isModUnavailable ? (
+                            <span
+                              className="qp-mod-unavail-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
+                              data-testid={`binding-mod-unavail-badge-${binding.code}`}
+                            >
+                              {modUnavailableText}
+                            </span>
+                          ) : null}
+                          {isMissing ? (
+                            <span
+                              className="qp-orphan-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
+                              data-testid={`binding-missing-badge-${binding.code}`}
+                            >
                               {t("当前配列无此键", "Not in layout")}
                             </span>
                           ) : null}
@@ -305,10 +390,14 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                         <button
                           key={binding.code}
                           type="button"
-                          onClick={() => onSelectKey(binding.code)}
+                          onClick={() => onSelectKey(binding.code, targetLayer)}
                           title={hoverTitle}
                           className={`qp-overview-row min-w-0 ${
-                            isOrphan ? "qp-overview-row-orphan" : ""
+                            isMissing ? "qp-overview-row-orphan" : ""
+                          } ${
+                            isModUnavailable
+                              ? "qp-overview-row-mod-unavail"
+                              : ""
                           } ${isSelected ? "qp-overview-row-selected" : ""}`}
                           style={{ opacity: isMatched ? 1 : 0.42 }}
                         >
@@ -316,19 +405,34 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                             {showCategoryDot ? (
                               <span
                                 className="h-2 w-2 shrink-0 rounded-full"
-                                style={{
-                                  backgroundColor: isOrphan
-                                    ? "var(--qp-status-danger)"
-                                    : catColors.fgVar,
-                                }}
+                                style={{ backgroundColor: dotColor }}
                                 aria-hidden="true"
                               />
                             ) : null}
                             <span className="min-w-0 truncate text-xs font-medium">
                               {actionText}
                             </span>
-                            {isOrphan ? (
-                              <span className="qp-orphan-badge shrink-0 rounded px-1 py-0.5 text-[10px]">
+                            {pathLabel ? (
+                              <span
+                                className="qp-path-badge shrink-0"
+                                data-testid={`binding-path-badge-${binding.code}`}
+                              >
+                                {`⟨${pathLabel}⟩`}
+                              </span>
+                            ) : null}
+                            {isModUnavailable ? (
+                              <span
+                                className="qp-mod-unavail-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
+                                data-testid={`binding-mod-unavail-badge-${binding.code}`}
+                              >
+                                {modUnavailableText}
+                              </span>
+                            ) : null}
+                            {isMissing ? (
+                              <span
+                                className="qp-orphan-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
+                                data-testid={`binding-missing-badge-${binding.code}`}
+                              >
                                 {t("当前配列无此键", "Not in layout")}
                               </span>
                             ) : null}

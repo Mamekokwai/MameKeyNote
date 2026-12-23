@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANSI_87_LAYOUT,
   buildLayoutKeyIdIndex,
+  collectReachableLayoutLayers,
   ensureLayoutKeyIds,
   findKeyDef,
   formatAccessPathLabel,
@@ -9,11 +10,15 @@ import {
   formatLayerSwitchState,
   generateDeterministicKeyId,
   parseCustomLayoutJson,
+  projectLayoutForLayer,
+  renderKeymapSvg,
   resolveBindingInLayout,
   resolveEffectiveLayerKeys,
   resolveLogicalKeyInLayout,
+  searchBindings,
   serializeCustomLayout,
   type KeyboardLayout,
+  type Keymap,
 } from "../src/index.js";
 
 /**
@@ -410,5 +415,62 @@ describe("layoutLayers: stable key ids, path-stack penetration, modifier check, 
     expect(formatLayerSwitchMode("tt", "zh")).toBe("点按切换 / 按住");
     expect(formatLayerSwitchMode("lt", "en")).toBe("Hold for layer / Tap key");
     expect(formatLayerSwitchState("tg", "zh")).toBe("已切换");
+  });
+
+  it("collects reachable layout layers, projects layer views, matches paths in searchBindings, and exports layer title + path tags in SVG", () => {
+    const ny43 = createNy43Fixture();
+    const km: Keymap = {
+      version: 1,
+      app: "SolidCraft",
+      layout: ny43.id,
+      bindings: [
+        { mods: [], code: "KeyQ", action: "圆心直径", note: "", category: "草图" },
+        { mods: [], code: "F1", action: "帮助文档", note: "", category: "软件" },
+        { mods: ["Ctrl"], code: "F12", action: "导出配置", note: "", category: "软件" },
+      ],
+    };
+
+    const reachable = collectReachableLayoutLayers(ny43, km.bindings.filter((b) => b.mods.length === 0));
+    expect(reachable).toHaveLength(1);
+    expect(reachable[0]?.layerIndex).toBe(1);
+    expect(reachable[0]?.count).toBe(1);
+
+    // 投影到 L1：0,5 变为 F1，3,3 标记为换层触发键，其余未覆盖键为透明穿透
+    const projected = projectLayoutForLayer(ny43, 1);
+    expect(projected.triggerKeyStates["3,3"]).toBe("tt");
+    expect(projected.layout.keys.find((k) => k.id === "0,5")?.code).toBe("F1");
+    expect(projected.transparentKeyIds.has("0,0")).toBe(true);
+
+    // 搜索支持按路径关键词（TT1）匹配并携带 accessPathLabel 与 accessLayerIndex
+    const byPath = searchBindings(km, "TT1", ny43);
+    expect(byPath).toHaveLength(1);
+    expect(byPath[0]?.binding.code).toBe("F1");
+    expect(byPath[0]?.matchedFields).toContain("path");
+    expect(byPath[0]?.accessPathLabel).toBe("TT1+T");
+    expect(byPath[0]?.accessLayerIndex).toBe(1);
+
+    // SVG 导出：基础层标题不带层标识、列表带 ⟨TT1+T⟩；非基础层 L1 标题带「层 1」且键帽重画为 F1
+    const baseSvg = renderKeymapSvg({
+      keymap: km,
+      layout: ny43,
+      layers: [[]],
+      compactMode: false,
+      activeLayoutLayer: 0,
+      locale: "zh",
+    });
+    expect(baseSvg.svg).not.toContain("层 1");
+    expect(baseSvg.svg).toContain("⟨TT1+T⟩");
+
+    const l1Svg = renderKeymapSvg({
+      keymap: km,
+      layout: ny43,
+      layers: [[]],
+      compactMode: false,
+      activeLayoutLayer: 1,
+      locale: "zh",
+    });
+    expect(l1Svg.svg).toContain("层 1");
+    expect(l1Svg.svg).toContain("F1");
+    expect(l1Svg.svg).toContain("⟨TT1+T⟩");
   });
 });

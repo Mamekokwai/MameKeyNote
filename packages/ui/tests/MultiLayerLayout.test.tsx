@@ -1,0 +1,268 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  ANSI_87_LAYOUT,
+  type KeyboardLayout,
+  type Keymap,
+  type Storage,
+} from "@mamekeynote/core";
+import { AppShell, StackedKeymapView } from "../src/index.js";
+
+beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  Object.defineProperty(navigator, "language", {
+    value: "zh-CN",
+    configurable: true,
+  });
+  if (typeof window.localStorage?.clear === "function") {
+    window.localStorage.clear();
+  }
+});
+
+function createNy43Layout(): KeyboardLayout {
+  return {
+    id: "ny43",
+    name: "NY43",
+    width: 8,
+    height: 2,
+    source: "kle",
+    keys: [
+      { id: "0,0", matrix: [0, 0], code: "Escape", label: "Esc", x: 0, y: 0, w: 1, h: 1 },
+      { id: "0,1", matrix: [0, 1], code: "KeyQ", label: "Q", x: 1, y: 0, w: 1, h: 1 },
+      { id: "0,2", matrix: [0, 2], code: "KeyT", label: "T", x: 2, y: 0, w: 1, h: 1 },
+      { id: "0,3", matrix: [0, 3], code: "KeyR", label: "R", x: 3, y: 0, w: 1, h: 1 },
+      { id: "0,4", matrix: [0, 4], code: "KeyE", label: "E", x: 4, y: 0, w: 1, h: 1 },
+      { id: "1,0", matrix: [1, 0], code: "ControlLeft", label: "Ctrl", x: 0, y: 1, w: 1, h: 1, isModifier: true, modifier: "Ctrl" },
+      { id: "1,1", matrix: [1, 1], code: "TT1", label: "TT1", x: 1, y: 1, w: 2, h: 1 },
+      { id: "1,2", matrix: [1, 2], code: "TT2", label: "TT2", x: 3, y: 1, w: 2, h: 1 },
+    ],
+    layers: [
+      {
+        index: 0,
+        name: "Base",
+        keys: {
+          "1,1": { code: "TT1", label: "TT1", layerSwitch: { kind: "tt", targetLayer: 1 } },
+          "1,2": { code: "TT2", label: "TT2", layerSwitch: { kind: "mo", targetLayer: 2 } },
+        },
+      },
+      {
+        index: 1,
+        name: "L1",
+        keys: {
+          "0,2": { code: "F1", label: "F1" },
+          "0,4": { blocked: true },
+          "1,0": { transparent: true },
+        },
+      },
+      {
+        index: 2,
+        name: "L2",
+        keys: {
+          "0,3": { code: "F12", label: "F12" },
+          "1,0": { code: "AudioVolumeMute", label: "Mute" },
+        },
+      },
+    ],
+  };
+}
+
+function createMemoryStorage(initial: Record<string, Keymap>): {
+  storage: Storage;
+  saveSpy: ReturnType<typeof vi.fn>;
+} {
+  const data = new Map<string, Keymap>(
+    Object.entries(initial).map(([k, v]) => [k, structuredClone(v)]),
+  );
+  const saveSpy = vi.fn(async (name: string, km: Keymap) => {
+    data.set(name, structuredClone(km));
+  });
+  return {
+    storage: {
+      list: async () => Array.from(data.keys()),
+      load: async (name: string) => structuredClone(data.get(name)!),
+      save: saveSpy,
+    },
+    saveSpy,
+  };
+}
+
+describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    window.localStorage?.clear();
+  });
+
+  it("supports layout layer switching, path badges, modifier-unavailable vs missing warnings, manual mapping add/remove, and auto-reset on switching to ANSI 87", async () => {
+    const user = userEvent.setup();
+    const ny43 = createNy43Layout();
+    const keymap: Keymap = {
+      version: 1,
+      app: "SolidCraft",
+      layout: "ny43",
+      bindings: [
+        { mods: [], code: "KeyQ", action: "圆心直径", note: "", category: "草图" },
+        { mods: [], code: "F1", action: "帮助文档", note: "", category: "软件" },
+        { mods: [], code: "F24", action: "自定义宏", note: "", category: "软件" },
+        { mods: ["Ctrl"], code: "F12", action: "导出配置", note: "", category: "软件" },
+      ],
+    };
+    const { storage } = createMemoryStorage({ SolidCraft: keymap });
+    const saveLayoutSpy = vi.fn(async () => undefined);
+
+    render(
+      <AppShell
+        storage={storage}
+        autoSaveDelayMs={20}
+        loadCustomLayouts={async () => ({
+          layouts: { ny43 },
+          errors: {},
+        })}
+        saveCustomLayout={saveLayoutSpy}
+      />,
+    );
+
+    const overview = await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    // 1) F1 经由 TT1+T 可达：不在警告组，在「软件」组并显示 ⟨TT1+T⟩；F24 在警告组显示「当前配列无此键」
+    await waitFor(() => {
+      expect(within(overview).getByTestId("binding-path-badge-F1")).toHaveTextContent(
+        "⟨TT1+T⟩",
+      );
+    });
+    const warningGroup = within(overview).getByTestId(
+      "layer-category-group-__orphan_warning__",
+    );
+    expect(within(warningGroup).getByTestId("binding-missing-badge-F24")).toHaveTextContent(
+      "当前配列无此键",
+    );
+    expect(within(warningGroup).queryByText("帮助文档")).not.toBeInTheDocument();
+
+    // 2) 配列层分段控件仅在存在经由换层绑定时出现，切换到 L1：
+    // 先验证稀疏模式下也包含激活换层键，再切到「全配列」验证完整键帽重画（T -> F1，TT1 高亮，Esc 透明淡显，E 阻断不可点）
+    const switcher = screen.getByTestId("workbench-layout-layer-switcher");
+    await user.click(within(switcher).getByRole("tab", { name: /L1/ }));
+    expect(document.querySelector('[data-layer-switch-active="true"]')).not.toBeNull();
+
+    await user.click(screen.getByRole("switch", { name: "全配列" }));
+    const f1KeyBtn = document.querySelector('button[data-key-code="F1"]') as HTMLButtonElement | null;
+    expect(f1KeyBtn).not.toBeNull();
+    const tt1KeyBtn = document.querySelector('button[data-layer-switch-active="true"]') as HTMLButtonElement | null;
+    expect(tt1KeyBtn).not.toBeNull();
+    const escKeyBtn = document.querySelector('button[data-key-code="Escape"]') as HTMLButtonElement | null;
+    expect(escKeyBtn?.getAttribute("data-layer-transparent")).toBe("true");
+    const blockedBtn = document.querySelector('button[data-layer-blocked="true"]') as HTMLButtonElement | null;
+    expect(blockedBtn).not.toBeNull();
+    expect(blockedBtn?.disabled).toBe(true);
+
+    // 点击当前激活的换层键不误触发选中
+    await user.click(tt1KeyBtn!);
+    expect(screen.queryByTestId("sidebar-layer-path-info")).not.toBeInTheDocument();
+
+    // 点击 L1 映射键 F1 正确选中并展示路径详情
+    await user.click(f1KeyBtn!);
+    expect(screen.getByTestId("sidebar-layer-path-info")).toHaveTextContent("⟨TT1+T⟩");
+
+    // 3) 切到 Ctrl 层：Ctrl+F12 在 L2 下 Ctrl 被覆盖 -> 警告组内显示琥珀色「该路径下 Ctrl 不可用」，而非「当前配列无此键」
+    await user.click(screen.getByRole("button", { name: /^Ctrl\s+\d+$/ }));
+    await waitFor(() => {
+      expect(screen.getByTestId("binding-mod-unavail-badge-F12")).toHaveTextContent(
+        "该路径下 Ctrl 不可用",
+      );
+    });
+    // Ctrl 层没有可用的 layered 绑定，配列层分段控件自动隐藏且重置回 0
+    expect(screen.queryByTestId("workbench-layout-layer-switcher")).not.toBeInTheDocument();
+
+    // 4) 切回默认层，为缺失键 F24 添加手动映射，随后移除该配列映射
+    await user.click(screen.getByRole("button", { name: /^默认\s+\d+$/ }));
+    const f24Bubble = within(overview).getByTestId("binding-missing-badge-F24").closest("button")!;
+    await user.click(f24Bubble);
+    await user.click(screen.getByTestId("open-manual-mapping-btn"));
+    const form = screen.getByTestId("manual-mapping-form");
+    await user.click(within(form).getByRole("button", { name: "保存映射" }));
+
+    await waitFor(() => {
+      expect(saveLayoutSpy).toHaveBeenCalled();
+      expect(within(overview).getByTestId("binding-path-badge-F24")).toBeInTheDocument();
+      expect(within(overview).queryByTestId("binding-missing-badge-F24")).not.toBeInTheDocument();
+    });
+
+    // 移除手动映射后恢复为「当前配列无此键」
+    await user.click(screen.getByTestId("remove-manual-mapping-btn"));
+    await waitFor(() => {
+      expect(within(overview).getByTestId("binding-missing-badge-F24")).toBeInTheDocument();
+    });
+
+    // 5) 切换到普通无层配列 ANSI 87：路径标签与配列层分段控件全部消失
+    const layoutTrigger = screen.getByRole("combobox", { name: "切换键盘配列" });
+    await user.click(layoutTrigger);
+    await user.click(screen.getByRole("option", { name: "ANSI 87 键 (TKL)" }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("workbench-layout-layer-switcher")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("binding-path-badge-F1")).not.toBeInTheDocument();
+    });
+  });
+
+  it("renders per-card layout layer switcher in StackedKeymapView only on cards with layered bindings and distinguishes modifier-unavailable vs missing", async () => {
+    const user = userEvent.setup();
+    const ny43 = createNy43Layout();
+    const keymap: Keymap = {
+      version: 1,
+      app: "SolidCraft",
+      layout: "ny43",
+      bindings: [
+        { mods: [], code: "KeyQ", action: "圆心直径", note: "", category: "草图" },
+        { mods: [], code: "F1", action: "帮助文档", note: "", category: "软件" },
+        { mods: [], code: "F24", action: "自定义宏", note: "", category: "软件" },
+        { mods: ["Ctrl"], code: "F12", action: "导出配置", note: "", category: "软件" },
+        { mods: ["Alt"], code: "KeyQ", action: "仅基础键", note: "", category: "软件" },
+      ],
+    };
+
+    const { rerender } = render(
+      <StackedKeymapView
+        keymap={keymap}
+        mode="inline"
+        customLayouts={{ ny43 }}
+        defaultCompactMode={false}
+      />,
+    );
+
+    // 默认层卡片有 F1（L1）-> 显示配列层分段控件；Alt 层卡片无换层绑定 -> 不显示
+    const defaultSwitcher = screen.getByTestId("embed-layout-layer-switcher-default");
+    expect(defaultSwitcher).toBeInTheDocument();
+    expect(screen.queryByTestId("embed-layout-layer-switcher-Alt")).not.toBeInTheDocument();
+
+    // 列表区分：F1 路径标签、F12 修饰键不可用、F24 当前配列无此键；且只读模式无手动映射写入按钮
+    expect(screen.getByTestId("embed-path-badge-F1")).toHaveTextContent("⟨TT1+T⟩");
+    expect(screen.getByTestId("embed-mod-unavail-badge-F12")).toHaveTextContent(
+      "该路径下 Ctrl 不可用",
+    );
+    expect(screen.getByTestId("embed-missing-badge-F24")).toHaveTextContent(
+      "当前配列无此键",
+    );
+    expect(screen.queryByTestId("open-manual-mapping-btn")).not.toBeInTheDocument();
+
+    // 切换默认层卡片到 L1 后重画 F1 与换层键高亮
+    await user.click(within(defaultSwitcher).getByRole("tab", { name: /L1/ }));
+    expect(document.querySelector('button[data-key-code="F1"]')).not.toBeNull();
+    expect(
+      document.querySelector('button[data-layer-switch-active="true"]'),
+    ).not.toBeNull();
+
+    // 切换为普通配列 ANSI 87 后路径标签与分段控件消失
+    rerender(
+      <StackedKeymapView
+        keymap={{ ...keymap, layout: ANSI_87_LAYOUT.id }}
+        mode="inline"
+        customLayouts={{ ny43 }}
+        defaultCompactMode={false}
+      />,
+    );
+    expect(screen.queryByTestId("embed-layout-layer-switcher-default")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("embed-path-badge-F1")).not.toBeInTheDocument();
+  });
+});

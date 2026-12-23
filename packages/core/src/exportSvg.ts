@@ -18,6 +18,11 @@ import {
   resolveLayerDisplayPlan,
 } from "./layerDisplay.js";
 import { collectSortedLayers } from "./layers.js";
+import {
+  formatAccessPathLabel,
+  projectLayoutForLayer,
+  resolveBindingInLayout,
+} from "./layoutLayers.js";
 import { findKeyDef, getLayoutOrDefault } from "./layouts/index.js";
 import {
   formatLayerLabel,
@@ -116,6 +121,8 @@ export interface ExportSvgOptions {
   readonly showSubLabels?: boolean;
   /** 导出文案语言（zh / en） */
   readonly locale?: ResolvedLocale;
+  /** 可选：当前选中的配列层号（0 为基础层，>0 时重画该层键帽并在标题区附带轻量层标识） */
+  readonly activeLayoutLayer?: number;
   /** 背景与配色主题 */
   readonly theme?: ExportSvgTheme;
   /** 字体与字号配置（预留给阶段 4 同步生效） */
@@ -438,12 +445,15 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     measureTextWidth,
     keyboardScale,
     keycapGrid,
+    activeLayoutLayer = 0,
   } = options;
   const resolvedListColumns = clampListColumns(listColumns);
   const resolvedKeycapRadius = clampKeycapRadius(keycapRadius);
   const resolvedKeyGap = clampKeyGap(keyGap);
 
-  const layout = options.layout ?? getLayoutOrDefault(keymap.layout);
+  const rawLayout = options.layout ?? getLayoutOrDefault(keymap.layout);
+  const projectedView = projectLayoutForLayer(rawLayout, activeLayoutLayer);
+  const layout = projectedView.layout;
   const palette = theme === "dark" ? DARK_PALETTE : LIGHT_PALETTE;
   const layers: Modifier[][] =
     options.layers !== undefined
@@ -484,8 +494,14 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     (sum, mods) => sum + getBindingsForLayer(keymap, mods).length,
     0,
   );
+  const rawAppTitle =
+    projectedView.activeLayerIndex > 0
+      ? locale === "en"
+        ? `${keymap.app} · Layer ${projectedView.activeLayerIndex}`
+        : `${keymap.app} · 层 ${projectedView.activeLayerIndex}`
+      : keymap.app;
   const appTitleText = truncateTextToWidth(
-    keymap.app,
+    rawAppTitle,
     INNER_WIDTH - 140,
     18,
     keyActionFamily,
@@ -722,9 +738,17 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       const actionSize = Math.max(7, Math.min(rawActionSize, Math.floor(h * 0.32)));
 
       const isDecal = key.d === true;
+      const isLayerTrigger =
+        Boolean(key.id) && key.id! in projectedView.triggerKeyStates;
+      const isTransparentKey =
+        Boolean(key.id) && projectedView.transparentKeyIds.has(key.id!);
+      const isBlockedKey =
+        Boolean(key.id) && projectedView.blockedKeyIds.has(key.id!);
       const isHeldMod = isKeyHeldAsModifier(key, activeModSet);
       const binding =
-        isDecal || isHeldMod ? undefined : bindingByCode.get(key.code);
+        isDecal || isHeldMod || isLayerTrigger || isBlockedKey
+          ? undefined
+          : bindingByCode.get(key.code);
 
       let fill = keycapStyle === "outlined" ? "none" : palette.keyBg;
       let stroke = palette.keyBorder;
@@ -733,7 +757,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       let accentColor = palette.boundBg;
       let tintOverlayFill: string | null = null;
       let accentBarColor: string | null = null;
-      if (isDecal) {
+      if (isDecal || isBlockedKey) {
         fill = "none";
         stroke = palette.keyBorder;
         labelFill = palette.subtitle;
@@ -768,10 +792,12 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           labelFill = palette.boundLabel;
           actionFill = palette.boundText;
         }
-      } else if (isHeldMod) {
+      } else if (isHeldMod || isLayerTrigger) {
         fill = palette.modBg;
         stroke = palette.modBorder;
         labelFill = palette.modText;
+      } else if (isTransparentKey) {
+        labelFill = palette.subtitle;
       }
 
       const rawLabel = getKeyDisplayLabel(key);
@@ -1070,13 +1096,18 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         let rowIdx = 0;
 
         for (const b of layerBindings) {
-          const keyDef = findKeyDef(layout, b.code);
+          const keyDef = findKeyDef(rawLayout, b.code);
           const shortcutStr = formatLayerShortcut(
             b.mods,
             keyDef?.label ?? b.code,
             omitModifierPrefix,
-            layout,
+            rawLayout,
           );
+          const bindingRes = resolveBindingInLayout(rawLayout, b.code, b.mods);
+          const pathSuffix =
+            bindingRes.status === "layered"
+              ? ` ⟨${formatAccessPathLabel(bindingRes.primary)}⟩`
+              : "";
           const badgeText = truncateTextToWidth(
             shortcutStr,
             132,
@@ -1090,10 +1121,11 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           );
           const listAction = resolveBindingDisplayAction(b, locale, fourCharMode);
           const listNote = resolveBindingNote(b, locale, keymap).trim();
-          const detailText =
+          const baseDetail =
             !fourCharMode && showNotes && listNote.length > 0
               ? `${listAction} · ${listNote}`
               : listAction;
+          const detailText = `${baseDetail}${pathSuffix}`;
           const naturalDetailW = Math.ceil(
             calcWidth(detailText, listFontSize, listFamily),
           );
@@ -1139,13 +1171,18 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           const itemX = PADDING_X + col * (colWidth + LIST_COL_GAP);
           const itemY = cursorY + row * (LIST_ROW_HEIGHT + LIST_ROW_GAP);
 
-          const keyDef = findKeyDef(layout, b.code);
+          const keyDef = findKeyDef(rawLayout, b.code);
           const shortcutStr = formatLayerShortcut(
             b.mods,
             keyDef?.label ?? b.code,
             omitModifierPrefix,
-            layout,
+            rawLayout,
           );
+          const bindingRes = resolveBindingInLayout(rawLayout, b.code, b.mods);
+          const pathSuffix =
+            bindingRes.status === "layered"
+              ? ` ⟨${formatAccessPathLabel(bindingRes.primary)}⟩`
+              : "";
           const badgeText = truncateTextToWidth(
             shortcutStr,
             Math.max(28, maxBadgeW - 12),
@@ -1161,10 +1198,11 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           const availTextW = Math.max(24, colWidth - badgeW - dotExtraW - 18);
           const listAction = resolveBindingDisplayAction(b, locale, fourCharMode);
           const listNote = resolveBindingNote(b, locale, keymap).trim();
-          const detailText =
+          const baseDetail =
             !fourCharMode && showNotes && listNote.length > 0
               ? `${listAction} · ${listNote}`
               : listAction;
+          const detailText = `${baseDetail}${pathSuffix}`;
           const fittedDetail = truncateTextToWidth(
             detailText,
             availTextW,

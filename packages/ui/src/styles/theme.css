@@ -1523,6 +1523,131 @@
   font-weight: var(--qp-font-weight-medium);
 }
 
+/* 路径下修饰键不可用：琥珀色语义胶囊与徽章（全部走 --qp-* 变量，零硬编码） */
+.qp-overview-bubble.qp-overview-bubble-mod-unavail,
+.qp-overview-panel[data-list-style="minimal"] .qp-overview-bubble.qp-overview-bubble-mod-unavail {
+  background-color: var(--qp-status-warning-bg);
+  border-color: color-mix(in srgb, var(--qp-status-warning) 35%, var(--qp-status-warning-bg));
+  color: var(--qp-status-warning);
+}
+
+.qp-overview-bubble.qp-overview-bubble-mod-unavail:hover,
+.qp-overview-panel[data-list-style="minimal"] .qp-overview-bubble.qp-overview-bubble-mod-unavail:hover {
+  background-color: color-mix(in srgb, var(--qp-status-warning) 14%, var(--qp-status-warning-bg));
+  border-color: color-mix(in srgb, var(--qp-status-warning) 55%, var(--qp-status-warning-bg));
+}
+
+.qp-overview-bubble.qp-overview-bubble-mod-unavail.qp-overview-bubble-selected {
+  background-color: color-mix(in srgb, var(--qp-status-warning) 16%, var(--qp-status-warning-bg));
+  border-color: var(--qp-status-warning);
+  color: var(--qp-status-warning);
+}
+
+.qp-overview-bubble-mod-unavail .qp-overview-bubble-key {
+  color: var(--qp-status-warning);
+}
+
+.qp-mod-unavail-badge {
+  background-color: color-mix(in srgb, var(--qp-status-warning) 14%, transparent);
+  color: var(--qp-status-warning);
+  font-weight: var(--qp-font-weight-medium);
+}
+
+.qp-overview-row-mod-unavail {
+  background-color: var(--qp-status-warning-bg);
+  color: var(--qp-status-warning);
+}
+
+.qp-overview-row-mod-unavail:hover {
+  background-color: color-mix(in srgb, var(--qp-status-warning) 14%, var(--qp-status-warning-bg));
+}
+
+.qp-overview-row-mod-unavail .qp-caption {
+  color: var(--qp-status-warning);
+}
+
+/* 换层路径小标签 ⟨TT1+T⟩ */
+.qp-path-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-control);
+  color: var(--qp-text-secondary);
+  font-family: var(--qp-font-mono);
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: var(--qp-font-weight-medium);
+  white-space: nowrap;
+}
+
+/* 配列层分段控件（仅在确有经由换层绑定时显示） */
+.qp-layer-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--qp-radius-button);
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-subpanel);
+}
+
+.qp-layer-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--qp-text-secondary);
+  font-size: var(--qp-font-size-caption);
+  font-weight: var(--qp-font-weight-medium);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    background-color var(--qp-motion-fast) var(--qp-motion-ease),
+    color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-layer-seg-btn:hover {
+  background-color: var(--qp-bg-control-hover);
+  color: var(--qp-text-primary);
+}
+
+.qp-layer-seg-btn-active {
+  background-color: var(--qp-accent-muted);
+  color: var(--qp-accent-default);
+  font-weight: var(--qp-font-weight-emphasis);
+}
+
+.qp-layer-seg-count {
+  font-family: var(--qp-font-mono);
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+/* 多层键盘画布状态：换层键高亮、透明键淡显、阻断键弱化 */
+.qp-keycap-layer-switch {
+  background-color: var(--qp-accent-muted);
+  border-color: var(--qp-accent-default);
+  color: var(--qp-accent-default);
+}
+
+.qp-keycap-layer-transparent {
+  opacity: 0.56;
+}
+
+.qp-keycap-layer-blocked {
+  opacity: 0.34;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
 .qp-overview-bubble-key {
   font-family: var(--qp-font-mono);
   font-weight: var(--qp-font-weight-emphasis);

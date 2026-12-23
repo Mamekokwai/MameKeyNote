@@ -1,4 +1,8 @@
 import { collectBindingSearchTexts } from "./bindingText.js";
+import {
+  formatAccessPathLabel,
+  resolveBindingInLayout,
+} from "./layoutLayers.js";
 import { findKeyDef, getLayoutOrDefault } from "./layouts/index.js";
 import { formatLayerLabel, getLayerKey } from "./modifiers.js";
 import type {
@@ -28,6 +32,20 @@ export function searchBindings(
   for (const binding of keymap.bindings) {
     const keyDef = findKeyDef(resolvedLayout, binding.code);
     const keyLabel = keyDef?.label ?? binding.code;
+    const resolution = resolveBindingInLayout(
+      resolvedLayout,
+      binding.code,
+      binding.mods,
+    );
+    const accessPathLabel =
+      resolution.status === "layered"
+        ? formatAccessPathLabel(resolution.primary)
+        : undefined;
+    const accessLayerIndex =
+      resolution.status === "layered"
+        ? resolution.primary.targetLayer
+        : undefined;
+
     const matchedFields: SearchMatchField[] = [];
     const texts = collectBindingSearchTexts(binding, keymap.categoryLabels);
 
@@ -46,6 +64,12 @@ export function searchBindings(
     if (keyLabel.toLocaleLowerCase().includes(needle)) {
       matchedFields.push("label");
     }
+    if (
+      accessPathLabel &&
+      accessPathLabel.toLocaleLowerCase().includes(needle)
+    ) {
+      matchedFields.push("path");
+    }
 
     if (matchedFields.length > 0) {
       results.push({
@@ -54,6 +78,8 @@ export function searchBindings(
         layerLabel: formatLayerLabel(binding.mods),
         keyLabel,
         matchedFields,
+        ...(accessPathLabel ? { accessPathLabel } : {}),
+        ...(accessLayerIndex !== undefined ? { accessLayerIndex } : {}),
       });
     }
   }

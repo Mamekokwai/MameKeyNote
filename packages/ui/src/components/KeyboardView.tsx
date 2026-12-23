@@ -14,10 +14,12 @@ import {
   DEFAULT_KEYCAP_GRID_CONFIG,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   formatKeycapActionLines,
+  formatLayerSwitchState,
   formatModifierLabel,
   formatShortcut,
   getLayerKey,
   isKeyHeldAsModifier,
+  projectLayoutForLayer,
   resolveBindingDisplayAction,
   resolveBindingFullAction,
   resolveBindingNote,
@@ -106,6 +108,8 @@ export interface KeyboardViewProps {
   keycapGrid?: KeycapGridConfig;
   /** 练习模式下隐藏键帽操作答案，并支持按错/提示高亮 */
   hideBindingActions?: boolean;
+  /** 可选：当前预览的配列层号（0 为基础层，>0 时按该层输出重画键帽并高亮换层键） */
+  activeLayoutLayer?: number;
   radarHighlightCode?: string | null;
   wrongHighlightCode?: string | null;
   hintHighlightCode?: string | null;
@@ -140,6 +144,7 @@ export const KeyboardView = memo(function KeyboardView({
   keyboardScale,
   keycapGrid,
   hideBindingActions = false,
+  activeLayoutLayer = 0,
   radarHighlightCode = null,
   wrongHighlightCode = null,
   hintHighlightCode = null,
@@ -231,15 +236,21 @@ export const KeyboardView = memo(function KeyboardView({
     };
   }, [searchMatches, activeLayerKey]);
 
+  const projectedView = useMemo(
+    () => projectLayoutForLayer(layout, activeLayoutLayer),
+    [layout, activeLayoutLayer],
+  );
+  const effectiveLayout = projectedView.layout;
+
   const plan = useMemo(
     () =>
-      resolveLayerDisplayPlan(layout, activeMods, layerBindings, {
+      resolveLayerDisplayPlan(effectiveLayout, activeMods, layerBindings, {
         fullKeyboard: !compactMode,
         sparseLayerCompact,
         sparseLayerThreshold,
       }),
     [
-      layout,
+      effectiveLayout,
       activeMods,
       layerBindings,
       compactMode,
@@ -247,6 +258,13 @@ export const KeyboardView = memo(function KeyboardView({
       sparseLayerThreshold,
     ],
   );
+
+  const sparseTriggerKeys = useMemo(() => {
+    if (projectedView.activeLayerIndex <= 0) return [];
+    return effectiveLayout.keys.filter(
+      (k) => Boolean(k.id) && k.id! in projectedView.triggerKeyStates,
+    );
+  }, [effectiveLayout.keys, projectedView]);
 
   const stageVars = useMemo((): CSSProperties => {
     const vars: CSSProperties & Record<string, string> = {};
@@ -373,6 +391,28 @@ export const KeyboardView = memo(function KeyboardView({
             </div>
           ) : null}
 
+          {sparseTriggerKeys.map((trigKey) => {
+            const trigKind = trigKey.id
+              ? projectedView.triggerKeyStates[trigKey.id]
+              : undefined;
+            const stateText = trigKind
+              ? formatLayerSwitchState(trigKind, locale)
+              : "";
+            return (
+              <div
+                key={`trig-${trigKey.id ?? trigKey.code}`}
+                className="qp-keycap qp-sparse-keycap qp-keycap-layer-switch"
+                data-layer-switch-active="true"
+                aria-label={`${trigKey.label} ${stateText}`}
+              >
+                <span className="qp-keycap-label">{trigKey.label}</span>
+                {stateText ? (
+                  <span className="qp-sparse-keycap-action">{stateText}</span>
+                ) : null}
+              </div>
+            );
+          })}
+
           {plan.sparseItems.map(({ keyDef, binding }) => {
             const isSelected = selectedCode === keyDef.code;
             const isCurrentMatch = currentLayerMatchCodes.has(keyDef.code);
@@ -485,21 +525,46 @@ export const KeyboardView = memo(function KeyboardView({
             aria-label={`${layout.name}${compactMode ? t("（紧凑）", " (compact)") : ""} ${t("键盘图", "keyboard")}`}
           >
             {plan.visibleKeys.map((keyDef) => {
-              const binding = bindingByCode.get(keyDef.code);
-              const isSelected = selectedCode === keyDef.code;
-              const isCurrentMatch = currentLayerMatchCodes.has(keyDef.code);
-              const otherMatchLayers = otherLayerMatchesByCode.get(keyDef.code);
+              const triggerKind = keyDef.id
+                ? projectedView.triggerKeyStates[keyDef.id]
+                : undefined;
+              const isLayerTrigger = Boolean(triggerKind);
+              const isTransparentKey =
+                Boolean(keyDef.id) &&
+                projectedView.transparentKeyIds.has(keyDef.id!);
+              const isBlockedKey =
+                Boolean(keyDef.id) &&
+                projectedView.blockedKeyIds.has(keyDef.id!);
+              const binding =
+                isLayerTrigger || isBlockedKey
+                  ? undefined
+                  : bindingByCode.get(keyDef.code);
+              const isSelected =
+                !isBlockedKey && !isLayerTrigger && selectedCode === keyDef.code;
+              const isCurrentMatch =
+                !isBlockedKey && !isLayerTrigger && currentLayerMatchCodes.has(keyDef.code);
+              const otherMatchLayers =
+                isBlockedKey || isLayerTrigger
+                  ? undefined
+                  : otherLayerMatchesByCode.get(keyDef.code);
               const isOtherMatch = Boolean(
                 otherMatchLayers && otherMatchLayers.length > 0,
               );
               const isActiveModKey = isKeyHeldAsModifier(keyDef, activeModSet);
-              const isRadar = radarHighlightCode === keyDef.code;
-              const isWrong = wrongHighlightCode === keyDef.code;
-              const isHint = hintHighlightCode === keyDef.code;
+              const isRadar = !isBlockedKey && !isLayerTrigger && radarHighlightCode === keyDef.code;
+              const isWrong = !isBlockedKey && !isLayerTrigger && wrongHighlightCode === keyDef.code;
+              const isHint = !isBlockedKey && !isLayerTrigger && hintHighlightCode === keyDef.code;
 
               const stateClasses: string[] = ["qp-keycap"];
-              if (binding && !hideBindingActions) {
+              if (isBlockedKey) {
+                stateClasses.push("qp-keycap-layer-blocked");
+              } else if (isLayerTrigger) {
+                stateClasses.push("qp-keycap-layer-switch");
+              } else if (binding && !hideBindingActions) {
                 stateClasses.push("qp-keycap-bound");
+              }
+              if (isTransparentKey && !binding && !isActiveModKey && !isLayerTrigger) {
+                stateClasses.push("qp-keycap-layer-transparent");
               }
               if (isWrong) {
                 stateClasses.push("qp-keycap-wrong");
@@ -531,11 +596,19 @@ export const KeyboardView = memo(function KeyboardView({
               const shortcutText = formatShortcut(activeMods, keyDef.label, layout);
 
               const hasSymbol = Boolean(showSubLabels && keyDef.subLabel);
-              const hasAction = Boolean(binding && !hideBindingActions);
+              const triggerStateText = triggerKind
+                ? formatLayerSwitchState(triggerKind, locale)
+                : "";
+              const hasAction = Boolean(
+                (binding && !hideBindingActions) || triggerStateText,
+              );
 
               let actionLines: readonly string[] = [];
               let actionTwoLine = false;
-              if (binding && !hideBindingActions) {
+              if (triggerStateText) {
+                actionLines = [triggerStateText];
+                actionTwoLine = false;
+              } else if (binding && !hideBindingActions) {
                 if (fourCharMode === false) {
                   const la = formatKeycapActionLines(
                     resolveBindingDisplayAction(binding, locale, false),
@@ -591,9 +664,12 @@ export const KeyboardView = memo(function KeyboardView({
                   ) : (
                     <button
                       type="button"
-                      disabled={disabled}
+                      disabled={disabled || isBlockedKey}
                       data-key-code={keyDef.code}
                       data-has-binding={binding ? "true" : "false"}
+                      data-layer-switch-active={isLayerTrigger ? "true" : undefined}
+                      data-layer-transparent={isTransparentKey ? "true" : undefined}
+                      data-layer-blocked={isBlockedKey ? "true" : undefined}
                       data-search-match={
                         isCurrentMatch
                           ? "current"
@@ -625,16 +701,28 @@ export const KeyboardView = memo(function KeyboardView({
                               ? fullNote || undefined
                               : undefined,
                           statusHint:
-                            !binding && !hideBindingActions
-                              ? isActiveModKey
-                                ? t("当前层修饰键", "Active layer modifier")
-                                : t("未绑定 · 点击添加快捷键", "Unbound · Click to bind")
-                              : undefined,
+                            isLayerTrigger && triggerStateText
+                              ? t(
+                                  `换层键（${triggerStateText} · L${projectedView.activeLayerIndex}）`,
+                                  `Layer switch (${triggerStateText} · L${projectedView.activeLayerIndex})`,
+                                )
+                              : isBlockedKey
+                                ? t("空键（已阻断）", "Blocked (KC_NO)")
+                                : isTransparentKey && !binding
+                                  ? t("透明穿透（沿用基础层）", "Transparent (base layer)")
+                                  : !binding && !hideBindingActions
+                                    ? isActiveModKey
+                                      ? t("当前层修饰键", "Active layer modifier")
+                                      : t("未绑定 · 点击添加快捷键", "Unbound · Click to bind")
+                                    : undefined,
                         })
                       }
                       onMouseLeave={() => setHoverTip(null)}
                       onBlur={() => setHoverTip(null)}
-                      onClick={() => onSelectKey(keyDef.code)}
+                      onClick={() => {
+                        if (isLayerTrigger || isBlockedKey) return;
+                        onSelectKey(keyDef.code);
+                      }}
                       className={stateClasses.join(" ")}
                       style={keyStyle}
                     >
