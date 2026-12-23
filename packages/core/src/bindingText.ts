@@ -324,6 +324,7 @@ export function cleanBindingI18n(
 ): BindingI18n | undefined {
   if (!i18n) return undefined;
   const cleaned: BindingI18n = {};
+  const knownLocaleKeys = new Set(["action", "short", "note"]);
   for (const loc of SUPPORTED_LOCALES) {
     const raw = i18n[loc];
     if (!raw) continue;
@@ -338,11 +339,21 @@ export function cleanBindingI18n(
     if (typeof raw.note === "string") {
       entry.note = raw.note;
     }
-    if (
-      entry.action !== undefined ||
-      entry.short !== undefined ||
-      entry.note !== undefined
-    ) {
+    const rawRecord = raw as unknown as Record<string, unknown>;
+    const entryRecord = entry as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(rawRecord)) {
+      if (
+        knownLocaleKeys.has(k) ||
+        k === "__proto__" ||
+        k === "constructor" ||
+        k === "prototype" ||
+        v === undefined
+      ) {
+        continue;
+      }
+      entryRecord[k] = v;
+    }
+    if (Object.keys(entryRecord).length > 0) {
       cleaned[loc] = entry;
     }
   }

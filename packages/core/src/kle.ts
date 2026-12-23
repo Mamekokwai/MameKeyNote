@@ -1496,20 +1496,125 @@ export function inferModifierFromCode(code: string): Modifier | undefined {
   return undefined;
 }
 
-export function serializeCustomLayout(layout: KeyboardLayout): string {
-  return JSON.stringify(
-    {
-      version: 1,
-      id: layout.id,
-      name: layout.name,
-      width: layout.width,
-      height: layout.height,
-      source: layout.source ?? "kle",
-      keys: layout.keys,
-    },
-    null,
-    2,
+const LAYOUT_FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const KNOWN_LAYOUT_KEYS = new Set([
+  "version",
+  "id",
+  "name",
+  "width",
+  "height",
+  "source",
+  "keys",
+]);
+const KNOWN_KEYDEF_KEYS = new Set([
+  "code",
+  "label",
+  "subLabel",
+  "x",
+  "y",
+  "w",
+  "h",
+  "x2",
+  "y2",
+  "w2",
+  "h2",
+  "r",
+  "rx",
+  "ry",
+  "d",
+  "isModifier",
+  "modifier",
+]);
+
+function cloneLayoutUnknownValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneLayoutUnknownValue(item));
+  }
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (LAYOUT_FORBIDDEN_KEYS.has(k) || v === undefined) continue;
+      Object.defineProperty(out, k, {
+        value: cloneLayoutUnknownValue(v),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return out;
+  }
+  return value;
+}
+
+function extractLayoutUnknownFields(
+  record: Record<string, unknown>,
+  knownKeys: ReadonlySet<string>,
+): Record<string, unknown> | undefined {
+  const extra: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(record)) {
+    if (knownKeys.has(k) || LAYOUT_FORBIDDEN_KEYS.has(k) || v === undefined) {
+      continue;
+    }
+    Object.defineProperty(extra, k, {
+      value: cloneLayoutUnknownValue(v),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return Object.keys(extra).length > 0 ? extra : undefined;
+}
+
+/**
+ * 构建可序列化的自定义配列对象，完整保留顶层及单键上的所有未知扩展字段（防止旧版/外部字段在保存时丢失）。
+ */
+export function toSerializableCustomLayout(
+  layout: KeyboardLayout,
+): Record<string, unknown> {
+  const topExtra = extractLayoutUnknownFields(
+    layout as unknown as Record<string, unknown>,
+    KNOWN_LAYOUT_KEYS,
   );
+  const serializedKeys = layout.keys.map((keyDef) => {
+    const keyExtra = extractLayoutUnknownFields(
+      keyDef as unknown as Record<string, unknown>,
+      KNOWN_KEYDEF_KEYS,
+    );
+    return {
+      code: keyDef.code,
+      label: keyDef.label,
+      ...(keyDef.subLabel !== undefined ? { subLabel: keyDef.subLabel } : {}),
+      x: keyDef.x,
+      y: keyDef.y,
+      w: keyDef.w,
+      h: keyDef.h,
+      ...(keyDef.x2 !== undefined ? { x2: keyDef.x2 } : {}),
+      ...(keyDef.y2 !== undefined ? { y2: keyDef.y2 } : {}),
+      ...(keyDef.w2 !== undefined ? { w2: keyDef.w2 } : {}),
+      ...(keyDef.h2 !== undefined ? { h2: keyDef.h2 } : {}),
+      ...(keyDef.r !== undefined ? { r: keyDef.r } : {}),
+      ...(keyDef.rx !== undefined ? { rx: keyDef.rx } : {}),
+      ...(keyDef.ry !== undefined ? { ry: keyDef.ry } : {}),
+      ...(keyDef.d === true ? { d: true } : {}),
+      ...(keyDef.isModifier ? { isModifier: true } : {}),
+      ...(keyDef.modifier !== undefined ? { modifier: keyDef.modifier } : {}),
+      ...(keyExtra ?? {}),
+    };
+  });
+  return {
+    version: 1,
+    id: layout.id,
+    name: layout.name,
+    width: layout.width,
+    height: layout.height,
+    source: layout.source ?? "kle",
+    keys: serializedKeys,
+    ...(topExtra ?? {}),
+  };
+}
+
+export function serializeCustomLayout(layout: KeyboardLayout): string {
+  return JSON.stringify(toSerializableCustomLayout(layout), null, 2);
 }
 
 export function parseCustomLayoutJson(raw: string): KeyboardLayout {
@@ -1569,6 +1674,7 @@ export function parseCustomLayoutJson(raw: string): KeyboardLayout {
         ? k["modifier"]
         : inferModifierFromCode(k["code"]);
 
+    const keyExtra = extractLayoutUnknownFields(k, KNOWN_KEYDEF_KEYS);
     return {
       code: k["code"],
       label: k["label"],
@@ -1586,10 +1692,12 @@ export function parseCustomLayoutJson(raw: string): KeyboardLayout {
       ...(typeof k["ry"] === "number" ? { ry: k["ry"] } : {}),
       ...(k["d"] === true ? { d: true } : {}),
       ...(mod ? { isModifier: true, modifier: mod } : {}),
+      ...(keyExtra ?? {}),
     };
   });
 
-  return {
+  const topExtra = extractLayoutUnknownFields(obj, KNOWN_LAYOUT_KEYS);
+  const result: KeyboardLayout = {
     id: obj["id"].trim(),
     name: obj["name"].trim(),
     width: obj["width"],
@@ -1597,4 +1705,8 @@ export function parseCustomLayoutJson(raw: string): KeyboardLayout {
     keys,
     source: obj["source"] === "builtin" ? "builtin" : "kle",
   };
+  if (topExtra) {
+    Object.assign(result, topExtra);
+  }
+  return result;
 }

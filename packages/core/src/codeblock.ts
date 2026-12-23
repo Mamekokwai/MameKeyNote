@@ -1,4 +1,4 @@
-import { parseCustomLayoutJson } from "./kle.js";
+import { parseCustomLayoutJson, toSerializableCustomLayout } from "./kle.js";
 import { isModifier, normalizeModifiers } from "./modifiers.js";
 import {
   KeymapValidationError,
@@ -141,7 +141,18 @@ export function parseCodeBlockContent(rawContent: string): ParsedCodeBlock {
 
     let keymap: Keymap;
     try {
-      keymap = validateKeymap(parsed);
+      const keymapInput =
+        typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+          ? (() => {
+              const copy: Record<string, unknown> = {
+                ...(parsed as Record<string, unknown>),
+              };
+              delete copy["view"];
+              delete copy["customLayout"];
+              return copy;
+            })()
+          : parsed;
+      keymap = validateKeymap(keymapInput);
     } catch (error) {
       if (error instanceof KeymapValidationError) {
         throw new CodeBlockParseError(error.message);
@@ -281,15 +292,7 @@ export function generateInlineCodeBlock(
     };
   }
   if (needsCustomLayout && options.customLayout) {
-    payload["customLayout"] = {
-      version: 1,
-      id: options.customLayout.id,
-      name: options.customLayout.name,
-      width: options.customLayout.width,
-      height: options.customLayout.height,
-      source: options.customLayout.source ?? "kle",
-      keys: options.customLayout.keys,
-    };
+    payload["customLayout"] = toSerializableCustomLayout(options.customLayout);
   }
   return wrapCodeFence(JSON.stringify(payload, null, 2));
 }

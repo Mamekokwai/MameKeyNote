@@ -27,13 +27,37 @@ export function createEmptyKeymap(
 }
 
 export function duplicateKeymap(source: Keymap, newAppName: string): Keymap {
+  const knownBindingKeys = new Set([
+    "mods",
+    "code",
+    "action",
+    "note",
+    "category",
+    "i18n",
+  ]);
   const next: Keymap = {
     version: 1,
     app: newAppName.trim(),
     layout: source.layout,
     bindings: source.bindings.map((binding) => {
       const i18n = cleanBindingI18n(binding.i18n);
+      const bindingExtra: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(
+        binding as unknown as Record<string, unknown>,
+      )) {
+        if (
+          knownBindingKeys.has(k) ||
+          k === "__proto__" ||
+          k === "constructor" ||
+          k === "prototype" ||
+          v === undefined
+        ) {
+          continue;
+        }
+        bindingExtra[k] = typeof structuredClone === "function" ? structuredClone(v) : v;
+      }
       return {
+        ...bindingExtra,
         mods: normalizeModifiers(binding.mods),
         code: binding.code,
         action: binding.action,
@@ -161,7 +185,7 @@ export function setCategoryLabel(
   } else {
     current[locale] = trimmedVal;
   }
-  if (current.zh || current.en) {
+  if (Object.keys(current).length > 0) {
     nextLabels[trimmedCat] = current;
   } else {
     delete nextLabels[trimmedCat];

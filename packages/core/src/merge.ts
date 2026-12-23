@@ -80,11 +80,100 @@ export function bindingsEqual(
   );
 }
 
+const MERGE_FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const MERGE_KNOWN_KEYMAP_KEYS = new Set([
+  "version",
+  "app",
+  "layout",
+  "defaultLocale",
+  "customModifiers",
+  "categoryColors",
+  "categoryLabels",
+  "bindings",
+]);
+const MERGE_KNOWN_BINDING_KEYS = new Set([
+  "mods",
+  "code",
+  "action",
+  "note",
+  "category",
+  "i18n",
+]);
+
+function cloneMergeUnknown<T>(value: T): T {
+  if (typeof structuredClone === "function") {
+    try {
+      return structuredClone(value);
+    } catch {
+      return value;
+    }
+  }
+  return value;
+}
+
+function extractMergeUnknownFields(
+  obj: object | undefined,
+  knownKeys: ReadonlySet<string>,
+): Record<string, unknown> {
+  if (!obj) return {};
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    if (knownKeys.has(k) || MERGE_FORBIDDEN_KEYS.has(k) || v === undefined) {
+      continue;
+    }
+    Object.defineProperty(out, k, {
+      value: cloneMergeUnknown(v),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return out;
+}
+
+function mergeUnknownRecordsThreeWay(
+  baseExtra: Record<string, unknown>,
+  localExtra: Record<string, unknown>,
+  remoteExtra: Record<string, unknown>,
+): Record<string, unknown> {
+  const keys = new Set<string>([
+    ...Object.keys(remoteExtra),
+    ...Object.keys(localExtra),
+    ...Object.keys(baseExtra),
+  ]);
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    if (MERGE_FORBIDDEN_KEYS.has(k)) continue;
+    const bv = JSON.stringify(baseExtra[k]);
+    const lv = JSON.stringify(localExtra[k]);
+    const rv = JSON.stringify(remoteExtra[k]);
+    let chosen: unknown;
+    if (lv === rv) {
+      chosen = localExtra[k];
+    } else if (lv === bv) {
+      chosen = remoteExtra[k];
+    } else {
+      chosen = localExtra[k];
+    }
+    if (chosen !== undefined) {
+      Object.defineProperty(out, k, {
+        value: cloneMergeUnknown(chosen),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+  }
+  return out;
+}
+
 function indexBindings(keymap: Keymap): Map<string, Binding> {
   const map = new Map<string, Binding>();
   for (const b of keymap.bindings) {
     const cleanedI18n = cleanBindingI18n(b.i18n);
+    const extra = extractMergeUnknownFields(b, MERGE_KNOWN_BINDING_KEYS);
     const normalized: Binding = {
+      ...extra,
       mods: normalizeModifiers(b.mods),
       code: b.code,
       action: b.action,
@@ -112,21 +201,35 @@ function mergeCategoryLabelsThreeWay(
   ]);
   const out: CategoryLabelsMap = {};
   for (const cat of allCats) {
-    const entry: Partial<Record<ResolvedLocale, string>> = {};
-    for (const loc of SUPPORTED_LOCALES) {
-      const bv = bMap[cat]?.[loc];
-      const lv = lMap[cat]?.[loc];
-      const rv = rMap[cat]?.[loc];
-      if (lv === rv) {
-        if (lv) entry[loc] = lv;
-      } else if (lv === bv) {
-        if (rv) entry[loc] = rv;
+    const bRec = (bMap[cat] ?? {}) as Record<string, unknown>;
+    const lRec = (lMap[cat] ?? {}) as Record<string, unknown>;
+    const rRec = (rMap[cat] ?? {}) as Record<string, unknown>;
+    const allLocs = new Set<string>([
+      ...SUPPORTED_LOCALES,
+      ...Object.keys(rRec),
+      ...Object.keys(lRec),
+      ...Object.keys(bRec),
+    ]);
+    const entry: Record<string, unknown> = {};
+    for (const loc of allLocs) {
+      if (MERGE_FORBIDDEN_KEYS.has(loc)) continue;
+      const bv = bRec[loc];
+      const lv = lRec[loc];
+      const rv = rRec[loc];
+      let chosen: unknown;
+      if (JSON.stringify(lv) === JSON.stringify(rv)) {
+        chosen = lv;
+      } else if (JSON.stringify(lv) === JSON.stringify(bv)) {
+        chosen = rv;
       } else {
-        if (lv) entry[loc] = lv;
+        chosen = lv;
+      }
+      if (chosen !== undefined && chosen !== "") {
+        entry[loc] = cloneMergeUnknown(chosen);
       }
     }
-    if (entry.zh || entry.en) {
-      out[cat] = entry;
+    if (Object.keys(entry).length > 0) {
+      out[cat] = entry as CategoryLabelsMap[string];
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
@@ -286,6 +389,12 @@ export function mergeKeymaps(
     remote.categoryLabels,
   );
 
+  const mergedExtra = mergeUnknownRecordsThreeWay(
+    extractMergeUnknownFields(base, MERGE_KNOWN_KEYMAP_KEYS),
+    extractMergeUnknownFields(local, MERGE_KNOWN_KEYMAP_KEYS),
+    extractMergeUnknownFields(remote, MERGE_KNOWN_KEYMAP_KEYS),
+  );
+
   const merged: Keymap = {
     version: 1,
     app: mergedApp,
@@ -301,6 +410,9 @@ export function mergeKeymaps(
   }
   if (mergedLabels) {
     merged.categoryLabels = mergedLabels;
+  }
+  if (Object.keys(mergedExtra).length > 0) {
+    Object.assign(merged, mergedExtra);
   }
 
   return {
@@ -530,7 +642,12 @@ function mergeBindingWithStoreNonDestructive(
   }
 
   const cleanedI18n = cleanBindingI18n(nextI18nDraft);
+  const existingExtra = extractMergeUnknownFields(
+    existing,
+    MERGE_KNOWN_BINDING_KEYS,
+  );
   const nextBinding: Binding = {
+    ...existingExtra,
     mods: existing.mods,
     code: existing.code,
     action: existing.action,
@@ -632,25 +749,34 @@ export function mergeStoreKeymap(
     ...(local.categoryColors ?? {}),
   };
 
-  // categoryLabels：保留本地已有分类译名，仅补齐缺失分类或缺失语种
+  // categoryLabels：保留本地已有分类译名（含额外语种），仅补齐缺失分类或缺失语种
   const mergedLabels: CategoryLabelsMap = {};
   const allLabelCats = new Set<string>([
     ...Object.keys(incoming.categoryLabels ?? {}),
     ...Object.keys(local.categoryLabels ?? {}),
   ]);
   for (const cat of allLabelCats) {
-    const entry: Partial<Record<ResolvedLocale, string>> = {};
-    for (const loc of SUPPORTED_LOCALES) {
-      const val =
-        local.categoryLabels?.[cat]?.[loc] ??
-        incoming.categoryLabels?.[cat]?.[loc];
-      if (val) entry[loc] = val;
+    const lRec = (local.categoryLabels?.[cat] ?? {}) as Record<string, unknown>;
+    const iRec = (incoming.categoryLabels?.[cat] ?? {}) as Record<string, unknown>;
+    const allLocs = new Set<string>([
+      ...SUPPORTED_LOCALES,
+      ...Object.keys(iRec),
+      ...Object.keys(lRec),
+    ]);
+    const entry: Record<string, unknown> = {};
+    for (const loc of allLocs) {
+      if (MERGE_FORBIDDEN_KEYS.has(loc)) continue;
+      const val = lRec[loc] ?? iRec[loc];
+      if (val !== undefined && val !== "") {
+        entry[loc] = cloneMergeUnknown(val);
+      }
     }
-    if (entry.zh || entry.en) {
-      mergedLabels[cat] = entry;
+    if (Object.keys(entry).length > 0) {
+      mergedLabels[cat] = entry as CategoryLabelsMap[string];
     }
   }
 
+  const localTopExtra = extractMergeUnknownFields(local, MERGE_KNOWN_KEYMAP_KEYS);
   const merged: Keymap = {
     version: 1,
     app: local.app,
@@ -666,6 +792,9 @@ export function mergeStoreKeymap(
   }
   if (Object.keys(mergedLabels).length > 0) {
     merged.categoryLabels = mergedLabels;
+  }
+  if (Object.keys(localTopExtra).length > 0) {
+    Object.assign(merged, localTopExtra);
   }
 
   return {
