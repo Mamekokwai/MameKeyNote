@@ -831,6 +831,34 @@ button.mkn-font-picker-item:hover {
   background-color: var(--mkn-accent-soft);
 }
 
+.mkn-embed-root button.mkn-embed-list-item-orphan,
+.mkn-embed-root[data-list-style="minimal"] button.mkn-embed-list-item-orphan {
+  border-color: color-mix(in srgb, var(--qp-status-danger) 30%, var(--qp-status-danger-bg));
+  background-color: var(--qp-status-danger-bg);
+  color: var(--qp-status-danger);
+}
+
+.mkn-embed-root button.mkn-embed-list-item-orphan:hover,
+.mkn-embed-root[data-list-style="minimal"] button.mkn-embed-list-item-orphan:hover {
+  border-color: color-mix(in srgb, var(--qp-status-danger) 50%, var(--qp-status-danger-bg));
+  background-color: color-mix(in srgb, var(--qp-status-danger) 14%, var(--qp-status-danger-bg));
+}
+
+.mkn-embed-root button.mkn-embed-list-item-orphan.mkn-embed-list-item-active {
+  border-color: var(--qp-status-danger);
+  background-color: color-mix(in srgb, var(--qp-status-danger) 16%, var(--qp-status-danger-bg));
+}
+
+.mkn-embed-list-item-orphan .mkn-embed-list-key,
+.mkn-embed-list-item-orphan .mkn-embed-list-action {
+  color: var(--qp-status-danger);
+}
+
+.mkn-embed-badge-orphan {
+  background-color: color-mix(in srgb, var(--qp-status-danger) 13%, transparent);
+  color: var(--qp-status-danger);
+}
+
 .mkn-embed-list-key {
   font-family: var(--font-monospace, Consolas, monospace);
   font-size: 11px;

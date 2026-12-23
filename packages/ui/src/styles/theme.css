@@ -1440,6 +1440,36 @@
   color: var(--qp-accent-default);
 }
 
+/* 当前配列无此键：柔和粉红系胶囊与徽章（覆盖 minimal 样式，避免视觉弱化） */
+.qp-overview-bubble.qp-overview-bubble-orphan,
+.qp-overview-panel[data-list-style="minimal"] .qp-overview-bubble.qp-overview-bubble-orphan {
+  background-color: var(--qp-status-danger-bg);
+  border-color: color-mix(in srgb, var(--qp-status-danger) 30%, var(--qp-status-danger-bg));
+  color: var(--qp-status-danger);
+}
+
+.qp-overview-bubble.qp-overview-bubble-orphan:hover,
+.qp-overview-panel[data-list-style="minimal"] .qp-overview-bubble.qp-overview-bubble-orphan:hover {
+  background-color: color-mix(in srgb, var(--qp-status-danger) 14%, var(--qp-status-danger-bg));
+  border-color: color-mix(in srgb, var(--qp-status-danger) 50%, var(--qp-status-danger-bg));
+}
+
+.qp-overview-bubble.qp-overview-bubble-orphan.qp-overview-bubble-selected {
+  background-color: color-mix(in srgb, var(--qp-status-danger) 16%, var(--qp-status-danger-bg));
+  border-color: var(--qp-status-danger);
+  color: var(--qp-status-danger);
+}
+
+.qp-overview-bubble-orphan .qp-overview-bubble-key {
+  color: var(--qp-status-danger);
+}
+
+.qp-orphan-badge {
+  background-color: color-mix(in srgb, var(--qp-status-danger) 13%, transparent);
+  color: var(--qp-status-danger);
+  font-weight: var(--qp-font-weight-medium);
+}
+
 .qp-overview-bubble-key {
   font-family: var(--qp-font-mono);
   font-weight: var(--qp-font-weight-emphasis);
@@ -1473,6 +1503,19 @@
 
 .qp-overview-row-selected {
   background-color: var(--qp-accent-muted);
+}
+
+.qp-overview-row-orphan {
+  background-color: var(--qp-status-danger-bg);
+  color: var(--qp-status-danger);
+}
+
+.qp-overview-row-orphan:hover {
+  background-color: color-mix(in srgb, var(--qp-status-danger) 14%, var(--qp-status-danger-bg));
+}
+
+.qp-overview-row-orphan .qp-caption {
+  color: var(--qp-status-danger);
 }
 
 /* Desktop Navigation Rail, Top Navigation Bar, Custom Title Bar & Right Inspector Rail (Argus Fluent rhythm) */

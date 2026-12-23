@@ -1706,6 +1706,8 @@ export function StackedKeymapView({
                               type="button"
                               title={listHoverTitle}
                               className={`mkn-embed-list-item ${
+                                isOrphan ? "mkn-embed-list-item-orphan" : ""
+                              } ${
                                 isItemActive ? "mkn-embed-list-item-active" : ""
                               }`}
                               onClick={() => {
@@ -1733,7 +1735,11 @@ export function StackedKeymapView({
                               {showCategoryDot ? (
                                 <span
                                   className="mkn-embed-list-dot"
-                                  style={{ backgroundColor: dotColor }}
+                                  style={{
+                                    backgroundColor: isOrphan
+                                      ? "var(--qp-status-danger)"
+                                      : dotColor,
+                                  }}
                                   aria-hidden="true"
                                 />
                               ) : null}
@@ -1747,7 +1753,7 @@ export function StackedKeymapView({
                                   : ""}
                               </span>
                               {isOrphan ? (
-                                <span className="mkn-embed-badge">
+                                <span className="mkn-embed-badge mkn-embed-badge-orphan">
                                   {t("当前配列无此键", "Not in layout")}
                                 </span>
                               ) : null}

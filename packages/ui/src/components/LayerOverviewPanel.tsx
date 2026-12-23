@@ -225,14 +225,18 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                           onClick={() => onSelectKey(binding.code)}
                           title={hoverTitle}
                           className={`qp-overview-bubble ${
-                            isSelected ? "qp-overview-bubble-selected" : ""
-                          }`}
+                            isOrphan ? "qp-overview-bubble-orphan" : ""
+                          } ${isSelected ? "qp-overview-bubble-selected" : ""}`}
                           style={{ opacity: isMatched ? 1 : 0.42 }}
                         >
                           {showCategoryDot ? (
                             <span
                               className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: catColors.fgVar }}
+                              style={{
+                                backgroundColor: isOrphan
+                                  ? "var(--qp-status-danger)"
+                                  : catColors.fgVar,
+                              }}
                               aria-hidden="true"
                             />
                           ) : null}
@@ -243,13 +247,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                             {actionText}
                           </span>
                           {isOrphan ? (
-                            <span
-                              className="shrink-0 rounded px-1 py-0.5 text-[10px]"
-                              style={{
-                                backgroundColor: "var(--qp-status-warning-bg)",
-                                color: "var(--qp-status-warning-fg)",
-                              }}
-                            >
+                            <span className="qp-orphan-badge shrink-0 rounded px-1 py-0.5 text-[10px]">
                               {t("当前配列无此键", "Not in layout")}
                             </span>
                           ) : null}
@@ -261,15 +259,19 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                           onClick={() => onSelectKey(binding.code)}
                           title={hoverTitle}
                           className={`qp-overview-row min-w-0 ${
-                            isSelected ? "qp-overview-row-selected" : ""
-                          }`}
+                            isOrphan ? "qp-overview-row-orphan" : ""
+                          } ${isSelected ? "qp-overview-row-selected" : ""}`}
                           style={{ opacity: isMatched ? 1 : 0.42 }}
                         >
                           <span className="flex min-w-0 flex-1 items-center gap-2">
                             {showCategoryDot ? (
                               <span
                                 className="h-2 w-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: catColors.fgVar }}
+                                style={{
+                                  backgroundColor: isOrphan
+                                    ? "var(--qp-status-danger)"
+                                    : catColors.fgVar,
+                                }}
                                 aria-hidden="true"
                               />
                             ) : null}
@@ -277,13 +279,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                               {actionText}
                             </span>
                             {isOrphan ? (
-                              <span
-                                className="shrink-0 rounded px-1 py-0.5 text-[10px]"
-                                style={{
-                                  backgroundColor: "var(--qp-status-warning-bg)",
-                                  color: "var(--qp-status-warning-fg)",
-                                }}
-                              >
+                              <span className="qp-orphan-badge shrink-0 rounded px-1 py-0.5 text-[10px]">
                                 {t("当前配列无此键", "Not in layout")}
                               </span>
                             ) : null}
