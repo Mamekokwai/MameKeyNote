@@ -10,6 +10,7 @@ import {
   type ManualKeyMapping,
   type ManualKeyTrigger,
   type Modifier,
+  type ViaLayoutMeta,
 } from "./types.js";
 
 export type KleMatchStatus = "matched" | "unmatched" | "duplicate" | "decal";
@@ -1518,6 +1519,7 @@ const KNOWN_LAYOUT_KEYS = new Set([
   "keys",
   "layers",
   "manualMappings",
+  "viaMeta",
 ]);
 const KNOWN_KEYDEF_KEYS = new Set([
   "id",
@@ -1679,6 +1681,63 @@ function parseOptionalManualMappings(
   return mappings.length > 0 ? mappings : undefined;
 }
 
+function parseOptionalViaMeta(raw: unknown): ViaLayoutMeta | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const rec = raw as Record<string, unknown>;
+  const vendorId =
+    typeof rec["vendorId"] === "string" && rec["vendorId"].trim()
+      ? rec["vendorId"].trim()
+      : undefined;
+  const productId =
+    typeof rec["productId"] === "string" && rec["productId"].trim()
+      ? rec["productId"].trim()
+      : undefined;
+  const vendorProductId =
+    typeof rec["vendorProductId"] === "number" &&
+    Number.isInteger(rec["vendorProductId"]) &&
+    rec["vendorProductId"] >= 0
+      ? rec["vendorProductId"]
+      : undefined;
+  const qmkLayoutName =
+    typeof rec["qmkLayoutName"] === "string" && rec["qmkLayoutName"].trim()
+      ? rec["qmkLayoutName"].trim()
+      : undefined;
+  let matrix: ViaLayoutMeta["matrix"];
+  if (
+    rec["matrix"] &&
+    typeof rec["matrix"] === "object" &&
+    !Array.isArray(rec["matrix"])
+  ) {
+    const m = rec["matrix"] as Record<string, unknown>;
+    if (
+      typeof m["rows"] === "number" &&
+      Number.isInteger(m["rows"]) &&
+      m["rows"] > 0 &&
+      typeof m["cols"] === "number" &&
+      Number.isInteger(m["cols"]) &&
+      m["cols"] > 0
+    ) {
+      matrix = { rows: m["rows"], cols: m["cols"] };
+    }
+  }
+  if (
+    vendorId === undefined &&
+    productId === undefined &&
+    vendorProductId === undefined &&
+    matrix === undefined &&
+    qmkLayoutName === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    ...(vendorId !== undefined ? { vendorId } : {}),
+    ...(productId !== undefined ? { productId } : {}),
+    ...(vendorProductId !== undefined ? { vendorProductId } : {}),
+    ...(matrix !== undefined ? { matrix } : {}),
+    ...(qmkLayoutName !== undefined ? { qmkLayoutName } : {}),
+  };
+}
+
 function cloneLayoutUnknownValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map((item) => cloneLayoutUnknownValue(item));
@@ -1771,6 +1830,7 @@ export function toSerializableCustomLayout(
     ...(normalized.manualMappings && normalized.manualMappings.length > 0
       ? { manualMappings: normalized.manualMappings }
       : {}),
+    ...(normalized.viaMeta ? { viaMeta: normalized.viaMeta } : {}),
     ...(topExtra ?? {}),
   };
 }
@@ -1866,6 +1926,7 @@ export function parseCustomLayoutJson(raw: string): KeyboardLayout {
   const topExtra = extractLayoutUnknownFields(obj, KNOWN_LAYOUT_KEYS);
   const layers = parseOptionalLayers(obj["layers"]);
   const manualMappings = parseOptionalManualMappings(obj["manualMappings"]);
+  const viaMeta = parseOptionalViaMeta(obj["viaMeta"]);
   const result: KeyboardLayout = {
     id: obj["id"].trim(),
     name: obj["name"].trim(),
@@ -1875,6 +1936,7 @@ export function parseCustomLayoutJson(raw: string): KeyboardLayout {
     source: obj["source"] === "builtin" ? "builtin" : "kle",
     ...(layers ? { layers } : {}),
     ...(manualMappings ? { manualMappings } : {}),
+    ...(viaMeta ? { viaMeta } : {}),
   };
   if (topExtra) {
     Object.assign(result, topExtra);

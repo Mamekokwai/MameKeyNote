@@ -115,6 +115,18 @@ export interface KeyDef {
   modifier?: Modifier;
 }
 
+export interface ViaLayoutMeta {
+  readonly vendorId?: string;
+  readonly productId?: string;
+  readonly vendorProductId?: number;
+  readonly matrix?: {
+    readonly rows: number;
+    readonly cols: number;
+  };
+  /** 若来源为 QMK info.json，记录选中的物理布局名称（如 LAYOUT_all） */
+  readonly qmkLayoutName?: string;
+}
+
 export interface KeyboardLayout {
   id: string;
   name: string;
@@ -126,6 +138,8 @@ export interface KeyboardLayout {
   layers?: readonly KeyboardLayoutLayer[];
   /** 可选：用户在配列中手动补充的逻辑键换层路径（不写入快捷键文件） */
   manualMappings?: readonly ManualKeyMapping[];
+  /** 可选：VIA / QMK 键盘定义元数据（VID/PID、矩阵行列数等，用于备份一致性校验） */
+  viaMeta?: ViaLayoutMeta;
 }
 
 export type SearchMatchField =
