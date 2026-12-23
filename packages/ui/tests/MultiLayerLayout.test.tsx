@@ -142,10 +142,13 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     expect(within(warningGroup).queryByText("帮助文档")).not.toBeInTheDocument();
 
     // 2) 配列层分段控件仅在存在经由换层绑定时出现，切换到 L1：
-    // 先验证稀疏模式下也包含激活换层键，再切到「全配列」验证完整键帽重画（T -> F1，TT1 高亮，Esc 透明淡显，E 阻断不可点）
+    // 先验证稀疏模式下仅聚焦显示激活换层键 TT1 + 当前层原生绑定键 F1（不列出透明穿透的 KeyQ），
+    // 再切到「全配列」验证完整键帽重画（T -> F1，TT1 高亮，Esc 透明淡显，E 阻断不可点）
     const switcher = screen.getByTestId("workbench-layout-layer-switcher");
     await user.click(within(switcher).getByRole("tab", { name: /L1/ }));
     expect(document.querySelector('[data-layer-switch-active="true"]')).not.toBeNull();
+    expect(document.querySelector('button[data-key-code="F1"]')).not.toBeNull();
+    expect(document.querySelector('button[data-key-code="KeyQ"]')).toBeNull();
 
     await user.click(screen.getByRole("switch", { name: "全配列" }));
     const f1KeyBtn = document.querySelector('button[data-key-code="F1"]') as HTMLButtonElement | null;

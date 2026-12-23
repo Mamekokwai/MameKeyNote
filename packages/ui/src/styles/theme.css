@@ -1636,6 +1636,19 @@
   background-color: var(--qp-accent-muted);
   border-color: var(--qp-accent-default);
   color: var(--qp-accent-default);
+  box-shadow: inset 0 0 0 1px var(--qp-accent-default);
+}
+
+:root[data-theme="dark"] .qp-keycap-layer-switch {
+  background-color: var(--qp-button-primary-bg);
+  border-color: color-mix(in srgb, var(--qp-accent-default) 70%, var(--qp-text-on-accent));
+  color: var(--qp-text-on-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qp-accent-default) 70%, var(--qp-text-on-accent));
+}
+
+:root[data-theme="dark"] .qp-keycap-layer-switch .qp-keycap-label,
+:root[data-theme="dark"] .qp-keycap-layer-switch .qp-sparse-keycap-action {
+  color: var(--qp-text-on-accent);
 }
 
 .qp-keycap-layer-transparent {

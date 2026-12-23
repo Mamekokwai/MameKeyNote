@@ -920,6 +920,14 @@ button.mkn-font-picker-item:hover {
   border-color: var(--mkn-accent);
   background-color: var(--mkn-accent-soft);
   color: var(--mkn-accent);
+  box-shadow: inset 0 0 0 1px var(--mkn-accent);
+}
+
+.theme-dark .mkn-embed-root .mkn-embed-key-layer-switch {
+  background-color: color-mix(in srgb, var(--mkn-accent) 42%, var(--qp-bg-control));
+  border-color: color-mix(in srgb, var(--mkn-accent) 75%, var(--qp-text-on-accent));
+  color: var(--qp-text-on-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mkn-accent) 75%, var(--qp-text-on-accent));
 }
 
 .mkn-embed-root .mkn-embed-key-layer-transparent {

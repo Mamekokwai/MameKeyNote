@@ -242,9 +242,30 @@ export const KeyboardView = memo(function KeyboardView({
   );
   const effectiveLayout = projectedView.layout;
 
+  // 稀疏/紧凑模式切到非基础层时，仅统计并展示当前层原生定义（非透明穿透）的已绑定键，与分段控件计数一致
+  const planBindings = useMemo(() => {
+    if (projectedView.activeLayerIndex <= 0 || !compactMode) {
+      return layerBindings;
+    }
+    const nativeCodes = new Set<string>();
+    for (const k of effectiveLayout.keys) {
+      if (k.d === true) continue;
+      if (
+        k.id &&
+        (projectedView.transparentKeyIds.has(k.id) ||
+          projectedView.blockedKeyIds.has(k.id) ||
+          k.id in projectedView.triggerKeyStates)
+      ) {
+        continue;
+      }
+      nativeCodes.add(k.code);
+    }
+    return layerBindings.filter((b) => nativeCodes.has(b.code));
+  }, [compactMode, effectiveLayout.keys, layerBindings, projectedView]);
+
   const plan = useMemo(
     () =>
-      resolveLayerDisplayPlan(effectiveLayout, activeMods, layerBindings, {
+      resolveLayerDisplayPlan(effectiveLayout, activeMods, planBindings, {
         fullKeyboard: !compactMode,
         sparseLayerCompact,
         sparseLayerThreshold,
@@ -252,7 +273,7 @@ export const KeyboardView = memo(function KeyboardView({
     [
       effectiveLayout,
       activeMods,
-      layerBindings,
+      planBindings,
       compactMode,
       sparseLayerCompact,
       sparseLayerThreshold,

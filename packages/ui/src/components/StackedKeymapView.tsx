@@ -1153,10 +1153,29 @@ export function StackedKeymapView({
               : 0;
           const projectedView = projectLayoutForLayer(layout, activeLayoutLayer);
           const effectiveLayout = projectedView.layout;
+          const planBindings =
+            projectedView.activeLayerIndex > 0 && !effectiveFullKeyboard
+              ? (() => {
+                  const nativeCodes = new Set<string>();
+                  for (const k of effectiveLayout.keys) {
+                    if (k.d === true) continue;
+                    if (
+                      k.id &&
+                      (projectedView.transparentKeyIds.has(k.id) ||
+                        projectedView.blockedKeyIds.has(k.id) ||
+                        k.id in projectedView.triggerKeyStates)
+                    ) {
+                      continue;
+                    }
+                    nativeCodes.add(k.code);
+                  }
+                  return layerBindings.filter((b) => nativeCodes.has(b.code));
+                })()
+              : layerBindings;
           const plan = resolveLayerDisplayPlan(
             effectiveLayout,
             layer,
-            layerBindings,
+            planBindings,
             {
               fullKeyboard: effectiveFullKeyboard,
               sparseLayerCompact,

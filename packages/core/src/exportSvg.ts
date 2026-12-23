@@ -540,7 +540,26 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     );
     cursorY += SECTION_TITLE_HEIGHT;
 
-    const plan = resolveLayerDisplayPlan(layout, mods, layerBindings, {
+    const planBindings =
+      projectedView.activeLayerIndex > 0 && compactMode
+        ? (() => {
+            const nativeCodes = new Set<string>();
+            for (const k of layout.keys) {
+              if (k.d === true) continue;
+              if (
+                k.id &&
+                (projectedView.transparentKeyIds.has(k.id) ||
+                  projectedView.blockedKeyIds.has(k.id) ||
+                  k.id in projectedView.triggerKeyStates)
+              ) {
+                continue;
+              }
+              nativeCodes.add(k.code);
+            }
+            return layerBindings.filter((b) => nativeCodes.has(b.code));
+          })()
+        : layerBindings;
+    const plan = resolveLayerDisplayPlan(layout, mods, planBindings, {
       fullKeyboard: !compactMode,
       sparseLayerCompact,
       sparseLayerThreshold: clampSparseLayerThreshold(sparseLayerThreshold),
