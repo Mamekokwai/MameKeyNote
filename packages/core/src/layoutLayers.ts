@@ -231,8 +231,12 @@ export function formatLayerSwitchMode(
 export function formatLayerSwitchState(
   kind: LayerSwitchKind,
   locale: ResolvedLocale = "zh",
+  options: { readonly compact?: boolean } = {},
 ): string {
   const zh = locale === "zh";
+  if (options.compact) {
+    return zh ? "已激活" : "Active";
+  }
   switch (kind) {
     case "mo":
     case "lt":

@@ -1630,7 +1630,9 @@ export function StackedKeymapView({
                             showSubLabels && keyDef.subLabel,
                           );
                           const triggerStateText = triggerKind
-                            ? formatLayerSwitchState(triggerKind, locale)
+                            ? formatLayerSwitchState(triggerKind, locale, {
+                                compact: keyDef.w <= 1.25,
+                              })
                             : "";
                           const hasAction = Boolean(
                             (binding && !hideActions) || triggerStateText,
@@ -1852,7 +1854,9 @@ export function StackedKeymapView({
                                         className="mkn-embed-key-action"
                                         style={boxStyle}
                                       >
-                                        {actionLines[0] ?? ""}
+                                        <span className="mkn-embed-key-action-text">
+                                          {actionLines[0] ?? ""}
+                                        </span>
                                       </span>
                                     );
                                   })}

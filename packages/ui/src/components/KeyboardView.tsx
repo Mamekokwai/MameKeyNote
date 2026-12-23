@@ -618,6 +618,11 @@ export const KeyboardView = memo(function KeyboardView({
 
               const hasSymbol = Boolean(showSubLabels && keyDef.subLabel);
               const triggerStateText = triggerKind
+                ? formatLayerSwitchState(triggerKind, locale, {
+                    compact: keyDef.w <= 1.25,
+                  })
+                : "";
+              const triggerFullStateText = triggerKind
                 ? formatLayerSwitchState(triggerKind, locale)
                 : "";
               const hasAction = Boolean(
@@ -722,10 +727,10 @@ export const KeyboardView = memo(function KeyboardView({
                               ? fullNote || undefined
                               : undefined,
                           statusHint:
-                            isLayerTrigger && triggerStateText
+                            isLayerTrigger && triggerFullStateText
                               ? t(
-                                  `换层键（${triggerStateText} · L${projectedView.activeLayerIndex}）`,
-                                  `Layer switch (${triggerStateText} · L${projectedView.activeLayerIndex})`,
+                                  `换层键（${triggerFullStateText} · L${projectedView.activeLayerIndex}）`,
+                                  `Layer switch (${triggerFullStateText} · L${projectedView.activeLayerIndex})`,
                                 )
                               : isBlockedKey
                                 ? t("空键（已阻断）", "Blocked (KC_NO)")
@@ -819,7 +824,9 @@ export const KeyboardView = memo(function KeyboardView({
                               className="qp-keycap-action"
                               style={boxStyle}
                             >
-                              {actionLines[0] ?? ""}
+                              <span className="qp-keycap-action-text">
+                                {actionLines[0] ?? ""}
+                              </span>
                             </span>
                           );
                         })}

@@ -155,6 +155,10 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     expect(f1KeyBtn).not.toBeNull();
     const tt1KeyBtn = document.querySelector('button[data-layer-switch-active="true"]') as HTMLButtonElement | null;
     expect(tt1KeyBtn).not.toBeNull();
+    // 宽键帽 (2u) 保留完整状态文案，且副文案由带 ellipsis 的内层 span 包裹
+    expect(tt1KeyBtn?.querySelector(".qp-keycap-action-text")).toHaveTextContent(
+      "按住 / 已切换",
+    );
     const escKeyBtn = document.querySelector('button[data-key-code="Escape"]') as HTMLButtonElement | null;
     expect(escKeyBtn?.getAttribute("data-layer-transparent")).toBe("true");
     const blockedBtn = document.querySelector('button[data-layer-blocked="true"]') as HTMLButtonElement | null;

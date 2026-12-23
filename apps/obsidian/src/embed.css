@@ -478,6 +478,14 @@
   white-space: nowrap;
 }
 
+.mkn-embed-key-action-text {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mkn-embed-key-action-two-line {
   flex-direction: column;
   gap: 1px;

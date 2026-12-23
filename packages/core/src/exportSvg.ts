@@ -20,6 +20,7 @@ import {
 import { collectSortedLayers } from "./layers.js";
 import {
   formatAccessPathLabel,
+  formatLayerSwitchState,
   projectLayoutForLayer,
   resolveBindingInLayout,
 } from "./layoutLayers.js";
@@ -757,8 +758,10 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       const actionSize = Math.max(7, Math.min(rawActionSize, Math.floor(h * 0.32)));
 
       const isDecal = key.d === true;
-      const isLayerTrigger =
-        Boolean(key.id) && key.id! in projectedView.triggerKeyStates;
+      const triggerKind = key.id
+        ? projectedView.triggerKeyStates[key.id]
+        : undefined;
+      const isLayerTrigger = Boolean(triggerKind);
       const isTransparentKey =
         Boolean(key.id) && projectedView.transparentKeyIds.has(key.id!);
       const isBlockedKey =
@@ -1048,6 +1051,24 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
             `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7).toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(renderLines[0] ?? "")}</text>`,
           );
         }
+      } else if (isLayerTrigger && triggerKind && fittedLabel) {
+        // 激活的换层键：顶部显示键帽名，底部按键宽自动切换紧凑/完整状态文案并严格截断，避免双端裁切
+        const rawState = formatLayerSwitchState(triggerKind, locale, {
+          compact: key.w <= 1.25,
+        });
+        const fittedState = truncateTextToWidth(
+          rawState,
+          Math.max(8, w - 8),
+          actionSize,
+          keyActionFamily,
+          measureTextWidth,
+        );
+        elements.push(
+          `<text x="${(x + w / 2).toFixed(1)}" y="${(y + labelSize + 5).toFixed(1)}" text-anchor="middle" fill="${labelFill}" font-family="${escapeXml(keyLabelFamily)}" font-size="${labelSize}" font-weight="700">${escapeXml(fittedLabel)}</text>`,
+        );
+        elements.push(
+          `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7).toFixed(1)}" text-anchor="middle" fill="${labelFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(fittedState)}</text>`,
+        );
       } else if (fittedLabel) {
         // 未绑定键 / 修饰键 / 装饰键：居中显示键帽名
         elements.push(

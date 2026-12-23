@@ -1383,6 +1383,14 @@
   white-space: nowrap;
 }
 
+.qp-keycap-action-text {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .qp-keycap-action-two-line {
   flex-direction: column;
   gap: 1px;
@@ -1647,6 +1655,8 @@
 }
 
 :root[data-theme="dark"] .qp-keycap-layer-switch .qp-keycap-label,
+:root[data-theme="dark"] .qp-keycap-layer-switch .qp-keycap-action,
+:root[data-theme="dark"] .qp-keycap-layer-switch .qp-keycap-action-text,
 :root[data-theme="dark"] .qp-keycap-layer-switch .qp-sparse-keycap-action {
   color: var(--qp-text-on-accent);
 }

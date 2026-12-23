@@ -410,11 +410,15 @@ describe("layoutLayers: stable key ids, path-stack penetration, modifier check, 
       expect(f2After.primary.targetKeyId).toBe(idT);
     }
 
-    // 换层方式文案检查
+    // 换层方式文案检查（含窄键帽 compact 模式）
     expect(formatLayerSwitchMode("mo", "zh")).toBe("按住");
     expect(formatLayerSwitchMode("tt", "zh")).toBe("点按切换 / 按住");
     expect(formatLayerSwitchMode("lt", "en")).toBe("Hold for layer / Tap key");
     expect(formatLayerSwitchState("tg", "zh")).toBe("已切换");
+    expect(formatLayerSwitchState("tt", "zh")).toBe("按住 / 已切换");
+    expect(formatLayerSwitchState("tt", "en")).toBe("Held / Toggled");
+    expect(formatLayerSwitchState("tt", "zh", { compact: true })).toBe("已激活");
+    expect(formatLayerSwitchState("tt", "en", { compact: true })).toBe("Active");
   });
 
   it("collects reachable layout layers, projects layer views, matches paths in searchBindings, and exports layer title + path tags in SVG", () => {
@@ -472,5 +476,17 @@ describe("layoutLayers: stable key ids, path-stack penetration, modifier check, 
     expect(l1Svg.svg).toContain("层 1");
     expect(l1Svg.svg).toContain("F1");
     expect(l1Svg.svg).toContain("⟨TT1+T⟩");
+    // 宽键帽 TT1 (2.25u) 保持完整状态文案，1u 窄换层键 TT2 使用紧凑文案「已激活」
+    expect(l1Svg.svg).toContain("按住 / 已切换");
+
+    const l2Svg = renderKeymapSvg({
+      keymap: km,
+      layout: ny43,
+      layers: [[]],
+      compactMode: false,
+      activeLayoutLayer: 2,
+      locale: "zh",
+    });
+    expect(l2Svg.svg).toContain("已激活");
   });
 });
