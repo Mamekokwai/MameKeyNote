@@ -7,6 +7,7 @@ import {
   normalizeModifiers,
   parseKeymapJson,
   serializeKeymap,
+  type KeyboardLayout,
   type Modifier,
 } from "@mamekeynote/core";
 import { KleImportModal } from "@mamekeynote/ui";
@@ -14,6 +15,7 @@ import { ReferenceBlockView } from "./codeblockRenderer.js";
 import { getObsidianDeviceSettings } from "./deviceSettingsStore.js";
 import {
   createSoftwareFile,
+  deleteVaultCustomLayout,
   duplicateSoftwareFile,
   listSoftwareFiles,
   loadVaultCustomLayouts,
@@ -540,6 +542,17 @@ export class SoftwareManagerModal extends Modal {
       });
 
     actions
+      .createEl("button", { text: "管理配列" })
+      .addEventListener("click", () => {
+        new CustomLayoutManagerModal(
+          this.app,
+          dataDir,
+          activeEntry,
+          () => this.renderManager(),
+        ).open();
+      });
+
+    actions
       .createEl("button", { text: "导入 KLE" })
       .addEventListener("click", () => {
         new KleImportObsidianModal(
@@ -624,6 +637,7 @@ export class SoftwareManagerModal extends Modal {
 class KleImportObsidianModal extends Modal {
   private readonly dataDir: string;
   private readonly activeEntry: SoftwareFileEntry | null;
+  private readonly editingLayout: KeyboardLayout | null;
   private readonly onDone: () => void;
   private root: Root | null = null;
 
@@ -632,10 +646,12 @@ class KleImportObsidianModal extends Modal {
     dataDir: string,
     activeEntry: SoftwareFileEntry | null,
     onDone: () => void,
+    editingLayout: KeyboardLayout | null = null,
   ) {
     super(app);
     this.dataDir = dataDir;
     this.activeEntry = activeEntry;
+    this.editingLayout = editingLayout;
     this.onDone = onDone;
   }
 
@@ -645,6 +661,7 @@ class KleImportObsidianModal extends Modal {
     this.root = createRoot(this.contentEl);
     this.root.render(
       <KleImportModal
+        editingLayout={this.editingLayout}
         showApplyCheckbox={Boolean(this.activeEntry)}
         onClose={() => this.close()}
         onSaveLayout={async (layout, applyToCurrent) => {
@@ -654,13 +671,17 @@ class KleImportObsidianModal extends Modal {
               this.dataDir,
               layout,
             );
-            if (applyToCurrent && this.activeEntry) {
+            if (!this.editingLayout && applyToCurrent && this.activeEntry) {
               await this.app.vault.process(this.activeEntry.file, (raw) => {
                 const parsed = parseKeymapJson(raw);
                 return serializeKeymap({ ...parsed, layout: layout.id });
               });
             }
-            new Notice(`已保存自定义配列：${savedPath}`);
+            new Notice(
+              this.editingLayout
+                ? `已更新自定义配列：${layout.name}`
+                : `已保存自定义配列：${savedPath}`,
+            );
             this.onDone();
             this.close();
           } catch (error) {
@@ -679,5 +700,207 @@ class KleImportObsidianModal extends Modal {
       this.root = null;
     }
     this.contentEl.empty();
+  }
+}
+
+class TrashCustomLayoutConfirmModal extends Modal {
+  private readonly dataDir: string;
+  private readonly layout: KeyboardLayout;
+  private readonly activeEntry: SoftwareFileEntry | null;
+  private readonly onDeleted: () => void;
+
+  constructor(
+    app: App,
+    dataDir: string,
+    layout: KeyboardLayout,
+    activeEntry: SoftwareFileEntry | null,
+    onDeleted: () => void,
+  ) {
+    super(app);
+    this.dataDir = dataDir;
+    this.layout = layout;
+    this.activeEntry = activeEntry;
+    this.onDeleted = onDeleted;
+  }
+
+  override onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    this.setTitle(`删除自定义配列：${this.layout.name}`);
+
+    contentEl.createEl("p", {
+      text: `将把 ${this.dataDir}/layouts/${this.layout.id}.json 移入回收站；若当前软件正在使用此配列，将自动切回 ANSI 87 键 (TKL)。`,
+      cls: "mkn-modal-sub",
+    });
+
+    const footer = contentEl.createDiv({ cls: "mkn-modal-footer" });
+    footer
+      .createEl("button", { text: "取消" })
+      .addEventListener("click", () => this.close());
+    const delBtn = footer.createEl("button", {
+      text: "确认移入回收站",
+      cls: "mod-warning",
+    });
+    delBtn.addEventListener("click", () => {
+      delBtn.disabled = true;
+      void (async () => {
+        try {
+          await deleteVaultCustomLayout(this.app, this.dataDir, this.layout.id);
+          if (this.activeEntry) {
+            await this.app.vault.process(this.activeEntry.file, (raw) => {
+              const parsed = parseKeymapJson(raw);
+              if (parsed.layout !== this.layout.id) return raw;
+              return serializeKeymap({ ...parsed, layout: "ansi-87" });
+            });
+          }
+          new Notice(`已删除自定义配列：${this.layout.name}`);
+          this.onDeleted();
+          this.close();
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          new Notice(`删除自定义配列失败：${detail}`);
+          delBtn.disabled = false;
+        }
+      })();
+    });
+  }
+}
+
+class CustomLayoutManagerModal extends Modal {
+  private readonly dataDir: string;
+  private readonly activeEntry: SoftwareFileEntry | null;
+  private readonly onChanged: () => void;
+
+  constructor(
+    app: App,
+    dataDir: string,
+    activeEntry: SoftwareFileEntry | null,
+    onChanged: () => void,
+  ) {
+    super(app);
+    this.dataDir = dataDir;
+    this.activeEntry = activeEntry;
+    this.onChanged = onChanged;
+  }
+
+  override onOpen(): void {
+    this.modalEl.addClass("mkn-modal-medium");
+    void this.renderList();
+  }
+
+  private async renderList(): Promise<void> {
+    const { contentEl } = this;
+    contentEl.empty();
+    this.setTitle("管理自定义 KLE 配列");
+
+    contentEl.createEl("p", {
+      text: `目录：${this.dataDir}/layouts/（支持编辑键位、改名或移入回收站）`,
+      cls: "mkn-modal-sub",
+    });
+
+    const loaded = await loadVaultCustomLayouts(this.app, this.dataDir);
+    const layouts = Object.values(loaded.layouts).sort((a, b) =>
+      a.name.localeCompare(b.name, "zh-Hans-CN"),
+    );
+
+    if (layouts.length === 0) {
+      contentEl.createEl("p", {
+        text: "暂无自定义配列，点击下方「导入 KLE」添加。",
+        cls: "mkn-modal-sub",
+      });
+    } else {
+      for (const layout of layouts) {
+        const row = contentEl.createDiv({ cls: "mkn-modal-row" });
+        const info = row.createDiv({ cls: "mkn-modal-flex-1" });
+        info.createDiv({ text: layout.name });
+        info.createDiv({
+          text: `${layout.id} · ${layout.keys.length} 键`,
+          cls: "mkn-modal-sub",
+        });
+
+        const rowActions = row.createDiv({ cls: "mkn-modal-actions" });
+        if (this.activeEntry) {
+          const applyBtn = rowActions.createEl("button", { text: "应用" });
+          applyBtn.addEventListener("click", () => {
+            const targetFile = this.activeEntry!.file;
+            applyBtn.disabled = true;
+            void (async () => {
+              try {
+                await this.app.vault.process(targetFile, (raw) => {
+                  const parsed = parseKeymapJson(raw);
+                  return serializeKeymap({ ...parsed, layout: layout.id });
+                });
+                new Notice(`已切换当前软件配列为：${layout.name}`);
+                this.onChanged();
+              } catch (error) {
+                const detail =
+                  error instanceof Error ? error.message : String(error);
+                new Notice(`切换配列失败：${detail}`);
+              } finally {
+                applyBtn.disabled = false;
+              }
+            })();
+          });
+        }
+
+        rowActions
+          .createEl("button", { text: "编辑" })
+          .addEventListener("click", () => {
+            new KleImportObsidianModal(
+              this.app,
+              this.dataDir,
+              this.activeEntry,
+              () => {
+                this.onChanged();
+                void this.renderList();
+              },
+              layout,
+            ).open();
+          });
+
+        rowActions
+          .createEl("button", { text: "删除", cls: "mod-warning" })
+          .addEventListener("click", () => {
+            new TrashCustomLayoutConfirmModal(
+              this.app,
+              this.dataDir,
+              layout,
+              this.activeEntry,
+              () => {
+                this.onChanged();
+                void this.renderList();
+              },
+            ).open();
+          });
+      }
+    }
+
+    const errorEntries = Object.entries(loaded.errors);
+    if (errorEntries.length > 0) {
+      const warn = contentEl.createDiv({ cls: "mkn-modal-warn" });
+      warn.createDiv({ text: `有 ${errorEntries.length} 个配列文件解析失败：` });
+      const ul = warn.createEl("ul", { cls: "mkn-modal-list" });
+      for (const [id, msg] of errorEntries) {
+        ul.createEl("li", { text: `${id}.json：${msg}` });
+      }
+    }
+
+    const footer = contentEl.createDiv({ cls: "mkn-modal-footer" });
+    footer
+      .createEl("button", { text: "+ 导入 KLE", cls: "mod-cta" })
+      .addEventListener("click", () => {
+        new KleImportObsidianModal(
+          this.app,
+          this.dataDir,
+          this.activeEntry,
+          () => {
+            this.onChanged();
+            void this.renderList();
+          },
+        ).open();
+      });
+    footer
+      .createEl("button", { text: "关闭" })
+      .addEventListener("click", () => this.close());
   }
 }
