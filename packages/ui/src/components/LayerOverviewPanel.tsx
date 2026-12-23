@@ -49,6 +49,9 @@ export interface LayerOverviewPanelProps {
   onSelectKey: (code: string) => void;
 }
 
+const ORPHAN_GROUP_KEY = "__orphan_warning__";
+const UNCATEGORIZED_GROUP_KEY = "__uncategorized__";
+
 export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   layout,
   activeMods,
@@ -75,14 +78,36 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   const selectedCategorySet = new Set(selectedCategories);
   const hasCategoryFilter = selectedCategorySet.size > 0;
   const groupedBindings = (() => {
-    const groups = new Map<string, Binding[]>();
+    const orphanBindings: Binding[] = [];
+    const uncategorizedBindings: Binding[] = [];
+    const categorizedGroups = new Map<string, Binding[]>();
+
     for (const binding of layerBindings) {
-      const key = binding.category.trim() || "__uncategorized__";
-      const list = groups.get(key) ?? [];
+      if (!findKeyDef(layout, binding.code)) {
+        orphanBindings.push(binding);
+        continue;
+      }
+      const key = binding.category.trim();
+      if (!key) {
+        uncategorizedBindings.push(binding);
+        continue;
+      }
+      const list = categorizedGroups.get(key) ?? [];
       list.push(binding);
-      groups.set(key, list);
+      categorizedGroups.set(key, list);
     }
-    return Array.from(groups.entries());
+
+    const ordered: Array<[string, Binding[]]> = [];
+    if (orphanBindings.length > 0) {
+      ordered.push([ORPHAN_GROUP_KEY, orphanBindings]);
+    }
+    if (uncategorizedBindings.length > 0) {
+      ordered.push([UNCATEGORIZED_GROUP_KEY, uncategorizedBindings]);
+    }
+    for (const entry of categorizedGroups.entries()) {
+      ordered.push(entry);
+    }
+    return ordered;
   })();
   const panelVars: CSSProperties & Record<string, string> = {};
   if (listFont?.family) {
@@ -127,16 +152,26 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
         ) : (
           <div className="flex flex-col gap-3">
             {groupedBindings.map(([groupKey, groupBindings]) => {
-              const groupLabel =
-                groupKey === "__uncategorized__"
+              const isOrphanGroup = groupKey === ORPHAN_GROUP_KEY;
+              const isUncategorizedGroup = groupKey === UNCATEGORIZED_GROUP_KEY;
+              const groupLabel = isOrphanGroup
+                ? t("警告", "Warning")
+                : isUncategorizedGroup
                   ? t("未分类", "Uncategorized")
                   : resolveCategoryLabel(groupKey, locale, categoryLabels);
               const groupMatches =
-                !hasCategoryFilter || selectedCategorySet.has(groupKey);
-              const groupColors =
-                groupKey === "__uncategorized__"
+                !hasCategoryFilter ||
+                (isOrphanGroup
+                  ? groupBindings.some((b) =>
+                      selectedCategorySet.has(b.category.trim()),
+                    )
+                  : selectedCategorySet.has(groupKey));
+              const groupDotColor = isOrphanGroup
+                ? "var(--qp-status-danger)"
+                : isUncategorizedGroup
                   ? null
-                  : getCategoryColorVars(groupKey, categoryColors, themeVariant);
+                  : getCategoryColorVars(groupKey, categoryColors, themeVariant)
+                      .fgVar;
               return (
                 <div
                   key={groupKey}
@@ -145,17 +180,31 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                   style={{ opacity: groupMatches ? 1 : 0.45 }}
                 >
                   <div className="flex items-center gap-1.5">
-                    {groupColors ? (
+                    {groupDotColor ? (
                       <span
                         className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: groupColors.fgVar }}
+                        style={{ backgroundColor: groupDotColor }}
                         aria-hidden="true"
                       />
                     ) : null}
-                    <h3 className="qp-caption m-0 text-[11px] font-medium">
+                    <h3
+                      className="qp-caption m-0 text-[11px] font-medium"
+                      style={
+                        isOrphanGroup
+                          ? { color: "var(--qp-status-danger)" }
+                          : undefined
+                      }
+                    >
                       {groupLabel}
                     </h3>
-                    <span className="qp-caption qp-mono text-[11px]">
+                    <span
+                      className="qp-caption qp-mono text-[11px]"
+                      style={
+                        isOrphanGroup
+                          ? { color: "var(--qp-status-danger)" }
+                          : undefined
+                      }
+                    >
                       {groupBindings.length}
                     </span>
                   </div>
