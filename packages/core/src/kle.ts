@@ -1,5 +1,16 @@
 import { sanitizeAppFileName } from "./filename.js";
-import { MODIFIER_ORDER, type KeyboardLayout, type KeyDef, type Modifier } from "./types.js";
+import { ensureLayoutKeyIds } from "./layoutLayers.js";
+import {
+  MODIFIER_ORDER,
+  type KeyboardLayout,
+  type KeyboardLayoutLayer,
+  type KeyDef,
+  type LayerKeyAction,
+  type LayerSwitchKind,
+  type ManualKeyMapping,
+  type ManualKeyTrigger,
+  type Modifier,
+} from "./types.js";
 
 export type KleMatchStatus = "matched" | "unmatched" | "duplicate" | "decal";
 
@@ -1505,8 +1516,12 @@ const KNOWN_LAYOUT_KEYS = new Set([
   "height",
   "source",
   "keys",
+  "layers",
+  "manualMappings",
 ]);
 const KNOWN_KEYDEF_KEYS = new Set([
+  "id",
+  "matrix",
   "code",
   "label",
   "subLabel",
@@ -1525,6 +1540,144 @@ const KNOWN_KEYDEF_KEYS = new Set([
   "isModifier",
   "modifier",
 ]);
+const VALID_LAYER_SWITCH_KINDS = new Set<LayerSwitchKind>([
+  "mo",
+  "tg",
+  "to",
+  "tt",
+  "lt",
+  "osl",
+  "df",
+]);
+
+function parseOptionalMatrix(
+  raw: unknown,
+): readonly [number, number] | undefined {
+  if (
+    Array.isArray(raw) &&
+    raw.length === 2 &&
+    typeof raw[0] === "number" &&
+    typeof raw[1] === "number" &&
+    Number.isInteger(raw[0]) &&
+    Number.isInteger(raw[1])
+  ) {
+    return [raw[0], raw[1]];
+  }
+  return undefined;
+}
+
+function parseOptionalLayers(
+  raw: unknown,
+): readonly KeyboardLayoutLayer[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const layers: KeyboardLayoutLayer[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    if (
+      typeof rec["index"] !== "number" ||
+      !Number.isInteger(rec["index"]) ||
+      rec["index"] < 0
+    ) {
+      continue;
+    }
+    const rawKeys = rec["keys"];
+    if (!rawKeys || typeof rawKeys !== "object" || Array.isArray(rawKeys)) {
+      continue;
+    }
+    const keys: Record<string, LayerKeyAction> = {};
+    for (const [keyId, val] of Object.entries(
+      rawKeys as Record<string, unknown>,
+    )) {
+      if (LAYOUT_FORBIDDEN_KEYS.has(keyId)) continue;
+      if (!val || typeof val !== "object" || Array.isArray(val)) continue;
+      const a = val as Record<string, unknown>;
+      let layerSwitch: LayerKeyAction["layerSwitch"];
+      if (
+        a["layerSwitch"] &&
+        typeof a["layerSwitch"] === "object" &&
+        !Array.isArray(a["layerSwitch"])
+      ) {
+        const sw = a["layerSwitch"] as Record<string, unknown>;
+        if (
+          typeof sw["kind"] === "string" &&
+          VALID_LAYER_SWITCH_KINDS.has(sw["kind"] as LayerSwitchKind) &&
+          typeof sw["targetLayer"] === "number" &&
+          Number.isInteger(sw["targetLayer"]) &&
+          sw["targetLayer"] >= 0
+        ) {
+          layerSwitch = {
+            kind: sw["kind"] as LayerSwitchKind,
+            targetLayer: sw["targetLayer"],
+          };
+        }
+      }
+      keys[keyId] = {
+        ...(typeof a["code"] === "string" ? { code: a["code"] } : {}),
+        ...(typeof a["label"] === "string" ? { label: a["label"] } : {}),
+        ...(a["transparent"] === true ? { transparent: true } : {}),
+        ...(a["blocked"] === true ? { blocked: true } : {}),
+        ...(layerSwitch ? { layerSwitch } : {}),
+      };
+    }
+    layers.push({
+      index: rec["index"],
+      ...(typeof rec["name"] === "string" && rec["name"].trim()
+        ? { name: rec["name"].trim() }
+        : {}),
+      keys,
+    });
+  }
+  return layers.length > 0 ? layers : undefined;
+}
+
+function parseOptionalManualMappings(
+  raw: unknown,
+): readonly ManualKeyMapping[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const mappings: ManualKeyMapping[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    if (
+      typeof rec["code"] !== "string" ||
+      !rec["code"].trim() ||
+      typeof rec["targetKeyId"] !== "string" ||
+      !rec["targetKeyId"].trim() ||
+      !Array.isArray(rec["triggers"])
+    ) {
+      continue;
+    }
+    const triggers: ManualKeyTrigger[] = [];
+    for (const trig of rec["triggers"]) {
+      if (!trig || typeof trig !== "object" || Array.isArray(trig)) continue;
+      const tRec = trig as Record<string, unknown>;
+      if (
+        typeof tRec["keyId"] === "string" &&
+        tRec["keyId"].trim() &&
+        typeof tRec["kind"] === "string" &&
+        VALID_LAYER_SWITCH_KINDS.has(tRec["kind"] as LayerSwitchKind)
+      ) {
+        triggers.push({
+          keyId: tRec["keyId"].trim(),
+          kind: tRec["kind"] as LayerSwitchKind,
+        });
+      }
+    }
+    if (triggers.length === 0) continue;
+    mappings.push({
+      code: rec["code"].trim(),
+      triggers,
+      targetKeyId: rec["targetKeyId"].trim(),
+      ...(typeof rec["layerIndex"] === "number" &&
+      Number.isInteger(rec["layerIndex"]) &&
+      rec["layerIndex"] >= 0
+        ? { layerIndex: rec["layerIndex"] }
+        : {}),
+    });
+  }
+  return mappings.length > 0 ? mappings : undefined;
+}
 
 function cloneLayoutUnknownValue(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -1571,16 +1724,19 @@ function extractLayoutUnknownFields(
 export function toSerializableCustomLayout(
   layout: KeyboardLayout,
 ): Record<string, unknown> {
+  const normalized = ensureLayoutKeyIds(layout);
   const topExtra = extractLayoutUnknownFields(
-    layout as unknown as Record<string, unknown>,
+    normalized as unknown as Record<string, unknown>,
     KNOWN_LAYOUT_KEYS,
   );
-  const serializedKeys = layout.keys.map((keyDef) => {
+  const serializedKeys = normalized.keys.map((keyDef) => {
     const keyExtra = extractLayoutUnknownFields(
       keyDef as unknown as Record<string, unknown>,
       KNOWN_KEYDEF_KEYS,
     );
     return {
+      ...(keyDef.id !== undefined ? { id: keyDef.id } : {}),
+      ...(keyDef.matrix !== undefined ? { matrix: [...keyDef.matrix] } : {}),
       code: keyDef.code,
       label: keyDef.label,
       ...(keyDef.subLabel !== undefined ? { subLabel: keyDef.subLabel } : {}),
@@ -1603,12 +1759,18 @@ export function toSerializableCustomLayout(
   });
   return {
     version: 1,
-    id: layout.id,
-    name: layout.name,
-    width: layout.width,
-    height: layout.height,
-    source: layout.source ?? "kle",
+    id: normalized.id,
+    name: normalized.name,
+    width: normalized.width,
+    height: normalized.height,
+    source: normalized.source ?? "kle",
     keys: serializedKeys,
+    ...(normalized.layers && normalized.layers.length > 0
+      ? { layers: normalized.layers }
+      : {}),
+    ...(normalized.manualMappings && normalized.manualMappings.length > 0
+      ? { manualMappings: normalized.manualMappings }
+      : {}),
     ...(topExtra ?? {}),
   };
 }
@@ -1675,7 +1837,12 @@ export function parseCustomLayoutJson(raw: string): KeyboardLayout {
         : inferModifierFromCode(k["code"]);
 
     const keyExtra = extractLayoutUnknownFields(k, KNOWN_KEYDEF_KEYS);
+    const matrix = parseOptionalMatrix(k["matrix"]);
     return {
+      ...(typeof k["id"] === "string" && k["id"].trim()
+        ? { id: k["id"].trim() }
+        : {}),
+      ...(matrix ? { matrix } : {}),
       code: k["code"],
       label: k["label"],
       ...(typeof k["subLabel"] === "string" ? { subLabel: k["subLabel"] } : {}),
@@ -1697,6 +1864,8 @@ export function parseCustomLayoutJson(raw: string): KeyboardLayout {
   });
 
   const topExtra = extractLayoutUnknownFields(obj, KNOWN_LAYOUT_KEYS);
+  const layers = parseOptionalLayers(obj["layers"]);
+  const manualMappings = parseOptionalManualMappings(obj["manualMappings"]);
   const result: KeyboardLayout = {
     id: obj["id"].trim(),
     name: obj["name"].trim(),
@@ -1704,9 +1873,11 @@ export function parseCustomLayoutJson(raw: string): KeyboardLayout {
     height: obj["height"],
     keys,
     source: obj["source"] === "builtin" ? "builtin" : "kle",
+    ...(layers ? { layers } : {}),
+    ...(manualMappings ? { manualMappings } : {}),
   };
   if (topExtra) {
     Object.assign(result, topExtra);
   }
-  return result;
+  return ensureLayoutKeyIds(result);
 }

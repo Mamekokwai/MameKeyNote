@@ -46,12 +46,56 @@ export interface Keymap {
   bindings: Binding[];
 }
 
+export type LayerSwitchKind = "mo" | "tg" | "to" | "tt" | "lt" | "osl" | "df";
+
+export interface LayerSwitchSpec {
+  readonly kind: LayerSwitchKind;
+  readonly targetLayer: number;
+}
+
+export interface LayerKeyAction {
+  /** 该层此物理位置输出的逻辑键（KeyboardEvent.code） */
+  readonly code?: string;
+  /** 可选显示名（未填时由 code 推导） */
+  readonly label?: string;
+  /** 透明穿透（KC_TRNS / &trans），在当前激活层集合内向下穿透 */
+  readonly transparent?: boolean;
+  /** 明确空键（KC_NO / &none），阻断穿透 */
+  readonly blocked?: boolean;
+  /** 若该位置为换层键，声明换层方式与目标层（LT 可同时具备 code 与 layerSwitch） */
+  readonly layerSwitch?: LayerSwitchSpec;
+}
+
+export interface KeyboardLayoutLayer {
+  readonly index: number;
+  readonly name?: string;
+  /** 以物理键稳定 id（如 "0,4" 或 "k:..."）为键，严禁使用 layout.keys 下标 */
+  readonly keys: Readonly<Record<string, LayerKeyAction>>;
+}
+
+export interface ManualKeyTrigger {
+  readonly keyId: string;
+  readonly kind: LayerSwitchKind;
+}
+
+export interface ManualKeyMapping {
+  /** 目标逻辑键（如 "F1"） */
+  readonly code: string;
+  readonly triggers: readonly ManualKeyTrigger[];
+  readonly targetKeyId: string;
+  readonly layerIndex?: number;
+}
+
 /**
  * 单个按键的几何与标识定义。
  * 支持标准矩形（x / y / w / h，单位 u）以及 KLE 异形键（x2 / y2 / w2 / h2）、
  * 旋转（r / rx / ry）与装饰键（d）。
  */
 export interface KeyDef {
+  /** 物理键稳定标识（有矩阵坐标时为 "行,列"，否则按物理坐标与基础键值确定性生成） */
+  id?: string;
+  /** 可选硬件矩阵坐标 [row, col] */
+  matrix?: readonly [number, number];
   code: string;
   label: string;
   subLabel?: string;
@@ -78,6 +122,10 @@ export interface KeyboardLayout {
   height: number;
   keys: readonly KeyDef[];
   source?: "builtin" | "kle";
+  /** 可选：多层键盘的各层键值表（按稳定 keyDef.id 索引） */
+  layers?: readonly KeyboardLayoutLayer[];
+  /** 可选：用户在配列中手动补充的逻辑键换层路径（不写入快捷键文件） */
+  manualMappings?: readonly ManualKeyMapping[];
 }
 
 export type SearchMatchField =
