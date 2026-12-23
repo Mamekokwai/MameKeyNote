@@ -244,4 +244,36 @@ describe("KLE parser, custom layouts, fallback, and inline customLayout", () => 
     expect(draft.unmatchedIndices).toHaveLength(0);
     expect(Object.keys(draft.duplicateCodes)).toHaveLength(0);
   });
+
+  it("recognizes Fn, QMK/ZMK layer keys (MO/TG/TO/TT/OSL/&mo), media, and ISO/JIS keys", () => {
+    const sample = JSON.stringify([
+      ["Fn", "Fn", "FnLock", "MO(1)", "TT2", "TG(2)", "TO1", "OSL(3)", "Lower", "Raise"],
+      ["&mo 4", "&tog 5", "&to 6", "&sl 7", "Mute", "Vol+", "Vol-", "Play", "NUBS", "変換"],
+    ]);
+    const draft = parseKleJson(sample, "FullKeys");
+    expect(draft.keys.map((k) => k.keyDef.code)).toEqual([
+      "Fn",
+      "Fn2",
+      "FnLock",
+      "MO1",
+      "TT2",
+      "TG2",
+      "TO1",
+      "OSL3",
+      "Lower",
+      "Raise",
+      "MO4",
+      "TG5",
+      "TO6",
+      "OSL7",
+      "AudioVolumeMute",
+      "AudioVolumeUp",
+      "AudioVolumeDown",
+      "MediaPlayPause",
+      "IntlBackslash",
+      "Convert",
+    ]);
+    expect(draft.unmatchedIndices).toHaveLength(0);
+    expect(Object.keys(draft.duplicateCodes)).toHaveLength(0);
+  });
 });

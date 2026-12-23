@@ -371,7 +371,7 @@ export function KleImportModal({
                   </label>
                   <QuietInput
                     value={selectedKey.keyDef.code}
-                    placeholder={t("如 KeyA / Enter / F13", "e.g. KeyA / Enter / F13")}
+                    placeholder={t("如 KeyA / Fn / MO1 / TT2", "e.g. KeyA / Fn / MO1 / TT2")}
                     disabled={Boolean(selectedKey.keyDef.d)}
                     onChange={(e) =>
                       updateKeyAt(selectedKey.index, { code: e.target.value })
