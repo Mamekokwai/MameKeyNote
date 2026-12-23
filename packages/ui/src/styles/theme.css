@@ -2139,6 +2139,12 @@
   color: var(--qp-status-warning);
 }
 
+.qp-alert-ready {
+  border-color: var(--qp-status-ready);
+  background-color: var(--qp-status-ready-bg);
+  color: var(--qp-status-ready);
+}
+
 /* 赞助区卡片：官网与桌面端「关于」共用，保证双端视觉一致 */
 .mkn-sponsor-wrap {
   max-width: 640px;
