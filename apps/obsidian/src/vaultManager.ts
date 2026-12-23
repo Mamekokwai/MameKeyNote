@@ -295,3 +295,18 @@ export async function saveVaultCustomLayout(
   }
   return targetPath;
 }
+
+export async function deleteVaultCustomLayout(
+  app: App,
+  rawDir: string,
+  layoutId: string,
+): Promise<boolean> {
+  const dirPath = normalizeDataDir(rawDir);
+  const targetPath = normalizePath(`${dirPath}/layouts/${layoutId}.json`);
+  const existing = app.vault.getAbstractFileByPath(targetPath);
+  if (existing instanceof TFile) {
+    await app.fileManager.trashFile(existing);
+    return true;
+  }
+  return false;
+}

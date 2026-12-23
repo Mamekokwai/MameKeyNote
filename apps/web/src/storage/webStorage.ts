@@ -407,6 +407,10 @@ export async function saveWebCustomLayout(layout: KeyboardLayout): Promise<void>
   memoryCustomLayouts.set(layout.id, serializeCustomLayout(layout));
 }
 
+export async function deleteWebCustomLayout(id: string): Promise<void> {
+  memoryCustomLayouts.delete(id);
+}
+
 export function triggerBrowserDownload(
   fileName: string,
   content: BlobPart,

@@ -15,6 +15,7 @@ import { pickText, useLocale } from "../i18n/index.js";
 
 export interface KleImportModalProps {
   readonly busy?: boolean;
+  readonly editingLayout?: KeyboardLayout | null;
   readonly onSaveLayout: (
     layout: KeyboardLayout,
     applyToCurrent: boolean,
@@ -25,31 +26,45 @@ export interface KleImportModalProps {
 
 export function KleImportModal({
   busy = false,
+  editingLayout = null,
   onSaveLayout,
   onClose,
   showApplyCheckbox = true,
 }: KleImportModalProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
+  const isEditing = Boolean(editingLayout);
+  const initialEntries = editingLayout
+    ? editingLayout.keys.map((keyDef) => ({
+        keyDef,
+        rawLegend: keyDef.label,
+      }))
+    : [];
   const [rawJson, setRawJson] = useState("");
-  const [layoutName, setLayoutName] = useState("");
-  const [draft, setDraft] = useState<KleImportDraft | null>(null);
-  const [rawEntries, setRawEntries] = useState<
-    Array<{ keyDef: KeyDef; rawLegend: string }>
-  >([]);
+  const [layoutName, setLayoutName] = useState(editingLayout?.name ?? "");
+  const [draft, setDraft] = useState<KleImportDraft | null>(() =>
+    editingLayout
+      ? buildKleImportDraft(editingLayout.id, editingLayout.name, initialEntries)
+      : null,
+  );
+  const [rawEntries, setRawEntries] =
+    useState<Array<{ keyDef: KeyDef; rawLegend: string }>>(initialEntries);
   const [parseError, setParseError] = useState<string | null>(null);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(
+    editingLayout && initialEntries.length > 0 ? 0 : null,
+  );
   const [recordingPhysical, setRecordingPhysical] = useState(false);
-  const [applyToCurrent, setApplyToCurrent] = useState(true);
+  const [applyToCurrent, setApplyToCurrent] = useState(!isEditing);
 
   const rebuildDraft = (
     nextName: string,
     nextEntries: Array<{ keyDef: KeyDef; rawLegend: string }>,
   ) => {
     const cleanName = nextName.trim() || "自定义 KLE 配列";
-    const safeId =
-      sanitizeAppFileName(cleanName).toLowerCase().replace(/\s+/g, "-") ||
-      "custom-layout";
+    const safeId = editingLayout
+      ? editingLayout.id
+      : sanitizeAppFileName(cleanName).toLowerCase().replace(/\s+/g, "-") ||
+        "custom-layout";
     const rebuilt = buildKleImportDraft(safeId, cleanName, nextEntries);
     setDraft(rebuilt);
   };
@@ -152,18 +167,34 @@ export function KleImportModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={t("导入 KLE 配列", "Import KLE layout")}
+        aria-label={
+          isEditing
+            ? t("编辑自定义配列", "Edit custom layout")
+            : t("导入 KLE 配列", "Import KLE layout")
+        }
         className="qp-panel flex max-h-[90vh] w-full max-w-4xl flex-col gap-3 overflow-y-auto p-5"
         style={{ boxShadow: "var(--qp-shadow-overlay)" }}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="qp-section-title m-0">{t("导入 KLE 配列（keyboard-layout-editor.com）", "Import KLE layout (keyboard-layout-editor.com)")}</h2>
+            <h2 className="qp-section-title m-0">
+              {isEditing
+                ? t("编辑自定义配列", "Edit custom layout")
+                : t(
+                    "导入 KLE 配列（keyboard-layout-editor.com）",
+                    "Import KLE layout (keyboard-layout-editor.com)",
+                  )}
+            </h2>
             <p className="qp-caption mt-1 mb-0">
-              {t(
-                "自动解析几何坐标、ISO 回车、旋转与装饰键，忽略原外观颜色；未识别或重复键可点击后按实体键录入。",
-                "Auto-parses geometry, ISO enter, rotation and decals; original colors are ignored. Click unmatched or duplicate keys to record physical keys.",
-              )}
+              {isEditing
+                ? t(
+                    "修改配列名称或点击任意按键调整显示名、KeyboardEvent.code 与装饰键状态，保存后将保留原配列 ID。",
+                    "Edit layout name or click any key to adjust label, KeyboardEvent.code, or decal flag while preserving layout ID.",
+                  )
+                : t(
+                    "自动解析几何坐标、ISO 回车、旋转与装饰键，忽略原外观颜色；未识别或重复键可点击后按实体键录入。",
+                    "Auto-parses geometry, ISO enter, rotation and decals; original colors are ignored. Click unmatched or duplicate keys to record physical keys.",
+                  )}
             </p>
           </div>
           <button
@@ -178,16 +209,18 @@ export function KleImportModal({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="qp-btn qp-btn-secondary qp-btn-sm cursor-pointer">
-            <Upload size={13} aria-hidden="true" />
-            <span>{t("选择 KLE JSON 文件", "Choose KLE JSON file")}</span>
-            <input
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-          </label>
+          {!isEditing ? (
+            <label className="qp-btn qp-btn-secondary qp-btn-sm cursor-pointer">
+              <Upload size={13} aria-hidden="true" />
+              <span>{t("选择 KLE JSON 文件", "Choose KLE JSON file")}</span>
+              <input
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+            </label>
+          ) : null}
           <div className="min-w-[200px] flex-1">
             <QuietInput
               aria-label={t("配列名称", "Layout name")}
@@ -203,17 +236,19 @@ export function KleImportModal({
           </div>
         </div>
 
-        <textarea
-          aria-label={t("粘贴 KLE JSON", "Paste KLE JSON")}
-          rows={3}
-          value={rawJson}
-          onChange={(e) => handleParse(e.target.value)}
-          placeholder={t(
-            '也可以直接粘贴从 keyboard-layout-editor.com 下载的 JSON 内容，例如：[["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]',
-            'Or paste JSON downloaded from keyboard-layout-editor.com, e.g.: [["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]',
-          )}
-          className="qp-textarea w-full max-w-full min-h-[96px] max-h-[45vh] resize-y font-mono text-xs"
-        />
+        {!isEditing ? (
+          <textarea
+            aria-label={t("粘贴 KLE JSON", "Paste KLE JSON")}
+            rows={3}
+            value={rawJson}
+            onChange={(e) => handleParse(e.target.value)}
+            placeholder={t(
+              '也可以直接粘贴从 keyboard-layout-editor.com 下载的 JSON 内容，例如：[["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]',
+              'Or paste JSON downloaded from keyboard-layout-editor.com, e.g.: [["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]',
+            )}
+            className="qp-textarea w-full max-w-full min-h-[96px] max-h-[45vh] resize-y font-mono text-xs"
+          />
+        ) : null}
 
         {parseError ? (
           <div role="alert" className="qp-alert qp-alert-danger">
@@ -405,7 +440,7 @@ export function KleImportModal({
         ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          {showApplyCheckbox ? (
+          {showApplyCheckbox && !isEditing ? (
             <div className="flex items-center gap-2">
               <QuietSwitch
                 checked={applyToCurrent}
@@ -435,7 +470,9 @@ export function KleImportModal({
             >
               {hasBlockingIssues
                 ? t("请先修正重复键", "Fix duplicate keys first")
-                : t("保存配列", "Save layout")}
+                : isEditing
+                  ? t("保存修改", "Save changes")
+                  : t("保存配列", "Save layout")}
             </QuietButton>
           </div>
         </div>

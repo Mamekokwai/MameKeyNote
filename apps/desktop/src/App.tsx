@@ -4,6 +4,7 @@ import { AppShell } from "@mamekeynote/ui";
 import { TitleBar } from "./app/TitleBar.js";
 import { BrowserFallbackStorage } from "./platform/browserFallbackStorage.js";
 import {
+  deleteCustomLayoutDesktop,
   listSystemFontsDesktop,
   loadCustomLayoutsDesktop,
   saveCustomLayoutDesktop,
@@ -76,6 +77,7 @@ export function App() {
       exportSvgToFile={exportSvgFileDesktop}
       loadCustomLayouts={loadCustomLayoutsDesktop}
       saveCustomLayout={saveCustomLayoutDesktop}
+      deleteCustomLayout={deleteCustomLayoutDesktop}
       listSystemFonts={listSystemFontsDesktop}
       installer={desktopUpdateInstaller}
       onRegisterBeforeClose={handleRegisterBeforeClose}

@@ -78,6 +78,16 @@ export async function saveCustomLayoutDesktop(
   writeBrowserLayouts(map);
 }
 
+export async function deleteCustomLayoutDesktop(id: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke<void>("delete_custom_layout", { id });
+    return;
+  }
+  const map = readBrowserLayouts();
+  delete map[id];
+  writeBrowserLayouts(map);
+}
+
 export async function listSystemFontsDesktop(): Promise<string[]> {
   const fonts = new Set<string>();
   if (isTauriRuntime()) {

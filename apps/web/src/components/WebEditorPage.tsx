@@ -8,6 +8,7 @@ import {
 } from "@mamekeynote/core";
 import { AppShell, pickText, QuietBadge, QuietButton } from "@mamekeynote/ui";
 import {
+  deleteWebCustomLayout,
   loadWebCustomLayouts,
   saveWebCustomLayout,
   triggerBrowserDownload,
@@ -109,6 +110,7 @@ export function WebEditorPage({
       storage={storage}
       loadCustomLayouts={loadWebCustomLayouts}
       saveCustomLayout={saveWebCustomLayout}
+      deleteCustomLayout={deleteWebCustomLayout}
       exportKeymapToFile={async (fileName, keymap) =>
         triggerBrowserDownload(
           `${fileName}.json`,

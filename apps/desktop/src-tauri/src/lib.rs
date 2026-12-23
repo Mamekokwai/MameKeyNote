@@ -562,6 +562,17 @@ fn save_custom_layout(app: AppHandle, id: String, content: String) -> Result<(),
     atomic_write(&target, content.as_bytes())
 }
 
+#[tauri::command]
+fn delete_custom_layout(app: AppHandle, id: String) -> Result<(), String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let stem = validate_safe_stem(&id)?;
+    let target = dir.join("layouts").join(format!("{stem}.json"));
+    if target.exists() {
+        trash::delete(&target).map_err(|e| format!("移入回收站失败：{e}"))?;
+    }
+    Ok(())
+}
+
 fn read_be_u16(data: &[u8], offset: usize) -> Option<u16> {
     let bytes = data.get(offset..offset + 2)?;
     Some(u16::from_be_bytes([bytes[0], bytes[1]]))
@@ -883,6 +894,7 @@ pub fn run() {
             save_keymap_to_vault_dir,
             list_custom_layouts,
             save_custom_layout,
+            delete_custom_layout,
             list_system_fonts,
             updater::download_and_install_update,
         ])

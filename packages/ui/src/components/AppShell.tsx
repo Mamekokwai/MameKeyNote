@@ -13,12 +13,14 @@ import {
   Keyboard,
   Moon,
   PanelLeft,
+  Pencil,
   Radio,
   Search,
   Settings,
   Store,
   Sun,
   Target,
+  Trash2,
 } from "lucide-react";
 import {
   addCustomModifier,
@@ -201,6 +203,8 @@ export interface AppShellProps {
   }>;
   /** 保存自定义 KLE 配列到 layouts/ 子目录 */
   saveCustomLayout?: (layout: KeyboardLayout) => Promise<void>;
+  /** 删除自定义 KLE 配列（移入回收站） */
+  deleteCustomLayout?: (layoutId: string) => Promise<void>;
   /** 可选系统字体列表读取函数（桌面端通过 Rust + 浏览器 API 读取） */
   listSystemFonts?: () => Promise<string[]>;
   /** 可选自定义更新检查器（默认使用 GitHub Releases fetch 检查） */
@@ -235,6 +239,7 @@ export function AppShell({
   exportSvgToFile,
   loadCustomLayouts,
   saveCustomLayout,
+  deleteCustomLayout,
   listSystemFonts,
   onCheckUpdate,
   installer,
@@ -539,6 +544,12 @@ export function AppShell({
   ]);
 
   const [kleImportOpen, setKleImportOpen] = useState(false);
+  const [editingCustomLayout, setEditingCustomLayout] =
+    useState<KeyboardLayout | null>(null);
+  const [deletingCustomLayout, setDeletingCustomLayout] =
+    useState<KeyboardLayout | null>(null);
+  const [deletingCustomLayoutBusy, setDeletingCustomLayoutBusy] =
+    useState(false);
   const [kleImportBusy, setKleImportBusy] = useState(false);
   const [customLayouts, setCustomLayouts] = useState<
     Record<string, KeyboardLayout>
@@ -1358,6 +1369,7 @@ export function AppShell({
           break;
         case "command.importKle":
           setActiveTab("workbench");
+          setEditingCustomLayout(null);
           setKleImportOpen(true);
           break;
         case "command.checkUpdate":
@@ -1419,6 +1431,7 @@ export function AppShell({
       globalSearchOpen ||
       exportImageOpen ||
       kleImportOpen ||
+      Boolean(deletingCustomLayout) ||
       isCreatingApp ||
       !keymap ||
       Boolean(loadError)
@@ -1493,6 +1506,7 @@ export function AppShell({
     isCreatingApp,
     keymap,
     kleImportOpen,
+    deletingCustomLayout,
     loadError,
     practice.active,
     radarActive,
@@ -2060,12 +2074,59 @@ export function AppShell({
                       }
                       options={layoutOptions}
                       onChange={handleSwitchLayout}
+                      renderOptionActions={(opt, closeMenu) => {
+                        const target =
+                          opt.value !== "ansi-87"
+                            ? customLayouts[opt.value]
+                            : undefined;
+                        if (!target) return null;
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={t(
+                                `编辑配列：${opt.label}`,
+                                `Edit layout: ${opt.label}`,
+                              )}
+                              title={t("编辑配列", "Edit layout")}
+                              className="qp-select-action-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                closeMenu();
+                                setEditingCustomLayout(target);
+                                setKleImportOpen(true);
+                              }}
+                            >
+                              <Pencil size={12} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={t(
+                                `删除配列：${opt.label}`,
+                                `Delete layout: ${opt.label}`,
+                              )}
+                              title={t("删除配列", "Delete layout")}
+                              className="qp-select-action-btn qp-select-action-btn-danger"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                closeMenu();
+                                setDeletingCustomLayout(target);
+                              }}
+                            >
+                              <Trash2 size={12} aria-hidden="true" />
+                            </button>
+                          </>
+                        );
+                      }}
                       footerSlot={
                         <QuietButton
                           size="sm"
                           variant="ghost"
                           disabled={isInteractionDisabled}
-                          onClick={() => setKleImportOpen(true)}
+                          onClick={() => {
+                            setEditingCustomLayout(null);
+                            setKleImportOpen(true);
+                          }}
                           className="w-full justify-start"
                         >
                           {t("导入 KLE", "Import KLE")}
@@ -2262,9 +2323,15 @@ export function AppShell({
       {kleImportOpen ? (
         <Suspense fallback={null}>
           <LazyKleImportModal
+          key={editingCustomLayout ? `edit:${editingCustomLayout.id}` : "import:new"}
           busy={kleImportBusy}
-          onClose={() => setKleImportOpen(false)}
+          editingLayout={editingCustomLayout}
+          onClose={() => {
+            setKleImportOpen(false);
+            setEditingCustomLayout(null);
+          }}
           onSaveLayout={async (importedLayout, applyToCurrent) => {
+            const wasEditing = Boolean(editingCustomLayout);
             setKleImportBusy(true);
             try {
               if (saveCustomLayout) {
@@ -2279,7 +2346,7 @@ export function AppShell({
                 delete next[importedLayout.id];
                 return next;
               });
-              if (applyToCurrent && keymap && currentAppFile) {
+              if (!wasEditing && applyToCurrent && keymap && currentAppFile) {
                 const nextKeymap: Keymap = {
                   ...keymap,
                   layout: importedLayout.id,
@@ -2287,16 +2354,28 @@ export function AppShell({
                 commitKeymapMutation(nextKeymap);
               }
               setKleImportOpen(false);
+              setEditingCustomLayout(null);
               setCopyNotice({
                 tone: "ready",
-                message: `已保存自定义配列「${importedLayout.name}」至 layouts 目录`,
+                message: wasEditing
+                  ? t(
+                      `已更新自定义配列「${importedLayout.name}」`,
+                      `Updated custom layout "${importedLayout.name}"`,
+                    )
+                  : t(
+                      `已保存自定义配列「${importedLayout.name}」至 layouts 目录`,
+                      `Saved custom layout "${importedLayout.name}" to layouts folder`,
+                    ),
               });
             } catch (error) {
               const detail =
                 error instanceof Error ? error.message : String(error);
               setCopyNotice({
                 tone: "danger",
-                message: `保存 KLE 配列失败：${detail}`,
+                message: t(
+                  `保存 KLE 配列失败：${detail}`,
+                  `Failed to save KLE layout: ${detail}`,
+                ),
               });
             } finally {
               setKleImportBusy(false);
@@ -2304,6 +2383,98 @@ export function AppShell({
           }}
         />
         </Suspense>
+      ) : null}
+
+      {deletingCustomLayout ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.42)" }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !deletingCustomLayoutBusy) {
+              setDeletingCustomLayout(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("删除自定义配列", "Delete custom layout")}
+            className="qp-panel flex w-full max-w-md flex-col gap-3 p-5"
+            style={{ boxShadow: "var(--qp-shadow-overlay)" }}
+          >
+            <h2 className="qp-section-title m-0">
+              {t("删除自定义配列", "Delete custom layout")}
+            </h2>
+            <p className="qp-caption m-0">
+              {t(
+                `确定删除自定义配列「${deletingCustomLayout.name}」吗？文件将移入回收站；若当前软件正在使用此配列，将自动切回 ANSI 87 键 (TKL)。`,
+                `Delete custom layout "${deletingCustomLayout.name}"? The file will be moved to Trash, and the current app will fall back to ANSI 87-Key (TKL) if it uses this layout.`,
+              )}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <QuietButton
+                size="sm"
+                variant="ghost"
+                disabled={deletingCustomLayoutBusy}
+                onClick={() => setDeletingCustomLayout(null)}
+              >
+                {t("取消", "Cancel")}
+              </QuietButton>
+              <QuietButton
+                size="sm"
+                variant="danger"
+                disabled={deletingCustomLayoutBusy}
+                onClick={async () => {
+                  const target = deletingCustomLayout;
+                  setDeletingCustomLayoutBusy(true);
+                  try {
+                    if (deleteCustomLayout) {
+                      await deleteCustomLayout(target.id);
+                    }
+                    setCustomLayouts((prev) => {
+                      const next = { ...prev };
+                      delete next[target.id];
+                      return next;
+                    });
+                    setCorruptedLayoutErrors((prev) => {
+                      const next = { ...prev };
+                      delete next[target.id];
+                      return next;
+                    });
+                    if (keymap && currentAppFile && keymap.layout === target.id) {
+                      commitKeymapMutation({
+                        ...keymap,
+                        layout: "ansi-87",
+                      });
+                    }
+                    setDeletingCustomLayout(null);
+                    setCopyNotice({
+                      tone: "ready",
+                      message: t(
+                        `已删除自定义配列「${target.name}」`,
+                        `Deleted custom layout "${target.name}"`,
+                      ),
+                    });
+                  } catch (error) {
+                    const detail =
+                      error instanceof Error ? error.message : String(error);
+                    setCopyNotice({
+                      tone: "danger",
+                      message: t(
+                        `删除自定义配列失败：${detail}`,
+                        `Failed to delete custom layout: ${detail}`,
+                      ),
+                    });
+                  } finally {
+                    setDeletingCustomLayoutBusy(false);
+                  }
+                }}
+              >
+                {t("确认删除", "Delete")}
+              </QuietButton>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {exportImageOpen && keymap && currentAppFile ? (

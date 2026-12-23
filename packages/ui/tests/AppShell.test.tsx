@@ -893,4 +893,79 @@ describe("AppShell UI", () => {
     await user.click(screen.getByRole("button", { name: /其他语言/ }));
     expect(screen.getByTestId("binding-other-language-fields")).toBeInTheDocument();
   });
+
+  it("supports editing and deleting custom KLE layouts from the layout dropdown", async () => {
+    const user = userEvent.setup();
+    const customLayout = {
+      id: "mini-40",
+      name: "自定义 KLE 配列",
+      width: 3,
+      height: 1,
+      source: "kle" as const,
+      keys: [
+        { code: "Escape", label: "Esc", x: 0, y: 0, w: 1, h: 1 },
+        { code: "KeyQ", label: "Q", x: 1, y: 0, w: 1, h: 1 },
+        { code: "TT1", label: "TT1", x: 2, y: 0, w: 1, h: 1 },
+      ],
+    };
+    const keymapWithCustom: Keymap = {
+      ...SOLIDWORKS_KEYMAP,
+      layout: "mini-40",
+    };
+    const { storage, saveSpy } = createMemoryStorage({
+      SolidWorks: keymapWithCustom,
+    });
+    const saveLayoutSpy = vi.fn(async () => undefined);
+    const deleteLayoutSpy = vi.fn(async () => undefined);
+
+    render(
+      <AppShell
+        storage={storage}
+        autoSaveDelayMs={20}
+        loadCustomLayouts={async () => ({
+          layouts: { "mini-40": customLayout },
+          errors: {},
+        })}
+        saveCustomLayout={saveLayoutSpy}
+        deleteCustomLayout={deleteLayoutSpy}
+      />,
+    );
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    const layoutTrigger = screen.getByRole("combobox", { name: "切换键盘配列" });
+    await waitFor(() => {
+      expect(layoutTrigger).toHaveTextContent("自定义 KLE 配列");
+    });
+
+    // 1) 编辑自定义配列：改名后保留原 ID
+    await user.click(layoutTrigger);
+    await user.click(screen.getByRole("button", { name: "编辑配列：自定义 KLE 配列" }));
+    const editDialog = await screen.findByRole("dialog", { name: "编辑自定义配列" });
+    const nameInput = within(editDialog).getByLabelText("配列名称");
+    await user.clear(nameInput);
+    await user.type(nameInput, "我的 40% 配列");
+    await user.click(within(editDialog).getByRole("button", { name: "保存修改" }));
+
+    await waitFor(() => {
+      expect(saveLayoutSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "mini-40",
+          name: "我的 40% 配列",
+        }),
+      );
+      expect(layoutTrigger).toHaveTextContent("我的 40% 配列");
+    });
+
+    // 2) 删除正在使用的自定义配列：调用 deleteCustomLayout 并自动切回 ANSI 87
+    await user.click(layoutTrigger);
+    await user.click(screen.getByRole("button", { name: "删除配列：我的 40% 配列" }));
+    const deleteDialog = await screen.findByRole("dialog", { name: "删除自定义配列" });
+    await user.click(within(deleteDialog).getByRole("button", { name: "确认删除" }));
+
+    await waitFor(() => {
+      expect(deleteLayoutSpy).toHaveBeenCalledWith("mini-40");
+      expect(layoutTrigger).toHaveTextContent("ANSI 87 键 (TKL)");
+      expect(saveSpy.mock.calls.at(-1)?.[1]?.layout).toBe("ansi-87");
+    });
+  });
 });
