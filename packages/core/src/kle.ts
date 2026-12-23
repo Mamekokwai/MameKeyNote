@@ -36,7 +36,17 @@ const MODIFIER_LEGEND_MAP: ReadonlyArray<{
   readonly match: KleModifierMatch;
 }> = [
   {
-    aliases: ["ctrl", "control", "lctrl", "rctrl", "ctl"],
+    aliases: [
+      "ctrl",
+      "control",
+      "lctrl",
+      "rctrl",
+      "ctl",
+      "lctl",
+      "rctl",
+      "left_control",
+      "right_control",
+    ],
     match: {
       leftCode: "ControlLeft",
       rightCode: "ControlRight",
@@ -45,7 +55,19 @@ const MODIFIER_LEGEND_MAP: ReadonlyArray<{
     },
   },
   {
-    aliases: ["shift", "lshift", "rshift", "shft"],
+    aliases: [
+      "shift",
+      "lshift",
+      "rshift",
+      "shft",
+      "sft",
+      "lsft",
+      "rsft",
+      "lshft",
+      "rshft",
+      "left_shift",
+      "right_shift",
+    ],
     match: {
       leftCode: "ShiftLeft",
       rightCode: "ShiftRight",
@@ -54,7 +76,19 @@ const MODIFIER_LEGEND_MAP: ReadonlyArray<{
     },
   },
   {
-    aliases: ["alt", "option", "opt", "lalt", "ralt", "altgr"],
+    aliases: [
+      "alt",
+      "option",
+      "opt",
+      "lalt",
+      "ralt",
+      "lopt",
+      "ropt",
+      "altgr",
+      "algr",
+      "left_alt",
+      "right_alt",
+    ],
     match: {
       leftCode: "AltLeft",
       rightCode: "AltRight",
@@ -63,7 +97,32 @@ const MODIFIER_LEGEND_MAP: ReadonlyArray<{
     },
   },
   {
-    aliases: ["win", "windows", "meta", "super", "cmd", "command", "gui", "os", "lwin", "rwin"],
+    aliases: [
+      "win",
+      "windows",
+      "meta",
+      "super",
+      "cmd",
+      "command",
+      "gui",
+      "os",
+      "lwin",
+      "rwin",
+      "lgui",
+      "rgui",
+      "lcmd",
+      "rcmd",
+      "lmeta",
+      "rmeta",
+      "left_gui",
+      "right_gui",
+      "left_command",
+      "right_command",
+      "left_win",
+      "right_win",
+      "left_meta",
+      "right_meta",
+    ],
     match: {
       leftCode: "MetaLeft",
       rightCode: "MetaRight",
@@ -92,6 +151,14 @@ const LEGEND_TO_CODE: Record<string, { code: string; label: string }> = {
   f14: { code: "F14", label: "F14" },
   f15: { code: "F15", label: "F15" },
   f16: { code: "F16", label: "F16" },
+  f17: { code: "F17", label: "F17" },
+  f18: { code: "F18", label: "F18" },
+  f19: { code: "F19", label: "F19" },
+  f20: { code: "F20", label: "F20" },
+  f21: { code: "F21", label: "F21" },
+  f22: { code: "F22", label: "F22" },
+  f23: { code: "F23", label: "F23" },
+  f24: { code: "F24", label: "F24" },
   prtsc: { code: "PrintScreen", label: "PrtSc" },
   prtscr: { code: "PrintScreen", label: "PrtSc" },
   "print screen": { code: "PrintScreen", label: "PrtSc" },
@@ -176,7 +243,226 @@ const LEGEND_TO_CODE: Record<string, { code: string; label: string }> = {
   numlock: { code: "NumLock", label: "Num" },
   "num lock": { code: "NumLock", label: "Num" },
   num: { code: "NumLock", label: "Num" },
+  // QMK / ZMK 常用键值别名
+  n0: { code: "Digit0", label: "0" },
+  n1: { code: "Digit1", label: "1" },
+  n2: { code: "Digit2", label: "2" },
+  n3: { code: "Digit3", label: "3" },
+  n4: { code: "Digit4", label: "4" },
+  n5: { code: "Digit5", label: "5" },
+  n6: { code: "Digit6", label: "6" },
+  n7: { code: "Digit7", label: "7" },
+  n8: { code: "Digit8", label: "8" },
+  n9: { code: "Digit9", label: "9" },
+  number_0: { code: "Digit0", label: "0" },
+  number_1: { code: "Digit1", label: "1" },
+  number_2: { code: "Digit2", label: "2" },
+  number_3: { code: "Digit3", label: "3" },
+  number_4: { code: "Digit4", label: "4" },
+  number_5: { code: "Digit5", label: "5" },
+  number_6: { code: "Digit6", label: "6" },
+  number_7: { code: "Digit7", label: "7" },
+  number_8: { code: "Digit8", label: "8" },
+  number_9: { code: "Digit9", label: "9" },
+  ent: { code: "Enter", label: "Enter" },
+  spc: { code: "Space", label: "Space" },
+  bspc: { code: "Backspace", label: "Backspace" },
+  bspace: { code: "Backspace", label: "Backspace" },
+  caps_lock: { code: "CapsLock", label: "Caps" },
+  clck: { code: "CapsLock", label: "Caps" },
+  pg_up: { code: "PageUp", label: "PgUp" },
+  page_up: { code: "PageUp", label: "PgUp" },
+  pg_dn: { code: "PageDown", label: "PgDn" },
+  pgdown: { code: "PageDown", label: "PgDn" },
+  page_down: { code: "PageDown", label: "PgDn" },
+  up_arrow: { code: "ArrowUp", label: "↑" },
+  down_arrow: { code: "ArrowDown", label: "↓" },
+  left_arrow: { code: "ArrowLeft", label: "←" },
+  rght: { code: "ArrowRight", label: "→" },
+  right_arrow: { code: "ArrowRight", label: "→" },
+  mins: { code: "Minus", label: "-" },
+  minus: { code: "Minus", label: "-" },
+  eql: { code: "Equal", label: "=" },
+  equal: { code: "Equal", label: "=" },
+  equals: { code: "Equal", label: "=" },
+  lbrc: { code: "BracketLeft", label: "[" },
+  lbracket: { code: "BracketLeft", label: "[" },
+  lbkt: { code: "BracketLeft", label: "[" },
+  left_bracket: { code: "BracketLeft", label: "[" },
+  rbrc: { code: "BracketRight", label: "]" },
+  rbracket: { code: "BracketRight", label: "]" },
+  rbkt: { code: "BracketRight", label: "]" },
+  right_bracket: { code: "BracketRight", label: "]" },
+  bsls: { code: "Backslash", label: "\\" },
+  bslash: { code: "Backslash", label: "\\" },
+  bslh: { code: "Backslash", label: "\\" },
+  backslash: { code: "Backslash", label: "\\" },
+  scln: { code: "Semicolon", label: ";" },
+  scolon: { code: "Semicolon", label: ";" },
+  semi: { code: "Semicolon", label: ";" },
+  semicolon: { code: "Semicolon", label: ";" },
+  quot: { code: "Quote", label: "'" },
+  quote: { code: "Quote", label: "'" },
+  sqt: { code: "Quote", label: "'" },
+  single_quote: { code: "Quote", label: "'" },
+  apos: { code: "Quote", label: "'" },
+  apostrophe: { code: "Quote", label: "'" },
+  grv: { code: "Backquote", label: "`" },
+  grave: { code: "Backquote", label: "`" },
+  tild: { code: "Backquote", label: "`" },
+  tilde: { code: "Backquote", label: "`" },
+  comm: { code: "Comma", label: "," },
+  comma: { code: "Comma", label: "," },
+  dot: { code: "Period", label: "." },
+  period: { code: "Period", label: "." },
+  slsh: { code: "Slash", label: "/" },
+  slash: { code: "Slash", label: "/" },
+  fslh: { code: "Slash", label: "/" },
+  fwd_slash: { code: "Slash", label: "/" },
+  pscr: { code: "PrintScreen", label: "PrtSc" },
+  pscreen: { code: "PrintScreen", label: "PrtSc" },
+  pscrn: { code: "PrintScreen", label: "PrtSc" },
+  print_screen: { code: "PrintScreen", label: "PrtSc" },
+  scrl: { code: "ScrollLock", label: "ScrLk" },
+  slck: { code: "ScrollLock", label: "ScrLk" },
+  scroll_lock: { code: "ScrollLock", label: "ScrLk" },
+  paus: { code: "Pause", label: "Pause" },
+  pause_break: { code: "Pause", label: "Pause" },
+  brk: { code: "Pause", label: "Pause" },
+  k_app: { code: "ContextMenu", label: "Menu" },
+  k_context_menu: { code: "ContextMenu", label: "Menu" },
+  application: { code: "ContextMenu", label: "Menu" },
+  nlck: { code: "NumLock", label: "Num" },
+  kp_num: { code: "NumLock", label: "Num" },
+  kp_numlock: { code: "NumLock", label: "Num" },
+  p0: { code: "Numpad0", label: "0" },
+  p1: { code: "Numpad1", label: "1" },
+  p2: { code: "Numpad2", label: "2" },
+  p3: { code: "Numpad3", label: "3" },
+  p4: { code: "Numpad4", label: "4" },
+  p5: { code: "Numpad5", label: "5" },
+  p6: { code: "Numpad6", label: "6" },
+  p7: { code: "Numpad7", label: "7" },
+  p8: { code: "Numpad8", label: "8" },
+  p9: { code: "Numpad9", label: "9" },
+  kp_0: { code: "Numpad0", label: "0" },
+  kp_1: { code: "Numpad1", label: "1" },
+  kp_2: { code: "Numpad2", label: "2" },
+  kp_3: { code: "Numpad3", label: "3" },
+  kp_4: { code: "Numpad4", label: "4" },
+  kp_5: { code: "Numpad5", label: "5" },
+  kp_6: { code: "Numpad6", label: "6" },
+  kp_7: { code: "Numpad7", label: "7" },
+  kp_8: { code: "Numpad8", label: "8" },
+  kp_9: { code: "Numpad9", label: "9" },
+  kp_n0: { code: "Numpad0", label: "0" },
+  kp_n1: { code: "Numpad1", label: "1" },
+  kp_n2: { code: "Numpad2", label: "2" },
+  kp_n3: { code: "Numpad3", label: "3" },
+  kp_n4: { code: "Numpad4", label: "4" },
+  kp_n5: { code: "Numpad5", label: "5" },
+  kp_n6: { code: "Numpad6", label: "6" },
+  kp_n7: { code: "Numpad7", label: "7" },
+  kp_n8: { code: "Numpad8", label: "8" },
+  kp_n9: { code: "Numpad9", label: "9" },
+  kp_number_0: { code: "Numpad0", label: "0" },
+  kp_number_1: { code: "Numpad1", label: "1" },
+  kp_number_2: { code: "Numpad2", label: "2" },
+  kp_number_3: { code: "Numpad3", label: "3" },
+  kp_number_4: { code: "Numpad4", label: "4" },
+  kp_number_5: { code: "Numpad5", label: "5" },
+  kp_number_6: { code: "Numpad6", label: "6" },
+  kp_number_7: { code: "Numpad7", label: "7" },
+  kp_number_8: { code: "Numpad8", label: "8" },
+  kp_number_9: { code: "Numpad9", label: "9" },
+  psls: { code: "NumpadDivide", label: "/" },
+  kp_slash: { code: "NumpadDivide", label: "/" },
+  kp_divide: { code: "NumpadDivide", label: "/" },
+  past: { code: "NumpadMultiply", label: "*" },
+  kp_asterisk: { code: "NumpadMultiply", label: "*" },
+  kp_multiply: { code: "NumpadMultiply", label: "*" },
+  pmns: { code: "NumpadSubtract", label: "-" },
+  kp_minus: { code: "NumpadSubtract", label: "-" },
+  kp_subtract: { code: "NumpadSubtract", label: "-" },
+  ppls: { code: "NumpadAdd", label: "+" },
+  kp_plus: { code: "NumpadAdd", label: "+" },
+  kp_add: { code: "NumpadAdd", label: "+" },
+  pent: { code: "NumpadEnter", label: "Enter" },
+  kp_enter: { code: "NumpadEnter", label: "Enter" },
+  pdot: { code: "NumpadDecimal", label: "." },
+  kp_dot: { code: "NumpadDecimal", label: "." },
+  kp_decimal: { code: "NumpadDecimal", label: "." },
 };
+
+const FIRMWARE_BLANK_TOKENS = new Set([
+  "kc_trns",
+  "_______",
+  "kc_no",
+  "xxxxxxx",
+  "&trans",
+  "&none",
+  "trns",
+  "trans",
+  "none",
+]);
+
+/**
+ * 解析 QMK（如 KC_A、LT(1, KC_SPC)、LCTL_T(KC_ESC)）与 ZMK（如 &kp A、&lt 1 SPACE、&mt LSHFT Z）
+ * 键值包装，提取实际基础键码或识别为透传/空占位键。
+ */
+function unwrapFirmwareKeycode(raw: string): {
+  readonly token: string;
+  readonly isBlank: boolean;
+} {
+  let token = raw.trim();
+  if (!token) return { token: "", isBlank: false };
+
+  const lower = token.toLowerCase();
+  if (FIRMWARE_BLANK_TOKENS.has(lower)) {
+    return { token: "", isBlank: true };
+  }
+
+  // ZMK 行为包装：&kp KEY / &sk MOD / &lt layer KEY / &mt mod KEY / &hm(l|r) mod KEY
+  const zmkMatch = token.match(
+    /^&(kp|sk|lt|mt|hm|hml|hmr)\s+(.+)$/i,
+  );
+  if (zmkMatch) {
+    const behavior = zmkMatch[1]!.toLowerCase();
+    const parts = zmkMatch[2]!.trim().split(/\s+/);
+    token =
+      behavior === "kp" || behavior === "sk"
+        ? (parts[0] ?? "")
+        : (parts[parts.length - 1] ?? "");
+  }
+
+  // QMK 双参宏：LT(layer, KEY) / MT(mod, KEY)
+  const qmkPairMatch = token.match(/^(?:LT|MT)\s*\([^,]+,\s*([^)]+)\)$/i);
+  if (qmkPairMatch) {
+    token = qmkPairMatch[1]!.trim();
+  }
+
+  // QMK 单参 Mod-Tap / OSM 宏：LCTL_T(KEY) / LSFT_T(KEY) / OSM(MOD_LSFT) 等
+  const qmkSingleMatch = token.match(
+    /^(?:[LR]?(?:CTL|CTRL|SFT|SHFT|ALT|OPT|GUI|CMD|WIN)|ALGR|ALL|MEH|[LR]CAG|C_S|SGUI|SCMD|SWIN|LCA|LSA|RSA|RCS)_T\s*\(([^)]+)\)$/i,
+  );
+  if (qmkSingleMatch) {
+    token = qmkSingleMatch[1]!.trim();
+  } else {
+    const osmMatch = token.match(/^OSM\s*\(([^)]+)\)$/i);
+    if (osmMatch) {
+      token = osmMatch[1]!.trim().replace(/^MOD_/i, "");
+    }
+  }
+
+  if (FIRMWARE_BLANK_TOKENS.has(token.toLowerCase())) {
+    return { token: "", isBlank: true };
+  }
+
+  // 剥离 QMK 的 KC_ 前缀与 ZMK/QMK 的 MOD_ 前缀
+  token = token.replace(/^KC_/i, "").replace(/^MOD_/i, "");
+
+  return { token, isBlank: false };
+}
 
 function cleanLegendToken(raw: string): string {
   return raw
@@ -214,31 +500,54 @@ function matchKeyCodeFromLegend(
   rawLegend: string,
   width: number,
   seenModifiers: Map<Modifier, number>,
+  spaceAssigned: { value: boolean },
 ): {
   readonly code: string;
   readonly label: string;
   readonly subLabel?: string;
   readonly modifier?: Modifier;
   readonly matched: boolean;
+  readonly isBlankPlaceholder?: boolean;
 } {
   const { primary, secondary, candidates } = extractLegendParts(rawLegend);
 
-  // 空字符且宽度 >= 3u 默认识别为空格键
+  // 空字符且宽度 >= 2u（兼容分裂空格 2u / 2.25u / 2.75u 与标准 6.25u），首个默认识别为空格键
   if (candidates.length === 0) {
-    if (width >= 3) {
+    if (width >= 2 && !spaceAssigned.value) {
+      spaceAssigned.value = true;
       return { code: "Space", label: "Space", matched: true };
     }
     return { code: "", label: "?", matched: false };
   }
 
-  // 先匹配修饰键（区分左右）
+  const normalizedCandidates: string[] = [];
   for (const cand of candidates) {
+    const unwrapped = unwrapFirmwareKeycode(cand);
+    if (unwrapped.isBlank) {
+      return {
+        code: "",
+        label: "",
+        matched: true,
+        isBlankPlaceholder: true,
+      };
+    }
+    if (unwrapped.token) {
+      normalizedCandidates.push(unwrapped.token);
+    }
+  }
+
+  // 先匹配修饰键（区分左右）
+  for (const cand of normalizedCandidates) {
     const lower = cand.toLowerCase();
     for (const entry of MODIFIER_LEGEND_MAP) {
       if (entry.aliases.includes(lower)) {
         const count = seenModifiers.get(entry.match.modifier) ?? 0;
         seenModifiers.set(entry.match.modifier, count + 1);
-        const isExplicitRight = lower.startsWith("r") || lower === "altgr";
+        const isExplicitRight =
+          lower.startsWith("r") ||
+          lower.startsWith("right_") ||
+          lower === "altgr" ||
+          lower === "algr";
         const code =
           isExplicitRight || count >= 1
             ? entry.match.rightCode
@@ -254,7 +563,7 @@ function matchKeyCodeFromLegend(
   }
 
   // 单字母 A-Z
-  for (const cand of candidates) {
+  for (const cand of normalizedCandidates) {
     if (/^[a-zA-Z]$/.test(cand)) {
       const upper = cand.toUpperCase();
       return {
@@ -266,10 +575,13 @@ function matchKeyCodeFromLegend(
     }
   }
 
-  // 标准按键映射表
-  for (const cand of candidates) {
+  // 标准按键映射表（含 QMK / ZMK 键值）
+  for (const cand of normalizedCandidates) {
     const mapped = LEGEND_TO_CODE[cand.toLowerCase()];
     if (mapped) {
+      if (mapped.code === "Space") {
+        spaceAssigned.value = true;
+      }
       return {
         code: mapped.code,
         label: mapped.label,
@@ -686,6 +998,7 @@ export function parseKleJson(
   let currentY = 0;
 
   const seenModifiers = new Map<Modifier, number>();
+  const spaceAssigned = { value: false };
   const rawEntries: Array<{ keyDef: KeyDef; rawLegend: string }> = [];
 
   for (let rowIdx = startIndex; rowIdx < parsed.length; rowIdx += 1) {
@@ -759,11 +1072,17 @@ export function parseKleJson(
               subLabel: undefined,
               modifier: undefined,
               matched: true,
+              isBlankPlaceholder: false,
             }
-          : matchKeyCodeFromLegend(item, w, seenModifiers);
+          : matchKeyCodeFromLegend(item, w, seenModifiers, spaceAssigned);
+
+        const isDecalKey = decal || Boolean(matched.isBlankPlaceholder);
+        const resolvedCode = matched.isBlankPlaceholder
+          ? `Decal_${rawEntries.length + 1}`
+          : matched.code;
 
         const keyDef: KeyDef = {
-          code: matched.code,
+          code: resolvedCode,
           label: matched.label,
           ...(matched.subLabel ? { subLabel: matched.subLabel } : {}),
           x: Number(currentX.toFixed(4)),
@@ -781,7 +1100,7 @@ export function parseKleJson(
                 ry: Number(rotationY.toFixed(4)),
               }
             : {}),
-          ...(decal ? { d: true } : {}),
+          ...(isDecalKey ? { d: true } : {}),
           ...(matched.modifier
             ? { isModifier: true, modifier: matched.modifier }
             : {}),
@@ -814,6 +1133,27 @@ export function parseKleJson(
       .replace(/\s+/g, "-") || "custom-layout";
 
   return buildKleImportDraft(safeId, layoutName, rawEntries);
+}
+
+/**
+ * 保存 KLE 配列前的收口处理：将仍未识别的按键转为干净的空白占位键（不阻塞保存、不产生重复 code）。
+ */
+export function finalizeKleLayoutForSave(draft: KleImportDraft): KeyboardLayout {
+  const keys = draft.layout.keys.map((keyDef, idx) => {
+    if (keyDef.d || keyDef.code.trim().length > 0) {
+      return keyDef;
+    }
+    return {
+      ...keyDef,
+      code: `Decal_${idx + 1}`,
+      label: "",
+      d: true,
+    };
+  });
+  return {
+    ...draft.layout,
+    keys,
+  };
 }
 
 export function inferModifierFromCode(code: string): Modifier | undefined {

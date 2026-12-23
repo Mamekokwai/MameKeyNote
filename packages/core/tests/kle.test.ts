@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  finalizeKleLayoutForSave,
   findOrphanBindings,
   generateInlineCodeBlock,
   parseCodeBlockContent,
@@ -181,5 +182,66 @@ describe("KLE parser, custom layouts, fallback, and inline customLayout", () => 
     const singleDraft = parseKleJson(singleRowRawData, "SingleRow");
     expect(singleDraft.keys).toHaveLength(3);
     expect(singleDraft.keys[0]?.keyDef.code).toBe("Tab");
+
+    // 2.75u 分裂空格自动识别为 Space，未识别键（Fn/Com1/Com2）在保存收口时自动转为空白占位
+    const spaceKey = draft.keys.find((k) => k.keyDef.w === 2.75);
+    expect(spaceKey?.keyDef.code).toBe("Space");
+    expect(spaceKey?.matchStatus).toBe("matched");
+
+    const finalized = finalizeKleLayoutForSave(draft);
+    const remainingEmptyCodes = finalized.keys.filter(
+      (k) => !k.d && k.code.trim().length === 0,
+    );
+    expect(remainingEmptyCodes).toHaveLength(0);
+    const fnFinal = finalized.keys.find((k) => k.code.startsWith("Decal_"));
+    expect(fnFinal?.d).toBe(true);
+    expect(fnFinal?.label).toBe("");
+  });
+
+  it("supports QMK and ZMK keycodes and treats transparent/none firmware keys as blank slots", () => {
+    const qmkZmkSample = JSON.stringify([
+      [
+        "KC_ESC",
+        "KC_A",
+        "KC_LCTL",
+        "LT(1, KC_ENT)",
+        "LCTL_T(KC_BSPC)",
+        "KC_P7",
+        "KC_TRNS",
+        "KC_NO",
+      ],
+      [
+        "&kp Q",
+        "&kp N1",
+        "&kp LSHFT",
+        "&kp SEMI",
+        "&lt 1 SPACE",
+        "&mt RCTRL DEL",
+        "&trans",
+        "&none",
+      ],
+    ]);
+    const draft = parseKleJson(qmkZmkSample, "QmkZmk");
+    const codes = draft.keys.map((k) => (k.keyDef.d ? "BLANK" : k.keyDef.code));
+    expect(codes).toEqual([
+      "Escape",
+      "KeyA",
+      "ControlLeft",
+      "Enter",
+      "Backspace",
+      "Numpad7",
+      "BLANK",
+      "BLANK",
+      "KeyQ",
+      "Digit1",
+      "ShiftLeft",
+      "Semicolon",
+      "Space",
+      "Delete",
+      "BLANK",
+      "BLANK",
+    ]);
+    expect(draft.unmatchedIndices).toHaveLength(0);
+    expect(Object.keys(draft.duplicateCodes)).toHaveLength(0);
   });
 });

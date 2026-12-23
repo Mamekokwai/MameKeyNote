@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent } from "react";
 import { Keyboard, Upload, X } from "lucide-react";
 import {
   buildKleImportDraft,
+  finalizeKleLayoutForSave,
   inferModifierFromCode,
   parseKleJson,
   sanitizeAppFileName,
@@ -136,7 +137,7 @@ export function KleImportModal({
     draft && selectedIndex !== null ? draft.keys[selectedIndex] ?? null : null;
   const duplicateCount = draft ? Object.keys(draft.duplicateCodes).length : 0;
   const unmatchedCount = draft ? draft.unmatchedIndices.length : 0;
-  const hasBlockingIssues = unmatchedCount > 0 || duplicateCount > 0;
+  const hasBlockingIssues = duplicateCount > 0;
 
   return (
     <div
@@ -248,7 +249,15 @@ export function KleImportModal({
                 </strong>
               </span>
               <span className="qp-caption">
-                {t("点击任意按键可手动指定 KeyboardEvent.code 或按实体键录入", "Click any key to set KeyboardEvent.code or record a physical key")}
+                {unmatchedCount > 0
+                  ? t(
+                      "未识别键保存时将自动作为空白占位，也可点击单独按实体键录入",
+                      "Unmatched keys will be saved as blank slots automatically, or click to map",
+                    )
+                  : t(
+                      "点击任意按键可手动指定 KeyboardEvent.code 或按实体键录入",
+                      "Click any key to set KeyboardEvent.code or record a physical key",
+                    )}
               </span>
             </div>
 
@@ -421,11 +430,11 @@ export function KleImportModal({
               disabled={busy || !draft || hasBlockingIssues}
               onClick={() => {
                 if (!draft || hasBlockingIssues) return;
-                void onSaveLayout(draft.layout, applyToCurrent);
+                void onSaveLayout(finalizeKleLayoutForSave(draft), applyToCurrent);
               }}
             >
               {hasBlockingIssues
-                ? t("请先修正未识别或重复键", "Fix unmatched or duplicate keys first")
+                ? t("请先修正重复键", "Fix duplicate keys first")
                 : t("保存配列", "Save layout")}
             </QuietButton>
           </div>
