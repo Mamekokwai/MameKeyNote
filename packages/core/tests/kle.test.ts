@@ -146,4 +146,17 @@ describe("KLE parser, custom layouts, fallback, and inline customLayout", () => 
       expect(parsed.customLayout?.keys).toHaveLength(2);
     }
   });
+
+  it("parses KLE JSON5 / unquoted object keys exported from keyboard-layout-editor.com", () => {
+    const kleJson5 = `[
+      [{c:"#fd6f84",t:"#d9dae0",a:7,f:4},"Esc",{c:"#d9dae0",t:"#fe6274"},"Q","W","E"],
+      [{w:1.25},"Tab",{n:true},"A","S","D",{n:true},],
+      // comment line
+      ['Ctrl','Win','Alt',{w:2.75},""]
+    ]`;
+    const draft = parseKleJson(kleJson5, "BlenderKLE");
+    expect(draft.keys.length).toBeGreaterThanOrEqual(9);
+    expect(draft.keys[0]?.keyDef.code).toBe("Escape");
+    expect(draft.keys[1]?.keyDef.code).toBe("KeyQ");
+  });
 });

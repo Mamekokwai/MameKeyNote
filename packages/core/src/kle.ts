@@ -468,6 +468,156 @@ export function buildKleImportDraft(
 /**
  * 解析 keyboard-layout-editor.com 下载的 JSON（严格忽略颜色、字体、字号等外观属性）。
  */
+/**
+ * 将 KLE Raw Data（常见 JSON5 格式：未加引号的键名、单引号字符串、尾随逗号、注释）
+ * 安全转换为严格 JSON 字符串（不使用 eval / new Function）。
+ */
+function normalizeKleRelaxedJson(input: string): string {
+  let out = "";
+  let i = 0;
+  const n = input.length;
+
+  const isIdentStart = (ch: string) =>
+    (ch >= "a" && ch <= "z") ||
+    (ch >= "A" && ch <= "Z") ||
+    ch === "_" ||
+    ch === "$";
+  const isIdentPart = (ch: string) => isIdentStart(ch) || (ch >= "0" && ch <= "9");
+
+  while (i < n) {
+    const ch = input[i]!;
+
+    // 跳过行注释 //
+    if (ch === "/" && input[i + 1] === "/") {
+      i += 2;
+      while (i < n && input[i] !== "\n" && input[i] !== "\r") {
+        i += 1;
+      }
+      continue;
+    }
+
+    // 跳过块注释 /* ... */
+    if (ch === "/" && input[i + 1] === "*") {
+      i += 2;
+      while (i < n && !(input[i] === "*" && input[i + 1] === "/")) {
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+
+    // 双引号字符串：原样保留（处理转义）
+    if (ch === '"') {
+      out += '"';
+      i += 1;
+      while (i < n) {
+        const c = input[i]!;
+        if (c === "\\") {
+          out += c;
+          if (i + 1 < n) {
+            out += input[i + 1]!;
+            i += 2;
+          } else {
+            i += 1;
+          }
+          continue;
+        }
+        out += c;
+        i += 1;
+        if (c === '"') break;
+      }
+      continue;
+    }
+
+    // 单引号字符串：转换为合法双引号 JSON 字符串
+    if (ch === "'") {
+      out += '"';
+      i += 1;
+      while (i < n) {
+        const c = input[i]!;
+        if (c === "\\") {
+          const next = input[i + 1];
+          if (next === "'") {
+            out += "'";
+            i += 2;
+          } else if (next === '"') {
+            out += '\\"';
+            i += 2;
+          } else if (next !== undefined) {
+            out += c + next;
+            i += 2;
+          } else {
+            out += c;
+            i += 1;
+          }
+          continue;
+        }
+        if (c === '"') {
+          out += '\\"';
+          i += 1;
+          continue;
+        }
+        if (c === "'") {
+          out += '"';
+          i += 1;
+          break;
+        }
+        if (c === "\n") {
+          out += "\\n";
+          i += 1;
+          continue;
+        }
+        if (c === "\r") {
+          i += 1;
+          continue;
+        }
+        out += c;
+        i += 1;
+      }
+      continue;
+    }
+
+    // 未加引号的对象键名（如 {c:"#fd6f84",w:1.25}）
+    if (isIdentStart(ch)) {
+      let j = i + 1;
+      while (j < n && isIdentPart(input[j]!)) {
+        j += 1;
+      }
+      let k = j;
+      while (k < n && (input[k] === " " || input[k] === "\t" || input[k] === "\r" || input[k] === "\n")) {
+        k += 1;
+      }
+      if (input[k] === ":") {
+        const ident = input.slice(i, j);
+        if (ident === "true" || ident === "false" || ident === "null") {
+          out += ident;
+        } else {
+          out += `"${ident}"`;
+        }
+        i = j;
+        continue;
+      }
+    }
+
+    // 移除对象或数组尾随逗号（如 ,] 或 ,}）
+    if (ch === ",") {
+      let k = i + 1;
+      while (k < n && (input[k] === " " || input[k] === "\t" || input[k] === "\r" || input[k] === "\n")) {
+        k += 1;
+      }
+      if (input[k] === "]" || input[k] === "}") {
+        i += 1;
+        continue;
+      }
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
 export function parseKleJson(
   rawJson: string,
   fallbackName = "自定义 KLE 配列",
@@ -475,9 +625,14 @@ export function parseKleJson(
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new KleParseError(`KLE JSON 解析失败：${detail}`);
+  } catch (strictError) {
+    try {
+      parsed = JSON.parse(normalizeKleRelaxedJson(rawJson));
+    } catch {
+      const detail =
+        strictError instanceof Error ? strictError.message : String(strictError);
+      throw new KleParseError(`KLE JSON 解析失败：${detail}`);
+    }
   }
 
   if (!Array.isArray(parsed) || parsed.length === 0) {
