@@ -211,7 +211,7 @@ export function KleImportModal({
             '也可以直接粘贴从 keyboard-layout-editor.com 下载的 JSON 内容，例如：[["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]',
             'Or paste JSON downloaded from keyboard-layout-editor.com, e.g.: [["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]',
           )}
-          className="qp-textarea font-mono text-xs"
+          className="qp-textarea w-full max-w-full min-h-[96px] max-h-[45vh] resize-y font-mono text-xs"
         />
 
         {parseError ? (

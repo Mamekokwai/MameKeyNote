@@ -158,5 +158,28 @@ describe("KLE parser, custom layouts, fallback, and inline customLayout", () => 
     expect(draft.keys.length).toBeGreaterThanOrEqual(9);
     expect(draft.keys[0]?.keyDef.code).toBe("Escape");
     expect(draft.keys[1]?.keyDef.code).toBe("KeyQ");
+
+    const kleMissingComma = `[
+      [{c:"#fdb17b"},'Ctrl',"Win","Alt" {c:"#fd6f84",w:2.75},"",{w:2.25},"Com1","Com2","←","↓","→"]
+    ]`;
+    const draft2 = parseKleJson(kleMissingComma, "BottomRow");
+    expect(draft2.keys.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("parses multi-row KLE Raw Data pasted without outer array brackets", () => {
+    const rawDataWithoutOuterBrackets = `[{c:"#fd6f84",t:"#d9dae0",a:7,f:4},"Esc",{c:"#d9dae0",t:"#fe6274"},"Q","W","E","R","T","Y","U","I","O","P",{c:"#fdb17b",t:"#d9dae0"},"del"],
+[{w:1.25},"Tab",{c:"#d9dae0",t:"#fe6274"},"A","S","D",{n:true},"F","G","H",{n:true},"J","K","L",{c:"#fd6f84",t:"#d9dae0",w:1.75},"Enter"],
+[{c:"#fdb17b",w:1.75},"Shift",{c:"#d9dae0",t:"#fe6274"},"Z","X","C","V","B","N","M",{a:5,w:1.25},"<\\n,",{c:"#fd6f84",t:"#d9dae0",a:7},"↑","Fn"],
+[{c:"#fdb17b"},"Ctrl","Win","Alt",{c:"#fd6f84",w:2.75},"",{w:2.25},"Com1","Com2","←","↓","→"]`;
+    const draft = parseKleJson(rawDataWithoutOuterBrackets, "Raw40");
+    expect(draft.keys).toHaveLength(43);
+    expect(draft.keys[0]?.keyDef.code).toBe("Escape");
+    expect(draft.keys[11]?.keyDef.code).toBe("Delete");
+    expect(draft.keys[12]?.keyDef.code).toBe("Tab");
+
+    const singleRowRawData = `[{w:1.25},"Tab","Q","W"]`;
+    const singleDraft = parseKleJson(singleRowRawData, "SingleRow");
+    expect(singleDraft.keys).toHaveLength(3);
+    expect(singleDraft.keys[0]?.keyDef.code).toBe("Tab");
   });
 });

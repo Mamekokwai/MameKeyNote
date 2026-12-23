@@ -618,26 +618,53 @@ function normalizeKleRelaxedJson(input: string): string {
   return out;
 }
 
+function repairKleMissingCommas(jsonText: string): string {
+  return jsonText.replace(
+    /("(?:\\.|[^"\\])*"|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?|\}|\])\s+(\{|\[|"(?:\\.|[^"\\])*")/g,
+    "$1, $2",
+  );
+}
+
+function parseKlePayload(rawJson: string): unknown {
+  const trimmed = rawJson.trim();
+  const candidates: Array<() => string> = [
+    () => trimmed,
+    () => normalizeKleRelaxedJson(trimmed),
+    () => normalizeKleRelaxedJson(`[${trimmed}]`),
+    () => repairKleMissingCommas(normalizeKleRelaxedJson(trimmed)),
+    () => repairKleMissingCommas(normalizeKleRelaxedJson(`[${trimmed}]`)),
+  ];
+
+  let firstError: unknown;
+  for (const buildCandidate of candidates) {
+    try {
+      return JSON.parse(buildCandidate());
+    } catch (error) {
+      if (firstError === undefined) {
+        firstError = error;
+      }
+    }
+  }
+
+  const detail =
+    firstError instanceof Error ? firstError.message : String(firstError);
+  throw new KleParseError(`KLE JSON 解析失败：${detail}`);
+}
+
 export function parseKleJson(
   rawJson: string,
   fallbackName = "自定义 KLE 配列",
 ): KleImportDraft {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawJson);
-  } catch (strictError) {
-    try {
-      parsed = JSON.parse(normalizeKleRelaxedJson(rawJson));
-    } catch {
-      const detail =
-        strictError instanceof Error ? strictError.message : String(strictError);
-      throw new KleParseError(`KLE JSON 解析失败：${detail}`);
-    }
-  }
+  const rawParsed: unknown = parseKlePayload(rawJson);
 
-  if (!Array.isArray(parsed) || parsed.length === 0) {
+  if (!Array.isArray(rawParsed) || rawParsed.length === 0) {
     throw new KleParseError("KLE 文件格式无效：顶层必须是非空数组");
   }
+
+  // 兼容单行 Raw Data（如 [{w:1.25},"Tab","Q"] 未包外层数组）
+  const parsed: unknown[] = !rawParsed.some((item) => Array.isArray(item))
+    ? [rawParsed]
+    : rawParsed;
 
   let layoutName = fallbackName.trim() || "自定义 KLE 配列";
   let startIndex = 0;
