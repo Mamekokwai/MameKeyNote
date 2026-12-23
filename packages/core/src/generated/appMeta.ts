@@ -16,6 +16,12 @@ export const WEBSITE_DOMAIN = "mamekeynote.nywerya.xyz" as const;
 export const WEBSITE_URL = "https://mamekeynote.nywerya.xyz" as const;
 export const OFFICIAL_DOWNLOAD_BASE_URL = "https://mamekeynote.nywerya.xyz/downloads" as const;
 
+export const STORE_REPO_SLUG = "Mamekokwai/MameKeyNote-Keymaps" as const;
+export const STORE_REPOSITORY_URL = "https://github.com/Mamekokwai/MameKeyNote-Keymaps" as const;
+export const STORE_DOMESTIC_MIRROR_BASE_URL = "https://mamekeynote.nywerya.xyz/keymaps" as const;
+export const STORE_JSDELIVR_BASE_URL = "https://cdn.jsdelivr.net/gh/Mamekokwai/MameKeyNote-Keymaps@main/dist" as const;
+export const STORE_GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com/Mamekokwai/MameKeyNote-Keymaps/main/dist" as const;
+
 export const DESKTOP_INSTALLER = {
   version: "0.2.8",
   windowsFileName: "MameKeyNote_0.2.8_x64-setup.exe",

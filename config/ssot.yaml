@@ -37,6 +37,15 @@ website:
   url: "https://mamekeynote.nywerya.xyz"
   officialDownloadBaseUrl: "https://mamekeynote.nywerya.xyz/downloads"
 
+# 官方快捷键商店仓库与多源镜像地址
+store:
+  owner: "Mamekokwai"
+  repo: "MameKeyNote-Keymaps"
+  repositoryUrl: "https://github.com/Mamekokwai/MameKeyNote-Keymaps"
+  domesticMirrorBaseUrl: "https://mamekeynote.nywerya.xyz/keymaps"
+  jsdelivrBaseUrl: "https://cdn.jsdelivr.net/gh/Mamekokwai/MameKeyNote-Keymaps@main/dist"
+  githubRawBaseUrl: "https://raw.githubusercontent.com/Mamekokwai/MameKeyNote-Keymaps/main/dist"
+
 # 赞助链接
 support:
   kofiUrl: "https://ko-fi.com/nywerya"

@@ -267,6 +267,16 @@ export function validateSemantics(ssot, { release = false } = {}) {
       `语义校验失败：website.officialDownloadBaseUrl (${ssot.website.officialDownloadBaseUrl}) 必须位于 website.url (${ssot.website.url}) 下`,
     );
   }
+  if (!ssot.store.repositoryUrl.endsWith(`/${ssot.store.owner}/${ssot.store.repo}`)) {
+    throw new Error(
+      `语义校验失败：store.repositoryUrl (${ssot.store.repositoryUrl}) 与 store owner/repo (${ssot.store.owner}/${ssot.store.repo}) 不一致`,
+    );
+  }
+  if (!ssot.store.domesticMirrorBaseUrl.startsWith(ssot.website.url)) {
+    throw new Error(
+      `语义校验失败：store.domesticMirrorBaseUrl (${ssot.store.domesticMirrorBaseUrl}) 必须位于 website.url (${ssot.website.url}) 下`,
+    );
+  }
   if (release && ssot.desktopInstaller.sha256 === "") {
     throw new Error(
       "发版模式校验失败（--release）：desktopInstaller.sha256 不能为空，请回填 64 位 SHA256 后重试",
@@ -276,6 +286,7 @@ export function validateSemantics(ssot, { release = false } = {}) {
 
 export function renderTsMeta(ssot) {
   const repoSlug = `${ssot.repository.owner}/${ssot.repository.repo}`;
+  const storeRepoSlug = `${ssot.store.owner}/${ssot.store.repo}`;
   return [
     "// AUTO-GENERATED FROM config/ssot.yaml — DO NOT EDIT MANUALLY.",
     "// 修改元数据请编辑 config/ssot.yaml，然后运行 `pnpm run sync:ssot`。",
@@ -294,6 +305,12 @@ export function renderTsMeta(ssot) {
     `export const WEBSITE_DOMAIN = ${JSON.stringify(ssot.website.domain)} as const;`,
     `export const WEBSITE_URL = ${JSON.stringify(ssot.website.url)} as const;`,
     `export const OFFICIAL_DOWNLOAD_BASE_URL = ${JSON.stringify(ssot.website.officialDownloadBaseUrl)} as const;`,
+    "",
+    `export const STORE_REPO_SLUG = ${JSON.stringify(storeRepoSlug)} as const;`,
+    `export const STORE_REPOSITORY_URL = ${JSON.stringify(ssot.store.repositoryUrl)} as const;`,
+    `export const STORE_DOMESTIC_MIRROR_BASE_URL = ${JSON.stringify(ssot.store.domesticMirrorBaseUrl)} as const;`,
+    `export const STORE_JSDELIVR_BASE_URL = ${JSON.stringify(ssot.store.jsdelivrBaseUrl)} as const;`,
+    `export const STORE_GITHUB_RAW_BASE_URL = ${JSON.stringify(ssot.store.githubRawBaseUrl)} as const;`,
     "",
     "export const DESKTOP_INSTALLER = {",
     `  version: ${JSON.stringify(ssot.desktopInstaller.version)},`,

@@ -1,4 +1,10 @@
-import { WEBSITE_URL } from "./generated/appMeta.js";
+import {
+  STORE_DOMESTIC_MIRROR_BASE_URL,
+  STORE_GITHUB_RAW_BASE_URL,
+  STORE_JSDELIVR_BASE_URL,
+  STORE_REPO_SLUG,
+  STORE_REPOSITORY_URL,
+} from "./generated/appMeta.js";
 import {
   computeContentHashFromBytes,
   computeContentHashFromUtf8,
@@ -23,28 +29,27 @@ export interface StoreSource {
   readonly baseUrl: string;
 }
 
-export const KEYMAPS_REPOSITORY_SLUG = "Mamekokwai/MameKeyNote-Keymaps" as const;
-export const KEYMAPS_REPOSITORY_URL =
-  `https://github.com/${KEYMAPS_REPOSITORY_SLUG}` as const;
+export const KEYMAPS_REPOSITORY_SLUG = STORE_REPO_SLUG;
+export const KEYMAPS_REPOSITORY_URL = STORE_REPOSITORY_URL;
 
 export const DEFAULT_STORE_SOURCES: readonly StoreSource[] = [
   {
     id: "domestic-mirror",
     label: "国内镜像",
     labelEn: "Domestic Mirror",
-    baseUrl: `${WEBSITE_URL}/keymaps`,
+    baseUrl: STORE_DOMESTIC_MIRROR_BASE_URL,
   },
   {
     id: "jsdelivr-cdn",
     label: "jsDelivr CDN",
     labelEn: "jsDelivr CDN",
-    baseUrl: `https://cdn.jsdelivr.net/gh/${KEYMAPS_REPOSITORY_SLUG}@main/dist`,
+    baseUrl: STORE_JSDELIVR_BASE_URL,
   },
   {
     id: "github-raw",
     label: "GitHub Raw",
     labelEn: "GitHub Raw",
-    baseUrl: `https://raw.githubusercontent.com/${KEYMAPS_REPOSITORY_SLUG}/main/dist`,
+    baseUrl: STORE_GITHUB_RAW_BASE_URL,
   },
 ] as const;
 

@@ -1,22 +1,42 @@
-# MameKeyNote Obsidian 插件
+# MameKeyNote for Obsidian
 
-在 Obsidian 笔记中通过 `mamehotkey` 代码块可视化渲染并管理 MameKeyNote 快捷键键盘图。插件零 Tauri、零 Node 专有模块依赖，支持桌面端与移动端（`isDesktopOnly: false`）。
+**English** | [简体中文主说明](../../README.zh-CN.md) | [Full Obsidian Guide (EN)](../../docs/guide/en/04-obsidian-plugin.md) | [Obsidian 中文指南](../../docs/guide/zh/04-obsidian-plugin.md)
 
-## 代码块语法
+Render, search, drill, and live-edit visual keyboard shortcut maps directly inside your Obsidian notes via `mamehotkey` code blocks. Zero Tauri or Node-only dependencies (`isDesktopOnly: false`) — works smoothly on **Windows, macOS, Linux, iOS, and Android**.
 
-### 1. 引用写法（支持随外部 JSON 变更自动刷新）
+## Installation
+
+### Obsidian Community Plugin Directory (Recommended)
+
+1. Open Obsidian **Settings → Community plugins → Browse**.
+2. Search for **MameKeyNote** (or open the [Obsidian Community Plugin Page](https://community.obsidian.md/plugins/mamekeynote)).
+3. Click **Install** and **Enable**.
+
+### Manual Installation
+
+1. Download `main.js`, `manifest.json`, and `styles.css` from [GitHub Releases](https://github.com/Mamekokwai/MameKeyNote/releases).
+2. Copy all three files into `<Vault>/.obsidian/plugins/mamekeynote/`.
+3. Restart Obsidian (or refresh the plugin list) and enable **MameKeyNote**.
+
+## `mamehotkey` Code Block Syntax
+
+### 1. Reference Mode (Live Two-Way Editing)
+
+Points to a JSON file in your vault. Click any keycap inside the note to edit inline — changes merge-save safely back to JSON and auto-refresh on external edits:
 
 ````markdown
 ```mamehotkey
-file: 快捷键/SolidWorks.json
+file: Shortcuts/SolidWorks.json
 layer: Ctrl+Shift
 ```
 ````
 
-- `file`：相对于 Obsidian 仓库根目录的路径，支持 `.json` 与 `.mamekey`。
-- `layer`：可选；不写则纵向堆叠显示全部有绑定的修饰键层。
+- `file`: Vault-relative path to a `.json` or `.mamekey` file.
+- `layer`: Optional; omit to stack all populated modifier layers in canonical order.
 
-### 2. 内嵌写法（只读快照）
+### 2. Inline Mode (Read-Only Self-Contained Snapshot)
+
+Embeds the JSON directly in the note (including custom KLE or VIA/QMK multi-layer layouts when copied via **More → Copy Inline Code Block**):
 
 ````markdown
 ```mamehotkey
@@ -26,30 +46,25 @@ layer: Ctrl+Shift
   "layout": "ansi-87",
   "view": { "layer": ["Ctrl"] },
   "bindings": [
-    { "mods": ["Ctrl"], "code": "KeyS", "action": "保存", "note": "", "category": "文件" }
+    { "mods": ["Ctrl"], "code": "KeyS", "action": "Save", "note": "", "category": "File" }
   ]
 }
 ```
 ````
 
-## 构建与手动安装方法
+## Key Capabilities Inside Obsidian
 
-1. 在仓库根目录执行构建：
+- **Multi-Layer Keyboards & Sparse Cards**: Cards with layer-routed bindings (VIA / QMK / manual mappings) automatically show a compact per-card **layout layer switcher** (`Base | L1`), path badges (`⟨TT(1)+T⟩`), and amber/pink warnings; consecutive sparse layers render side by side.
+- **Live Preview Protection**: Clicking keys or scrolling inside a rendered block never kicks Live Preview back to raw source — only the hover `</>` button reveals source code.
+- **Search, Practice & PNG Copy**: Built-in cross-layer search, Practice Mode, Live Key Radar, and `1x / 2x / 3x` PNG copy (automatically falls back to saving PNG to your vault on mobile).
+- **Shared Vault Workflow with Desktop**: Point the [Windows Desktop App](https://mamekeynote.nywerya.xyz/downloads/) to the same vault subfolder as the Obsidian plugin to edit seamlessly across both apps with 3-way merge protection.
+- **Zero `data.json` Pollution**: Per-device display preferences (fonts, compact mode, view mode, export theme) are stored strictly in local `localStorage`, never polluting `data.json` or synced vault files.
+
+## Building from Source
 
 ```bash
 pnpm install
-pnpm build:obsidian
+pnpm run pack:obsidian
 ```
 
-2. 构建会在 `apps/obsidian/` 下生成 `main.js` 和 `styles.css`。
-3. 在你的 Obsidian 仓库中创建插件目录：
-
-```text
-<你的 Obsidian 仓库>/.obsidian/plugins/mamekeynote/
-```
-
-4. 将以下 3 个文件复制到该目录：
-   - `apps/obsidian/manifest.json`
-   - `apps/obsidian/main.js`
-   - `apps/obsidian/styles.css`
-5. 重启 Obsidian（或在「设置 → 第三方插件」中点击刷新列表），启用 **MameKeyNote** 即可生效。
+The release-ready 3-file bundle (`main.js`, `manifest.json`, `styles.css`) is written to `dist/obsidian-release/`.
