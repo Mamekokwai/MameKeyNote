@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -55,6 +57,14 @@ jobs:
 
       - name: Pack and verify Obsidian plugin assets
         run: pnpm run pack:obsidian
+
+      - name: Generate build provenance attestations
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/obsidian-release/main.js
+            dist/obsidian-release/manifest.json
+            dist/obsidian-release/styles.css
 
       - name: Publish GitHub Release (Obsidian assets only)
         uses: softprops/action-gh-release@v2

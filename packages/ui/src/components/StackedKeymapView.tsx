@@ -41,7 +41,6 @@ import {
   formatModifierLabel,
   formatShortcut,
   getBindingsForLayer,
-  getContrastTextColor,
   getLayerKey,
   isKeyHeldAsModifier,
   isValidHexColor,

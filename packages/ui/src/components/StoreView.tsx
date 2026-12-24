@@ -61,16 +61,6 @@ const PRESET_LABELS: Readonly<
   personal: { zh: "个人方案", en: "Personal" },
 };
 
-function detectDefaultPlatform(): StoreBasePlatform {
-  if (typeof navigator !== "undefined") {
-    const plat = `${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`;
-    if (/mac|iphone|ipad/i.test(plat)) {
-      return "mac";
-    }
-  }
-  return "win";
-}
-
 function formatSourceLabel(
   sourceId: string,
   client: StoreClient,
@@ -90,6 +80,8 @@ export interface StoreViewProps {
     payload: StoreImportConfirmPayload,
   ) => Promise<string | null>;
   readonly deviceSettings?: DeviceSettings;
+  /** 宿主可选传入的默认预设平台（避免在共享 UI 中调用 navigator 检测 OS），默认 "win" */
+  readonly defaultPlatform?: StoreBasePlatform;
 }
 
 export function StoreView({
@@ -98,6 +90,7 @@ export function StoreView({
   loadExistingApp,
   onImportKeymap,
   deviceSettings,
+  defaultPlatform = "win",
 }: StoreViewProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -122,9 +115,8 @@ export function StoreView({
   const [selectedCategory, setSelectedCategory] = useState<
     StoreCategory | "all"
   >("all");
-  const [previewPlatform, setPreviewPlatform] = useState<StoreBasePlatform>(
-    () => detectDefaultPlatform(),
-  );
+  const [previewPlatform, setPreviewPlatform] =
+    useState<StoreBasePlatform>(defaultPlatform);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [keymapResult, setKeymapResult] =

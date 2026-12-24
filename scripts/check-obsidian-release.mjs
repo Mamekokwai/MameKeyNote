@@ -208,11 +208,17 @@ export function checkObsidianRelease({
     errors.push("Obsidian 插件配置 isDesktopOnly 应为 false");
   }
 
+  const NAVIGATOR_OS_RE = /\bnavigator\.(?:platform|userAgent|appVersion)\b/;
   for (const dir of SCAN_DIRS) {
     for (const full of walkTsFiles(path.join(rootDir, dir))) {
       const rel = path.relative(rootDir, full).replace(/\\/g, "/");
       const lines = fs.readFileSync(full, "utf8").split(/\r?\n/);
       lines.forEach((line, idx) => {
+        if (NAVIGATOR_OS_RE.test(line)) {
+          errors.push(
+            `${rel}:${idx + 1}: 禁止通过 navigator.platform / userAgent 检测操作系统（会触发 Obsidian 审核 obsidianmd/platform Error）`,
+          );
+        }
         if (!ESLINT_DIRECTIVE_RE.test(line) && !TS_DIRECTIVE_RE.test(line)) {
           return;
         }
