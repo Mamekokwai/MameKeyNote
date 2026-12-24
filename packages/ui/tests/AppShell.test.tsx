@@ -1122,8 +1122,27 @@ describe("AppShell UI", () => {
     );
     expect(within(collapsedBar).queryByTestId("category-chip-all")).not.toBeInTheDocument();
 
+    // 模拟修饰键行宽度不足：收起态分类栏优先落到下方，配列下拉框仍留在修饰键行内与之平行
+    const modItems = modifierRow.querySelector("[data-modifier-items]") as HTMLElement;
+    const layoutBtn = within(modifierRow).getByRole("combobox", { name: "切换键盘配列" });
+    const layoutWrap = layoutBtn.closest("div.shrink-0") as HTMLElement;
+    const collapsedToggle = within(collapsedBar).getByTestId("category-bar-toggle");
+    Object.defineProperty(modifierRow, "clientWidth", { configurable: true, value: 600 });
+    Object.defineProperty(layoutWrap, "offsetWidth", { configurable: true, value: 180 });
+    Object.defineProperty(collapsedToggle, "offsetWidth", { configurable: true, value: 140 });
+    for (const child of Array.from(modItems.children)) {
+      Object.defineProperty(child, "offsetWidth", { configurable: true, value: 90 });
+    }
+    fireEvent(window, new Event("resize"));
+    await waitFor(() => {
+      expect(within(modifierRow).queryByTestId("category-filter-bar")).not.toBeInTheDocument();
+    });
+    expect(within(modifierRow).getByRole("combobox", { name: "切换键盘配列" })).toBeInTheDocument();
+    const droppedToggle = screen.getByTestId("category-bar-toggle");
+    expect(droppedToggle).toHaveAttribute("aria-expanded", "false");
+
     // 再次展开：回到修饰键栏下方独立一行
-    await user.click(within(collapsedBar).getByTestId("category-bar-toggle"));
+    await user.click(droppedToggle);
     expect(within(modifierRow).queryByTestId("category-filter-bar")).not.toBeInTheDocument();
     expect(screen.getByTestId("category-chip-all")).toBeInTheDocument();
   });

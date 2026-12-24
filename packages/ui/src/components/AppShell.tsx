@@ -3,6 +3,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -321,6 +322,11 @@ export function AppShell({
   const handleToggleSelectKey = useCallback((code: string) => {
     setSelectedCode((prev) => (prev === code ? null : code));
   }, []);
+  const modifierRowRef = useRef<HTMLDivElement | null>(null);
+  const modifierBarWrapRef = useRef<HTMLDivElement | null>(null);
+  const layoutSelectWrapRef = useRef<HTMLDivElement | null>(null);
+  const categoryBarHostRef = useRef<HTMLDivElement | null>(null);
+  const [categoryDockFits, setCategoryDockFits] = useState(true);
   const [narrowAutoCollapsed, setNarrowAutoCollapsed] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth < 1180 : false,
   );
@@ -1829,6 +1835,61 @@ export function AppShell({
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [activeTab, practice.active, selectedCode, setSelectedCode]);
 
+  useLayoutEffect(() => {
+    if (activeTab !== "workbench" || !deviceSettings.categoryBarCollapsed) {
+      return;
+    }
+    const measure = () => {
+      const rowEl = modifierRowRef.current;
+      const modItemsEl = modifierBarWrapRef.current?.querySelector<HTMLElement>(
+        "[data-modifier-items]",
+      );
+      const layoutEl = layoutSelectWrapRef.current;
+      const catToggleEl = categoryBarHostRef.current?.querySelector<HTMLElement>(
+        '[data-testid="category-bar-toggle"]',
+      );
+      if (!rowEl || !modItemsEl || !layoutEl || !catToggleEl) return;
+
+      const rowWidth = rowEl.clientWidth;
+      const layoutWidth = layoutEl.offsetWidth;
+      const catWidth = catToggleEl.offsetWidth;
+      if (rowWidth <= 0 || layoutWidth <= 0 || catWidth <= 0) return;
+
+      const children = Array.from(modItemsEl.children) as HTMLElement[];
+      let modSingleLineWidth = 0;
+      for (let i = 0; i < children.length; i += 1) {
+        modSingleLineWidth += children[i]!.offsetWidth;
+        if (i > 0) modSingleLineWidth += 6; // gap-1.5
+      }
+      // 两处 gap-2 (16px) + 8px 余量，空间不足时优先把收起态分类栏下移，避免挤压修饰键换行
+      const fits = rowWidth >= modSingleLineWidth + catWidth + layoutWidth + 24;
+      setCategoryDockFits((prev) => (prev === fits ? prev : fits));
+    };
+
+    measure();
+    const rowEl = modifierRowRef.current;
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && rowEl) {
+      observer = new ResizeObserver(measure);
+      observer.observe(rowEl);
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [
+    activeTab,
+    deviceSettings.categoryBarCollapsed,
+    deviceSettings.uiFontSize,
+    deviceSettings.uiScale,
+    deviceSettings.navExpanded,
+    inspectorOpen,
+    keymap,
+    activeMods,
+    resolvedLocale,
+  ]);
+
   return (
     <LocaleContext.Provider value={resolvedLocale}>
     <div
@@ -2283,13 +2344,17 @@ export function AppShell({
                       })()
                     : null;
 
+                const dockCategoryInline =
+                  deviceSettings.categoryBarCollapsed && categoryDockFits;
+
                 return (
                   <>
                     <div
-                      className="flex flex-wrap items-center justify-between gap-2"
+                      ref={modifierRowRef}
+                      className="flex items-start justify-between gap-2"
                       data-testid="workbench-modifier-row"
                     >
-                      <div className="min-w-0 flex-1">
+                      <div ref={modifierBarWrapRef} className="min-w-0 flex-1">
                         <ModifierBar
                           activeMods={activeMods}
                           allBindings={keymap?.bindings ?? []}
@@ -2309,91 +2374,95 @@ export function AppShell({
                         />
                       </div>
                       {keymap ? (
-                        <div className="flex shrink-0 items-center gap-2">
-                          {deviceSettings.categoryBarCollapsed
-                            ? categoryFilterNode
-                            : null}
-                          <QuietSelect
-                            className="qp-layout-select"
-                            ariaLabel={t(
-                              "切换键盘配列",
-                              "Switch keyboard layout",
-                            )}
-                            disabled={isInteractionDisabled}
-                            value={
-                              layoutOptions.some(
-                                (o) => o.value === keymap.layout,
-                              )
-                                ? keymap.layout
-                                : "ansi-87"
-                            }
-                            options={layoutOptions}
-                            onChange={handleSwitchLayout}
-                            renderOptionActions={(opt, closeMenu) => {
-                              const target =
-                                opt.value !== "ansi-87"
-                                  ? customLayouts[opt.value]
-                                  : undefined;
-                              if (!target) return null;
-                              return (
-                                <>
-                                  <button
-                                    type="button"
-                                    aria-label={t(
-                                      `编辑配列：${opt.label}`,
-                                      `Edit layout: ${opt.label}`,
-                                    )}
-                                    title={t("编辑配列", "Edit layout")}
-                                    className="qp-select-action-btn"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      closeMenu();
-                                      setEditingCustomLayout(target);
-                                      setKleImportOpen(true);
-                                    }}
-                                  >
-                                    <Pencil size={12} aria-hidden="true" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    aria-label={t(
-                                      `删除配列：${opt.label}`,
-                                      `Delete layout: ${opt.label}`,
-                                    )}
-                                    title={t("删除配列", "Delete layout")}
-                                    className="qp-select-action-btn qp-select-action-btn-danger"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      closeMenu();
-                                      setDeletingCustomLayout(target);
-                                    }}
-                                  >
-                                    <Trash2 size={12} aria-hidden="true" />
-                                  </button>
-                                </>
-                              );
-                            }}
-                            footerSlot={
-                              <QuietButton
-                                size="sm"
-                                variant="ghost"
-                                disabled={isInteractionDisabled}
-                                onClick={() => {
-                                  setEditingCustomLayout(null);
-                                  setKleImportOpen(true);
-                                }}
-                                className="w-full justify-start"
-                              >
-                                {t("导入 KLE", "Import KLE")}
-                              </QuietButton>
-                            }
-                          />
+                        <div className="flex min-h-[32px] shrink-0 items-center gap-2">
+                          {dockCategoryInline && categoryFilterNode ? (
+                            <div ref={categoryBarHostRef} className="shrink-0">
+                              {categoryFilterNode}
+                            </div>
+                          ) : null}
+                          <div ref={layoutSelectWrapRef} className="shrink-0">
+                            <QuietSelect
+                              className="qp-layout-select"
+                              ariaLabel={t(
+                                "切换键盘配列",
+                                "Switch keyboard layout",
+                              )}
+                              disabled={isInteractionDisabled}
+                              value={
+                                layoutOptions.some(
+                                  (o) => o.value === keymap.layout,
+                                )
+                                  ? keymap.layout
+                                  : "ansi-87"
+                              }
+                              options={layoutOptions}
+                              onChange={handleSwitchLayout}
+                              renderOptionActions={(opt, closeMenu) => {
+                                const target =
+                                  opt.value !== "ansi-87"
+                                    ? customLayouts[opt.value]
+                                    : undefined;
+                                if (!target) return null;
+                                return (
+                                  <>
+                                    <button
+                                      type="button"
+                                      aria-label={t(
+                                        `编辑配列：${opt.label}`,
+                                        `Edit layout: ${opt.label}`,
+                                      )}
+                                      title={t("编辑配列", "Edit layout")}
+                                      className="qp-select-action-btn"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        closeMenu();
+                                        setEditingCustomLayout(target);
+                                        setKleImportOpen(true);
+                                      }}
+                                    >
+                                      <Pencil size={12} aria-hidden="true" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-label={t(
+                                        `删除配列：${opt.label}`,
+                                        `Delete layout: ${opt.label}`,
+                                      )}
+                                      title={t("删除配列", "Delete layout")}
+                                      className="qp-select-action-btn qp-select-action-btn-danger"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        closeMenu();
+                                        setDeletingCustomLayout(target);
+                                      }}
+                                    >
+                                      <Trash2 size={12} aria-hidden="true" />
+                                    </button>
+                                  </>
+                                );
+                              }}
+                              footerSlot={
+                                <QuietButton
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={isInteractionDisabled}
+                                  onClick={() => {
+                                    setEditingCustomLayout(null);
+                                    setKleImportOpen(true);
+                                  }}
+                                  className="w-full justify-start"
+                                >
+                                  {t("导入 KLE", "Import KLE")}
+                                </QuietButton>
+                              }
+                            />
+                          </div>
                         </div>
                       ) : null}
                     </div>
-                    {!deviceSettings.categoryBarCollapsed
-                      ? categoryFilterNode
-                      : null}
+                    {!dockCategoryInline && categoryFilterNode ? (
+                      <div ref={categoryBarHostRef}>{categoryFilterNode}</div>
+                    ) : null}
                   </>
                 );
               })()}

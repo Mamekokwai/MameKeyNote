@@ -177,7 +177,10 @@ export function ModifierBar({
       role="region"
       aria-label={t("修饰键层切换", "Modifier layers")}
     >
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div
+        className="flex flex-wrap items-center gap-1.5"
+        data-modifier-items="true"
+      >
         <QuietTooltip label={t("切回默认层", "Switch to Base layer")} actionId="app.clearLayer">
           <QuietButton
             size="sm"
