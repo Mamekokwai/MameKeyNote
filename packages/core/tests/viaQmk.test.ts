@@ -356,4 +356,34 @@ describe("viaQmk: VIA definition + backup & QMK info.json + keymap.json import (
       ViaQmkParseError,
     );
   });
+
+  it("rejects VIA definitions containing duplicate matrix coordinates with INVALID_FORMAT", () => {
+    const dupDef = JSON.stringify({
+      name: "Dup Matrix Board",
+      vendorId: "0x1234",
+      productId: "0x5678",
+      matrix: { rows: 1, cols: 2 },
+      layouts: {
+        keymap: [["0,0", "0,0"]],
+      },
+    });
+    const backup = JSON.stringify({
+      name: "Dup Matrix Board",
+      vendorProductId: 0x12345678,
+      layers: [["KC_A", "KC_B"]],
+    });
+
+    try {
+      parseViaDefinitionJson(dupDef);
+      expect.unreachable("expected parseViaDefinitionJson to throw");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ViaQmkParseError);
+      expect((error as ViaQmkParseError).code).toBe("INVALID_FORMAT");
+      expect((error as ViaQmkParseError).message).toContain("(0,0)");
+    }
+
+    expect(() => importViaLayoutPair(dupDef, backup)).toThrowError(
+      ViaQmkParseError,
+    );
+  });
 });

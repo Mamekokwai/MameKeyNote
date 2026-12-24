@@ -572,6 +572,7 @@ export function parseViaDefinitionJson(
   let rotationY = 0;
   let currentY = 0;
   const keys: KeyDef[] = [];
+  const seenMatrixIds = new Set<string>();
 
   for (let rIdx = 0; rIdx < keymapRows.length; rIdx += 1) {
     const row = keymapRows[rIdx];
@@ -665,6 +666,13 @@ export function parseViaDefinitionJson(
               );
             }
             const id = `${mRow},${mCol}`;
+            if (seenMatrixIds.has(id)) {
+              throw new ViaQmkParseError(
+                "INVALID_FORMAT",
+                `VIA 定义中存在重复矩阵坐标 (${mRow},${mCol})`,
+              );
+            }
+            seenMatrixIds.add(id);
             keys.push({
               id,
               matrix: [mRow, mCol],
