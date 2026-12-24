@@ -1406,6 +1406,11 @@ export function AppShell({
     }
     return list;
   }, [keymap]);
+
+  const categorySlotMap = useMemo(() => {
+    if (!keymap || existingCategories.length === 0) return undefined;
+    return allocateCategorySlots(existingCategories, keymap.app);
+  }, [existingCategories, keymap]);
   const layoutOptions = useMemo(
     () =>
       availableLayouts.map((item) => ({
@@ -2240,6 +2245,7 @@ export function AppShell({
                     allBindings={keymap?.bindings ?? []}
                     customModifiers={keymap ? collectCustomModifiers(keymap) : []}
                     categoryColors={keymap?.categoryColors}
+                    categorySlots={categorySlotMap}
                     themeVariant={resolvedThemeVariant}
                     layout={layout}
                     onToggleMod={handleToggleMod}
@@ -2339,7 +2345,8 @@ export function AppShell({
                       counts.set(cat, (counts.get(cat) ?? 0) + 1);
                     }
                     const keys = Array.from(counts.keys());
-                    const slotMap = allocateCategorySlots(keys, keymap.app);
+                    const slotMap =
+                      categorySlotMap ?? allocateCategorySlots(keys, keymap.app);
                     const chips: CategoryFilterChip[] = keys.map((key) => ({
                       key,
                       label: key,
@@ -2410,6 +2417,7 @@ export function AppShell({
                     fourCharMode={deviceSettings.fourCharMode}
                     defaultLocale={keymap.defaultLocale}
                     categoryColors={keymap.categoryColors}
+                    categorySlots={categorySlotMap}
                     categoryLabels={keymap.categoryLabels}
                     showCategoryColors
                     compactMode={
@@ -2470,6 +2478,7 @@ export function AppShell({
                       showLayerCounts={deviceSettings.showLayerCounts}
                       listFont={deviceSettings.listFont}
                       categoryColors={keymap.categoryColors}
+                      categorySlots={categorySlotMap}
                       themeVariant={resolvedThemeVariant}
                       selectedCategories={selectedCategories}
                       onSelectKey={(code, targetLayer) => {
@@ -2519,6 +2528,7 @@ export function AppShell({
                   isInteractionDisabled || Boolean(pendingLegacyLocaleEdit)
                 }
                 categoryColors={keymap?.categoryColors}
+                categorySlots={categorySlotMap}
                 themeVariant={resolvedThemeVariant}
                 onChangeCategoryColor={handleChangeCategoryColor}
                 onChangeBinding={handleChangeBinding}

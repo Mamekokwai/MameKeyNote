@@ -24,6 +24,7 @@ export interface ModifierBarProps {
   allBindings: readonly Binding[];
   customModifiers?: readonly string[];
   categoryColors?: Readonly<Record<string, string>>;
+  categorySlots?: Readonly<Record<string, number>>;
   themeVariant?: "light" | "dark";
   layout?: KeyboardLayout;
   onToggleMod?: (mod: Modifier) => void;
@@ -58,6 +59,7 @@ export function ModifierBar({
   allBindings,
   customModifiers = [],
   categoryColors,
+  categorySlots,
   themeVariant = "light",
   layout,
   onSelectLayer,
@@ -507,6 +509,7 @@ export function ModifierBar({
                   cat,
                   categoryColors,
                   themeVariant,
+                  categorySlots?.[cat],
                 );
                 return (
                   <span

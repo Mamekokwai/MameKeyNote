@@ -79,6 +79,7 @@ export interface KeyboardViewProps {
   fourCharMode?: boolean;
   defaultLocale?: ResolvedLocale;
   categoryColors?: Readonly<Record<string, string>>;
+  categorySlots?: Readonly<Record<string, number>>;
   categoryLabels?: Readonly<CategoryLabelsMap>;
   /** 是否用分类颜色着色键帽；关闭时有绑定键统一用主色浅底。默认关闭。 */
   showCategoryColors?: boolean;
@@ -128,6 +129,7 @@ export const KeyboardView = memo(function KeyboardView({
   fourCharMode = false,
   defaultLocale,
   categoryColors,
+  categorySlots,
   categoryLabels,
   themeVariant = "light",
   showCategoryColors = true,
@@ -359,6 +361,7 @@ export const KeyboardView = memo(function KeyboardView({
       binding.category,
       categoryColors,
       themeVariant,
+      categorySlots?.[binding.category.trim()],
     );
     return Boolean(
       catColors.isExplicit ||
@@ -380,6 +383,7 @@ export const KeyboardView = memo(function KeyboardView({
       binding.category,
       categoryColors,
       themeVariant,
+      categorySlots?.[binding.category.trim()],
     );
     const hasCustomColor = Boolean(catColors.isExplicit || catColors.customHex);
     const hasCategory = binding.category.trim().length > 0;

@@ -1147,4 +1147,39 @@ describe("AppShell UI", () => {
     fireEvent.mouseDown(stage, { button: 0 });
     expect(keyF).toHaveAttribute("aria-pressed", "false");
   });
+
+  it("allocates distinct collision-free category slots across keyboard, overview, and filter bar", async () => {
+    const { storage } = createMemoryStorage({
+      SolidCraft: {
+        version: 1,
+        app: "SolidCraft",
+        layout: "ansi-87",
+        bindings: [
+          { mods: [], code: "KeyQ", action: "圆心直径", note: "", category: "草图" },
+          { mods: [], code: "KeyS", action: "测量", note: "", category: "通用" },
+        ],
+      },
+    });
+
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    const keyQ = document.querySelector('button[data-key-code="KeyQ"]') as HTMLElement;
+    const keyS = document.querySelector('button[data-key-code="KeyS"]') as HTMLElement;
+    expect(keyQ.style.backgroundColor).toMatch(/^var\(--qp-cat-\d+-bg\)$/);
+    expect(keyS.style.backgroundColor).toMatch(/^var\(--qp-cat-\d+-bg\)$/);
+    expect(keyQ.style.backgroundColor).not.toBe(keyS.style.backgroundColor);
+
+    const sketchGroupDot = screen
+      .getByTestId("layer-category-group-草图")
+      .querySelector("span[aria-hidden='true']") as HTMLElement;
+    const generalGroupDot = screen
+      .getByTestId("layer-category-group-通用")
+      .querySelector("span[aria-hidden='true']") as HTMLElement;
+    expect(sketchGroupDot.style.backgroundColor).toBe(keyQ.style.color);
+    expect(generalGroupDot.style.backgroundColor).toBe(keyS.style.color);
+    expect(sketchGroupDot.style.backgroundColor).not.toBe(
+      generalGroupDot.style.backgroundColor,
+    );
+  });
 });

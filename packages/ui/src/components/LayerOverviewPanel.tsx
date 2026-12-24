@@ -43,6 +43,7 @@ export interface LayerOverviewPanelProps {
   showLayerCounts?: boolean;
   listFont?: FontSetting;
   categoryColors?: Readonly<Record<string, string>>;
+  categorySlots?: Readonly<Record<string, number>>;
   themeVariant?: "light" | "dark";
   selectedCategories?: readonly string[];
   onSelectKey: (code: string, targetLayoutLayer?: number) => void;
@@ -67,6 +68,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   showLayerCounts = true,
   listFont,
   categoryColors,
+  categorySlots,
   themeVariant = "light",
   selectedCategories = [],
   onSelectKey,
@@ -173,8 +175,12 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                 ? "var(--qp-status-danger)"
                 : isUncategorizedGroup
                   ? null
-                  : getCategoryColorVars(groupKey, categoryColors, themeVariant)
-                      .fgVar;
+                  : getCategoryColorVars(
+                      groupKey,
+                      categoryColors,
+                      themeVariant,
+                      categorySlots?.[groupKey],
+                    ).fgVar;
               return (
                 <div
                   key={groupKey}
@@ -261,6 +267,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                         binding.category,
                         categoryColors,
                         themeVariant,
+                        categorySlots?.[binding.category.trim()],
                       );
                       const isSelected = selectedCode === binding.code;
                       const isMatched =

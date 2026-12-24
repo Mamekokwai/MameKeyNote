@@ -63,6 +63,7 @@ export interface BindingSidebarProps {
   saveStatus: SaveStatus;
   disabled?: boolean;
   categoryColors?: Readonly<Record<string, string>>;
+  categorySlots?: Readonly<Record<string, number>>;
   themeVariant?: "light" | "dark";
   onChangeCategoryColor?: (category: string, hexColor: string | null) => void;
   onChangeBinding: (patch: BindingLocaleEditPatch) => void;
@@ -133,6 +134,7 @@ export function BindingSidebar({
   saveStatus,
   disabled = false,
   categoryColors,
+  categorySlots,
   themeVariant = "light",
   onChangeCategoryColor,
   onChangeBinding,
@@ -616,6 +618,7 @@ export function BindingSidebar({
                     cat,
                     categoryColors,
                     themeVariant,
+                    categorySlots?.[cat],
                   );
                   return (
                     <button
@@ -662,6 +665,7 @@ export function BindingSidebar({
               trimmedCat,
               categoryColors,
               themeVariant,
+              categorySlots?.[trimmedCat],
             );
             return (
               <div className="flex flex-col gap-1.5">

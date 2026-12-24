@@ -4,6 +4,7 @@ import {
   resolveKeycapActionLines,
 } from "./bindingText.js";
 import {
+  allocateCategorySlots,
   KEYCAP_SURFACE_MIX_WEIGHTS,
   mixSrgbHex,
   resolveBindingCategorySurface,
@@ -463,6 +464,10 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
   const rawLayout = options.layout ?? getLayoutOrDefault(keymap.layout);
   const projectedView = projectLayoutForLayer(rawLayout, activeLayoutLayer);
   const layout = projectedView.layout;
+  const categorySlotMap = allocateCategorySlots(
+    keymap.bindings.map((b) => b.category),
+    keymap.app,
+  );
   const palette = theme === "dark" ? DARK_PALETTE : LIGHT_PALETTE;
   const layers: Modifier[][] =
     options.layers !== undefined
@@ -640,6 +645,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         const catSurface = useCatColor
           ? resolveBindingCategorySurface(binding.category, theme, {
               categoryColors: keymap.categoryColors,
+              slotOverride: categorySlotMap[binding.category.trim()],
               darkStageBgHex: palette.bg,
               keyBgHex: palette.keyBg,
             })
@@ -856,6 +862,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         const catSurface = useCatColor
           ? resolveBindingCategorySurface(binding.category, theme, {
               categoryColors: keymap.categoryColors,
+              slotOverride: categorySlotMap[binding.category.trim()],
               darkStageBgHex: palette.bg,
               keyBgHex: palette.keyBg,
             })
@@ -1209,6 +1216,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         if (customHex && isValidHexColor(customHex)) return customHex;
         if (showCategoryColors && b.category.trim().length > 0) {
           const surface = resolveBindingCategorySurface(b.category, theme, {
+            slotOverride: categorySlotMap[b.category.trim()],
             darkStageBgHex: palette.bg,
             keyBgHex: palette.keyBg,
           });

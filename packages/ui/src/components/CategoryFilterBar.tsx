@@ -90,7 +90,10 @@ export function CategoryFilterBar({
         {collapsed ? (
           <span className="mkn-category-summary inline-flex items-center gap-1.5 pl-1">
             {chips.map((chip) => {
-              const slot = slotMap[chip.key] ?? chip.slot;
+              const slot =
+                typeof chip.slot === "number" && chip.slot >= 0
+                  ? chip.slot
+                  : slotMap[chip.key];
               const colors = getCategoryColorVars(
                 chip.key,
                 categoryColors,
@@ -141,7 +144,10 @@ export function CategoryFilterBar({
           {chips.map((chip) => {
             const isSelected = selectedSet.has(chip.key);
             const isDimmed = !allActive && !isSelected;
-            const slot = slotMap[chip.key] ?? chip.slot;
+            const slot =
+              typeof chip.slot === "number" && chip.slot >= 0
+                ? chip.slot
+                : slotMap[chip.key];
             const colors = getCategoryColorVars(
               chip.key,
               categoryColors,

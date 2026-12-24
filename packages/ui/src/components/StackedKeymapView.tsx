@@ -77,7 +77,10 @@ import {
   type ResolvedLocale,
 } from "@mamekeynote/core";
 import { pickText, useLocale } from "../i18n/index.js";
-import { getCategoryColorVars } from "../utils/categoryColor.js";
+import {
+  allocateCategorySlots,
+  getCategoryColorVars,
+} from "../utils/categoryColor.js";
 import {
   formatCssFontStack,
   resolveExportTheme,
@@ -252,6 +255,15 @@ export function StackedKeymapView({
 
   const [compactMode, setCompactMode] = useState(defaultCompactMode);
   const [showList, setShowList] = useState(defaultView !== "keyboard-only");
+  const categorySlotMap = useMemo(
+    () =>
+      allocateCategorySlots(
+        keymap.bindings.map((b) => b.category),
+        keymap.app,
+      ),
+    [keymap.app, keymap.bindings],
+  );
+
   const [searchQuery, setSearchQuery] = useState("");
   const [collapsedLayers, setCollapsedLayers] = useState<Set<string>>(() => {
     if (
@@ -1415,6 +1427,7 @@ export function StackedKeymapView({
                                 binding.category,
                                 keymap.categoryColors,
                                 hostThemeVariant ?? "light",
+                                categorySlotMap[binding.category.trim()],
                               )
                             : null;
                           const hasCustomHex = Boolean(
@@ -1596,6 +1609,7 @@ export function StackedKeymapView({
                                   binding.category,
                                   keymap.categoryColors,
                                   hostThemeVariant ?? "light",
+                                  categorySlotMap[binding.category.trim()],
                                 )
                               : null;
                           const hasCustomHex = Boolean(
