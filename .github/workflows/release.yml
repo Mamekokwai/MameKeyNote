@@ -55,6 +55,9 @@ jobs:
       - name: Run full quality gate
         run: pnpm run check:all
 
+      - name: Verify release SSOT contract (desktop SHA256 & Cargo.lock)
+        run: pnpm run check:ssot:release
+
       - name: Pack and verify Obsidian plugin assets
         run: pnpm run pack:obsidian
 
