@@ -167,9 +167,43 @@ const SHA256_PATTERN = /^[0-9a-fA-F]{64}$/;
 const INSTALLER_ASSET_PATTERN = /^MameKeyNote_.*-setup\.exe$/i;
 
 /**
- * 从最新 Release 的 assets 推导 Windows 安装包地址与 SHA256。
- * 优先官网 downloads/ 作为下载源、精确到文件的 GitHub 直链作为备用；
- * 找不到安装包时退化为按版本号拼接文件名，并留空校验值（仅支持手动下载）。
+ * 从 `.sha256` 清单文件（`sha256sum` 标准格式）或 Release Notes 文本中提取 64 位小写 SHA256。
+ */
+export function extractSha256FromText(
+  raw: string,
+  expectedFileName?: string,
+): string {
+  const text = raw.trim();
+  if (!text) return "";
+
+  // 1) 标准 sha256sum 清单行："<64hex>  MameKeyNote_0.3.2_x64-setup.exe" 或纯 64 位 hex
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const lineMatch = trimmed.match(/^([0-9a-fA-F]{64})(?:\s+\*?(.+))?$/);
+    if (lineMatch) {
+      const hash = lineMatch[1]!.toLowerCase();
+      const filePart = lineMatch[2]?.trim();
+      if (
+        !expectedFileName ||
+        !filePart ||
+        filePart.toLowerCase() === expectedFileName.toLowerCase()
+      ) {
+        return hash;
+      }
+    }
+  }
+
+  // 2) Release Notes 中显式标注的 SHA256 = `...` 或 sha256: ...
+  const bodyMatch = text.match(/sha256\s*[:=]\s*`?([0-9a-fA-F]{64})`?/i);
+  return bodyMatch ? bodyMatch[1]!.toLowerCase() : "";
+}
+
+/**
+ * 从最新 Release 推导 Windows 安装包地址与 SHA256。
+ * - 若 Release 自身附带 `.exe` 资产（历史版本或自定义源），优先使用资产直链，官网 downloads/ 为备用；
+ * - 若 Release 仅含 Obsidian 插件三件套（0.3.0+ 合规发布形态），直接推导官网 downloads/ 安装包直链，
+ *   并尝试从 Release Notes 提取 SHA256（未命中时后续由 `.sha256` 清单补齐）。
  */
 export function resolveInstallerFromRelease(
   data: GitHubReleaseResponse,
@@ -183,7 +217,7 @@ export function resolveInstallerFromRelease(
   if (installer) {
     const normalizedDigest = (installer.digest ?? "").replace(/^sha256:/i, "");
     const sha256 = SHA256_PATTERN.test(normalizedDigest)
-      ? normalizedDigest
+      ? normalizedDigest.toLowerCase()
       : "";
     return {
       downloadUrl: installer.browser_download_url,
@@ -193,12 +227,13 @@ export function resolveInstallerFromRelease(
     };
   }
 
-  const fallbackName = `MameKeyNote_${latestTag}_x64-setup.exe`;
+  const fileName = `MameKeyNote_${latestTag}_x64-setup.exe`;
+  const bodySha256 = extractSha256FromText(data.body ?? "", fileName);
   return {
-    downloadUrl: data.html_url ?? officialDownloadUrl(fallbackName),
-    fallbackUrl: undefined,
-    sha256: "",
-    installerFileName: fallbackName,
+    downloadUrl: officialDownloadUrl(fileName),
+    fallbackUrl: data.html_url,
+    sha256: bodySha256,
+    installerFileName: fileName,
   };
 }
 
@@ -269,8 +304,28 @@ export async function checkForAppUpdate(
     }
 
     const latestTag = data.tag_name.replace(/^v/i, "").trim() || APP_VERSION;
-    // 下载地址与校验值均从最新 Release 的 assets 推导，而非客户端内置常量。
-    const installer = resolveInstallerFromRelease(data, latestTag);
+    // 下载地址与校验值均从最新 Release 与官网 downloads/ 推导，而非客户端内置常量。
+    const baseInstaller = resolveInstallerFromRelease(data, latestTag);
+    let resolvedSha256 = baseInstaller.sha256;
+    if (!resolvedSha256 && /\.exe$/i.test(baseInstaller.downloadUrl)) {
+      try {
+        const shaRes = await fetchImpl(`${baseInstaller.downloadUrl}.sha256`, {
+          signal: controller.signal,
+        });
+        if (shaRes.ok) {
+          resolvedSha256 = extractSha256FromText(
+            await shaRes.text(),
+            baseInstaller.installerFileName,
+          );
+        }
+      } catch {
+        // 浏览器/WebView2 若受 CORS 限制无法直接读取 .sha256，交由桌面端 Rust 更新器拉取校验。
+      }
+    }
+    const installer: ReleaseInstallerInfo = {
+      ...baseInstaller,
+      sha256: resolvedSha256,
+    };
 
     if (compareSemver(latestTag, APP_VERSION) > 0) {
       return {

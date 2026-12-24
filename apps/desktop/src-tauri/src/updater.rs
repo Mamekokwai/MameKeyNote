@@ -58,6 +58,38 @@ fn parse_sha256(raw: &str) -> Result<[u8; 32], String> {
     Ok(out)
 }
 
+/// 从标准 `sha256sum` 清单内容（`<64hex>  <filename>` 或纯 `<64hex>`）解析目标安装包的 SHA256。
+fn parse_sha256_manifest(raw: &str, expected_file_name: &str) -> Result<[u8; 32], String> {
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut parts = trimmed.splitn(2, char::is_whitespace);
+        let hash_part = parts.next().unwrap_or("");
+        let file_part = parts
+            .next()
+            .map(|s| s.trim().trim_start_matches('*').trim())
+            .filter(|s| !s.is_empty());
+        if let Some(name) = file_part {
+            if !name.eq_ignore_ascii_case(expected_file_name) {
+                continue;
+            }
+        }
+        if let Ok(parsed) = parse_sha256(hash_part) {
+            return Ok(parsed);
+        }
+    }
+    Err(format!(
+        "校验清单中未找到与 {expected_file_name} 匹配的 SHA256"
+    ))
+}
+
+fn is_exe_download_url(url: &str) -> bool {
+    let without_query = url.split(['?', '#']).next().unwrap_or(url);
+    without_query.to_ascii_lowercase().ends_with(".exe")
+}
+
 fn validate_installer_name(name: &str) -> Result<&str, String> {
     let trimmed = name.trim();
     if trimmed.is_empty()
@@ -118,11 +150,11 @@ async fn fetch_installer_response(
     client: &reqwest::Client,
     url: &str,
     fallback_url: Option<&str>,
-) -> Result<reqwest::Response, String> {
+) -> Result<(reqwest::Response, String), String> {
     let mut candidates = vec![url];
     if let Some(fb) = fallback_url {
         let trimmed = fb.trim();
-        if !trimmed.is_empty() && trimmed != url {
+        if !trimmed.is_empty() && trimmed != url && is_exe_download_url(trimmed) {
             candidates.push(trimmed);
         }
     }
@@ -130,7 +162,19 @@ async fn fetch_installer_response(
     let mut last_err = String::new();
     for candidate in candidates {
         match client.get(candidate).send().await {
-            Ok(resp) if resp.status().is_success() => return Ok(resp),
+            Ok(resp) if resp.status().is_success() => {
+                let is_html = resp
+                    .headers()
+                    .get(reqwest::header::CONTENT_TYPE)
+                    .and_then(|v| v.to_str().ok())
+                    .map(|ct| ct.to_ascii_lowercase().contains("text/html"))
+                    .unwrap_or(false);
+                if is_html {
+                    last_err = "下载链接返回了网页而非安装包文件".to_string();
+                    continue;
+                }
+                return Ok((resp, candidate.to_string()));
+            }
             Ok(resp) => {
                 last_err = format!("下载失败，服务器返回 {}", resp.status());
             }
@@ -142,6 +186,34 @@ async fn fetch_installer_response(
     Err(last_err)
 }
 
+async fn resolve_expected_sha256(
+    client: &reqwest::Client,
+    raw_sha256: &str,
+    installer_url: &str,
+    installer_name: &str,
+) -> Result<[u8; 32], String> {
+    if !raw_sha256.trim().is_empty() {
+        return parse_sha256(raw_sha256);
+    }
+    let manifest_url = format!("{installer_url}.sha256");
+    let resp = client
+        .get(&manifest_url)
+        .send()
+        .await
+        .map_err(|e| format!("获取安装包校验清单失败：{e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!(
+            "获取安装包校验清单失败，服务器返回 {}",
+            resp.status()
+        ));
+    }
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("读取安装包校验清单失败：{e}"))?;
+    parse_sha256_manifest(&text, installer_name)
+}
+
 #[tauri::command]
 pub async fn download_and_install_update(
     app: AppHandle,
@@ -151,7 +223,6 @@ pub async fn download_and_install_update(
     file_name: String,
 ) -> Result<(), String> {
     let installer_name = validate_installer_name(&file_name)?.to_string();
-    let expected = parse_sha256(&sha256)?;
 
     let client = reqwest::Client::builder()
         .user_agent(crate::generated_meta::UPDATER_USER_AGENT)
@@ -159,8 +230,12 @@ pub async fn download_and_install_update(
         .build()
         .map_err(|e| format!("初始化下载客户端失败：{e}"))?;
 
-    let response =
+    let (response, resolved_url) =
         fetch_installer_response(&client, &url, fallback_url.as_deref()).await?;
+
+    // 若前端受 CORS 限制未拿到校验值，则在下载前由 Rust 侧拉取同源 .sha256 清单，绝不跳过校验。
+    let expected =
+        resolve_expected_sha256(&client, &sha256, &resolved_url, &installer_name).await?;
 
     let total = response.content_length().unwrap_or(0);
     if total > MAX_INSTALLER_BYTES {
@@ -267,5 +342,36 @@ mod tests {
                 "expected validate_installer_name({bad:?}) to fail"
             );
         }
+    }
+
+    #[test]
+    fn parse_sha256_manifest_matches_standard_and_plain_formats() {
+        let hex = "98ac9b742fc8a30929628b6d921b80fd3f1c2baf1bac22e640a1095a37f8f87b";
+        let standard = format!("{hex}  MameKeyNote_0.3.1_x64-setup.exe\n");
+        assert_eq!(
+            parse_sha256_manifest(&standard, "MameKeyNote_0.3.1_x64-setup.exe").unwrap(),
+            parse_sha256(hex).unwrap()
+        );
+        let binary_star = format!("{hex} *MameKeyNote_0.3.1_x64-setup.exe");
+        assert_eq!(
+            parse_sha256_manifest(&binary_star, "MameKeyNote_0.3.1_x64-setup.exe").unwrap(),
+            parse_sha256(hex).unwrap()
+        );
+        assert_eq!(
+            parse_sha256_manifest(hex, "MameKeyNote_0.3.1_x64-setup.exe").unwrap(),
+            parse_sha256(hex).unwrap()
+        );
+        // 文件名不匹配应拒绝
+        assert!(parse_sha256_manifest(&standard, "MameKeyNote_0.3.2_x64-setup.exe").is_err());
+    }
+
+    #[test]
+    fn is_exe_download_url_distinguishes_exe_from_html_release_page() {
+        assert!(is_exe_download_url(
+            "https://mamekeynote.nywerya.xyz/downloads/MameKeyNote_0.3.2_x64-setup.exe"
+        ));
+        assert!(!is_exe_download_url(
+            "https://github.com/Mamekokwai/MameKeyNote/releases/tag/0.3.2"
+        ));
     }
 }

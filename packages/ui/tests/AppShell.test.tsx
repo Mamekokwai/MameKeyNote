@@ -524,17 +524,77 @@ describe("AppShell UI", () => {
     );
     expect(withAsset.sha256).toBe("b".repeat(64));
 
-    // 无安装包资产：回退 Release 页面，文件名按版本推导，校验值留空。
+    // 无安装包资产（0.3.0+ 合规发布形态，GitHub Release 仅含 Obsidian 三件套）：
+    // 自动推导官网 downloads/ 安装包直链，GitHub Release 页面作备用，并支持从 body 提取 SHA256。
     const withoutAsset = resolveInstallerFromRelease(
       {
-        tag_name: "v0.4.1",
-        html_url: "https://github.com/demo/repo/releases/tag/v0.4.1",
+        tag_name: "0.4.1",
+        html_url: "https://github.com/demo/repo/releases/tag/0.4.1",
+        assets: [
+          {
+            name: "main.js",
+            browser_download_url: "https://github.com/demo/repo/releases/download/0.4.1/main.js",
+          },
+        ],
       },
       "0.4.1",
     );
     expect(withoutAsset.installerFileName).toBe("MameKeyNote_0.4.1_x64-setup.exe");
     expect(withoutAsset.sha256).toBe("");
-    expect(withoutAsset.downloadUrl).toBe("https://github.com/demo/repo/releases/tag/v0.4.1");
+    expect(withoutAsset.downloadUrl).toBe(
+      "https://mamekeynote.nywerya.xyz/downloads/MameKeyNote_0.4.1_x64-setup.exe",
+    );
+    expect(withoutAsset.fallbackUrl).toBe("https://github.com/demo/repo/releases/tag/0.4.1");
+
+    // 无安装包资产但 Release body 包含 SHA256 时直接提取
+    const withBodyHash = resolveInstallerFromRelease(
+      {
+        tag_name: "0.4.2",
+        html_url: "https://github.com/demo/repo/releases/tag/0.4.2",
+        body: `Windows 安装包 SHA256 = \`${"c".repeat(64)}\``,
+      },
+      "0.4.2",
+    );
+    expect(withBodyHash.sha256).toBe("c".repeat(64));
+  });
+
+  it("checkForAppUpdate resolves official installer URL and fetches .sha256 manifest when GitHub Release has Obsidian-only assets", async () => {
+    const expectedHash = "d".repeat(64);
+    const mockFetch = vi.fn(async (input: string) => {
+      if (input.includes("api.github.com")) {
+        return new Response(
+          JSON.stringify({
+            tag_name: "9.9.9",
+            html_url: "https://github.com/Mamekokwai/MameKeyNote/releases/tag/9.9.9",
+            body: "Release notes",
+            assets: [
+              {
+                name: "main.js",
+                browser_download_url: "https://github.com/Mamekokwai/MameKeyNote/releases/download/9.9.9/main.js",
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (input.endsWith("/MameKeyNote_9.9.9_x64-setup.exe.sha256")) {
+        return new Response(`${expectedHash}  MameKeyNote_9.9.9_x64-setup.exe\n`, {
+          status: 200,
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const res = await checkForAppUpdate(
+      { releaseRepo: "Mamekokwai/MameKeyNote", channel: "stable" },
+      mockFetch,
+    );
+    expect(res.status).toBe("available");
+    expect(res.latestVersion).toBe("9.9.9");
+    expect(res.downloadUrl).toBe(
+      "https://mamekeynote.nywerya.xyz/downloads/MameKeyNote_9.9.9_x64-setup.exe",
+    );
+    expect(res.sha256).toBe(expectedHash);
   });
 
   it("supports renaming and deleting software from the software dropdown", async () => {
@@ -1052,5 +1112,39 @@ describe("AppShell UI", () => {
     await user.click(toggleBtn);
     expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
     expect(within(bar).queryByTestId("category-chip-all")).not.toBeInTheDocument();
+  });
+
+  it("clears selected key when clicking the same key again or clicking outside key/editor areas", async () => {
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({ SolidWorks: SOLIDWORKS_KEYMAP });
+
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    const keyF = document.querySelector(
+      'button[data-key-code="KeyF"]',
+    ) as HTMLButtonElement;
+    expect(keyF).toHaveAttribute("aria-pressed", "false");
+
+    // 1) 点击选中 KeyF
+    await user.click(keyF);
+    expect(keyF).toHaveAttribute("aria-pressed", "true");
+
+    // 2) 再次点击 KeyF 取消选中
+    await user.click(keyF);
+    expect(keyF).toHaveAttribute("aria-pressed", "false");
+
+    // 3) 重新选中 KeyF，点击右侧编辑区输入框应保持选中
+    await user.click(keyF);
+    expect(keyF).toHaveAttribute("aria-pressed", "true");
+    const actionInput = screen.getByLabelText("操作名");
+    await user.click(actionInput);
+    expect(keyF).toHaveAttribute("aria-pressed", "true");
+
+    // 4) 点击非按键、非编辑区域（键盘舞台空白处）应取消选中
+    const stage = document.querySelector(".qp-keyboard-stage") as HTMLElement;
+    expect(stage).not.toBeNull();
+    fireEvent.mouseDown(stage, { button: 0 });
+    expect(keyF).toHaveAttribute("aria-pressed", "false");
   });
 });

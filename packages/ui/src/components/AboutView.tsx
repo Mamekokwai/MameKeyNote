@@ -113,7 +113,8 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
 
   const handleInstallUpdate = async () => {
     if (!installer || !result?.downloadUrl || installing) return;
-    if (!result.sha256) {
+    const isDirectExe = /\.exe$/i.test(result.downloadUrl);
+    if (!result.sha256 && !isDirectExe) {
       setInstallError(
         t(
           "当前发布版本缺少校验信息，暂无法自动安装。",
@@ -129,7 +130,7 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
       await installer.install({
         url: result.downloadUrl,
         fallbackUrl: result.fallbackUrl,
-        sha256: result.sha256,
+        sha256: result.sha256 ?? "",
         fileName: result.installerFileName ?? DESKTOP_INSTALLER.windowsFileName,
         onProgress: setInstallProgress,
       });
