@@ -377,35 +377,113 @@
   color: var(--mkn-on-accent);
 }
 
+.mkn-embed-root[data-bound-style="solid"] button.mkn-embed-key-bound[data-has-category-color="true"] {
+  border-color: var(--mkn-key-cat-bg);
+}
+
 /* 已绑定键：柔和浅底 + 描边 */
 .mkn-embed-root[data-bound-style="tinted"] button.mkn-embed-key-bound {
-  border-color: var(--mkn-key-tint-color, var(--mkn-accent));
+  border-color: var(--mkn-key-cat-fg, var(--mkn-accent));
   border-width: 1.5px;
   background-color: var(--mkn-accent-soft);
   color: var(--qp-text-primary);
 }
 
-/* 已绑定键：纯净键帽 + 底部色条 */
+/* 机械 + 分类色（solid / tinted）：降级同色相柔和外圈与裙边，零硬编码色值 */
+.mkn-embed-root[data-keycap-style="sculpted"]:is([data-bound-style="solid"], [data-bound-style="tinted"]) button.mkn-embed-key-bound[data-has-category-color="true"] {
+  border-width: 1px;
+  border-bottom-width: 2px;
+  border-color: var(--mkn-key-cat-bg);
+  border-bottom-color: var(--mkn-key-cat-fg);
+  box-shadow:
+    inset 0 -2px 0 var(--mkn-key-cat-fg),
+    0 1px 0 var(--qp-border-subtle);
+}
+
+@supports (color: color-mix(in srgb, white, black)) {
+  .mkn-embed-root[data-bound-style="solid"] button.mkn-embed-key-bound[data-has-category-color="true"] {
+    border-color: color-mix(in srgb, var(--mkn-key-cat-bg) 82%, var(--mkn-key-cat-fg));
+  }
+
+  .theme-dark .mkn-embed-root[data-bound-style="solid"] button.mkn-embed-key-bound[data-has-category-color="true"] {
+    border-color: color-mix(in srgb, var(--mkn-key-cat-bg) 78%, var(--mkn-key-cat-fg));
+  }
+
+  .mkn-embed-root[data-keycap-style="sculpted"]:is([data-bound-style="solid"], [data-bound-style="tinted"]) button.mkn-embed-key-bound[data-has-category-color="true"] {
+    border-color: color-mix(in srgb, var(--mkn-key-cat-bg) 82%, var(--mkn-key-cat-fg));
+    border-bottom-color: color-mix(in srgb, var(--mkn-key-cat-bg) 72%, var(--mkn-key-cat-fg));
+    box-shadow:
+      inset 0 -2px 0 color-mix(in srgb, var(--mkn-key-cat-bg) 72%, var(--mkn-key-cat-fg)),
+      inset 0 1px 0 color-mix(in srgb, var(--qp-bg-canvas) 45%, transparent),
+      0 1px 0 var(--qp-border-subtle);
+  }
+
+  .theme-dark .mkn-embed-root[data-keycap-style="sculpted"]:is([data-bound-style="solid"], [data-bound-style="tinted"]) button.mkn-embed-key-bound[data-has-category-color="true"] {
+    border-color: color-mix(in srgb, var(--mkn-key-cat-bg) 78%, var(--mkn-key-cat-fg));
+    border-bottom-color: color-mix(in srgb, var(--mkn-key-cat-bg) 62%, var(--qp-stage-bg));
+    box-shadow:
+      inset 0 -2px 0 color-mix(in srgb, var(--mkn-key-cat-bg) 62%, var(--qp-stage-bg)),
+      inset 0 1px 0 color-mix(in srgb, var(--qp-text-primary) 10%, transparent);
+  }
+}
+
+/* 已绑定键：纯净键帽 + 底部色条（预留文字外安全空间） */
 .mkn-embed-root[data-bound-style="accent-bar"] button.mkn-embed-key-bound {
   border-color: var(--qp-border-strong);
   background-color: var(--qp-bg-panel);
   color: var(--qp-text-primary);
 }
 
-.mkn-embed-root[data-keycap-style="outlined"][data-bound-style="accent-bar"] button.mkn-embed-key-bound {
-  background-color: transparent;
-}
-
 .mkn-embed-root[data-bound-style="accent-bar"] button.mkn-embed-key-bound::after {
   content: "";
   position: absolute;
-  left: 4px;
-  right: 4px;
-  bottom: 2px;
-  height: 3px;
+  left: 5px;
+  right: 5px;
+  bottom: 3px;
+  height: 2px;
   border-radius: 999px;
   background-color: var(--mkn-key-bar-color, var(--mkn-accent));
   pointer-events: none;
+}
+
+.mkn-embed-root[data-bound-style="accent-bar"] button.mkn-embed-key-bound .mkn-embed-key-grid-inner {
+  bottom: 7px;
+}
+
+.mkn-embed-root[data-bound-style="accent-bar"] button.mkn-embed-sparse-key.mkn-embed-key-bound {
+  padding-bottom: 11px;
+}
+
+.mkn-embed-root[data-keycap-style="sculpted"][data-bound-style="accent-bar"] button.mkn-embed-key-bound::after {
+  bottom: 5px;
+}
+
+.mkn-embed-root[data-keycap-style="sculpted"][data-bound-style="accent-bar"] button.mkn-embed-key-bound .mkn-embed-key-grid-inner {
+  bottom: 9px;
+}
+
+.mkn-embed-root[data-keycap-style="sculpted"][data-bound-style="accent-bar"] button.mkn-embed-sparse-key.mkn-embed-key-bound {
+  padding-bottom: 13px;
+}
+
+/* 线框 + 色条（极简蓝图 · 方案 B）：取消底部横线，改为分类色线框描边 + 中性文字 */
+.mkn-embed-root[data-keycap-style="outlined"][data-bound-style="accent-bar"] button.mkn-embed-key-bound {
+  background-color: transparent;
+  border-color: var(--mkn-key-bar-color, var(--mkn-accent));
+  color: var(--qp-text-primary);
+}
+
+.mkn-embed-root[data-keycap-style="outlined"][data-bound-style="accent-bar"] button.mkn-embed-key-bound::after {
+  content: none;
+  display: none;
+}
+
+.mkn-embed-root[data-keycap-style="outlined"][data-bound-style="accent-bar"] button.mkn-embed-key-bound .mkn-embed-key-grid-inner {
+  bottom: 3px;
+}
+
+.mkn-embed-root[data-keycap-style="outlined"][data-bound-style="accent-bar"] button.mkn-embed-sparse-key.mkn-embed-key-bound {
+  padding-bottom: 7px;
 }
 
 /* 当前层修饰键：同色描边 + 浅底，无“按住”文字 */

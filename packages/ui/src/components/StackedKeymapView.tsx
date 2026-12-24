@@ -77,6 +77,7 @@ import {
   type ResolvedLocale,
 } from "@mamekeynote/core";
 import { pickText, useLocale } from "../i18n/index.js";
+import { getCategoryColorVars } from "../utils/categoryColor.js";
 import {
   formatCssFontStack,
   resolveExportTheme,
@@ -182,6 +183,8 @@ export interface StackedKeymapViewProps {
   readonly keycapGrid?: KeycapGridConfig;
   readonly listItemStyle?: ListItemVisualStyle;
   readonly showCategoryDot?: boolean;
+  /** 是否按默认 12 档分类色板着色键帽（默认 true，与桌面端工作台一致） */
+  readonly showCategoryColors?: boolean;
   readonly showLayerCounts?: boolean;
   readonly hostThemeVariant?: ExportSvgTheme;
   /** 右上角纯图标设置按钮回调（阶段 4） */
@@ -233,6 +236,7 @@ export function StackedKeymapView({
   keycapGrid,
   listItemStyle = "card",
   showCategoryDot = true,
+  showCategoryColors = true,
   showLayerCounts = true,
   hostThemeVariant,
   onOpenSettings,
@@ -579,6 +583,7 @@ export function StackedKeymapView({
         keyGap,
         listItemStyle,
         showCategoryDot,
+        showCategoryColors,
         keyboardScale,
         keycapGrid: effectiveGrid,
         fonts: {
@@ -1372,25 +1377,37 @@ export function StackedKeymapView({
 
                         {plan.sparseItems.map(({ keyDef, binding }) => {
                           const hideActions = practice.active;
-                          const customHex = !hideActions
-                            ? keymap.categoryColors?.[binding.category.trim()]
-                            : undefined;
+                          const catColors = !hideActions
+                            ? getCategoryColorVars(
+                                binding.category,
+                                keymap.categoryColors,
+                                hostThemeVariant ?? "light",
+                              )
+                            : null;
+                          const hasCustomHex = Boolean(catColors?.customHex);
+                          const useCatColor = Boolean(
+                            catColors &&
+                              (hasCustomHex ||
+                                (showCategoryColors &&
+                                  binding.category.trim().length > 0)),
+                          );
                           const boundCustomStyle: CSSProperties | undefined =
-                            customHex && isValidHexColor(customHex)
+                            useCatColor && catColors
                               ? boundKeyStyle === "accent-bar"
                                 ? ({
-                                    "--mkn-key-bar-color": customHex,
+                                    "--mkn-key-bar-color":
+                                      catColors.customHex ?? catColors.fgVar,
+                                    "--mkn-key-cat-bg": catColors.bgVar,
+                                    "--mkn-key-cat-fg":
+                                      catColors.customHex ?? catColors.fgVar,
                                   } as CSSProperties)
-                                : boundKeyStyle === "tinted"
-                                  ? ({
-                                      "--mkn-key-tint-color": customHex,
-                                      borderColor: customHex,
-                                    } as CSSProperties)
-                                  : {
-                                      backgroundColor: customHex,
-                                      borderColor: customHex,
-                                      color: getContrastTextColor(customHex),
-                                    }
+                                : ({
+                                    "--mkn-key-cat-bg": catColors.bgVar,
+                                    "--mkn-key-cat-fg":
+                                      catColors.customHex ?? catColors.fgVar,
+                                    backgroundColor: catColors.bgVar,
+                                    color: catColors.fgVar,
+                                  } as CSSProperties)
                               : undefined;
                           const isMatched =
                             !hideActions && Boolean(matchedCodes?.has(keyDef.code));
@@ -1440,6 +1457,9 @@ export function StackedKeymapView({
                               data-key-code={keyDef.code}
                               data-held-modifier="false"
                               data-has-binding="true"
+                              data-has-category-color={
+                                useCatColor ? "true" : undefined
+                              }
                               data-highlighted={isHighlighted ? "true" : "false"}
                               data-search-match={isMatched ? "true" : "false"}
                               aria-label={
@@ -1535,26 +1555,39 @@ export function StackedKeymapView({
                               ? undefined
                               : bindingByCode.get(keyDef.code);
                           const hideActions = practice.active;
-                          const customHex =
+                          const catColors =
                             binding && !hideActions
-                              ? keymap.categoryColors?.[binding.category.trim()]
-                              : undefined;
+                              ? getCategoryColorVars(
+                                  binding.category,
+                                  keymap.categoryColors,
+                                  hostThemeVariant ?? "light",
+                                )
+                              : null;
+                          const hasCustomHex = Boolean(catColors?.customHex);
+                          const useCatColor = Boolean(
+                            binding &&
+                              catColors &&
+                              (hasCustomHex ||
+                                (showCategoryColors &&
+                                  binding.category.trim().length > 0)),
+                          );
                           const boundCustomStyle: CSSProperties | undefined =
-                            customHex && isValidHexColor(customHex)
+                            useCatColor && catColors
                               ? boundKeyStyle === "accent-bar"
                                 ? ({
-                                    "--mkn-key-bar-color": customHex,
+                                    "--mkn-key-bar-color":
+                                      catColors.customHex ?? catColors.fgVar,
+                                    "--mkn-key-cat-bg": catColors.bgVar,
+                                    "--mkn-key-cat-fg":
+                                      catColors.customHex ?? catColors.fgVar,
                                   } as CSSProperties)
-                                : boundKeyStyle === "tinted"
-                                  ? ({
-                                      "--mkn-key-tint-color": customHex,
-                                      borderColor: customHex,
-                                    } as CSSProperties)
-                                  : {
-                                      backgroundColor: customHex,
-                                      borderColor: customHex,
-                                      color: getContrastTextColor(customHex),
-                                    }
+                                : ({
+                                    "--mkn-key-cat-bg": catColors.bgVar,
+                                    "--mkn-key-cat-fg":
+                                      catColors.customHex ?? catColors.fgVar,
+                                    backgroundColor: catColors.bgVar,
+                                    color: catColors.fgVar,
+                                  } as CSSProperties)
                               : undefined;
                           const isMatched =
                             !hideActions && Boolean(matchedCodes?.has(keyDef.code));
@@ -1714,6 +1747,9 @@ export function StackedKeymapView({
                                 data-key-code={keyDef.code}
                                 data-held-modifier={isHeldMod ? "true" : "false"}
                                 data-has-binding={binding ? "true" : "false"}
+                                data-has-category-color={
+                                  useCatColor ? "true" : undefined
+                                }
                                 data-layer-switch-active={
                                   isLayerTrigger ? "true" : undefined
                                 }

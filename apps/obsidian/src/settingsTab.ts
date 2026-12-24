@@ -368,8 +368,8 @@ export function renderDeviceSettingsPanel(
     .setName(t("已绑定键样式", "Bound key style"))
     .setDesc(
       t(
-        "控制有快捷键绑定的按键以实心填色、护眼浅底描边或底部色条高亮。",
-        "Highlight bound keys with solid fill, soft tinted fill, or a bottom accent bar.",
+        "控制有快捷键绑定的按键以实心填色、护眼浅底描边或底部色条高亮（线框造型下自动切换为分类色描边）。",
+        "Highlight bound keys with solid fill, soft tinted fill, or a bottom accent bar (switches to colored border in outlined style).",
       ),
     )
     .addDropdown((dd) => {

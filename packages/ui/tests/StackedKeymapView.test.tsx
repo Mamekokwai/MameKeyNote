@@ -381,4 +381,40 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
     );
     expect(within(screen.getByRole("list", { name: "Ctrl快捷键列表" })).getByText("Ctrl + S")).toBeInTheDocument();
   });
+
+  it("applies default category palette CSS variables in StackedKeymapView and respects showCategoryColors toggle", () => {
+    const { container, rerender } = render(
+      <StackedKeymapView
+        keymap={MULTI_LAYER_KEYMAP}
+        mode="inline"
+        defaultCompactMode={false}
+        keycapStyle="sculpted"
+        boundKeyStyle="solid"
+        showCategoryColors={true}
+      />,
+    );
+
+    const boundKey = container.querySelector(
+      'button[data-key-code="KeyS"][data-has-binding="true"]',
+    ) as HTMLButtonElement | null;
+    expect(boundKey).not.toBeNull();
+    expect(boundKey?.getAttribute("data-has-category-color")).toBe("true");
+    expect(boundKey?.getAttribute("style")).toContain("--mkn-key-cat-bg");
+    expect(boundKey?.getAttribute("style")).toContain("--qp-cat-");
+
+    rerender(
+      <StackedKeymapView
+        keymap={MULTI_LAYER_KEYMAP}
+        mode="inline"
+        defaultCompactMode={false}
+        keycapStyle="sculpted"
+        boundKeyStyle="solid"
+        showCategoryColors={false}
+      />,
+    );
+    const monoKey = container.querySelector(
+      'button[data-key-code="KeyS"][data-has-binding="true"]',
+    ) as HTMLButtonElement | null;
+    expect(monoKey?.getAttribute("data-has-category-color")).toBeNull();
+  });
 });

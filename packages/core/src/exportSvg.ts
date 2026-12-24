@@ -3,6 +3,11 @@ import {
   resolveBindingNote,
   resolveKeycapActionLines,
 } from "./bindingText.js";
+import {
+  KEYCAP_SURFACE_MIX_WEIGHTS,
+  mixSrgbHex,
+  resolveBindingCategorySurface,
+} from "./categoryPalette.js";
 import type { ResolvedLocale } from "./i18n.js";
 import { getBindingsForLayer } from "./keymap.js";
 import {
@@ -142,6 +147,8 @@ export interface ExportSvgOptions {
   readonly listItemStyle?: ListItemVisualStyle;
   /** 列表项是否展示分类色圆点 */
   readonly showCategoryDot?: boolean;
+  /** 是否按默认 12 档分类色板着色键帽与色点（默认 true，与桌面端工作台一致） */
+  readonly showCategoryColors?: boolean;
   /** 外部注入的文字宽度测量函数（core 零 DOM 依赖） */
   readonly measureTextWidth?: TextWidthMeasurer;
   /** 键盘尺寸档位（small / medium / large），可选：影响 1u 像素基准 */
@@ -443,6 +450,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     keyGap,
     listItemStyle = "card",
     showCategoryDot = false,
+    showCategoryColors = true,
     measureTextWidth,
     keyboardScale,
     keycapGrid,
@@ -626,10 +634,22 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         }
 
         const customHex = keymap.categoryColors?.[binding.category.trim()];
-        const accentColor =
-          customHex && isValidHexColor(customHex) ? customHex : palette.boundBg;
+        const hasCustomHex = Boolean(customHex && isValidHexColor(customHex));
+        const useCatColor =
+          hasCustomHex || (showCategoryColors && binding.category.trim().length > 0);
+        const catSurface = useCatColor
+          ? resolveBindingCategorySurface(binding.category, theme, {
+              categoryColors: keymap.categoryColors,
+              darkStageBgHex: palette.bg,
+              keyBgHex: palette.keyBg,
+            })
+          : null;
+        const accentColor = hasCustomHex
+          ? customHex!
+          : (catSurface?.textFg ?? palette.boundBg);
         let fill = palette.boundBg;
         let stroke = palette.boundBorder;
+        let skirtFill = palette.boundBorder;
         let labelFill = palette.boundLabel;
         let actionFill = palette.boundText;
         let tintOverlayFill: string | null = null;
@@ -638,37 +658,75 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         if (boundKeyStyle === "tinted") {
           fill = palette.keyBg;
           tintOverlayFill = accentColor;
-          stroke = accentColor;
-          labelFill = palette.subtitle;
-          actionFill = palette.title;
+          stroke =
+            keycapStyle === "sculpted" && catSurface
+              ? catSurface.border
+              : accentColor;
+          skirtFill = catSurface ? catSurface.skirt : palette.keyBorder;
+          labelFill = catSurface ? catSurface.textFg : palette.subtitle;
+          actionFill = catSurface ? catSurface.textFg : palette.title;
         } else if (boundKeyStyle === "accent-bar") {
-          fill = keycapStyle === "outlined" ? "none" : palette.keyBg;
-          stroke = palette.keyBorder;
-          accentBarColor = accentColor;
+          if (keycapStyle === "outlined") {
+            // 方案 B（极简蓝图）：取消底部横线，改为分类色线框描边 + 中性文字
+            fill = "none";
+            stroke = accentColor;
+            accentBarColor = null;
+          } else {
+            fill = palette.keyBg;
+            stroke = palette.keyBorder;
+            skirtFill = palette.keyBorder;
+            accentBarColor = accentColor;
+          }
           labelFill = palette.subtitle;
           actionFill = palette.title;
-        } else if (customHex && isValidHexColor(customHex)) {
-          fill = customHex;
-          stroke = customHex;
-          const contrast = getContrastTextColor(customHex);
+        } else if (hasCustomHex) {
+          fill = customHex!;
+          stroke = customHex!;
+          skirtFill =
+            theme === "dark"
+              ? mixSrgbHex(customHex!, KEYCAP_SURFACE_MIX_WEIGHTS.dark.skirtBgPct, palette.bg)
+              : mixSrgbHex(customHex!, KEYCAP_SURFACE_MIX_WEIGHTS.light.skirtBgPct, "#111827");
+          const contrast = getContrastTextColor(customHex!);
           actionFill = contrast;
           labelFill =
             contrast === "#ffffff"
               ? "rgba(255,255,255,0.82)"
               : "rgba(17,24,39,0.78)";
+        } else if (catSurface) {
+          fill = catSurface.topBg;
+          stroke = catSurface.border;
+          skirtFill = catSurface.skirt;
+          labelFill = catSurface.textFg;
+          actionFill = catSurface.textFg;
         }
 
-        elements.push(
-          `<rect x="${curX.toFixed(1)}" y="${curY.toFixed(1)}" width="${keyW.toFixed(1)}" height="${SPARSE_KEY_H}" rx="${resolvedKeycapRadius}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`,
-        );
+        const sparseStrokeW =
+          keycapStyle === "outlined" ? "1.5" : "1";
+        if (keycapStyle === "sculpted") {
+          elements.push(
+            `<rect x="${curX.toFixed(1)}" y="${curY.toFixed(1)}" width="${keyW.toFixed(1)}" height="${SPARSE_KEY_H}" rx="${resolvedKeycapRadius}" fill="${skirtFill}" stroke="${stroke}" stroke-width="1"/>`,
+          );
+          const topRx = Math.max(1, resolvedKeycapRadius - 1);
+          elements.push(
+            `<rect x="${(curX + 1).toFixed(1)}" y="${(curY + 0.5).toFixed(1)}" width="${Math.max(10, keyW - 2).toFixed(1)}" height="${(SPARSE_KEY_H - 3.5).toFixed(1)}" rx="${topRx}" fill="${fill}"/>`,
+          );
+        } else {
+          elements.push(
+            `<rect x="${curX.toFixed(1)}" y="${curY.toFixed(1)}" width="${keyW.toFixed(1)}" height="${SPARSE_KEY_H}" rx="${resolvedKeycapRadius}" fill="${fill}" stroke="${stroke}" stroke-width="${sparseStrokeW}"/>`,
+          );
+        }
         if (tintOverlayFill) {
           elements.push(
-            `<rect x="${(curX + 0.5).toFixed(1)}" y="${(curY + 0.5).toFixed(1)}" width="${(keyW - 1).toFixed(1)}" height="${(SPARSE_KEY_H - 1).toFixed(1)}" rx="${Math.max(1, resolvedKeycapRadius - 0.5)}" fill="${tintOverlayFill}" fill-opacity="${theme === "dark" ? "0.24" : "0.14"}"/>`,
+            `<rect x="${(curX + 0.5).toFixed(1)}" y="${(curY + 0.5).toFixed(1)}" width="${(keyW - 1).toFixed(1)}" height="${(keycapStyle === "sculpted" ? SPARSE_KEY_H - 4 : SPARSE_KEY_H - 1).toFixed(1)}" rx="${Math.max(1, resolvedKeycapRadius - 0.5)}" fill="${tintOverlayFill}" fill-opacity="${theme === "dark" ? "0.24" : "0.14"}"/>`,
           );
         }
         if (accentBarColor) {
+          const sparseBarY =
+            keycapStyle === "sculpted"
+              ? curY + SPARSE_KEY_H - 6.5
+              : curY + SPARSE_KEY_H - 4.5;
           elements.push(
-            `<rect x="${(curX + 6).toFixed(1)}" y="${(curY + SPARSE_KEY_H - 4.5).toFixed(1)}" width="${Math.max(8, keyW - 12).toFixed(1)}" height="3" rx="1.5" fill="${accentBarColor}"/>`,
+            `<rect x="${(curX + 6).toFixed(1)}" y="${sparseBarY.toFixed(1)}" width="${Math.max(8, keyW - 12).toFixed(1)}" height="2" rx="1" fill="${accentBarColor}"/>`,
           );
         }
 
@@ -713,10 +771,15 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           );
         }
 
+        const sparseBarSafeBottom = accentBarColor
+          ? keycapStyle === "sculpted"
+            ? 5
+            : 3
+          : 0;
         if (renderLines.length >= 2) {
           const lineSize = sparseActionSize - 1;
           const lineGap = lineSize + 2;
-          const line2Y = curY + SPARSE_KEY_H - 7;
+          const line2Y = curY + SPARSE_KEY_H - 7 - sparseBarSafeBottom;
           const line1Y = line2Y - lineGap;
           elements.push(
             `<text x="${(curX + keyW / 2).toFixed(1)}" y="${line1Y.toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${lineSize}" font-weight="600">${escapeXml(renderLines[0]!)}</text>`,
@@ -726,7 +789,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           );
         } else {
           elements.push(
-            `<text x="${(curX + keyW / 2).toFixed(1)}" y="${(curY + SPARSE_KEY_H - 11).toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${sparseActionSize}" font-weight="600">${escapeXml(renderLines[0] ?? "")}</text>`,
+            `<text x="${(curX + keyW / 2).toFixed(1)}" y="${(curY + SPARSE_KEY_H - 11 - sparseBarSafeBottom).toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${sparseActionSize}" font-weight="600">${escapeXml(renderLines[0] ?? "")}</text>`,
           );
         }
 
@@ -774,6 +837,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
 
       let fill = keycapStyle === "outlined" ? "none" : palette.keyBg;
       let stroke = palette.keyBorder;
+      let skirtFill = palette.keyBorder;
       let labelFill = palette.keyText;
       let actionFill = palette.boundText;
       let accentColor = palette.boundBg;
@@ -782,41 +846,77 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       if (isDecal || isBlockedKey) {
         fill = "none";
         stroke = palette.keyBorder;
+        skirtFill = palette.keyBorder;
         labelFill = palette.subtitle;
       } else if (binding) {
         const customHex = keymap.categoryColors?.[binding.category.trim()];
-        accentColor =
-          customHex && isValidHexColor(customHex) ? customHex : palette.boundBg;
+        const hasCustomHex = Boolean(customHex && isValidHexColor(customHex));
+        const useCatColor =
+          hasCustomHex || (showCategoryColors && binding.category.trim().length > 0);
+        const catSurface = useCatColor
+          ? resolveBindingCategorySurface(binding.category, theme, {
+              categoryColors: keymap.categoryColors,
+              darkStageBgHex: palette.bg,
+              keyBgHex: palette.keyBg,
+            })
+          : null;
+        accentColor = hasCustomHex
+          ? customHex!
+          : (catSurface?.textFg ?? palette.boundBg);
         if (boundKeyStyle === "tinted") {
           fill = palette.keyBg;
           tintOverlayFill = accentColor;
-          stroke = accentColor;
-          labelFill = palette.subtitle;
-          actionFill = palette.title;
+          stroke =
+            keycapStyle === "sculpted" && catSurface
+              ? catSurface.border
+              : accentColor;
+          skirtFill = catSurface ? catSurface.skirt : palette.keyBorder;
+          labelFill = catSurface ? catSurface.textFg : palette.subtitle;
+          actionFill = catSurface ? catSurface.textFg : palette.title;
         } else if (boundKeyStyle === "accent-bar") {
-          fill = keycapStyle === "outlined" ? "none" : palette.keyBg;
-          stroke = palette.keyBorder;
-          accentBarColor = accentColor;
+          if (keycapStyle === "outlined") {
+            // 方案 B（极简蓝图）：取消底部横线，改为分类色线框描边 + 中性文字
+            fill = "none";
+            stroke = accentColor;
+            accentBarColor = null;
+          } else {
+            fill = palette.keyBg;
+            stroke = palette.keyBorder;
+            skirtFill = palette.keyBorder;
+            accentBarColor = accentColor;
+          }
           labelFill = palette.subtitle;
           actionFill = palette.title;
-        } else if (customHex && isValidHexColor(customHex)) {
-          fill = customHex;
-          stroke = customHex;
-          const contrast = getContrastTextColor(customHex);
+        } else if (hasCustomHex) {
+          fill = customHex!;
+          stroke = customHex!;
+          skirtFill =
+            theme === "dark"
+              ? mixSrgbHex(customHex!, KEYCAP_SURFACE_MIX_WEIGHTS.dark.skirtBgPct, palette.bg)
+              : mixSrgbHex(customHex!, KEYCAP_SURFACE_MIX_WEIGHTS.light.skirtBgPct, "#111827");
+          const contrast = getContrastTextColor(customHex!);
           actionFill = contrast;
           labelFill =
             contrast === "#ffffff"
               ? "rgba(255,255,255,0.82)"
               : "rgba(17,24,39,0.78)";
+        } else if (catSurface) {
+          fill = catSurface.topBg;
+          stroke = catSurface.border;
+          skirtFill = catSurface.skirt;
+          labelFill = catSurface.textFg;
+          actionFill = catSurface.textFg;
         } else {
           fill = palette.boundBg;
           stroke = palette.boundBorder;
+          skirtFill = palette.boundBorder;
           labelFill = palette.boundLabel;
           actionFill = palette.boundText;
         }
       } else if (isHeldMod || isLayerTrigger) {
         fill = palette.modBg;
         stroke = palette.modBorder;
+        skirtFill = palette.modBorder;
         labelFill = palette.modText;
       } else if (isTransparentKey) {
         labelFill = palette.subtitle;
@@ -859,9 +959,9 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       }
 
       if (keycapStyle === "sculpted" && !isDecal) {
-        // 拟真机械键帽底座阴影裙边 + 抬升顶面
+        // 拟真机械键帽底座同色相暗一档裙边 + 抬升顶面
         elements.push(
-          `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${stroke}" stroke="${stroke}" stroke-width="1"/>`,
+          `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" fill="${skirtFill}" stroke="${stroke}" stroke-width="1"/>`,
         );
         const topH = Math.max(10, h - 3.5);
         const topRx = Math.max(1, rx - 1);
@@ -881,9 +981,9 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       }
 
       if (accentBarColor) {
-        const barY = keycapStyle === "sculpted" ? y + h - 6.5 : y + h - 4;
+        const barY = keycapStyle === "sculpted" ? y + h - 5.5 : y + h - 3.5;
         elements.push(
-          `<rect x="${(x + 4).toFixed(1)}" y="${barY.toFixed(1)}" width="${Math.max(6, w - 8).toFixed(1)}" height="3" rx="1.5" fill="${accentBarColor}"/>`,
+          `<rect x="${(x + 5).toFixed(1)}" y="${barY.toFixed(1)}" width="${Math.max(6, w - 10).toFixed(1)}" height="2" rx="1" fill="${accentBarColor}"/>`,
         );
       }
 
@@ -925,10 +1025,16 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
             6,
             Math.min(Math.round(typo.sizePx * scaleRatio), Math.floor(h * 0.4)),
           );
+          const barSafeBottom = accentBarColor
+            ? keycapStyle === "sculpted"
+              ? 8
+              : 6
+            : 0;
+          const usableH = Math.max(10, h - barSafeBottom);
           const boxX = x + (box.leftPct / 100) * w;
-          const boxY = y + (box.topPct / 100) * h;
+          const boxY = y + (box.topPct / 100) * usableH;
           const boxW = (box.widthPct / 100) * w;
-          const boxH = (box.heightPct / 100) * h;
+          const boxH = (box.heightPct / 100) * usableH;
 
           let lines: string[] = [];
           if (box.kind === "label") {
@@ -1036,9 +1142,14 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           ];
         }
 
+        const barSafeBottom = accentBarColor
+          ? keycapStyle === "sculpted"
+            ? 5
+            : 3
+          : 0;
         if (renderLines.length >= 2) {
           const lineGap = Math.max(twoLineSize + 2, 10);
-          const line2Y = y + h - 5;
+          const line2Y = y + h - 5 - barSafeBottom;
           const line1Y = line2Y - lineGap;
           elements.push(
             `<text x="${(x + w / 2).toFixed(1)}" y="${line1Y.toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${twoLineSize}" font-weight="600">${escapeXml(renderLines[0]!)}</text>`,
@@ -1048,7 +1159,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           );
         } else {
           elements.push(
-            `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7).toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(renderLines[0] ?? "")}</text>`,
+            `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h - 7 - barSafeBottom).toFixed(1)}" text-anchor="middle" fill="${actionFill}" font-family="${escapeXml(keyActionFamily)}" font-size="${actionSize}" font-weight="600">${escapeXml(renderLines[0] ?? "")}</text>`,
           );
         }
       } else if (isLayerTrigger && triggerKind && fittedLabel) {
@@ -1095,7 +1206,15 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
 
       const resolveDotColor = (b: Binding): string => {
         const customHex = keymap.categoryColors?.[b.category.trim()];
-        return customHex && isValidHexColor(customHex) ? customHex : palette.boundBg;
+        if (customHex && isValidHexColor(customHex)) return customHex;
+        if (showCategoryColors && b.category.trim().length > 0) {
+          const surface = resolveBindingCategorySurface(b.category, theme, {
+            darkStageBgHex: palette.bg,
+            keyBgHex: palette.keyBg,
+          });
+          if (surface) return surface.textFg;
+        }
+        return palette.boundBg;
       };
 
       const pushListItem = (

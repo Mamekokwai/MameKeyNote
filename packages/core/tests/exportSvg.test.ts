@@ -326,4 +326,58 @@ describe("exportSvg (pure core SVG renderer)", () => {
     });
     expect(tinted.svg).toContain('fill-opacity="0.14"');
   });
+
+  it("aligns outlined+accent-bar (colored border, no bottom bar), sculpted category skirt, and showCategoryColors toggle in SVG export", () => {
+    // 1) 线框 + 色条（极简蓝图 · 方案 B）：取消底部 height="2" 色条，使用分类色作为描边
+    const blueprint = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [["Ctrl"]],
+      compactMode: false,
+      includeList: false,
+      keycapStyle: "outlined",
+      boundKeyStyle: "accent-bar",
+      showCategoryColors: true,
+    });
+    expect(blueprint.svg).not.toContain('height="2" rx="1"');
+    expect(blueprint.svg).toContain('fill="none" stroke="#1d4f91"');
+
+    // 2) 扁平 + 色条：保留 height="2" 色条，不遮挡文字
+    const flatBar = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [["Ctrl"]],
+      compactMode: false,
+      includeList: false,
+      keycapStyle: "flat",
+      boundKeyStyle: "accent-bar",
+      showCategoryColors: true,
+    });
+    expect(flatBar.svg).toContain('height="2" rx="1" fill="#1d4f91"');
+
+    // 3) 拟真机械 + 实心（有分类色）：采用同色相顶面(#dbe8fb)与暗一档裙边(#a6bddd)，不使用默认单色边框(#244b86)
+    const sculptedCat = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [["Ctrl"]],
+      compactMode: false,
+      includeList: false,
+      keycapStyle: "sculpted",
+      boundKeyStyle: "solid",
+      showCategoryColors: true,
+    });
+    expect(sculptedCat.svg).toContain('fill="#dbe8fb"');
+    expect(sculptedCat.svg).toContain('fill="#a6bddd"');
+    expect(sculptedCat.svg).not.toContain('stroke="#244b86"');
+
+    // 4) 关闭 showCategoryColors 时回退到单色主题高亮
+    const mono = renderKeymapSvg({
+      keymap: SAMPLE_KEYMAP,
+      layers: [["Ctrl"]],
+      compactMode: false,
+      includeList: false,
+      keycapStyle: "sculpted",
+      boundKeyStyle: "solid",
+      showCategoryColors: false,
+    });
+    expect(mono.svg).toContain('stroke="#244b86"');
+    expect(mono.svg).toContain('fill="#2f5fa7"');
+  });
 });
