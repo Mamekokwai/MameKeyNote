@@ -11,6 +11,15 @@ use tauri::{AppHandle, Emitter, Manager};
 /// 与前端 platform/updateService.ts 监听的事件名一致。
 const PROGRESS_EVENT: &str = "mamekeynote-update-progress";
 const MAX_INSTALLER_BYTES: u64 = 128 * 1024 * 1024;
+/// 允许下载桌面端安装包的官方 HTTPS 域名白名单。
+const ALLOWED_INSTALLER_HOSTS: &[&str] = &[
+    "mamekeynote.nywerya.xyz",
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+];
+/// 允许在前端未提供 SHA256 时补拉 `.sha256` 清单的官方域名白名单。
+const ALLOWED_MANIFEST_HOSTS: &[&str] = &["mamekeynote.nywerya.xyz"];
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,6 +99,40 @@ fn is_exe_download_url(url: &str) -> bool {
     without_query.to_ascii_lowercase().ends_with(".exe")
 }
 
+/// 强制校验更新链接使用 HTTPS、不含嵌入凭据、命中域名白名单，按需校验 `.exe` 后缀。
+fn validate_update_url(
+    raw_url: &str,
+    allowed_hosts: &[&str],
+    require_exe: bool,
+) -> Result<reqwest::Url, String> {
+    let trimmed = raw_url.trim();
+    let parsed =
+        reqwest::Url::parse(trimmed).map_err(|_| format!("非法的更新下载链接：{trimmed}"))?;
+    if parsed.scheme() != "https" {
+        return Err(format!("更新下载链接必须使用 HTTPS：{trimmed}"));
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("更新下载链接不允许包含认证信息".to_string());
+    }
+    let host = parsed
+        .host_str()
+        .map(|h| h.to_ascii_lowercase())
+        .ok_or_else(|| "更新下载链接缺少主机名".to_string())?;
+    if !allowed_hosts.iter().any(|allowed| *allowed == host) {
+        return Err(format!("不允许的更新下载域名：{host}"));
+    }
+    if require_exe && !parsed.path().to_ascii_lowercase().ends_with(".exe") {
+        return Err("更新下载链接必须指向 .exe 安装包".to_string());
+    }
+    Ok(parsed)
+}
+
+fn validate_manifest_url_for_installer(installer_url: &str) -> Result<reqwest::Url, String> {
+    let installer = validate_update_url(installer_url, ALLOWED_MANIFEST_HOSTS, true)?;
+    let manifest_raw = format!("{installer}.sha256");
+    validate_update_url(&manifest_raw, ALLOWED_MANIFEST_HOSTS, false)
+}
+
 fn validate_installer_name(name: &str) -> Result<&str, String> {
     let trimmed = name.trim();
     if trimmed.is_empty()
@@ -151,18 +194,29 @@ async fn fetch_installer_response(
     url: &str,
     fallback_url: Option<&str>,
 ) -> Result<(reqwest::Response, String), String> {
-    let mut candidates = vec![url];
+    // 主链接必须通过 HTTPS + 官方域名白名单 + .exe 后缀校验。
+    let primary = validate_update_url(url, ALLOWED_INSTALLER_HOSTS, true)?;
+    let mut candidates = vec![primary.to_string()];
     if let Some(fb) = fallback_url {
         let trimmed = fb.trim();
-        if !trimmed.is_empty() && trimmed != url && is_exe_download_url(trimmed) {
-            candidates.push(trimmed);
+        if !trimmed.is_empty() && trimmed != primary.as_str() && is_exe_download_url(trimmed) {
+            if let Ok(valid_fb) = validate_update_url(trimmed, ALLOWED_INSTALLER_HOSTS, true) {
+                candidates.push(valid_fb.to_string());
+            }
         }
     }
 
     let mut last_err = String::new();
     for candidate in candidates {
-        match client.get(candidate).send().await {
+        match client.get(&candidate).send().await {
             Ok(resp) if resp.status().is_success() => {
+                // 重定向落点同样必须保持 HTTPS 且在官方白名单域名内，防止开放重定向降级。
+                if let Err(err) =
+                    validate_update_url(resp.url().as_str(), ALLOWED_INSTALLER_HOSTS, false)
+                {
+                    last_err = err;
+                    continue;
+                }
                 let is_html = resp
                     .headers()
                     .get(reqwest::header::CONTENT_TYPE)
@@ -173,7 +227,7 @@ async fn fetch_installer_response(
                     last_err = "下载链接返回了网页而非安装包文件".to_string();
                     continue;
                 }
-                return Ok((resp, candidate.to_string()));
+                return Ok((resp, candidate));
             }
             Ok(resp) => {
                 last_err = format!("下载失败，服务器返回 {}", resp.status());
@@ -195,9 +249,10 @@ async fn resolve_expected_sha256(
     if !raw_sha256.trim().is_empty() {
         return parse_sha256(raw_sha256);
     }
-    let manifest_url = format!("{installer_url}.sha256");
+    // 仅允许从官方官网域名补拉 `.sha256` 清单，拒绝从第三方或任意镜像同源自取校验值。
+    let manifest_url = validate_manifest_url_for_installer(installer_url)?;
     let resp = client
-        .get(&manifest_url)
+        .get(manifest_url)
         .send()
         .await
         .map_err(|e| format!("获取安装包校验清单失败：{e}"))?;
@@ -207,6 +262,7 @@ async fn resolve_expected_sha256(
             resp.status()
         ));
     }
+    validate_update_url(resp.url().as_str(), ALLOWED_MANIFEST_HOSTS, false)?;
     let text = resp
         .text()
         .await
@@ -373,5 +429,59 @@ mod tests {
         assert!(!is_exe_download_url(
             "https://github.com/Mamekokwai/MameKeyNote/releases/tag/0.3.2"
         ));
+    }
+
+    #[test]
+    fn validate_update_url_enforces_https_host_whitelist_and_exe_suffix() {
+        // 合法的官方 HTTPS .exe 链接
+        assert!(validate_update_url(
+            "https://mamekeynote.nywerya.xyz/downloads/MameKeyNote_0.3.3_x64-setup.exe",
+            ALLOWED_INSTALLER_HOSTS,
+            true
+        )
+        .is_ok());
+        assert!(validate_update_url(
+            "https://github.com/Mamekokwai/MameKeyNote/releases/download/0.3.3/MameKeyNote_0.3.3_x64-setup.exe",
+            ALLOWED_INSTALLER_HOSTS,
+            true
+        )
+        .is_ok());
+
+        // 非 HTTPS、恶意域名、子域伪装、嵌凭据、非 .exe 后缀均须拒绝
+        for bad in [
+            "http://mamekeynote.nywerya.xyz/downloads/MameKeyNote_0.3.3_x64-setup.exe",
+            "https://evil.example.com/MameKeyNote_0.3.3_x64-setup.exe",
+            "https://mamekeynote.nywerya.xyz.evil.com/MameKeyNote_0.3.3_x64-setup.exe",
+            "https://user:pass@mamekeynote.nywerya.xyz/downloads/MameKeyNote_0.3.3_x64-setup.exe",
+            "https://github.com/Mamekokwai/MameKeyNote/releases/tag/0.3.3",
+            "file:///C:/Windows/System32/calc.exe",
+        ] {
+            assert!(
+                validate_update_url(bad, ALLOWED_INSTALLER_HOSTS, true).is_err(),
+                "expected validate_update_url({bad:?}) to be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_manifest_url_for_installer_restricts_auto_sha256_to_official_host() {
+        let ok = validate_manifest_url_for_installer(
+            "https://mamekeynote.nywerya.xyz/downloads/MameKeyNote_0.3.3_x64-setup.exe",
+        )
+        .expect("official manifest url");
+        assert_eq!(
+            ok.as_str(),
+            "https://mamekeynote.nywerya.xyz/downloads/MameKeyNote_0.3.3_x64-setup.exe.sha256"
+        );
+
+        // 非官网域名（含第三方或无 digest 的 GitHub 资产）禁止同源自动补拉 .sha256
+        assert!(validate_manifest_url_for_installer(
+            "https://github.com/evil/repo/releases/download/1.0.0/MameKeyNote_1.0.0_x64-setup.exe"
+        )
+        .is_err());
+        assert!(validate_manifest_url_for_installer(
+            "https://evil.example.com/MameKeyNote_1.0.0_x64-setup.exe"
+        )
+        .is_err());
     }
 }
