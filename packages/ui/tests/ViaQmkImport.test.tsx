@@ -232,4 +232,41 @@ describe("KleImportModal VIA / QMK multi-layer import & re-import (stage 1b-2)",
     const updated = onSave.mock.calls[0]![0] as KeyboardLayout;
     expect(updated.layers).toHaveLength(3);
   });
+
+  it("preserves unknown top-level and per-key fields through KleImportModal edit-and-save round-trip", async () => {
+    const user = userEvent.setup();
+    const baseLayout = parseViaDefinitionJson(NY43_DEF).layout;
+    const editingWithExtra = {
+      ...baseLayout,
+      meta: { vendor: "NY", rev: "v2", customFlag: true },
+      futureLayers: [{ index: 9, note: "keep-me" }],
+      keys: baseLayout.keys.map((k, idx) =>
+        idx === 0
+          ? ({ ...k, matrix: [0, 0] as const, keyExtra: "keep-key-extra" } as KeyboardLayout["keys"][number])
+          : k,
+      ),
+    } as KeyboardLayout;
+
+    const onSave = vi.fn();
+    render(
+      <KleImportModal
+        editingLayout={editingWithExtra}
+        onSaveLayout={onSave}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const nameInput = screen.getByLabelText("配列名称");
+    await user.clear(nameInput);
+    await user.type(nameInput, "NY43 Renamed");
+    await user.click(screen.getByTestId("layout-import-save-btn"));
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const saved = onSave.mock.calls[0]![0] as unknown as Record<string, unknown>;
+    expect(saved.name).toBe("NY43 Renamed");
+    expect(saved.meta).toEqual({ vendor: "NY", rev: "v2", customFlag: true });
+    expect(saved.futureLayers).toEqual([{ index: 9, note: "keep-me" }]);
+    const savedKeys = saved.keys as Array<Record<string, unknown>>;
+    expect(savedKeys[0]?.keyExtra).toBe("keep-key-extra");
+  });
 });

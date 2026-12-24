@@ -417,6 +417,7 @@ export function KleImportModal({
     }
 
     const currentBaseLayout: KeyboardLayout = ensureLayoutKeyIds({
+      ...editingLayout,
       ...finalizeKleLayoutForSave(draft),
       id: editingLayout.id,
       name: layoutName.trim() || editingLayout.name,
@@ -497,8 +498,9 @@ export function KleImportModal({
 
     if (!draft || hasBlockingIssues) return;
     const finalized = finalizeKleLayoutForSave(draft);
-    const mergedLayout: KeyboardLayout = isEditing
+    const mergedLayout: KeyboardLayout = isEditing && editingLayout
       ? ensureLayoutKeyIds({
+          ...editingLayout,
           ...finalized,
           ...(preservedLayers && preservedLayers.length > 0
             ? { layers: preservedLayers }
