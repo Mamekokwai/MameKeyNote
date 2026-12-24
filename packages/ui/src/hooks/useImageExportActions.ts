@@ -8,6 +8,7 @@ import {
   type ResolvedLocale,
 } from "@mamekeynote/core";
 import type { ExportImageParams } from "../components/ExportImageModal.js";
+import { pickText } from "../i18n/index.js";
 import {
   resolveExportTheme,
   type DeviceSettings,
@@ -72,6 +73,10 @@ export function useImageExportActions({
   onCloseModal,
 }: UseImageExportActionsOptions) {
   const [exportImageBusy, setExportImageBusy] = useState(false);
+  const t = useCallback(
+    (zh: string, en: string) => pickText(resolvedLocale, zh, en),
+    [resolvedLocale],
+  );
 
   const renderSvgForParams = useCallback(
     (targetKeymap: Keymap, params: ExportImageParams) => {
@@ -143,13 +148,18 @@ export function useImageExportActions({
           if (ok) {
             onNotice({
               tone: "ready",
-              message: `已复制图片到剪贴板（${rendered.layerCount} 层 · ${params.scale}x）`,
+              message: t(
+                `已复制图片到剪贴板（${rendered.layerCount} 层 · ${params.scale}x）`,
+                `Copied image to clipboard (${rendered.layerCount} ${rendered.layerCount === 1 ? "layer" : "layers"} · ${params.scale}x)`,
+              ),
             });
           } else {
             onNotice({
               tone: "warning",
-              message:
+              message: t(
                 "当前环境不支持剪贴板图片写入，请点击「导出图片 → 导出 PNG」保存文件。",
+                "Clipboard image copy is not supported here. Use \"Export Image → Export PNG\" to save the file.",
+              ),
             });
           }
         })
@@ -157,12 +167,12 @@ export function useImageExportActions({
           const detail = error instanceof Error ? error.message : String(error);
           onNotice({
             tone: "danger",
-            message: `复制图片失败：${detail}`,
+            message: t(`复制图片失败：${detail}`, `Failed to copy image: ${detail}`),
           });
         })
         .finally(() => setExportImageBusy(false));
     },
-    [keymap, onCloseModal, onNotice, onUpdateDeviceSettings, renderSvgForParams],
+    [keymap, onCloseModal, onNotice, onUpdateDeviceSettings, renderSvgForParams, t],
   );
 
   const handleExportPng = useCallback(
@@ -189,7 +199,10 @@ export function useImageExportActions({
               onCloseModal();
               onNotice({
                 tone: "ready",
-                message: `已导出 PNG 图片至：${savedPath}`,
+                message: t(
+                  `已导出 PNG 图片至：${savedPath}`,
+                  `Exported PNG image to: ${savedPath}`,
+                ),
               });
             }
             return;
@@ -198,14 +211,17 @@ export function useImageExportActions({
           onCloseModal();
           onNotice({
             tone: "ready",
-            message: `已触发下载 ${fileStem}.png`,
+            message: t(
+              `已触发下载 ${fileStem}.png`,
+              `Download started: ${fileStem}.png`,
+            ),
           });
         })
         .catch((error) => {
           const detail = error instanceof Error ? error.message : String(error);
           onNotice({
             tone: "danger",
-            message: `导出 PNG 失败：${detail}`,
+            message: t(`导出 PNG 失败：${detail}`, `Failed to export PNG: ${detail}`),
           });
         })
         .finally(() => setExportImageBusy(false));
@@ -218,6 +234,7 @@ export function useImageExportActions({
       onNotice,
       onUpdateDeviceSettings,
       renderSvgForParams,
+      t,
     ],
   );
 
@@ -237,7 +254,10 @@ export function useImageExportActions({
             onCloseModal();
             onNotice({
               tone: "ready",
-              message: `已导出 SVG 矢量图至：${savedPath}`,
+              message: t(
+                `已导出 SVG 矢量图至：${savedPath}`,
+                `Exported SVG vector to: ${savedPath}`,
+              ),
             });
           }
           return;
@@ -249,14 +269,17 @@ export function useImageExportActions({
         onCloseModal();
         onNotice({
           tone: "ready",
-          message: `已触发下载 ${currentAppFile}.svg`,
+          message: t(
+            `已触发下载 ${currentAppFile}.svg`,
+            `Download started: ${currentAppFile}.svg`,
+          ),
         });
       })()
         .catch((error) => {
           const detail = error instanceof Error ? error.message : String(error);
           onNotice({
             tone: "danger",
-            message: `导出 SVG 失败：${detail}`,
+            message: t(`导出 SVG 失败：${detail}`, `Failed to export SVG: ${detail}`),
           });
         })
         .finally(() => setExportImageBusy(false));
@@ -269,6 +292,7 @@ export function useImageExportActions({
       onNotice,
       onUpdateDeviceSettings,
       renderSvgForParams,
+      t,
     ],
   );
 

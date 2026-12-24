@@ -115,6 +115,12 @@ describe("SettingsView redesign", () => {
     await user.click(subSwitch);
     expect(onChangeDeviceSettings).toHaveBeenCalledWith({ showSubLabels: true });
 
+    // Toggle fourCharMode off
+    const fourCharSwitch = screen.getByRole("switch", { name: "键帽简化描述断行" });
+    expect(fourCharSwitch).toHaveAttribute("aria-checked", "true");
+    await user.click(fourCharSwitch);
+    expect(onChangeDeviceSettings).toHaveBeenCalledWith({ fourCharMode: false });
+
     // Import portable JSON
     await user.click(screen.getByRole("button", { name: "导入配置 JSON" }));
     const box = screen.getByLabelText("粘贴个性化配置 JSON");

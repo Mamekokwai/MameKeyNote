@@ -1575,6 +1575,15 @@ export function SettingsView({
                           ),
                           "fonts.showSubLabels",
                         )}
+                        {switchRow(
+                          "fourCharMode",
+                          t("键帽简化描述断行", "Keycap short-label wrapping"),
+                          t(
+                            "开启时键帽按简化描述自动两行排布（中文最多 4 字、英文最多 2 词）；关闭则单行显示完整操作名",
+                            "Wrap short labels onto two lines on keycaps (up to 4 CJK chars / 2 words); turn off for single-line full actions",
+                          ),
+                          "fonts.fourCharMode",
+                        )}
                       </QuietSection>
 
                       {/* 快捷键列表与字体 */}

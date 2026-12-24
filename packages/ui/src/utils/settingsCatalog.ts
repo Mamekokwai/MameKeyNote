@@ -197,6 +197,16 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     keywords: ["sublabel", "symbol", "副符号", "符号", "键帽"],
   },
   {
+    id: "fonts.fourCharMode",
+    group: "settings",
+    section: "keycaps",
+    title: "键帽简化描述断行",
+    titleEn: "Keycap short-label wrapping",
+    description: "开启时键帽按简化描述自动两行排布；关闭则单行显示完整操作名",
+    descriptionEn: "Wrap short labels onto two lines on keycaps; turn off for single-line full actions",
+    keywords: ["fourCharMode", "short", "wrap", "line", "四字", "简化", "断行", "两行", "键帽"],
+  },
+  {
     id: "fonts.compactMode",
     group: "settings",
     section: "keycaps",
