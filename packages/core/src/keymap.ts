@@ -104,7 +104,7 @@ export function duplicateKeymap(source: Keymap, newAppName: string): Keymap {
       continue;
     }
     Object.defineProperty(next, k, {
-      value: structuredClone ? structuredClone(v) : v,
+      value: typeof structuredClone === "function" ? structuredClone(v) : v,
       enumerable: true,
       writable: true,
       configurable: true,

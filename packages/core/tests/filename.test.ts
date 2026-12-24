@@ -18,6 +18,9 @@ describe("filename & app name handling", () => {
     expect(sanitizeAppFileName("Blender...")).toBe("Blender");
     expect(sanitizeAppFileName("CON")).toBe("_CON");
     expect(sanitizeAppFileName("nul")).toBe("_nul");
+    expect(sanitizeAppFileName("CON.txt")).toBe("_CON.txt");
+    expect(sanitizeAppFileName("aux.json")).toBe("_aux.json");
+    expect(sanitizeAppFileName("com1.bak")).toBe("_com1.bak");
   });
 
   it("rejects empty, purely illegal, or case-insensitively duplicate names", () => {

@@ -283,10 +283,12 @@ export function estimateTextWidth(text: string, fontSizePx: number): number {
       width += fontSizePx * 1.02;
     } else if (ch === " " || ch === "i" || ch === "l" || ch === "I" || ch === "." || ch === "," || ch === ":") {
       width += fontSizePx * 0.36;
+    } else if (ch === "M" || ch === "W") {
+      width += fontSizePx * 0.86;
+    } else if (ch === "m" || ch === "w") {
+      width += fontSizePx * 0.82;
     } else if (ch >= "A" && ch <= "Z") {
       width += fontSizePx * 0.68;
-    } else if (ch === "m" || ch === "w" || ch === "M" || ch === "W") {
-      width += fontSizePx * 0.82;
     } else {
       width += fontSizePx * 0.56;
     }

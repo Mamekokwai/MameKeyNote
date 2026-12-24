@@ -128,6 +128,5 @@ describe("vaultStore disk re-read merge & unknown field preservation", () => {
       "utf8",
     );
     expect(vaultStoreSrc).toContain("app.vault.process");
-    expect(vi.isMockFunction(vi.fn())).toBe(true);
   });
 });

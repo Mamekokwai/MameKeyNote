@@ -23,7 +23,8 @@ export function sanitizeAppFileName(rawName: string): string {
     sanitized = sanitized.slice(0, MAX_FILENAME_LENGTH).replace(/[. ]+$/g, "");
   }
 
-  if (WINDOWS_RESERVED_NAMES.test(sanitized)) {
+  const baseStem = sanitized.split(".")[0] ?? sanitized;
+  if (WINDOWS_RESERVED_NAMES.test(baseStem)) {
     sanitized = `_${sanitized}`;
   }
 

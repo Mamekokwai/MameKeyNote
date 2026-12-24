@@ -313,4 +313,9 @@ describe("KLE parser, custom layouts, fallback, and inline customLayout", () => 
     expect(mainRow.keys[2]?.keyDef.code).toBe("Equal");
     expect(mainRow.keys[2]?.keyDef.subLabel).toBe("+");
   });
+
+  it("rejects oversized KLE input (>2MB) to protect UI main thread", () => {
+    const oversized = `[${'"A",'.repeat(600_000)}"A"]`;
+    expect(() => parseKleJson(oversized)).toThrowError(/超过 2 MB 上限/);
+  });
 });

@@ -989,7 +989,12 @@ export function AppShell({
         await storage.save(newFileName, copied);
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
-        setSaveError(`复制软件失败：${detail}`);
+        const msg = pickText(
+          resolvedLocale,
+          `复制软件失败：${detail}`,
+          `Failed to duplicate app: ${detail}`,
+        );
+        setSaveError(msg);
         return detail;
       }
       globalSearchIndexRef.current?.upsertApp(newFileName, copied);
@@ -1009,11 +1014,15 @@ export function AppShell({
       setSaveStatus("saved");
       setCopyNotice({
         tone: "ready",
-        message: `已复制软件为「${newFileName}」`,
+        message: pickText(
+          resolvedLocale,
+          `已复制软件为「${newFileName}」`,
+          `Duplicated app as "${newFileName}"`,
+        ),
       });
       return null;
     },
-    [apps, currentAppFile, flushPendingSave, keymap, storage],
+    [apps, currentAppFile, flushPendingSave, keymap, resolvedLocale, storage],
   );
 
   const handleDeleteApp = useCallback(

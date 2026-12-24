@@ -6,6 +6,7 @@ import {
   type Storage,
 } from "@mamekeynote/core";
 import type { SaveStatus } from "../components/TopBar.js";
+import { pickText } from "../i18n/index.js";
 import type { AppNotice } from "./useImageExportActions.js";
 
 export interface PendingSave {
@@ -265,7 +266,11 @@ export function useKeymapPersistence({
         setKeymap(merged);
         onNotice({
           tone: "ready",
-          message: "检测到外部修改了其他按键，已自动无损合并并保存",
+          message: pickText(
+            locale,
+            "检测到外部修改了其他按键，已自动无损合并并保存",
+            "External edits to other keys were merged and saved automatically",
+          ),
         });
       }
     });
@@ -274,7 +279,7 @@ export function useKeymapPersistence({
         cleanup();
       }
     };
-  }, [currentAppFile, onNotice, onRegisterAutoMerged]);
+  }, [currentAppFile, locale, onNotice, onRegisterAutoMerged]);
 
   useEffect(() => {
     function handleBeforeUnload(event: BeforeUnloadEvent) {

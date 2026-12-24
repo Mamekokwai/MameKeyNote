@@ -1292,7 +1292,14 @@ function repairKleMissingCommas(jsonText: string): string {
   );
 }
 
+const MAX_KLE_INPUT_BYTES = 2 * 1024 * 1024;
+
 function parseKlePayload(rawJson: string): unknown {
+  if (rawJson.length > MAX_KLE_INPUT_BYTES) {
+    throw new KleParseError(
+      `KLE 输入过大（超过 ${Math.round(MAX_KLE_INPUT_BYTES / (1024 * 1024))} MB 上限），请精简后重试`,
+    );
+  }
   const trimmed = rawJson.trim();
   const candidates: Array<() => string> = [
     () => trimmed,

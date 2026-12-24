@@ -380,4 +380,9 @@ describe("exportSvg (pure core SVG renderer)", () => {
     expect(mono.svg).toContain('stroke="#244b86"');
     expect(mono.svg).toContain('fill="#2f5fa7"');
   });
+
+  it("estimates uppercase M and W wider than lowercase m and w", () => {
+    expect(estimateTextWidth("W", 10)).toBeGreaterThan(estimateTextWidth("w", 10));
+    expect(estimateTextWidth("M", 10)).toBeGreaterThan(estimateTextWidth("m", 10));
+  });
 });
