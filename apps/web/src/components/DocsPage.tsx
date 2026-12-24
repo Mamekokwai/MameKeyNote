@@ -90,14 +90,16 @@ export function DocsPage({
           </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <QuietButton
-              size="sm"
-              variant="ghost"
-              icon={<ArrowLeft size={13} />}
-              onClick={onBackHome}
-            >
-              {t("首页", "Home")}
-            </QuietButton>
+            <span className="hidden sm:inline-flex">
+              <QuietButton
+                size="sm"
+                variant="ghost"
+                icon={<ArrowLeft size={13} />}
+                onClick={onBackHome}
+              >
+                {t("首页", "Home")}
+              </QuietButton>
+            </span>
             <QuietButton
               size="sm"
               variant="ghost"

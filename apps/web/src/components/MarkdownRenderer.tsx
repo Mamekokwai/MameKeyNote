@@ -157,79 +157,194 @@ export function parseMarkdownBlocks(raw: string): MdBlock[] {
   return blocks;
 }
 
+function findClosingCodeSpan(text: string, start: number): number {
+  let i = start + 1;
+  while (i < text.length) {
+    if (text[i] === "`") return i;
+    i += 1;
+  }
+  return -1;
+}
+
+function findClosingDelimiter(
+  text: string,
+  start: number,
+  delim: "**" | "*",
+): number {
+  let i = start + delim.length;
+  while (i < text.length) {
+    // 跳过行内代码跨度，避免 `*.json` / `RM_*` 中的星号打断加粗或斜体配对
+    if (text[i] === "`") {
+      const codeEnd = findClosingCodeSpan(text, i);
+      if (codeEnd !== -1) {
+        i = codeEnd + 1;
+        continue;
+      }
+    }
+    if (delim === "**") {
+      if (text[i] === "*" && text[i + 1] === "*") {
+        return i;
+      }
+    } else if (
+      text[i] === "*" &&
+      text[i + 1] !== "*" &&
+      text[i - 1] !== "*"
+    ) {
+      return i;
+    }
+    i += 1;
+  }
+  return -1;
+}
+
+function parseLinkAt(
+  text: string,
+  start: number,
+): { label: string; href: string; end: number } | null {
+  let i = start + 1;
+  let bracketDepth = 1;
+  while (i < text.length && bracketDepth > 0) {
+    if (text[i] === "`") {
+      const codeEnd = findClosingCodeSpan(text, i);
+      if (codeEnd !== -1) {
+        i = codeEnd + 1;
+        continue;
+      }
+    }
+    if (text[i] === "[") bracketDepth += 1;
+    else if (text[i] === "]") bracketDepth -= 1;
+    i += 1;
+  }
+  if (bracketDepth !== 0 || text[i] !== "(") return null;
+  const labelEnd = i - 1;
+  let j = i + 1;
+  let parenDepth = 1;
+  while (j < text.length && parenDepth > 0) {
+    if (text[j] === "(") parenDepth += 1;
+    else if (text[j] === ")") parenDepth -= 1;
+    j += 1;
+  }
+  if (parenDepth !== 0) return null;
+  return {
+    label: text.slice(start + 1, labelEnd),
+    href: text.slice(i + 1, j - 1).trim(),
+    end: j,
+  };
+}
+
 function renderInline(
   text: string,
   onSelectDoc?: (slug: GuideSlug) => void,
 ): ReactNode[] {
   const nodes: ReactNode[] = [];
-  // 匹配：`code` | [label](href) | **bold** | *italic*
-  const tokenRe =
-    /`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
-  let lastIndex = 0;
+  let buffer = "";
   let keyIdx = 0;
-  let m: RegExpExecArray | null;
+  let i = 0;
 
-  while ((m = tokenRe.exec(text)) !== null) {
-    if (m.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, m.index));
+  const flush = () => {
+    if (buffer) {
+      nodes.push(buffer);
+      buffer = "";
     }
+  };
 
-    if (m[1] !== undefined) {
-      nodes.push(
-        <code key={`c-${keyIdx++}`} className="mkn-web-md-inline-code">
-          {m[1]}
-        </code>,
-      );
-    } else if (m[2] !== undefined && m[3] !== undefined) {
-      const label = m[2];
-      const href = m[3].trim();
-      const internalSlug = resolveGuideSlugFromHref(href);
-      if (internalSlug && onSelectDoc) {
+  while (i < text.length) {
+    const ch = text[i]!;
+
+    // 1. 行内代码 `code`（最高优先级，内部不做嵌套解析）
+    if (ch === "`") {
+      const codeEnd = findClosingCodeSpan(text, i);
+      if (codeEnd > i + 1) {
+        flush();
         nodes.push(
-          <a
-            key={`l-${keyIdx++}`}
-            href={`#/docs/${internalSlug}`}
-            className="mkn-web-md-link"
-            onClick={(e) => {
-              e.preventDefault();
-              onSelectDoc(internalSlug);
-            }}
-          >
-            {renderInline(label, onSelectDoc)}
-          </a>,
+          <code key={`c-${keyIdx++}`} className="mkn-web-md-inline-code">
+            {text.slice(i + 1, codeEnd)}
+          </code>,
         );
-      } else {
-        const isExternal = /^https?:\/\//i.test(href);
-        nodes.push(
-          <a
-            key={`l-${keyIdx++}`}
-            href={href}
-            className="mkn-web-md-link"
-            target={isExternal ? "_blank" : undefined}
-            rel={isExternal ? "noreferrer" : undefined}
-          >
-            {renderInline(label, onSelectDoc)}
-          </a>,
-        );
+        i = codeEnd + 1;
+        continue;
       }
-    } else if (m[4] !== undefined) {
-      nodes.push(
-        <strong key={`b-${keyIdx++}`}>
-          {renderInline(m[4], onSelectDoc)}
-        </strong>,
-      );
-    } else if (m[5] !== undefined) {
-      nodes.push(
-        <em key={`i-${keyIdx++}`}>{renderInline(m[5], onSelectDoc)}</em>,
-      );
     }
 
-    lastIndex = tokenRe.lastIndex;
+    // 2. 链接 [label](href)（支持内部嵌套行内代码与加粗）
+    if (ch === "[") {
+      const link = parseLinkAt(text, i);
+      if (link) {
+        flush();
+        const internalSlug = resolveGuideSlugFromHref(link.href);
+        if (internalSlug && onSelectDoc) {
+          nodes.push(
+            <a
+              key={`l-${keyIdx++}`}
+              href={`#/docs/${internalSlug}`}
+              className="mkn-web-md-link"
+              onClick={(e) => {
+                e.preventDefault();
+                onSelectDoc(internalSlug);
+              }}
+            >
+              {renderInline(link.label, onSelectDoc)}
+            </a>,
+          );
+        } else {
+          const isExternal = /^https?:\/\//i.test(link.href);
+          nodes.push(
+            <a
+              key={`l-${keyIdx++}`}
+              href={link.href}
+              className="mkn-web-md-link"
+              target={isExternal ? "_blank" : undefined}
+              rel={isExternal ? "noreferrer" : undefined}
+            >
+              {renderInline(link.label, onSelectDoc)}
+            </a>,
+          );
+        }
+        i = link.end;
+        continue;
+      }
+    }
+
+    // 3. 加粗 **...**（跳过内部 `code` 中的星号并递归解析内部行内元素）
+    if (ch === "*" && text[i + 1] === "*") {
+      const boldEnd = findClosingDelimiter(text, i, "**");
+      if (boldEnd > i + 2) {
+        flush();
+        nodes.push(
+          <strong key={`b-${keyIdx++}`}>
+            {renderInline(text.slice(i + 2, boldEnd), onSelectDoc)}
+          </strong>,
+        );
+        i = boldEnd + 2;
+        continue;
+      }
+    }
+
+    // 4. 斜体 *...*（跳过内部 `code` 与 **）
+    if (
+      ch === "*" &&
+      text[i + 1] !== "*" &&
+      text[i + 1] !== " " &&
+      i + 1 < text.length
+    ) {
+      const emEnd = findClosingDelimiter(text, i, "*");
+      if (emEnd > i + 1) {
+        flush();
+        nodes.push(
+          <em key={`i-${keyIdx++}`}>
+            {renderInline(text.slice(i + 1, emEnd), onSelectDoc)}
+          </em>,
+        );
+        i = emEnd + 1;
+        continue;
+      }
+    }
+
+    buffer += ch;
+    i += 1;
   }
 
-  if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex));
-  }
+  flush();
   return nodes;
 }
 

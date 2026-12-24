@@ -12,6 +12,7 @@ import {
 import { parseRouteFromParts } from "../src/App.js";
 import { DocsPage } from "../src/components/DocsPage.js";
 import { LandingPage } from "../src/components/LandingPage.js";
+import { MarkdownRenderer } from "../src/components/MarkdownRenderer.js";
 import {
   GUIDE_DOCS,
   resolveGuideSlugFromHref,
@@ -228,5 +229,34 @@ describe("apps/web Stage B-1: docs loader, routing, NY43 multi-layer demo & no d
       link!.click();
     });
     expect(onSelectDoc).toHaveBeenCalledWith("02-layouts-and-layers");
+  });
+
+  it("correctly parses bold containing inline code with asterisks and leaves zero raw ** across all 5 bilingual guide docs", () => {
+    const sample =
+      "1. **VIA Keyboard Definition (`*.json`)**: Contains `matrix` and `RM_*` keys.\n2. **VIA 键位备份文件（`*.layout.json`）**：含 `KC_NO` 空槽。";
+    const sampleContainer = mount(<MarkdownRenderer markdown={sample} />);
+    const strongs = Array.from(sampleContainer.querySelectorAll("strong"));
+    expect(strongs).toHaveLength(2);
+    expect(strongs[0]?.querySelector("code")?.textContent).toBe("*.json");
+    expect(strongs[1]?.querySelector("code")?.textContent).toBe("*.layout.json");
+    expect(sampleContainer.textContent).not.toContain("**");
+    expect(sampleContainer.textContent).not.toContain("`");
+
+    // 校验全量 5 篇中英双语文档渲染后均无残留原始 ** 或反引号配对错位
+    for (const doc of GUIDE_DOCS) {
+      for (const loc of ["zh", "en"] as const) {
+        const c = document.createElement("div");
+        const r = createRoot(c);
+        act(() => {
+          r.render(<MarkdownRenderer markdown={doc.content[loc]} />);
+        });
+        // 排除 <pre> 代码块后检查正文与列表无残留 **
+        c.querySelectorAll("pre").forEach((el) => el.remove());
+        expect(c.textContent, `${doc.slug} (${loc})`).not.toContain("**");
+        act(() => {
+          r.unmount();
+        });
+      }
+    }
   });
 });
