@@ -63,25 +63,35 @@ describe("KeyboardView", () => {
   });
 
   it("用户显式自定义的分类色在关闭分类着色时仍生效", () => {
-    const customHex = "#be123c";
+    const presetHex = "#be123c"; // 内置 12 档色板槽位 4
+    const arbitraryHex = "#112233"; // 非预设任意自定义色
     render(
       <KeyboardView
         layout={SMALL_KLE_LAYOUT}
         activeMods={[]}
-        layerBindings={[binding("Digit1", "自定义类")]}
+        layerBindings={[
+          binding("Digit1", "预设类"),
+          binding("Digit2", "任意自定义类"),
+        ]}
         selectedCode={null}
         searchMatches={[]}
         onSelectKey={vi.fn()}
-        categoryColors={{ "自定义类": customHex }}
+        categoryColors={{ 预设类: presetHex, 任意自定义类: arbitraryHex }}
         showCategoryColors={false}
       />,
     );
-    const cap = document.querySelector(
+    const presetCap = document.querySelector(
       '[data-key-code="Digit1"]',
     ) as HTMLElement | null;
-    expect(cap).not.toBeNull();
-    // getCategoryColorVars 对浅色自定义色输出 rgba(r, g, b, 0.14)。
-    expect(cap!.style.backgroundColor).toContain("rgba(190, 18, 60");
+    expect(presetCap).not.toBeNull();
+    expect(presetCap!.style.backgroundColor).toBe("var(--qp-cat-4-bg)");
+
+    const arbitraryCap = document.querySelector(
+      '[data-key-code="Digit2"]',
+    ) as HTMLElement | null;
+    expect(arbitraryCap).not.toBeNull();
+    // 任意自定义色（非 12 档内置槽位）在浅色模式下输出 rgba(r, g, b, 0.14)。
+    expect(arbitraryCap!.style.backgroundColor).toContain("rgba(17, 34, 51");
   });
 
   it("默认开启分类着色，有分类的绑定按键渲染对应分类色变量", () => {

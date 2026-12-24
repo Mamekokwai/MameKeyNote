@@ -1417,7 +1417,9 @@ export function StackedKeymapView({
                                 hostThemeVariant ?? "light",
                               )
                             : null;
-                          const hasCustomHex = Boolean(catColors?.customHex);
+                          const hasCustomHex = Boolean(
+                            catColors?.isExplicit || catColors?.customHex,
+                          );
                           const useCatColor = Boolean(
                             catColors &&
                               (hasCustomHex ||
@@ -1596,7 +1598,9 @@ export function StackedKeymapView({
                                   hostThemeVariant ?? "light",
                                 )
                               : null;
-                          const hasCustomHex = Boolean(catColors?.customHex);
+                          const hasCustomHex = Boolean(
+                            catColors?.isExplicit || catColors?.customHex,
+                          );
                           const useCatColor = Boolean(
                             binding &&
                               catColors &&

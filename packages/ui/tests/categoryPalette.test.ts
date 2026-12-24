@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  findCategoryPaletteSlotByHex,
+  resolveBindingCategorySurface,
+} from "@mamekeynote/core";
 import { CATEGORY_PALETTE_12 } from "../src/utils/categoryPalette.js";
 import {
   allocateCategorySlots,
@@ -147,6 +151,27 @@ describe("CATEGORY_PALETTE_12 & allocateCategorySlots", () => {
     expect(getCategoryColorVars("文件", undefined, "light").bgVar).toBe(
       "var(--qp-cat-0-bg)",
     );
+
+    // 选中内置 12 档色板预设（如槽位 6 琥珀黄）时，UI 与 SVG 均应直接复用该槽位高对比语义色而非 rgba 降级
+    const slot6 = CATEGORY_PALETTE_12[6]!;
+    expect(findCategoryPaletteSlotByHex(slot6.lightFg)).toBe(6);
+    expect(findCategoryPaletteSlotByHex(slot6.darkFg)).toBe(6);
+    const presetVars = getCategoryColorVars("时间轴", { 时间轴: slot6.lightFg }, "light");
+    expect(presetVars.slot).toBe(6);
+    expect(presetVars.bgVar).toBe("var(--qp-cat-6-bg)");
+    expect(presetVars.fgVar).toBe("var(--qp-cat-6-fg)");
+    expect(presetVars.customHex).toBeUndefined();
+
+    const presetSvgLight = resolveBindingCategorySurface("时间轴", "light", {
+      categoryColors: { 时间轴: slot6.lightFg },
+    });
+    expect(presetSvgLight?.topBg).toBe(slot6.lightBg.toLowerCase());
+    expect(presetSvgLight?.textFg).toBe(slot6.lightFg.toLowerCase());
+    const presetSvgDark = resolveBindingCategorySurface("时间轴", "dark", {
+      categoryColors: { 时间轴: slot6.lightFg },
+    });
+    expect(presetSvgDark?.topBg).toBe(slot6.darkBg.toLowerCase());
+    expect(presetSvgDark?.textFg).toBe(slot6.darkFg.toLowerCase());
   });
 
   it("matches tokens.css --qp-cat-0..11 slot-by-slot", () => {

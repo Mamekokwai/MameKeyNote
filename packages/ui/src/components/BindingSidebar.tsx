@@ -31,9 +31,10 @@ import {
 import { QuietButton, QuietInput, QuietTooltip } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
 import {
-  CATEGORY_COLOR_SWATCHES,
-  getCategoryColorVars,
-} from "../utils/categoryColor.js";
+  CATEGORY_PALETTE_12,
+  findCategoryPaletteSlotByHex,
+} from "@mamekeynote/core";
+import { getCategoryColorVars } from "../utils/categoryColor.js";
 import type { SaveStatus } from "./TopBar.js";
 
 export interface BindingLocaleEditPatch {
@@ -681,19 +682,29 @@ export function BindingSidebar({
                   ) : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {CATEGORY_COLOR_SWATCHES.map((swatch) => {
-                    const isSelected = activeHex === swatch;
+                  {CATEGORY_PALETTE_12.map((paletteSlot) => {
+                    const canonicalHex = paletteSlot.lightFg;
+                    const displayColor =
+                      themeVariant === "dark"
+                        ? paletteSlot.darkFg
+                        : paletteSlot.lightFg;
+                    const matchedSlot = activeHex
+                      ? findCategoryPaletteSlotByHex(activeHex)
+                      : -1;
+                    const isSelected = matchedSlot === paletteSlot.index;
                     return (
                       <button
-                        key={swatch}
+                        key={paletteSlot.index}
                         type="button"
                         disabled={disabled}
-                        aria-label={`${trimmedCat} ${swatch}`}
+                        aria-label={`${trimmedCat} ${canonicalHex}`}
                         aria-pressed={isSelected}
-                        onClick={() => onChangeCategoryColor(trimmedCat, swatch)}
+                        onClick={() =>
+                          onChangeCategoryColor(trimmedCat, canonicalHex)
+                        }
                         className="h-5 w-5 cursor-pointer rounded-full border p-0"
                         style={{
-                          backgroundColor: swatch,
+                          backgroundColor: displayColor,
                           borderColor: isSelected
                             ? "var(--qp-text-primary)"
                             : "transparent",

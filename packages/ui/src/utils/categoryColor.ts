@@ -1,4 +1,8 @@
-import { isValidHexColor, normalizeHexColor } from "@mamekeynote/core";
+import {
+  findCategoryPaletteSlotByHex,
+  isValidHexColor,
+  normalizeHexColor,
+} from "@mamekeynote/core";
 import {
   ANCHORED_CATEGORY_SLOTS,
   APP_CATEGORY_SLOT_OVERRIDES,
@@ -14,6 +18,8 @@ export interface CategoryColorVars {
   readonly fgVar: string;
   readonly slot: number;
   readonly customHex?: string;
+  /** 是否为用户在 categoryColors 中显式指定（含 12 档预设与任意自定义色） */
+  readonly isExplicit?: boolean;
 }
 
 function hashCategoryName(name: string): number {
@@ -107,6 +113,15 @@ export function getCategoryColorVars(
   const rawCustom = categoryColors?.[trimmed];
   if (rawCustom && isValidHexColor(rawCustom)) {
     const hex = normalizeHexColor(rawCustom);
+    const matchedSlot = findCategoryPaletteSlotByHex(hex);
+    if (matchedSlot >= 0) {
+      return {
+        bgVar: `var(--qp-cat-${matchedSlot}-bg)`,
+        fgVar: `var(--qp-cat-${matchedSlot}-fg)`,
+        slot: matchedSlot,
+        isExplicit: true,
+      };
+    }
     const [r, g, b] = hexToRgb(hex);
     if (themeVariant === "dark") {
       return {
@@ -114,6 +129,7 @@ export function getCategoryColorVars(
         fgVar: lightenForDarkMode(hex),
         slot: -2,
         customHex: hex,
+        isExplicit: true,
       };
     }
     return {
@@ -121,6 +137,7 @@ export function getCategoryColorVars(
       fgVar: hex,
       slot: -2,
       customHex: hex,
+      isExplicit: true,
     };
   }
 

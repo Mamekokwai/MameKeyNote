@@ -361,7 +361,8 @@ export const KeyboardView = memo(function KeyboardView({
       themeVariant,
     );
     return Boolean(
-      catColors.customHex ||
+      catColors.isExplicit ||
+        catColors.customHex ||
         (showCategoryColors && binding.category.trim().length > 0),
     );
   };
@@ -380,7 +381,7 @@ export const KeyboardView = memo(function KeyboardView({
       categoryColors,
       themeVariant,
     );
-    const hasCustomColor = Boolean(catColors.customHex);
+    const hasCustomColor = Boolean(catColors.isExplicit || catColors.customHex);
     const hasCategory = binding.category.trim().length > 0;
     const useCategoryColor = hasCustomColor || (showCategoryColors && hasCategory);
     const baseStyle: CSSProperties = dimmed ? { opacity: 0.35 } : {};

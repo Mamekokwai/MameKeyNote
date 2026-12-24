@@ -244,6 +244,19 @@ export function resolveCategoryKeycapSurface(
 }
 
 /**
+ * 若给定 hex 命中内置 12 档高对比分类色板（匹配 lightFg 或 darkFg），返回对应槽位索引 0..11；否则返回 -1。
+ */
+export function findCategoryPaletteSlotByHex(hex: string): number {
+  if (!isValidHexColor(hex)) return -1;
+  const normalized = normalizeHexColor(hex);
+  return CATEGORY_PALETTE_12.findIndex(
+    (slot) =>
+      slot.lightFg.toLowerCase() === normalized ||
+      slot.darkFg.toLowerCase() === normalized,
+  );
+}
+
+/**
  * 解析指定分类名在给定主题下的默认或自定义键帽表面色。
  * 若分类名为空则返回 null。
  */
@@ -263,6 +276,16 @@ export function resolveBindingCategorySurface(
   const rawCustom = options?.categoryColors?.[trimmed];
   if (rawCustom && isValidHexColor(rawCustom)) {
     const customHex = normalizeHexColor(rawCustom);
+    const matchedSlot = findCategoryPaletteSlotByHex(customHex);
+    if (matchedSlot >= 0) {
+      const paletteSlot = CATEGORY_PALETTE_12[matchedSlot]!;
+      return resolveCategoryKeycapSurface(
+        theme === "dark" ? paletteSlot.darkBg : paletteSlot.lightBg,
+        theme === "dark" ? paletteSlot.darkFg : paletteSlot.lightFg,
+        theme,
+        options?.darkStageBgHex ?? DEFAULT_DARK_STAGE_BG_HEX,
+      );
+    }
     const baseBg = options?.keyBgHex ?? (theme === "dark" ? "#2d2d2d" : "#ffffff");
     const fg =
       theme === "dark" ? mixSrgbHex(customHex, 58, "#ffffff") : customHex;
