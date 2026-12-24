@@ -16,7 +16,6 @@ import {
 } from "@mamekeynote/core";
 import { QuietButton, QuietTooltip } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
-import { getCategoryColorVars } from "../utils/categoryColor.js";
 import type { AppShortcutActionId } from "../utils/shortcutStore.js";
 
 export interface ModifierBarProps {
@@ -58,9 +57,6 @@ export function ModifierBar({
   activeMods,
   allBindings,
   customModifiers = [],
-  categoryColors,
-  categorySlots,
-  themeVariant = "light",
   layout,
   onSelectLayer,
   onClearMods,
@@ -79,7 +75,6 @@ export function ModifierBar({
   const [comboDraft, setComboDraft] = useState<Modifier[]>([]);
   const [confirmDeleteComboKey, setConfirmDeleteComboKey] = useState<string | null>(null);
   const [recordingMod, setRecordingMod] = useState(false);
-  const [legendOpen, setLegendOpen] = useState(true);
   const addModRef = useRef<HTMLDivElement | null>(null);
   const comboDeleteRef = useRef<HTMLDivElement | null>(null);
 
@@ -123,10 +118,9 @@ export function ModifierBar({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [recordingMod, onAddCustomModifier]);
 
-  const { layerCounts, comboLayers, categories, usedCustomModSet } = useMemo(() => {
+  const { layerCounts, comboLayers, usedCustomModSet } = useMemo(() => {
     const counts = new Map<string, number>();
     const comboMap = new Map<string, Modifier[]>();
-    const catSet = new Set<string>();
     const usedCustom = new Set<string>();
 
     for (const binding of allBindings) {
@@ -141,10 +135,6 @@ export function ModifierBar({
           usedCustom.add(m);
         }
       }
-      const trimmedCat = binding.category.trim();
-      if (trimmedCat) {
-        catSet.add(trimmedCat);
-      }
     }
 
     return {
@@ -155,7 +145,6 @@ export function ModifierBar({
         label: mods.map((m) => formatModifierLabel(m, layout)).join("+"),
         count: counts.get(key) ?? 0,
       })),
-      categories: Array.from(catSet),
       usedCustomModSet: usedCustom,
     };
   }, [allBindings, layout]);
@@ -487,50 +476,6 @@ export function ModifierBar({
       <span className="sr-only" data-testid="active-layer-label">
         {formatLayerLabel(activeMods, locale, layout)}
       </span>
-
-      {/* 分类图例：小圆点 + 名称，可折叠；配色在右侧编辑栏调整，弹层不再遮挡键盘 */}
-      {categories.length > 0 ? (
-        <div className="ml-auto flex items-center gap-1.5">
-          <QuietButton
-            size="sm"
-            variant="ghost"
-            aria-expanded={legendOpen}
-            onClick={() => setLegendOpen((prev) => !prev)}
-          >
-            {t("分类", "Categories")}
-          </QuietButton>
-          {legendOpen ? (
-            <div
-              className="flex flex-wrap items-center gap-2 select-none"
-              aria-label={t("分类图例", "Category legend")}
-            >
-              {categories.map((cat) => {
-                const colors = getCategoryColorVars(
-                  cat,
-                  categoryColors,
-                  themeVariant,
-                  categorySlots?.[cat],
-                );
-                return (
-                  <span
-                    key={cat}
-                    className="inline-flex items-center gap-1 text-xs font-medium"
-                    style={{ color: "var(--qp-text-secondary)" }}
-                    title={cat}
-                  >
-                    <span
-                      className="inline-block h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: colors.fgVar }}
-                      aria-hidden="true"
-                    />
-                    <span className="max-w-[8ch] truncate">{cat}</span>
-                  </span>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }

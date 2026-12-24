@@ -1106,12 +1106,26 @@ describe("AppShell UI", () => {
       screen.getByTestId("layer-category-group-视图"),
     ).toHaveStyle({ opacity: "1" });
 
-    // 折叠分类栏
+    // 旧的纯展示分类图例已移除，展开态的分类筛选栏位于修饰键栏下方
+    expect(screen.queryByLabelText("分类图例")).not.toBeInTheDocument();
+    const modifierRow = screen.getByTestId("workbench-modifier-row");
+    expect(within(modifierRow).queryByTestId("category-filter-bar")).not.toBeInTheDocument();
+
+    // 折叠分类栏：收起后应自动停靠到修饰键栏右侧（配列下拉框左侧）
     const toggleBtn = within(bar).getByTestId("category-bar-toggle");
     expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
     await user.click(toggleBtn);
-    expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
-    expect(within(bar).queryByTestId("category-chip-all")).not.toBeInTheDocument();
+    const collapsedBar = within(modifierRow).getByTestId("category-filter-bar");
+    expect(within(collapsedBar).getByTestId("category-bar-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(within(collapsedBar).queryByTestId("category-chip-all")).not.toBeInTheDocument();
+
+    // 再次展开：回到修饰键栏下方独立一行
+    await user.click(within(collapsedBar).getByTestId("category-bar-toggle"));
+    expect(within(modifierRow).queryByTestId("category-filter-bar")).not.toBeInTheDocument();
+    expect(screen.getByTestId("category-chip-all")).toBeInTheDocument();
   });
 
   it("clears selected key when clicking the same key again or clicking outside key/editor areas", async () => {

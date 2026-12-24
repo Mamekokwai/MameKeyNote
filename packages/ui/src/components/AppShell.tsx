@@ -2238,144 +2238,168 @@ export function AppShell({
                 </div>
               ) : null}
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <ModifierBar
-                    activeMods={activeMods}
-                    allBindings={keymap?.bindings ?? []}
-                    customModifiers={keymap ? collectCustomModifiers(keymap) : []}
-                    categoryColors={keymap?.categoryColors}
-                    categorySlots={categorySlotMap}
-                    themeVariant={resolvedThemeVariant}
-                    layout={layout}
-                    onToggleMod={handleToggleMod}
-                    onSelectLayer={(mods) =>
-                      setActiveMods(normalizeModifiers(mods))
-                    }
-                    onClearMods={() => setActiveMods([])}
-                    onAddCustomModifier={handleAddCustomModifier}
-                    onRemoveCustomModifier={handleRemoveCustomModifier}
-                    onDeleteLayer={handleDeleteLayer}
-                    disabled={isInteractionDisabled}
-                  />
-                </div>
-                {keymap ? (
-                  <div className="shrink-0">
-                    <QuietSelect
-                      className="qp-layout-select"
-                      ariaLabel={t("切换键盘配列", "Switch keyboard layout")}
-                      disabled={isInteractionDisabled}
-                      value={
-                        layoutOptions.some((o) => o.value === keymap.layout)
-                          ? keymap.layout
-                          : "ansi-87"
-                      }
-                      options={layoutOptions}
-                      onChange={handleSwitchLayout}
-                      renderOptionActions={(opt, closeMenu) => {
-                        const target =
-                          opt.value !== "ansi-87"
-                            ? customLayouts[opt.value]
-                            : undefined;
-                        if (!target) return null;
+              {(() => {
+                const categoryFilterNode =
+                  keymap && !practice.active && layerBindings.length > 0
+                    ? (() => {
+                        const counts = new Map<string, number>();
+                        for (const b of layerBindings) {
+                          const cat = b.category.trim();
+                          if (!cat) continue;
+                          counts.set(cat, (counts.get(cat) ?? 0) + 1);
+                        }
+                        const keys = Array.from(counts.keys());
+                        if (keys.length === 0) return null;
+                        const slotMap =
+                          categorySlotMap ??
+                          allocateCategorySlots(keys, keymap.app);
+                        const chips: CategoryFilterChip[] = keys.map((key) => ({
+                          key,
+                          label: key,
+                          count: counts.get(key) ?? 0,
+                          slot: slotMap[key] ?? 0,
+                        }));
                         return (
-                          <>
-                            <button
-                              type="button"
-                              aria-label={t(
-                                `编辑配列：${opt.label}`,
-                                `Edit layout: ${opt.label}`,
-                              )}
-                              title={t("编辑配列", "Edit layout")}
-                              className="qp-select-action-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                closeMenu();
-                                setEditingCustomLayout(target);
-                                setKleImportOpen(true);
-                              }}
-                            >
-                              <Pencil size={12} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={t(
-                                `删除配列：${opt.label}`,
-                                `Delete layout: ${opt.label}`,
-                              )}
-                              title={t("删除配列", "Delete layout")}
-                              className="qp-select-action-btn qp-select-action-btn-danger"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                closeMenu();
-                                setDeletingCustomLayout(target);
-                              }}
-                            >
-                              <Trash2 size={12} aria-hidden="true" />
-                            </button>
-                          </>
+                          <CategoryFilterBar
+                            appName={keymap.app}
+                            categoryLabels={keymap.categoryLabels}
+                            categoryColors={keymap.categoryColors}
+                            locale={resolvedLocale}
+                            themeVariant={resolvedThemeVariant}
+                            chips={chips}
+                            totalCount={layerBindings.length}
+                            selectedCategories={selectedCategories}
+                            collapsed={deviceSettings.categoryBarCollapsed}
+                            disabled={isInteractionDisabled}
+                            onToggleCategory={handleToggleCategory}
+                            onClearCategories={handleClearCategories}
+                            onCollapsedChange={(next) =>
+                              handleUpdateDeviceSettings({
+                                categoryBarCollapsed: next,
+                              })
+                            }
+                          />
                         );
-                      }}
-                      footerSlot={
-                        <QuietButton
-                          size="sm"
-                          variant="ghost"
+                      })()
+                    : null;
+
+                return (
+                  <>
+                    <div
+                      className="flex flex-wrap items-center justify-between gap-2"
+                      data-testid="workbench-modifier-row"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <ModifierBar
+                          activeMods={activeMods}
+                          allBindings={keymap?.bindings ?? []}
+                          customModifiers={
+                            keymap ? collectCustomModifiers(keymap) : []
+                          }
+                          layout={layout}
+                          onToggleMod={handleToggleMod}
+                          onSelectLayer={(mods) =>
+                            setActiveMods(normalizeModifiers(mods))
+                          }
+                          onClearMods={() => setActiveMods([])}
+                          onAddCustomModifier={handleAddCustomModifier}
+                          onRemoveCustomModifier={handleRemoveCustomModifier}
+                          onDeleteLayer={handleDeleteLayer}
                           disabled={isInteractionDisabled}
-                          onClick={() => {
-                            setEditingCustomLayout(null);
-                            setKleImportOpen(true);
-                          }}
-                          className="w-full justify-start"
-                        >
-                          {t("导入 KLE", "Import KLE")}
-                        </QuietButton>
-                      }
-                    />
-                  </div>
-                ) : null}
-              </div>
+                        />
+                      </div>
+                      {keymap ? (
+                        <div className="flex shrink-0 items-center gap-2">
+                          {deviceSettings.categoryBarCollapsed
+                            ? categoryFilterNode
+                            : null}
+                          <QuietSelect
+                            className="qp-layout-select"
+                            ariaLabel={t(
+                              "切换键盘配列",
+                              "Switch keyboard layout",
+                            )}
+                            disabled={isInteractionDisabled}
+                            value={
+                              layoutOptions.some(
+                                (o) => o.value === keymap.layout,
+                              )
+                                ? keymap.layout
+                                : "ansi-87"
+                            }
+                            options={layoutOptions}
+                            onChange={handleSwitchLayout}
+                            renderOptionActions={(opt, closeMenu) => {
+                              const target =
+                                opt.value !== "ansi-87"
+                                  ? customLayouts[opt.value]
+                                  : undefined;
+                              if (!target) return null;
+                              return (
+                                <>
+                                  <button
+                                    type="button"
+                                    aria-label={t(
+                                      `编辑配列：${opt.label}`,
+                                      `Edit layout: ${opt.label}`,
+                                    )}
+                                    title={t("编辑配列", "Edit layout")}
+                                    className="qp-select-action-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      closeMenu();
+                                      setEditingCustomLayout(target);
+                                      setKleImportOpen(true);
+                                    }}
+                                  >
+                                    <Pencil size={12} aria-hidden="true" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={t(
+                                      `删除配列：${opt.label}`,
+                                      `Delete layout: ${opt.label}`,
+                                    )}
+                                    title={t("删除配列", "Delete layout")}
+                                    className="qp-select-action-btn qp-select-action-btn-danger"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      closeMenu();
+                                      setDeletingCustomLayout(target);
+                                    }}
+                                  >
+                                    <Trash2 size={12} aria-hidden="true" />
+                                  </button>
+                                </>
+                              );
+                            }}
+                            footerSlot={
+                              <QuietButton
+                                size="sm"
+                                variant="ghost"
+                                disabled={isInteractionDisabled}
+                                onClick={() => {
+                                  setEditingCustomLayout(null);
+                                  setKleImportOpen(true);
+                                }}
+                                className="w-full justify-start"
+                              >
+                                {t("导入 KLE", "Import KLE")}
+                              </QuietButton>
+                            }
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                    {!deviceSettings.categoryBarCollapsed
+                      ? categoryFilterNode
+                      : null}
+                  </>
+                );
+              })()}
 
               {keymap ? (
                 <>
-                  {!practice.active && layerBindings.length > 0 ? (() => {
-                    const counts = new Map<string, number>();
-                    for (const b of layerBindings) {
-                      const cat = b.category.trim();
-                      if (!cat) continue;
-                      counts.set(cat, (counts.get(cat) ?? 0) + 1);
-                    }
-                    const keys = Array.from(counts.keys());
-                    const slotMap =
-                      categorySlotMap ?? allocateCategorySlots(keys, keymap.app);
-                    const chips: CategoryFilterChip[] = keys.map((key) => ({
-                      key,
-                      label: key,
-                      count: counts.get(key) ?? 0,
-                      slot: slotMap[key] ?? 0,
-                    }));
-                    return (
-                      <CategoryFilterBar
-                        appName={keymap.app}
-                        categoryLabels={keymap.categoryLabels}
-                        categoryColors={keymap.categoryColors}
-                        locale={resolvedLocale}
-                        themeVariant={resolvedThemeVariant}
-                        chips={chips}
-                        totalCount={layerBindings.length}
-                        selectedCategories={selectedCategories}
-                        collapsed={deviceSettings.categoryBarCollapsed}
-                        disabled={isInteractionDisabled}
-                        onToggleCategory={handleToggleCategory}
-                        onClearCategories={handleClearCategories}
-                        onCollapsedChange={(next) =>
-                          handleUpdateDeviceSettings({
-                            categoryBarCollapsed: next,
-                          })
-                        }
-                      />
-                    );
-                  })() : null}
-
                   {practice.active ? (
                     <PracticeSessionBar
                       variant="workbench"
