@@ -69,6 +69,10 @@ import {
   type StoreClient,
 } from "@mamekeynote/core";
 import { BindingSidebar, type BindingLocaleEditPatch } from "./BindingSidebar.js";
+import {
+  CategoryFilterBar,
+  type CategoryFilterChip,
+} from "./CategoryFilterBar.js";
 import { KeyboardView } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
@@ -131,6 +135,7 @@ import {
   normalizeSettingsSection,
   type SettingsSection,
 } from "../utils/settingsCatalog.js";
+import { allocateCategorySlots } from "../utils/categoryColor.js";
 import { useShortcuts } from "../utils/shortcutStore.js";
 import { useAppShortcuts } from "../hooks/useAppShortcuts.js";
 import { usePracticeSession } from "../hooks/usePracticeSession.js";
@@ -301,6 +306,17 @@ export function AppShell({
       }
       return next;
     });
+  }, []);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const handleToggleCategory = useCallback((categoryKey: string) => {
+    setSelectedCategories((prev) =>
+      prev.includes(categoryKey)
+        ? prev.filter((k) => k !== categoryKey)
+        : [...prev, categoryKey],
+    );
+  }, []);
+  const handleClearCategories = useCallback(() => {
+    setSelectedCategories([]);
   }, []);
   const [narrowAutoCollapsed, setNarrowAutoCollapsed] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth < 1180 : false,
@@ -2293,6 +2309,44 @@ export function AppShell({
 
               {keymap ? (
                 <>
+                  {!practice.active && layerBindings.length > 0 ? (() => {
+                    const counts = new Map<string, number>();
+                    for (const b of layerBindings) {
+                      const cat = b.category.trim();
+                      if (!cat) continue;
+                      counts.set(cat, (counts.get(cat) ?? 0) + 1);
+                    }
+                    const keys = Array.from(counts.keys());
+                    const slotMap = allocateCategorySlots(keys, keymap.app);
+                    const chips: CategoryFilterChip[] = keys.map((key) => ({
+                      key,
+                      label: key,
+                      count: counts.get(key) ?? 0,
+                      slot: slotMap[key] ?? 0,
+                    }));
+                    return (
+                      <CategoryFilterBar
+                        appName={keymap.app}
+                        categoryLabels={keymap.categoryLabels}
+                        categoryColors={keymap.categoryColors}
+                        locale={resolvedLocale}
+                        themeVariant={resolvedThemeVariant}
+                        chips={chips}
+                        totalCount={layerBindings.length}
+                        selectedCategories={selectedCategories}
+                        collapsed={deviceSettings.categoryBarCollapsed}
+                        disabled={isInteractionDisabled}
+                        onToggleCategory={handleToggleCategory}
+                        onClearCategories={handleClearCategories}
+                        onCollapsedChange={(next) =>
+                          handleUpdateDeviceSettings({
+                            categoryBarCollapsed: next,
+                          })
+                        }
+                      />
+                    );
+                  })() : null}
+
                   {practice.active ? (
                     <PracticeSessionBar
                       variant="workbench"
@@ -2358,6 +2412,9 @@ export function AppShell({
                     keycapGrid={deviceSettings.keycapGrid}
                     hideBindingActions={practice.active}
                     activeLayoutLayer={activeLayoutLayer}
+                    selectedCategories={
+                      practice.active ? [] : selectedCategories
+                    }
                     radarHighlightCode={radarActive ? radarHighlightCode : null}
                     wrongHighlightCode={
                       practice.active &&
@@ -2392,6 +2449,7 @@ export function AppShell({
                       listFont={deviceSettings.listFont}
                       categoryColors={keymap.categoryColors}
                       themeVariant={resolvedThemeVariant}
+                      selectedCategories={selectedCategories}
                       onSelectKey={(code, targetLayer) => {
                         setSelectedCode(code);
                         if (targetLayer !== undefined) {

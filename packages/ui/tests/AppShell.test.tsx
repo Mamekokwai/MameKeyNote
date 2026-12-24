@@ -1003,4 +1003,54 @@ describe("AppShell UI", () => {
       ).toBe("草图");
     });
   });
+
+  it("mounts CategoryFilterBar in AppShell, dims non-matching keys and overview groups on select, and persists collapsed state", async () => {
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({
+      SolidWorks: {
+        ...SOLIDWORKS_KEYMAP,
+        bindings: [
+          ...SOLIDWORKS_KEYMAP.bindings,
+          { mods: [], code: "KeyG", action: "草图绘制", note: "", category: "草图" },
+        ],
+      },
+    });
+
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    const bar = screen.getByTestId("category-filter-bar");
+    expect(bar).toBeInTheDocument();
+
+    const viewChip = within(bar).getByTestId("category-chip-视图");
+    const sketchChip = within(bar).getByTestId("category-chip-草图");
+    expect(viewChip).toHaveAttribute("aria-pressed", "false");
+    expect(sketchChip).toHaveAttribute("aria-pressed", "false");
+
+    // 选中「草图」分类：未命中的 KeyF（视图）键帽与分组应降淡，命中的 KeyG（草图）保持不透明
+    await user.click(sketchChip);
+    expect(sketchChip).toHaveAttribute("aria-pressed", "true");
+    expect(
+      document.querySelector('button[data-key-code="KeyF"]'),
+    ).toHaveStyle({ opacity: "0.35" });
+    expect(
+      screen.getByTestId("layer-category-group-视图"),
+    ).toHaveStyle({ opacity: "0.45" });
+    expect(
+      screen.getByTestId("layer-category-group-草图"),
+    ).toHaveStyle({ opacity: "1" });
+
+    // 点击「全部」清除筛选后恢复正常
+    await user.click(within(bar).getByTestId("category-chip-all"));
+    expect(
+      screen.getByTestId("layer-category-group-视图"),
+    ).toHaveStyle({ opacity: "1" });
+
+    // 折叠分类栏
+    const toggleBtn = within(bar).getByTestId("category-bar-toggle");
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
+    await user.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
+    expect(within(bar).queryByTestId("category-chip-all")).not.toBeInTheDocument();
+  });
 });

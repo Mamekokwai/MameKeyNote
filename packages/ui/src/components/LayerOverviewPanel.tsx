@@ -20,10 +20,6 @@ import {
   type Modifier,
   type ResolvedLocale,
 } from "@mamekeynote/core";
-import {
-  CategoryFilterBar,
-  type CategoryFilterChip,
-} from "./CategoryFilterBar.js";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
 import {
   formatCssFontStack,

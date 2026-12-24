@@ -110,6 +110,8 @@ export interface KeyboardViewProps {
   hideBindingActions?: boolean;
   /** 可选：当前预览的配列层号（0 为基础层，>0 时按该层输出重画键帽并高亮换层键） */
   activeLayoutLayer?: number;
+  /** 可选：按分类多选筛选（非空时，未命中分类的已绑定键帽降淡） */
+  selectedCategories?: readonly string[];
   radarHighlightCode?: string | null;
   wrongHighlightCode?: string | null;
   hintHighlightCode?: string | null;
@@ -145,6 +147,7 @@ export const KeyboardView = memo(function KeyboardView({
   keycapGrid,
   hideBindingActions = false,
   activeLayoutLayer = 0,
+  selectedCategories = [],
   radarHighlightCode = null,
   wrongHighlightCode = null,
   hintHighlightCode = null,
@@ -153,6 +156,11 @@ export const KeyboardView = memo(function KeyboardView({
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const activeLayerKey = useMemo(() => getLayerKey(activeMods), [activeMods]);
   const activeModSet = useMemo(() => new Set(activeMods), [activeMods]);
+  const selectedCategorySet = useMemo(
+    () => new Set(selectedCategories),
+    [selectedCategories],
+  );
+  const hasCategoryFilter = selectedCategorySet.size > 0;
   const spaceHeldRef = useRef(false);
   const panRef = useRef({
     active: false,
@@ -358,8 +366,15 @@ export const KeyboardView = memo(function KeyboardView({
     );
   };
 
+  const isCategoryDimmed = (binding: Binding | undefined): boolean => {
+    if (!hasCategoryFilter || !binding || hideBindingActions) return false;
+    const key = binding.category.trim();
+    return !selectedCategorySet.has(key);
+  };
+
   const computeBoundKeyStyle = (binding: Binding): CSSProperties | undefined => {
     if (hideBindingActions) return undefined;
+    const dimmed = isCategoryDimmed(binding);
     const catColors = getCategoryColorVars(
       binding.category,
       categoryColors,
@@ -368,6 +383,7 @@ export const KeyboardView = memo(function KeyboardView({
     const hasCustomColor = Boolean(catColors.customHex);
     const hasCategory = binding.category.trim().length > 0;
     const useCategoryColor = hasCustomColor || (showCategoryColors && hasCategory);
+    const baseStyle: CSSProperties = dimmed ? { opacity: 0.35 } : {};
     if (boundKeyStyle === "accent-bar") {
       const barColor =
         catColors.customHex ??
@@ -375,6 +391,7 @@ export const KeyboardView = memo(function KeyboardView({
           ? catColors.fgVar
           : "var(--qp-accent-default)");
       return {
+        ...baseStyle,
         "--qp-key-bar-color": barColor,
         ...(useCategoryColor
           ? {
@@ -386,13 +403,14 @@ export const KeyboardView = memo(function KeyboardView({
     }
     if (useCategoryColor) {
       return {
+        ...baseStyle,
         "--qp-key-cat-bg": catColors.bgVar,
         "--qp-key-cat-fg": catColors.customHex ?? catColors.fgVar,
         backgroundColor: catColors.bgVar,
         color: catColors.fgVar,
       } as CSSProperties;
     }
-    return undefined;
+    return dimmed ? baseStyle : undefined;
   };
 
   return (
