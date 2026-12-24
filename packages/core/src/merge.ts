@@ -33,9 +33,17 @@ export interface BindingConflict {
   readonly remote?: Binding;
 }
 
+export interface MetadataConflict {
+  readonly field: string;
+  readonly base?: unknown;
+  readonly local?: unknown;
+  readonly remote?: unknown;
+}
+
 export interface KeymapMergeResult {
   readonly merged: Keymap;
   readonly conflicts: readonly BindingConflict[];
+  readonly metadataConflicts: readonly MetadataConflict[];
   readonly hasConflicts: boolean;
 }
 
@@ -135,6 +143,7 @@ function mergeUnknownRecordsThreeWay(
   baseExtra: Record<string, unknown>,
   localExtra: Record<string, unknown>,
   remoteExtra: Record<string, unknown>,
+  onConflict?: (field: string, base: unknown, local: unknown, remote: unknown) => void,
 ): Record<string, unknown> {
   const keys = new Set<string>([
     ...Object.keys(remoteExtra),
@@ -152,7 +161,10 @@ function mergeUnknownRecordsThreeWay(
       chosen = localExtra[k];
     } else if (lv === bv) {
       chosen = remoteExtra[k];
+    } else if (rv === bv) {
+      chosen = localExtra[k];
     } else {
+      onConflict?.(k, baseExtra[k], localExtra[k], remoteExtra[k]);
       chosen = localExtra[k];
     }
     if (chosen !== undefined) {
@@ -327,12 +339,34 @@ export function mergeKeymaps(
     }
   }
 
-  const mergedApp = local.app !== base.app ? local.app : remote.app;
-  const mergedLayout = local.layout !== base.layout ? local.layout : remote.layout;
-  const mergedDefaultLocale =
-    local.defaultLocale !== base.defaultLocale
-      ? local.defaultLocale
-      : remote.defaultLocale;
+  const metadataConflicts: MetadataConflict[] = [];
+
+  const mergeScalarMeta = <T>(
+    field: string,
+    bVal: T,
+    lVal: T,
+    rVal: T,
+  ): T => {
+    if (lVal === rVal) return lVal;
+    if (lVal === bVal) return rVal;
+    if (rVal === bVal) return lVal;
+    metadataConflicts.push({ field, base: bVal, local: lVal, remote: rVal });
+    return lVal;
+  };
+
+  const mergedApp = mergeScalarMeta("app", base.app, local.app, remote.app);
+  const mergedLayout = mergeScalarMeta(
+    "layout",
+    base.layout,
+    local.layout,
+    remote.layout,
+  );
+  const mergedDefaultLocale = mergeScalarMeta(
+    "defaultLocale",
+    base.defaultLocale,
+    local.defaultLocale,
+    remote.defaultLocale,
+  );
 
   const baseMods = new Set(normalizeCustomModifiers(base.customModifiers));
   const localMods = new Set(normalizeCustomModifiers(local.customModifiers));
@@ -378,7 +412,15 @@ export function mergeKeymaps(
       if (lc) mergedColors[cat] = lc;
     } else if (lc === bc) {
       if (rc) mergedColors[cat] = rc;
+    } else if (rc === bc) {
+      if (lc) mergedColors[cat] = lc;
     } else {
+      metadataConflicts.push({
+        field: `categoryColors.${cat}`,
+        base: bc,
+        local: lc,
+        remote: rc,
+      });
       if (lc) mergedColors[cat] = lc;
     }
   }
@@ -393,6 +435,14 @@ export function mergeKeymaps(
     extractMergeUnknownFields(base, MERGE_KNOWN_KEYMAP_KEYS),
     extractMergeUnknownFields(local, MERGE_KNOWN_KEYMAP_KEYS),
     extractMergeUnknownFields(remote, MERGE_KNOWN_KEYMAP_KEYS),
+    (field, bVal, lVal, rVal) => {
+      metadataConflicts.push({
+        field,
+        base: bVal,
+        local: lVal,
+        remote: rVal,
+      });
+    },
   );
 
   const merged: Keymap = {
@@ -418,7 +468,8 @@ export function mergeKeymaps(
   return {
     merged,
     conflicts,
-    hasConflicts: conflicts.length > 0,
+    metadataConflicts,
+    hasConflicts: conflicts.length > 0 || metadataConflicts.length > 0,
   };
 }
 

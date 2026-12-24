@@ -123,4 +123,31 @@ describe("mergeKeymaps (3-way merge)", () => {
     expect(result.conflicts).toHaveLength(1);
     expect(result.conflicts[0]?.kind).toBe("both-modified");
   });
+
+  it("records metadataConflicts when both sides diverge on app name, categoryColors, or unknown fields", () => {
+    const baseWithMeta: Keymap & { pluginMeta?: string } = {
+      ...BASE,
+      categoryColors: { 文件: "#1d4f91" },
+      pluginMeta: "v1",
+    };
+    const localMod: Keymap & { pluginMeta?: string } = {
+      ...baseWithMeta,
+      app: "SolidWorks Local",
+      categoryColors: {}, // 本地删除分类色
+      pluginMeta: "local-changed",
+    };
+    const remoteMod: Keymap & { pluginMeta?: string } = {
+      ...baseWithMeta,
+      app: "SolidWorks Remote",
+      categoryColors: { 文件: "#9a3412" }, // 远端修改分类色
+      pluginMeta: "remote-changed",
+    };
+
+    const res = mergeKeymaps(baseWithMeta, localMod, remoteMod);
+    expect(res.hasConflicts).toBe(true);
+    expect(res.conflicts).toHaveLength(0);
+    expect(res.metadataConflicts.map((c) => c.field)).toEqual(
+      expect.arrayContaining(["app", "categoryColors.文件", "pluginMeta"]),
+    );
+  });
 });
