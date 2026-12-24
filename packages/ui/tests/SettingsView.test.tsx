@@ -2,11 +2,12 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   KEYCAPS_WIDE_MIN_WIDTH_PX,
   resolveKeycapsStickyLayout,
   SettingsView,
+  type SettingsViewProps,
 } from "../src/index.js";
 import {
   DEFAULT_DEVICE_SETTINGS,
@@ -21,15 +22,21 @@ afterEach(() => {
 
 function renderSettings(overrides?: {
   deviceSettings?: DeviceSettings;
-  onChangeDeviceSettings?: ReturnType<typeof vi.fn>;
-  onResetDeviceSettings?: ReturnType<typeof vi.fn>;
-  onChangeVariant?: ReturnType<typeof vi.fn>;
-  onChangeScheme?: ReturnType<typeof vi.fn>;
+  onChangeDeviceSettings?: Mock<NonNullable<SettingsViewProps["onChangeDeviceSettings"]>>;
+  onResetDeviceSettings?: Mock<NonNullable<SettingsViewProps["onResetDeviceSettings"]>>;
+  onChangeVariant?: Mock<SettingsViewProps["onChangeVariant"]>;
+  onChangeScheme?: Mock<SettingsViewProps["onChangeScheme"]>;
 }) {
-  const onChangeDeviceSettings = overrides?.onChangeDeviceSettings ?? vi.fn();
-  const onResetDeviceSettings = overrides?.onResetDeviceSettings ?? vi.fn();
-  const onChangeVariant = overrides?.onChangeVariant ?? vi.fn();
-  const onChangeScheme = overrides?.onChangeScheme ?? vi.fn();
+  const onChangeDeviceSettings =
+    overrides?.onChangeDeviceSettings ??
+    vi.fn<NonNullable<SettingsViewProps["onChangeDeviceSettings"]>>();
+  const onResetDeviceSettings =
+    overrides?.onResetDeviceSettings ??
+    vi.fn<NonNullable<SettingsViewProps["onResetDeviceSettings"]>>();
+  const onChangeVariant =
+    overrides?.onChangeVariant ?? vi.fn<SettingsViewProps["onChangeVariant"]>();
+  const onChangeScheme =
+    overrides?.onChangeScheme ?? vi.fn<SettingsViewProps["onChangeScheme"]>();
   render(
     <SettingsView
       themePrefs={{ variant: "light", scheme: "default" }}
