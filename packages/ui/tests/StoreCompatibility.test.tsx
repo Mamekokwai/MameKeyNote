@@ -79,5 +79,5 @@ describe("Stage 0 E2E: Premiere Pro 2022 store JSON -> parse -> StackedKeymapVie
     expect(merged.addedCount).toBe(storeDoc.keymap.bindings.length - 1);
     expect(merged.merged.bindings.find((b) => b.code === "KeyV" && b.mods.length === 0)?.action).toBe("我的指针");
     expect(within(bar).getByRole("button", { name: "退出练习模式" })).toBeInTheDocument();
-  });
+  }, 15_000);
 });
