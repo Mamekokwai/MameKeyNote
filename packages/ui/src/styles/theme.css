@@ -883,7 +883,7 @@
   border-color: var(--qp-accent-default);
 }
 
-/* 工作台软件选择下拉：按当前软件名自适应宽度，长名在上限处省略 */
+/* 工作台软件选择下拉：触发器按当前软件名自适应宽度，下拉菜单随最长选项与操作按钮自适应展开 */
 .qp-app-select {
   width: auto;
   max-width: 240px;
@@ -895,7 +895,14 @@
   max-width: 100%;
 }
 
-/* 工作台配列下拉：与修饰键工具条同高，避免撑高工具行。 */
+.qp-app-select .qp-select-menu {
+  right: auto;
+  width: max-content;
+  min-width: max(100%, 240px);
+  max-width: min(420px, calc(100vw - 96px));
+}
+
+/* 工作台配列下拉：与修饰键工具条同高，避免撑高工具行；下拉菜单右对齐向左自适应展开 */
 .qp-layout-select .qp-select-trigger {
   width: 180px;
   min-width: 0;
@@ -903,6 +910,14 @@
   padding: 0 8px;
   font-size: var(--qp-font-size-caption);
   font-weight: var(--qp-font-weight-medium);
+}
+
+.qp-layout-select .qp-select-menu {
+  left: auto;
+  right: 0;
+  width: max-content;
+  min-width: max(100%, 220px);
+  max-width: min(380px, calc(100vw - 96px));
 }
 
 .qp-select-menu {

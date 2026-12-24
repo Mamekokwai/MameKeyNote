@@ -169,9 +169,10 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     await user.click(tt1KeyBtn!);
     expect(screen.queryByTestId("sidebar-layer-path-info")).not.toBeInTheDocument();
 
-    // 点击 L1 映射键 F1 正确选中并展示路径详情
+    // 点击 L1 映射键 F1 正确选中并展示路径详情，且底部显示「删除绑定」按钮（即使 F1 不在基础层 layout.keys 中）
     await user.click(f1KeyBtn!);
     expect(screen.getByTestId("sidebar-layer-path-info")).toHaveTextContent("⟨TT1+T⟩");
+    expect(screen.getByRole("button", { name: "删除绑定" })).toBeInTheDocument();
 
     // 3) 切到 Ctrl 层：Ctrl+F12 在 L2 下 Ctrl 被覆盖 -> 警告组内显示琥珀色「该路径下 Ctrl 不可用」，而非「当前配列无此键」
     await user.click(screen.getByRole("button", { name: /^Ctrl\s+\d+$/ }));

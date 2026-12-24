@@ -909,7 +909,7 @@ export function BindingSidebar({
           <span>{statusView.text}</span>
         </div>
 
-        {selectedKey && binding ? (
+        {effectiveSelectedCode && binding ? (
           <QuietTooltip label={t("删除此绑定", "Delete binding")}>
             <QuietButton
               size="sm"

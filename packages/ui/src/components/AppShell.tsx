@@ -318,6 +318,9 @@ export function AppShell({
   const handleClearCategories = useCallback(() => {
     setSelectedCategories([]);
   }, []);
+  const handleToggleSelectKey = useCallback((code: string) => {
+    setSelectedCode((prev) => (prev === code ? null : code));
+  }, []);
   const [narrowAutoCollapsed, setNarrowAutoCollapsed] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth < 1180 : false,
   );
@@ -1802,6 +1805,25 @@ export function AppShell({
     ],
   );
 
+  useEffect(() => {
+    if (activeTab !== "workbench" || !selectedCode || practice.active) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      const target = e.target as Element | null;
+      if (!target) return;
+      if (
+        target.closest(
+          'button[data-key-code], .qp-overview-bubble, .qp-overview-row, .qp-inspector-rail, [data-testid="toggle-inspector-btn"], [role="dialog"], [role="menu"], [role="listbox"], .qp-menu-popover',
+        )
+      ) {
+        return;
+      }
+      setSelectedCode(null);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [activeTab, practice.active, selectedCode, setSelectedCode]);
+
   return (
     <LocaleContext.Provider value={resolvedLocale}>
     <div
@@ -2382,7 +2404,7 @@ export function AppShell({
                     onSelectKey={
                       practice.active
                         ? (code) => practice.submitCombo(activeMods, code)
-                        : setSelectedCode
+                        : handleToggleSelectKey
                     }
                     disabled={isInteractionDisabled}
                     fourCharMode={deviceSettings.fourCharMode}
@@ -2451,10 +2473,17 @@ export function AppShell({
                       themeVariant={resolvedThemeVariant}
                       selectedCategories={selectedCategories}
                       onSelectKey={(code, targetLayer) => {
-                        setSelectedCode(code);
-                        if (targetLayer !== undefined) {
+                        if (
+                          targetLayer !== undefined &&
+                          targetLayer !== activeLayoutLayer
+                        ) {
                           setActiveLayoutLayer(targetLayer);
+                          setSelectedCode(code);
+                          return;
                         }
+                        setSelectedCode((prev) =>
+                          prev === code ? null : code,
+                        );
                       }}
                     />
                   ) : null}
