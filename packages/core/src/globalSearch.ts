@@ -92,17 +92,26 @@ interface PinyinSupport {
 }
 
 let cachedPinyinSupport: PinyinSupport | null | undefined;
+/** 单字拼音首字母缓存：同一汉字在进程生命周期内仅比较一次，避免搜索热路径重复触发 ICU Collator。 */
+const cachedChineseInitials = new Map<string, string | null>();
 
-/** 运行时探测拼音排序能力；不支持时静默返回 null，绝不抛错。 */
+/** 运行时探测拼音排序能力；优先复用单一 Intl.Collator 实例，不支持时静默返回 null。 */
 function getPinyinSupport(): PinyinSupport | null {
   if (cachedPinyinSupport !== undefined) return cachedPinyinSupport;
   try {
-    if (typeof String.prototype.localeCompare !== "function") {
+    let compare: (a: string, b: string) => number;
+    if (typeof Intl !== "undefined" && typeof Intl.Collator === "function") {
+      const collator = new Intl.Collator("zh-Hans-CN-u-co-pinyin", {
+        sensitivity: "base",
+      });
+      compare = collator.compare.bind(collator);
+    } else if (typeof String.prototype.localeCompare === "function") {
+      compare = (a: string, b: string) =>
+        a.localeCompare(b, "zh-Hans-CN-u-co-pinyin", { sensitivity: "base" });
+    } else {
       cachedPinyinSupport = null;
       return cachedPinyinSupport;
     }
-    const compare = (a: string, b: string) =>
-      a.localeCompare(b, "zh-Hans-CN-u-co-pinyin", { sensitivity: "base" });
     const anchors: readonly string[] = PINYIN_ANCHORS;
     let supported = true;
     for (let i = 1; i < anchors.length; i += 1) {
@@ -128,15 +137,25 @@ export function isPinyinMatchingSupported(): boolean {
 }
 
 function chineseInitial(char: string, support: PinyinSupport): string | null {
+  const cached = cachedChineseInitials.get(char);
+  if (cached !== undefined) {
+    return cached;
+  }
+  let low = 0;
+  let high = support.anchors.length - 1;
   let initial = -1;
-  for (let i = 0; i < support.anchors.length; i += 1) {
-    if (support.compare(char, support.anchors[i]!) >= 0) {
-      initial = i;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    if (support.compare(char, support.anchors[mid]!) >= 0) {
+      initial = mid;
+      low = mid + 1;
     } else {
-      break;
+      high = mid - 1;
     }
   }
-  return initial >= 0 ? PINYIN_LETTERS[initial]! : null;
+  const resolved = initial >= 0 ? PINYIN_LETTERS[initial]! : null;
+  cachedChineseInitials.set(char, resolved);
+  return resolved;
 }
 
 /** 将中文文本转成拼音首字母串；不支持时返回 null。 */
@@ -182,10 +201,16 @@ function scoreForQuery(query: string, text: string): FuzzyTextScore {
 export function scoreFuzzyText(query: string, candidate: string): FuzzyTextScore {
   const normalizedQuery = normalizeQuery(query);
   if (!normalizedQuery) return { score: 0, kind: "none" };
-  const literal = scoreForQuery(normalizedQuery, normalizeText(candidate));
+  const normalizedCandidate = normalizeText(candidate);
+  const literal = scoreForQuery(normalizedQuery, normalizedCandidate);
   if (literal.score > 0) return literal;
 
-  const initials = toPinyinInitials(candidate);
+  // 若候选不含汉字（拼音转换结果与字面相同）或查询含汉字（无法命中拉丁拼音首字母），直接跳过。
+  if (!CJK_RE.test(normalizedCandidate) || CJK_RE.test(normalizedQuery)) {
+    return { score: 0, kind: "none" };
+  }
+
+  const initials = toPinyinInitials(normalizedCandidate);
   if (!initials) return { score: 0, kind: "none" };
   const pinyin = scoreForQuery(normalizedQuery, initials);
   if (pinyin.score <= 0 || pinyin.kind === "none") {

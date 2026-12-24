@@ -155,4 +155,53 @@ describe("GlobalSearchIndex", () => {
     const settings = searchGlobalTextItems("theme", items, "en");
     expect(settings[0]?.id).toBe("appearance.theme");
   });
+
+  it("keeps 300-binding global search fast (<200ms) for both Chinese and pinyin queries", async () => {
+    const modCombos: readonly (readonly ("Ctrl" | "Shift" | "Alt" | "Meta")[])[] = [
+      [],
+      ["Ctrl"],
+      ["Shift"],
+      ["Alt"],
+      ["Meta"],
+      ["Ctrl", "Shift"],
+      ["Ctrl", "Alt"],
+      ["Ctrl", "Meta"],
+      ["Shift", "Alt"],
+      ["Shift", "Meta"],
+      ["Alt", "Meta"],
+      ["Ctrl", "Shift", "Alt"],
+    ];
+    const bindings = Array.from({ length: 300 }, (_, i) => ({
+      mods: [...modCombos[Math.floor(i / 26)]!],
+      code: `Key${String.fromCharCode(65 + (i % 26))}`,
+      action: i === 299 ? "保存文件另存为" : `测试操作项目编号${i}`,
+      note: `说明备注条目${i}`,
+      category: i % 2 === 0 ? "文件" : "编辑",
+    }));
+    const index = new GlobalSearchIndex(
+      memoryStorage({
+        BigApp: {
+          version: 1,
+          app: "BigApp",
+          layout: "ansi-87",
+          bindings,
+        },
+      }),
+    );
+    await index.ensureBuilt();
+    expect(index.corruptedCount).toBe(0);
+
+    const t0 = performance.now();
+    const zhHits = await searchGlobalBindings(index, "保存", undefined, "zh");
+    const pyHits = await searchGlobalBindings(index, "bcwj", undefined, "zh");
+    const elapsed = performance.now() - t0;
+
+    expect(zhHits.length).toBeGreaterThanOrEqual(1);
+    expect(zhHits[0]?.action).toBe("保存文件另存为");
+    if (isPinyinMatchingSupported()) {
+      expect(pyHits.length).toBeGreaterThanOrEqual(1);
+      expect(pyHits[0]?.action).toBe("保存文件另存为");
+    }
+    expect(elapsed).toBeLessThan(200);
+  });
 });
