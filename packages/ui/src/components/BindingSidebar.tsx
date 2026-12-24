@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Check,
   ChevronDown,
   ChevronRight,
   PanelRight,
-  RotateCcw,
   Trash2,
 } from "lucide-react";
 import {
@@ -17,7 +16,6 @@ import {
   resolveBaseFieldLocale,
   resolveBindingInLayout,
   resolveBindingNote,
-  resolveCategoryLabel,
   validateShortLabelInput,
   type Binding,
   type CategoryLabelsMap,
@@ -30,11 +28,7 @@ import {
 } from "@mamekeynote/core";
 import { QuietButton, QuietInput, QuietTooltip } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
-import {
-  CATEGORY_PALETTE_12,
-  findCategoryPaletteSlotByHex,
-} from "@mamekeynote/core";
-import { getCategoryColorVars } from "../utils/categoryColor.js";
+import { CategoryPicker } from "./CategoryPicker.js";
 import type { SaveStatus } from "./TopBar.js";
 
 export interface BindingLocaleEditPatch {
@@ -148,21 +142,18 @@ export function BindingSidebar({
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const statusView = getSaveStatusView(saveStatus, locale);
   const [otherOpen, setOtherOpen] = useState(false);
-  const [categoryOpen, setCategoryOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualTriggerKeyId, setManualTriggerKeyId] = useState("");
   const [manualTriggerKind, setManualTriggerKind] =
     useState<LayerSwitchKind>("tt");
   const [manualTargetKeyId, setManualTargetKeyId] = useState("");
   const [manualBusy, setManualBusy] = useState(false);
-  const categoryBoxRef = useRef<HTMLDivElement | null>(null);
 
   const effectiveSelectedCode = selectedKey?.code ?? selectedCode ?? null;
   const effectiveSelectedLabel =
     selectedKey?.label ?? binding?.code ?? selectedCode ?? "";
 
   useEffect(() => {
-    setCategoryOpen(false);
     setManualOpen(false);
   }, [effectiveSelectedCode]);
 
@@ -181,20 +172,6 @@ export function BindingSidebar({
       })
       .filter(({ kd }) => kd.d !== true);
   }, [layout]);
-
-  useEffect(() => {
-    if (!categoryOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (
-        categoryBoxRef.current &&
-        !categoryBoxRef.current.contains(e.target as Node)
-      ) {
-        setCategoryOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [categoryOpen]);
 
   const baseLocale = binding
     ? resolveBaseFieldLocale({ defaultLocale }, binding)
@@ -215,34 +192,6 @@ export function BindingSidebar({
   const otherAction = binding?.i18n?.[otherLocale]?.action ?? "";
   const otherShort = binding?.i18n?.[otherLocale]?.short ?? "";
   const otherNote = binding?.i18n?.[otherLocale]?.note ?? "";
-  const trimmedCat = category.trim();
-  const currentCatDisplay = trimmedCat
-    ? resolveCategoryLabel(trimmedCat, locale, categoryLabels)
-    : "";
-  const otherCatLabel = trimmedCat
-    ? (categoryLabels?.[trimmedCat]?.[otherLocale] ?? "")
-    : "";
-
-  const visibleCategoryOptions = useMemo(() => {
-    if (existingCategories.length === 0) return [];
-    const query = trimmedCat.toLocaleLowerCase();
-    if (!query) return existingCategories;
-    const exactMatch = existingCategories.some((cat) => {
-      const display = resolveCategoryLabel(cat, locale, categoryLabels);
-      return (
-        cat.toLocaleLowerCase() === query ||
-        display.toLocaleLowerCase() === query
-      );
-    });
-    if (exactMatch) return existingCategories;
-    return existingCategories.filter((cat) => {
-      const display = resolveCategoryLabel(cat, locale, categoryLabels);
-      return (
-        cat.toLocaleLowerCase().includes(query) ||
-        display.toLocaleLowerCase().includes(query)
-      );
-    });
-  }, [categoryLabels, existingCategories, locale, trimmedCat]);
 
   const currentShortCheck = validateShortLabelInput(currentShort, locale);
   const otherShortCheck = validateShortLabelInput(otherShort, otherLocale);
@@ -574,175 +523,34 @@ export function BindingSidebar({
             ) : null}
           </div>
 
-          <div ref={categoryBoxRef} className="relative flex flex-col gap-1">
-            <QuietInput
-              label={t("分类", "Category")}
-              disabled={disabled}
-              value={category}
-              autoComplete="off"
-              placeholder={t("例如：文件、编辑、视图", "e.g. File, Edit, View")}
-              onFocus={() => {
-                if (existingCategories.length > 0) setCategoryOpen(true);
-              }}
-              onClick={() => {
-                if (existingCategories.length > 0) setCategoryOpen(true);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  setCategoryOpen(false);
-                }
-              }}
-              onChange={(e) => {
-                onChangeBinding({
-                  locale,
-                  category: e.target.value,
-                });
-                if (existingCategories.length > 0) setCategoryOpen(true);
-              }}
-            />
-            {categoryOpen && !disabled && visibleCategoryOptions.length > 0 ? (
-              <div
-                role="listbox"
-                aria-label={t("已有分类", "Existing categories")}
-                data-testid="category-suggestions-popover"
-                className="qp-category-popover"
-              >
-                {visibleCategoryOptions.map((cat) => {
-                  const display = resolveCategoryLabel(
-                    cat,
-                    locale,
-                    categoryLabels,
-                  );
-                  const isActive = trimmedCat === cat;
-                  const colors = getCategoryColorVars(
-                    cat,
-                    categoryColors,
-                    themeVariant,
-                    categorySlots?.[cat],
-                  );
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      role="option"
-                      aria-selected={isActive}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        onChangeBinding({
-                          locale,
-                          category: cat,
-                        });
-                        setCategoryOpen(false);
-                      }}
-                      className={`qp-category-pill ${
-                        isActive ? "qp-category-pill-active" : ""
-                      }`}
-                    >
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: colors.fgVar }}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{display}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-            {trimmedCat && currentCatDisplay !== trimmedCat ? (
-              <span className="qp-caption">
-                {t(
-                  `当前显示：${currentCatDisplay}`,
-                  `Displayed as: ${currentCatDisplay}`,
-                )}
-              </span>
-            ) : null}
-          </div>
-
-          {onChangeCategoryColor && trimmedCat.length > 0 ? (() => {
-            const activeHex = categoryColors?.[trimmedCat];
-            const previewColors = getCategoryColorVars(
-              trimmedCat,
-              categoryColors,
-              themeVariant,
-              categorySlots?.[trimmedCat],
-            );
-            return (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="qp-field-label m-0">
-                    {t("分类颜色", "Category Color")}
-                  </span>
-                  {activeHex ? (
-                    <button
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => onChangeCategoryColor(trimmedCat, null)}
-                      className="qp-btn qp-btn-ghost h-5 px-1.5 text-[11px]"
-                    >
-                      <RotateCcw size={11} aria-hidden="true" />
-                      <span>{t("自动", "Auto")}</span>
-                    </button>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {CATEGORY_PALETTE_12.map((paletteSlot) => {
-                    const canonicalHex = paletteSlot.lightFg;
-                    const displayColor =
-                      themeVariant === "dark"
-                        ? paletteSlot.darkFg
-                        : paletteSlot.lightFg;
-                    const matchedSlot = activeHex
-                      ? findCategoryPaletteSlotByHex(activeHex)
-                      : -1;
-                    const isSelected = matchedSlot === paletteSlot.index;
-                    return (
-                      <button
-                        key={paletteSlot.index}
-                        type="button"
-                        disabled={disabled}
-                        aria-label={`${trimmedCat} ${canonicalHex}`}
-                        aria-pressed={isSelected}
-                        onClick={() =>
-                          onChangeCategoryColor(trimmedCat, canonicalHex)
-                        }
-                        className="h-5 w-5 cursor-pointer rounded-full border p-0"
-                        style={{
-                          backgroundColor: displayColor,
-                          borderColor: isSelected
-                            ? "var(--qp-text-primary)"
-                            : "transparent",
-                          boxShadow: isSelected
-                            ? "0 0 0 2px var(--qp-bg-panel), 0 0 0 3.5px var(--qp-accent-default)"
-                            : undefined,
-                        }}
-                      />
-                    );
-                  })}
-                  <label
-                    className="inline-flex h-5 cursor-pointer items-center gap-1 rounded border px-1.5 text-[11px]"
-                    style={{
-                      borderColor: "var(--qp-border-default)",
-                      color: previewColors.fgVar,
-                      backgroundColor: previewColors.bgVar,
-                    }}
-                    title={t("自定义色值", "Custom color")}
-                  >
-                    <input
-                      type="color"
-                      disabled={disabled}
-                      aria-label={t("自定义分类颜色", "Custom category color")}
-                      value={activeHex ?? "#2f5fa7"}
-                      onChange={(e) =>
-                        onChangeCategoryColor(trimmedCat, e.target.value)
-                      }
-                      className="h-3.5 w-3.5 cursor-pointer border-0 bg-transparent p-0"
-                    />
-                  </label>
-                </div>
-              </div>
-            );
-          })() : null}
+          <CategoryPicker
+            value={category}
+            locale={locale}
+            existingCategories={existingCategories}
+            categoryLabels={categoryLabels}
+            categoryColors={categoryColors}
+            categorySlots={categorySlots}
+            themeVariant={themeVariant}
+            disabled={disabled}
+            variant="desktop"
+            onSelectCategory={(catKey) =>
+              onChangeBinding({
+                locale,
+                category: catKey,
+              })
+            }
+            onChangeCategoryLabel={(catKey, targetLocale, label) =>
+              onChangeBinding({
+                locale: targetLocale,
+                categoryLabel: {
+                  category: catKey,
+                  locale: targetLocale,
+                  label,
+                },
+              })
+            }
+            onChangeCategoryColor={onChangeCategoryColor}
+          />
 
           <div className="qp-field">
             <label htmlFor="mkn-binding-note" className="qp-field-label">
@@ -842,31 +650,6 @@ export function BindingSidebar({
                     </span>
                   ) : null}
                 </div>
-
-                {trimmedCat ? (
-                  <QuietInput
-                    label={
-                      otherLocale === "en"
-                        ? `English Category (${trimmedCat})`
-                        : `中文分类名（${trimmedCat}）`
-                    }
-                    disabled={disabled}
-                    value={otherCatLabel}
-                    placeholder={
-                      otherLocale === "en" ? "e.g. Navigation" : "例如：导航"
-                    }
-                    onChange={(e) =>
-                      onChangeBinding({
-                        locale: otherLocale,
-                        categoryLabel: {
-                          category: trimmedCat,
-                          locale: otherLocale,
-                          label: e.target.value,
-                        },
-                      })
-                    }
-                  />
-                ) : null}
 
                 <div className="qp-field">
                   <label

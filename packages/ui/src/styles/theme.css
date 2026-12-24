@@ -1018,6 +1018,58 @@
   color: var(--qp-accent-default);
 }
 
+.qp-category-pill-highlight {
+  background-color: var(--qp-bg-control-hover);
+  border-color: var(--qp-accent-default);
+}
+
+.qp-category-create-pill {
+  border-style: dashed;
+  color: var(--qp-accent-default);
+}
+
+.qp-category-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 9px;
+  flex-shrink: 0;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-control);
+  color: var(--qp-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--qp-motion-fast) var(--qp-motion-ease),
+    border-color var(--qp-motion-fast) var(--qp-motion-ease),
+    color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-category-edit-btn:hover:not(:disabled) {
+  background-color: var(--qp-bg-control-hover);
+  border-color: var(--qp-accent-default);
+  color: var(--qp-text-primary);
+}
+
+.qp-category-edit-btn-active {
+  background-color: var(--qp-accent-muted);
+  border-color: var(--qp-accent-default);
+  color: var(--qp-accent-default);
+}
+
+.qp-category-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 9px 10px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-subpanel);
+}
+
 /* 键盘高亮：与 hover 共用浅底，左侧细色条标识当前键盘焦点项。 */
 .qp-select-option-highlight {
   background-color: var(--qp-bg-control-hover);

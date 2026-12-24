@@ -218,3 +218,26 @@ export async function mutateVaultCategoryColor(
     return null;
   }
 }
+
+export async function mutateVaultCategoryLabel(
+  app: App,
+  filePath: string,
+  category: string,
+  locale: ResolvedLocale,
+  label: string,
+): Promise<Keymap | null> {
+  const abstractFile = app.vault.getAbstractFileByPath(filePath);
+  if (!(abstractFile instanceof TFile)) return null;
+  let updated: Keymap | null = null;
+  try {
+    await app.vault.process(abstractFile, (latestRaw) => {
+      const latestKeymap = parseKeymapJson(latestRaw);
+      const nextKeymap = setCategoryLabel(latestKeymap, category, locale, label);
+      updated = nextKeymap;
+      return serializeKeymap(nextKeymap);
+    });
+    return updated;
+  } catch {
+    return null;
+  }
+}

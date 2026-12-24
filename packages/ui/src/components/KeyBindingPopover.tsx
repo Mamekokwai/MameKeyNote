@@ -7,14 +7,13 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronRight, RotateCcw, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Trash2, X } from "lucide-react";
 import {
   formatShortcut,
   getOtherLocale,
   resolveBaseFieldLocale,
   resolveBindingFullAction,
   resolveBindingNote,
-  resolveCategoryLabel,
   validateShortLabelInput,
   type Binding,
   type CategoryLabelsMap,
@@ -22,11 +21,8 @@ import {
   type Modifier,
   type ResolvedLocale,
 } from "@mamekeynote/core";
-import {
-  CATEGORY_COLOR_SWATCHES,
-  getCategoryColorVars,
-} from "../utils/categoryColor.js";
 import { pickText } from "../i18n/index.js";
+import { CategoryPicker } from "./CategoryPicker.js";
 
 export interface PopoverSavePayload {
   readonly locale: ResolvedLocale;
@@ -67,10 +63,16 @@ export interface KeyBindingPopoverProps {
   readonly existingCategories?: readonly string[];
   readonly locale?: ResolvedLocale;
   readonly categoryColors?: Readonly<Record<string, string>>;
+  readonly categorySlots?: Readonly<Record<string, number>>;
   readonly isMobile?: boolean;
   readonly onChangeCategoryColor?: (
     category: string,
     hexColor: string | null,
+  ) => void;
+  readonly onChangeCategoryLabel?: (
+    category: string,
+    targetLocale: ResolvedLocale,
+    label: string,
   ) => void;
   readonly onSave: (
     payload: PopoverSavePayload,
@@ -93,8 +95,10 @@ export function KeyBindingPopover({
   existingCategories = [],
   locale = "zh",
   categoryColors,
+  categorySlots,
   isMobile,
   onChangeCategoryColor,
+  onChangeCategoryLabel,
   onSave,
   onDelete,
   onClose,
@@ -102,23 +106,6 @@ export function KeyBindingPopover({
 }: KeyBindingPopoverProps) {
   const otherLocale = getOtherLocale(locale);
   const t = (zh: string, en: string) => pickText(locale, zh, en);
-
-  const [categoryOpen, setCategoryOpen] = useState(false);
-  const categoryBoxRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!categoryOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (
-        categoryBoxRef.current &&
-        !categoryBoxRef.current.contains(e.target as Node)
-      ) {
-        setCategoryOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [categoryOpen]);
 
   const baseLocale = initialBinding
     ? resolveBaseFieldLocale({ defaultLocale }, initialBinding)
@@ -144,26 +131,6 @@ export function KeyBindingPopover({
   const [action, setAction] = useState(initAction);
   const [shortLabel, setShortLabel] = useState(initShort);
   const [category, setCategory] = useState(initCategory);
-  const visibleCategoryOptions = (() => {
-    if (existingCategories.length === 0) return [];
-    const query = category.trim().toLocaleLowerCase();
-    if (!query) return existingCategories;
-    const exactMatch = existingCategories.some((cat) => {
-      const display = resolveCategoryLabel(cat, locale, categoryLabels);
-      return (
-        cat.toLocaleLowerCase() === query ||
-        display.toLocaleLowerCase() === query
-      );
-    });
-    if (exactMatch) return existingCategories;
-    return existingCategories.filter((cat) => {
-      const display = resolveCategoryLabel(cat, locale, categoryLabels);
-      return (
-        cat.toLocaleLowerCase().includes(query) ||
-        display.toLocaleLowerCase().includes(query)
-      );
-    });
-  })();
   const [note, setNote] = useState(initNote);
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherAction, setOtherAction] = useState(initOtherAction);
@@ -556,121 +523,29 @@ export function KeyBindingPopover({
         ) : null}
       </label>
 
-      <div ref={categoryBoxRef} className="mkn-popover-field mkn-popover-category-wrap">
-        <span className="mkn-popover-label">{t("分类", "Category")}</span>
-        <input
-          type="text"
-          value={category}
-          disabled={saving}
-          autoComplete="off"
-          placeholder={t("例如：文件、编辑、视图", "e.g. File, Edit, View")}
-          onFocus={() => {
-            if (existingCategories.length > 0) setCategoryOpen(true);
-          }}
-          onClick={() => {
-            if (existingCategories.length > 0) setCategoryOpen(true);
-          }}
-          onChange={(e) => {
-            setCategory(e.target.value);
-            if (existingCategories.length > 0) setCategoryOpen(true);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && categoryOpen) {
-              e.stopPropagation();
-              setCategoryOpen(false);
-              return;
-            }
-            handleFieldKeyDown(e);
-          }}
-          className="mkn-popover-input"
-        />
-        {categoryOpen && !saving && visibleCategoryOptions.length > 0 ? (
-          <div
-            role="listbox"
-            aria-label={t("已有分类", "Existing categories")}
-            className="mkn-popover-category-menu"
-          >
-            {visibleCategoryOptions.map((cat) => {
-              const display = resolveCategoryLabel(cat, locale, categoryLabels);
-              const isActive = trimmedCat === cat;
-              const colors = getCategoryColorVars(cat, categoryColors);
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  role="option"
-                  aria-selected={isActive}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setCategory(cat);
-                    setCategoryOpen(false);
-                  }}
-                  className={`mkn-popover-category-pill ${
-                    isActive ? "mkn-popover-category-pill-active" : ""
-                  }`}
-                >
-                  <span
-                    className="mkn-popover-category-dot"
-                    style={{ backgroundColor: colors.fgVar }}
-                    aria-hidden="true"
-                  />
-                  <span>{display}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-      </div>
-
-      {onChangeCategoryColor && trimmedCat.length > 0 ? (() => {
-        const activeHex = categoryColors?.[trimmedCat];
-        return (
-          <div className="mkn-popover-field">
-            <div className="mkn-popover-color-head">
-              <span className="mkn-popover-label">
-                {t("分类颜色", "Category color")}
-              </span>
-              {activeHex ? (
-                <button
-                  type="button"
-                  disabled={saving}
-                  className="mkn-embed-btn"
-                  onClick={() => onChangeCategoryColor(trimmedCat, null)}
-                >
-                  <RotateCcw size={10} aria-hidden="true" />
-                  <span>{t("自动", "Auto")}</span>
-                </button>
-              ) : null}
-            </div>
-            <div className="mkn-popover-swatches">
-              {CATEGORY_COLOR_SWATCHES.map((swatch) => (
-                <button
-                  key={swatch}
-                  type="button"
-                  disabled={saving}
-                  aria-label={`${trimmedCat} ${swatch}`}
-                  aria-pressed={activeHex === swatch}
-                  onClick={() => onChangeCategoryColor(trimmedCat, swatch)}
-                  className={`mkn-popover-swatch ${
-                    activeHex === swatch ? "mkn-popover-swatch-active" : ""
-                  }`}
-                  style={{ backgroundColor: swatch }}
-                />
-              ))}
-              <input
-                type="color"
-                disabled={saving}
-                aria-label={t("自定义分类颜色", "Custom category color")}
-                value={activeHex ?? "#2f5fa7"}
-                onChange={(e) =>
-                  onChangeCategoryColor(trimmedCat, e.target.value)
+      <CategoryPicker
+        value={category}
+        locale={locale}
+        existingCategories={existingCategories}
+        categoryLabels={categoryLabels}
+        categoryColors={categoryColors}
+        categorySlots={categorySlots}
+        disabled={saving}
+        variant="obsidian"
+        onSelectCategory={(catKey) => setCategory(catKey)}
+        onChangeCategoryLabel={
+          onChangeCategoryLabel
+            ? (catKey, targetLocale, label) => {
+                onChangeCategoryLabel(catKey, targetLocale, label);
+                if (targetLocale === otherLocale) {
+                  setOtherCatLabel(label);
                 }
-                className="mkn-popover-color-input"
-              />
-            </div>
-          </div>
-        );
-      })() : null}
+              }
+            : undefined
+        }
+        onChangeCategoryColor={onChangeCategoryColor}
+        onInputKeyDown={handleFieldKeyDown}
+      />
 
       <label className="mkn-popover-field">
         <span className="mkn-popover-label">{t("说明", "Note")}</span>

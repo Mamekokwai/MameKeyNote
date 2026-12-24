@@ -18,6 +18,10 @@ export {
   BindingSidebar,
   type BindingSidebarProps,
 } from "./components/BindingSidebar.js";
+export {
+  CategoryPicker,
+  type CategoryPickerProps,
+} from "./components/CategoryPicker.js";
 export { SearchPanel, type SearchPanelProps } from "./components/SearchPanel.js";
 export {
   LayerOverviewPanel,

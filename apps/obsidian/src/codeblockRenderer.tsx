@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { Plus } from "lucide-react";
 import { MarkdownRenderChild, normalizePath, Platform, TFile, type App } from "obsidian";
 import {
+  allocateCategorySlots,
   collectCustomModifiers,
   CUSTOM_MODIFIER_PRESETS,
   formatModifierLabel,
@@ -35,7 +36,11 @@ import {
   ensureDataDirExists,
   loadVaultCustomLayouts,
 } from "./vaultManager.js";
-import { mutateVaultBinding, mutateVaultCategoryColor } from "./vaultStore.js";
+import {
+  mutateVaultBinding,
+  mutateVaultCategoryColor,
+  mutateVaultCategoryLabel,
+} from "./vaultStore.js";
 
 async function savePngFallbackToVault(
   app: App,
@@ -402,6 +407,16 @@ export function ReferenceBlockView({
           )}
           locale={resolvedLocale}
           categoryColors={keymap.categoryColors}
+          categorySlots={allocateCategorySlots(
+            Array.from(
+              new Set(
+                keymap.bindings
+                  .map((b) => b.category.trim())
+                  .filter((c) => c.length > 0),
+              ),
+            ),
+            keymap.app,
+          )}
           isMobile={Platform.isMobile}
           onChangeCategoryColor={(cat, hex) => {
             void mutateVaultCategoryColor(app, filePath, cat, hex).then(
@@ -409,6 +424,17 @@ export function ReferenceBlockView({
                 if (updated) setKeymap(updated);
               },
             );
+          }}
+          onChangeCategoryLabel={(cat, targetLocale, label) => {
+            void mutateVaultCategoryLabel(
+              app,
+              filePath,
+              cat,
+              targetLocale,
+              label,
+            ).then((updated) => {
+              if (updated) setKeymap(updated);
+            });
           }}
           onClose={() => setActiveEdit(null)}
           onDiscardAndRefresh={() => void loadFile()}

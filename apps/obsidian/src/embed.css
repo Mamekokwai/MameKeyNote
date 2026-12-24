@@ -1283,6 +1283,23 @@ button.mkn-font-picker-item:hover {
   flex-shrink: 0;
 }
 
+.mkn-popover button.mkn-popover-cat-edit-btn {
+  height: 30px;
+  padding: 0 8px;
+  flex-shrink: 0;
+}
+
+.mkn-popover-category-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-subpanel);
+}
+
 .mkn-popover-footer {
   display: flex;
   align-items: center;
