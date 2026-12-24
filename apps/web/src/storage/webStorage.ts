@@ -1,4 +1,5 @@
 import {
+  importViaLayoutPair,
   parseCustomLayoutJson,
   parseKeymapJson,
   serializeCustomLayout,
@@ -15,11 +16,13 @@ export type DemoAppId =
   | "photoshop"
   | "blender"
   | "vscode"
-  | "figma";
+  | "figma"
+  | "ny43";
 
 export interface DemoAppMeta {
   readonly id: DemoAppId;
   readonly label: string;
+  readonly labelEn?: string;
 }
 
 export const DEMO_APPS: readonly DemoAppMeta[] = [
@@ -28,7 +31,61 @@ export const DEMO_APPS: readonly DemoAppMeta[] = [
   { id: "blender", label: "Blender" },
   { id: "vscode", label: "VS Code" },
   { id: "figma", label: "Figma" },
+  { id: "ny43", label: "NY43 (40% 多层)", labelEn: "NY43 (40% Layered)" },
 ];
+
+const DEMO_NY43_VIA_DEF = {
+  name: "Ny-43",
+  vendorId: "0xAAAA",
+  productId: "0xAADA",
+  menus: ["qmk_rgb_matrix"],
+  keycodes: ["qmk_lighting"],
+  matrix: { rows: 4, cols: 12 },
+  layouts: {
+    keymap: [
+      ["0,0", "0,1", "0,2", "0,3", "0,4", "0,5", "0,6", "0,7", "0,8", "0,9", "0,10", "0,11"],
+      [{ w: 1.25 }, "1,0", "1,1", "1,2", "1,3", "1,4", "1,5", "1,6", "1,7", "1,8", "1,9", { w: 1.75 }, "1,10"],
+      [{ w: 1.75 }, "2,0", "2,1", "2,2", "2,3", "2,4", "2,5", "2,6", "2,7", { w: 1.25 }, "2,8", "2,9", "2,10"],
+      ["3,0", "3,1", "3,2", { w: 2.75 }, "3,3", { w: 2.25 }, "3,5", "3,6", "3,7", "3,8", "3,9"],
+    ],
+  },
+};
+
+const DEMO_NY43_VIA_BACKUP = {
+  name: "Ny-43",
+  vendorProductId: 2863311578,
+  macros: ["{KC_F24}", "{KC_F13}"],
+  layers: [
+    [
+      "KC_ESC", "KC_Q", "KC_W", "KC_E", "KC_R", "KC_T", "KC_Y", "KC_U", "KC_I", "KC_O", "KC_P", "KC_BSPC",
+      "KC_TAB", "KC_A", "KC_S", "KC_D", "KC_F", "KC_G", "KC_H", "KC_J", "KC_K", "KC_L", "KC_ENT", "KC_NO",
+      "KC_LSFT", "KC_Z", "KC_X", "KC_C", "KC_V", "KC_B", "KC_N", "KC_M", "KC_COMM", "KC_UP", "KC_DOT", "KC_NO",
+      "KC_LCTL", "KC_LGUI", "KC_LALT", "KC_SPC", "KC_NO", "TT(1)", "TT(2)", "KC_LEFT", "KC_DOWN", "KC_RGHT", "KC_NO", "KC_NO",
+    ],
+    [
+      "KC_GRV", "KC_7", "KC_8", "KC_9", "KC_MINS", "KC_F1", "KC_F2", "KC_F3", "KC_F4", "KC_LBRC", "KC_RBRC", "KC_BSPC",
+      "KC_CAPS", "KC_4", "KC_5", "KC_6", "KC_EQL", "KC_F5", "KC_F6", "KC_F7", "KC_SCLN", "KC_QUOT", "KC_ENT", "KC_NO",
+      "KC_RSFT", "KC_1", "KC_2", "KC_3", "KC_PDOT", "KC_F8", "KC_F9", "KC_F10", "KC_SLSH", "KC_PGUP", "KC_BSLS", "KC_NO",
+      "KC_RCTL", "KC_ENT", "KC_0", "KC_SPC", "KC_NO", "TT(1)", "KC_F11", "KC_F12", "KC_PGDN", "KC_DEL", "KC_NO", "KC_NO",
+    ],
+    [
+      "TO(0)", "RM_SPDU", "RM_SPDD", "KC_BRIU", "KC_BRID", "KC_F13", "KC_F14", "KC_F15", "KC_F16", "KC_F17", "KC_F18", "KC_F19",
+      "KC_NLCK", "RM_TOGG", "RM_PREV", "RM_NEXT", "RM_HUEU", "RM_HUED", "RM_SATU", "RM_SATD", "RM_VALU", "RM_VALD", "RESET", "KC_NO",
+      "KC_TRNS", "KC_PSCR", "KC_CUT", "KC_COPY", "KC_PASTE", "MAGIC_TOGGLE_NKRO", "MACRO(0)", "MACRO(1)", "KC_MPLY", "KC_VOLU", "KC_MUTE", "KC_NO",
+      "KC_F20", "KC_F21", "KC_F22", "KC_F23", "KC_NO", "KC_F24", "TT(2)", "KC_MPRV", "KC_VOLD", "KC_MNXT", "KC_NO", "KC_NO",
+    ],
+  ],
+  encoders: [],
+};
+
+export const DEMO_NY43_LAYOUT: KeyboardLayout = importViaLayoutPair(
+  DEMO_NY43_VIA_DEF,
+  DEMO_NY43_VIA_BACKUP,
+).layout;
+
+export const DEMO_CUSTOM_LAYOUTS: Readonly<Record<string, KeyboardLayout>> = {
+  [DEMO_NY43_LAYOUT.id]: DEMO_NY43_LAYOUT,
+};
 
 const DEMO_PREMIERE_ZH: Keymap = {
   version: 1,
@@ -324,6 +381,42 @@ const DEMO_FIGMA_EN: Keymap = {
   ],
 };
 
+const DEMO_NY43_ZH: Keymap = {
+  version: 1,
+  app: "NY43 多层示例",
+  layout: DEMO_NY43_LAYOUT.id,
+  defaultLocale: "zh",
+  bindings: [
+    { mods: [], code: "KeyQ", action: "圆心直径", note: "基础层直达按键", category: "草图" },
+    { mods: [], code: "KeyW", action: "中心矩形", note: "基础层直达按键", category: "草图" },
+    { mods: [], code: "KeyS", action: "快速测量", note: "基础层直达按键", category: "工具" },
+    { mods: [], code: "Space", action: "完成草图", note: "基础层直达按键", category: "草图" },
+    { mods: [], code: "F1", action: "帮助文档", note: "经由 L1 换层触发：TT(1)+T", category: "软件" },
+    { mods: [], code: "F13", action: "灯效宏一", note: "经由 L2 换层触发：TT(2)+T", category: "宏" },
+    { mods: ["Ctrl"], code: "KeyS", action: "保存工程", note: "基础层组合键", category: "文件" },
+    { mods: ["Ctrl"], code: "F1", action: "快速帮助", note: "L1 同族 RCtrl 保持可用", category: "软件" },
+    { mods: ["Alt"], code: "F1", action: "视图切换", note: "L1 覆盖了 Alt 物理位，自动提示不可用", category: "视图" },
+  ],
+};
+
+const DEMO_NY43_EN: Keymap = {
+  version: 1,
+  app: "NY43 Multi-Layer Demo",
+  layout: DEMO_NY43_LAYOUT.id,
+  defaultLocale: "en",
+  bindings: [
+    { mods: [], code: "KeyQ", action: "Circle", note: "Direct base-layer key", category: "Sketch" },
+    { mods: [], code: "KeyW", action: "Rect", note: "Direct base-layer key", category: "Sketch" },
+    { mods: [], code: "KeyS", action: "Measure", note: "Direct base-layer key", category: "Tools" },
+    { mods: [], code: "Space", action: "Confirm", note: "Direct base-layer key", category: "Sketch" },
+    { mods: [], code: "F1", action: "Help Docs", note: "Reached on L1 via TT(1)+T", category: "App" },
+    { mods: [], code: "F13", action: "Macro 1", note: "Reached on L2 via TT(2)+T", category: "Macro" },
+    { mods: ["Ctrl"], code: "KeyS", action: "Save", note: "Base-layer combo", category: "File" },
+    { mods: ["Ctrl"], code: "F1", action: "Quick Help", note: "L1 keeps RCtrl available", category: "App" },
+    { mods: ["Alt"], code: "F1", action: "Switch View", note: "L1 overwrites Alt — flagged amber", category: "View" },
+  ],
+};
+
 export function getDemoKeymap(appId: DemoAppId, locale: ResolvedLocale): Keymap {
   switch (appId) {
     case "premiere":
@@ -334,6 +427,8 @@ export function getDemoKeymap(appId: DemoAppId, locale: ResolvedLocale): Keymap 
       return structuredClone(locale === "en" ? DEMO_BLENDER_EN : DEMO_BLENDER_ZH);
     case "figma":
       return structuredClone(locale === "en" ? DEMO_FIGMA_EN : DEMO_FIGMA_ZH);
+    case "ny43":
+      return structuredClone(locale === "en" ? DEMO_NY43_EN : DEMO_NY43_ZH);
     default:
       return structuredClone(locale === "en" ? DEMO_VSCODE_EN : DEMO_VSCODE_ZH);
   }
@@ -384,7 +479,9 @@ export class WebMemoryStorage implements Storage {
   }
 }
 
-const memoryCustomLayouts = new Map<string, string>();
+const memoryCustomLayouts = new Map<string, string>([
+  [DEMO_NY43_LAYOUT.id, serializeCustomLayout(DEMO_NY43_LAYOUT)],
+]);
 
 export async function loadWebCustomLayouts(): Promise<{
   readonly layouts: Record<string, KeyboardLayout>;

@@ -2,20 +2,24 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Blocks,
+  BookOpen,
+  Check,
+  Copy,
   Download,
   ExternalLink,
   FileJson,
   Globe,
+  Grid2x2,
   HeartHandshake,
-  Image as ImageIcon,
   Keyboard,
   Layers,
   Monitor,
   Moon,
   RotateCcw,
   SlidersHorizontal,
-  Sparkles,
+  Store,
   Sun,
+  Target,
   X,
 } from "lucide-react";
 import {
@@ -48,8 +52,11 @@ import {
   type StackedKeyClickContext,
   type ThemeVariant,
 } from "@mamekeynote/ui";
+import { getPlatformScreenshots } from "../config/screenshots.js";
+import type { GuideSlug } from "../docs/guideData.js";
 import {
   DEMO_APPS,
+  DEMO_CUSTOM_LAYOUTS,
   getDemoKeymap,
   type DemoAppId,
 } from "../storage/webStorage.js";
@@ -57,11 +64,9 @@ import {
 const DESKTOP_VERSION = DESKTOP_INSTALLER.version;
 const REPO_URL = PROJECT_REPOSITORY_URL;
 const RELEASE_TAG_URL = `${REPO_URL}/releases/tag/${APP_VERSION}`;
-// 官网稳定下载地址优先，GitHub Release 作为备用。
+// Windows 安装包统一走官网稳定直链（GitHub Releases 仅限发布 Obsidian 插件三件套）
 const WIN_DOWNLOAD_URL = officialDownloadUrl(DESKTOP_INSTALLER.windowsFileName);
-const WIN_FALLBACK_URL = `${REPO_URL}/releases/download/${DESKTOP_VERSION}/${DESKTOP_INSTALLER.windowsFileName}`;
 const KOFI_URL = KOFI_SUPPORT_URL;
-const PIC_BASE = "https://pic.nywerya.xyz/pic/%E6%B3%A8%E9%87%8A";
 
 export interface LandingPageProps {
   readonly locale: ResolvedLocale;
@@ -69,6 +74,7 @@ export interface LandingPageProps {
   readonly onToggleLocale: () => void;
   readonly onToggleTheme: () => void;
   readonly onOpenEditor: () => void;
+  readonly onOpenDocs: (slug?: GuideSlug) => void;
 }
 
 interface ActiveEditState {
@@ -84,6 +90,7 @@ export function LandingPage({
   onToggleLocale,
   onToggleTheme,
   onOpenEditor,
+  onOpenDocs,
 }: LandingPageProps) {
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const [demoApp, setDemoApp] = useState<DemoAppId>("premiere");
@@ -94,6 +101,7 @@ export function LandingPage({
   const [stackedView, setStackedView] = useState(true);
   const [selectedLayerKey, setSelectedLayerKey] = useState<string>("__all__");
   const [activeEdit, setActiveEdit] = useState<ActiveEditState | null>(null);
+  const [shaCopied, setShaCopied] = useState(false);
   const [lightboxImg, setLightboxImg] = useState<{
     src: string;
     alt: string;
@@ -131,8 +139,19 @@ export function LandingPage({
     return sortedLayers.find((l) => getLayerKey(l) === selectedLayerKey);
   }, [selectedLayerKey, sortedLayers, stackedView]);
 
-  const desktopScreenshotUrl = `${PIC_BASE}/mamekeynote_output_${themeVariant}.png`;
-  const obsidianScreenshotUrl = `${PIC_BASE}/mamekeynote_obsidian_${themeVariant}.png`;
+  const screenshots = getPlatformScreenshots(themeVariant);
+  const desktopScreenshotUrl = screenshots.desktopExport;
+  const obsidianScreenshotUrl = screenshots.obsidianEmbed;
+
+  const handleCopySha256 = async () => {
+    try {
+      await navigator.clipboard.writeText(DESKTOP_INSTALLER.sha256);
+      setShaCopied(true);
+      window.setTimeout(() => setShaCopied(false), 1800);
+    } catch {
+      setShaCopied(false);
+    }
+  };
 
   const handleKeyClick = (ctx: StackedKeyClickContext) => {
     setActiveEdit({
@@ -146,50 +165,68 @@ export function LandingPage({
   const features = [
     {
       icon: <Layers size={18} aria-hidden="true" />,
-      title: t("修饰键分层与跨层搜索", "Modifier Layers & Search"),
-      desc: t(
-        "按 Ctrl / Shift / Alt / Meta 固定顺序分层，搜索时高亮匹配按键并标明所在层，一键直达。",
-        "Deterministic Ctrl / Shift / Alt / Meta layers with instant cross-layer search and highlight.",
+      title: t(
+        "修饰键分层与 QMK / VIA 多层键盘",
+        "Modifier Layers & QMK / VIA Multi-Layer",
       ),
-    },
-    {
-      icon: <ImageIcon size={18} aria-hidden="true" />,
-      title: t("纯矢量 SVG / PNG 出图", "Clean SVG & PNG Export"),
       desc: t(
-        "直接由数据生成纯净键盘图，不含任何按钮或搜索框；仅紧密拼接展开层，支持 1x / 2x / 3x 与深浅背景。",
-        "Generates crisp vector SVG & PNG directly from data (no DOM screenshots), stitching expanded layers at 1x–3x.",
-      ),
-    },
-    {
-      icon: <Keyboard size={18} aria-hidden="true" />,
-      title: t("KLE 自定义配列导入", "KLE Custom Layouts"),
-      desc: t(
-        "支持 keyboard-layout-editor.com JSON（ISO 回车、旋转键、装饰键），未识别键支持按实体键直接录入。",
-        "Import KLE JSON with ISO Enter, rotated keys & decals, plus physical key recording for unmatched keys.",
-      ),
-    },
-    {
-      icon: <Sparkles size={18} aria-hidden="true" />,
-      title: t("双排模式键帽", "Two-Row Keycap Mode"),
-      desc: t(
-        "开启后中文自动上 2 下 2 / 上 2 下 1 排布、英文两词一上一下并用句号 . 缩略，原始数据与下方列表完整保留全文。",
-        "Optional 2-row keycaps split English words top/bottom (truncating long words with '.') and format Chinese up to 4 chars, keeping full text in lists.",
-      ),
-    },
-    {
-      icon: <SlidersHorizontal size={18} aria-hidden="true" />,
-      title: t("设备级字体与双语界面", "Per-Device Fonts & i18n"),
-      desc: t(
-        "键帽键名、操作描述、列表三处独立字体与字号，自动适配中英文；设备设置存于本地不污染同步仓库。",
-        "Independent fonts & sizes for labels, actions, and lists, with auto EN/ZH switching stored per device.",
+        "规范 Ctrl / Shift / Alt / Meta 与自定义修饰键分层；成对导入 VIA 与 QMK 多层配列，支持配列层切换、⟨TT(1)+T⟩ 路径标签、修饰键不可用校验与手动映射。",
+        "Canonical modifier & custom layers plus paired VIA/QMK multi-layer import with layer switcher, ⟨TT(1)+T⟩ path badges, modifier-availability checks, and manual mappings.",
       ),
     },
     {
       icon: <FileJson size={18} aria-hidden="true" />,
-      title: t("本地 JSON · 三方安全合并", "Local JSON & Safe Merge"),
+      title: t(
+        "Obsidian 实时嵌入与本地三方合并",
+        "Obsidian Live Embeds & Local 3-Way Merge",
+      ),
       desc: t(
-        "每个软件一份纯文本 JSON，零数据库；支持外部修改三方合并、冲突提醒、回收站删除与损坏只读保护。",
-        "One plain JSON file per app, zero database, 3-way merge, conflict prompts, and recycle-bin deletion.",
+        "官方社区插件全支持桌面与移动端；mamehotkey 引用块支持笔记内双向编辑与三方安全合并，纯文本 JSON 零数据库，删除走回收站保护。",
+        "Official Obsidian plugin for Desktop & Mobile. Edit mamehotkey reference blocks inline with field-level 3-way merge, plain JSON storage, and Recycle Bin safety.",
+      ),
+    },
+    {
+      icon: <Grid2x2 size={18} aria-hidden="true" />,
+      title: t(
+        "N×N 键帽网格排版与纯矢量导出",
+        "N×N Keycap Grid & Clean SVG/PNG Export",
+      ),
+      desc: t(
+        "交互式 2×2–6×6 键帽网格（支持按键宽独立规则）、固定 1u 视口舞台与稀疏层并排；直接生成纯净 1x–3x SVG/PNG，支持导出非基础配列层。",
+        "Interactive 2×2–6×6 grid designer with per-width rules, fixed 1u stage, side-by-side sparse layers, and crisp 1x–3x SVG/PNG export including non-base layout layers.",
+      ),
+    },
+    {
+      icon: <Store size={18} aria-hidden="true" />,
+      title: t(
+        "官方快捷键商店（Win / Mac 多源镜像）",
+        "Official Shortcut Store (Win/Mac & Mirrors)",
+      ),
+      desc: t(
+        "内置社区快捷键库，支持 Win / Mac 视图切换、国内镜像 → jsDelivr → GitHub Raw 自动回退、SHA256 哈希校验与非破坏性冲突合并。",
+        "Browse community presets with Win/Mac switching, multi-source mirror fallback, SHA256 verification, offline cache notices, and non-destructive merge.",
+      ),
+    },
+    {
+      icon: <Target size={18} aria-hidden="true" />,
+      title: t(
+        "肌肉记忆练习模式与实体键跟随",
+        "Practice Mode & Live Key Radar",
+      ),
+      desc: t(
+        "隐藏答案敲击测速、统计连击与错题复练（换层路径防剧透）；实体键跟随按住物理修饰键实时切层预览并瞬间定位键帽。",
+        "Drill muscle memory with hidden answers, spoiler-free layer path hints, and missed-item retry; hold physical modifiers in Key Radar to follow layers live.",
+      ),
+    },
+    {
+      icon: <SlidersHorizontal size={18} aria-hidden="true" />,
+      title: t(
+        "11 套 Quiet Pro 主题与设备设置隔离",
+        "11 Quiet Pro Themes & Per-Device Isolation",
+      ),
+      desc: t(
+        "含 Argus Fluent 在内的 11 套语义化主题、全局字体与 80%–150% 界面缩放、中英双语实时切换；设备偏好存于本地，不污染同步仓库。",
+        "11 semantic themes including Argus Fluent, global fonts & 80%–150% UI scale, and EN/ZH switching—stored locally without polluting synced vault files.",
       ),
     },
   ];
@@ -227,6 +264,14 @@ export function LandingPage({
             <a href="#features" className="no-underline hover:underline" style={{ color: "inherit" }}>
               {t("核心特性", "Features")}
             </a>
+            <button
+              type="button"
+              onClick={() => onOpenDocs()}
+              className="cursor-pointer border-0 bg-transparent p-0 text-xs font-medium hover:underline"
+              style={{ color: "inherit" }}
+            >
+              {t("使用指南", "Docs")}
+            </button>
             <a href="#sponsor" className="no-underline hover:underline" style={{ color: "inherit" }}>
               {t("赞助支持", "Sponsor")}
             </a>
@@ -306,20 +351,8 @@ export function LandingPage({
             </QuietButton>
 
             <a
-              href={OBSIDIAN_COMMUNITY_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="qp-btn qp-btn-secondary qp-btn-md no-underline"
-            >
-              <Blocks size={14} aria-hidden="true" />
-              <span>{t("Obsidian 插件市场", "Obsidian Plugin")}</span>
-              <ExternalLink size={12} aria-hidden="true" />
-            </a>
-
-            <a
               href={WIN_DOWNLOAD_URL}
-              target="_blank"
-              rel="noreferrer"
+              download
               className="qp-btn qp-btn-secondary qp-btn-md no-underline"
             >
               <Download size={14} aria-hidden="true" />
@@ -327,14 +360,24 @@ export function LandingPage({
             </a>
 
             <a
-              href={REPO_URL}
+              href={OBSIDIAN_COMMUNITY_URL}
               target="_blank"
               rel="noreferrer"
-              className="qp-btn qp-btn-ghost qp-btn-md no-underline"
+              className="qp-btn qp-btn-secondary qp-btn-md no-underline"
             >
-              <GitHubIcon size={14} />
-              <span>GitHub</span>
+              <Blocks size={14} aria-hidden="true" />
+              <span>{t("Obsidian 官方市场", "Obsidian Plugin")}</span>
+              <ExternalLink size={12} aria-hidden="true" />
             </a>
+
+            <QuietButton
+              size="md"
+              variant="ghost"
+              icon={<BookOpen size={14} aria-hidden="true" />}
+              onClick={() => onOpenDocs()}
+            >
+              {t("使用指南", "User Guide")}
+            </QuietButton>
           </div>
         </div>
 
@@ -351,7 +394,7 @@ export function LandingPage({
                     variant={demoApp === item.id ? "primary" : "secondary"}
                     onClick={() => setDemoApp(item.id)}
                   >
-                    {item.label}
+                    {locale === "en" && item.labelEn ? item.labelEn : item.label}
                   </QuietButton>
                 ))}
 
@@ -428,23 +471,29 @@ export function LandingPage({
 
             <div className="qp-caption flex flex-wrap items-center justify-between gap-2 text-xs">
               <span>
-                {t(
-                  "提示：点击任意按键可直接弹出编辑窗体验录入/修改；刷新页面自动恢复默认示例。",
-                  "Tip: Click any key to open the live edit popover. Reloading resets to defaults.",
-                )}
+                {demoApp === "ny43"
+                  ? t(
+                      "NY43 40% 多层示例：点击卡片右上角的「基础层 | L1 | L2」体验换层键高亮、⟨TT(1)+T⟩ 路径标签，以及 Alt 层的琥珀色修饰键不可用提示。",
+                      "NY43 40% Multi-Layer Demo: switch Base | L1 | L2 on card headers to inspect highlighted layer triggers, ⟨TT(1)+T⟩ path badges, and amber modifier-unavailable warnings.",
+                    )
+                  : t(
+                      "提示：点击任意按键可直接弹出编辑窗体验录入/修改；刷新页面自动恢复默认示例。",
+                      "Tip: Click any key to open the live edit popover. Reloading resets to defaults.",
+                    )}
               </span>
             </div>
 
             <StackedKeymapView
               key={`${demoApp}-${locale}-${stackedView ? "stack" : selectedLayerKey}`}
               keymap={demoKeymap}
+              customLayouts={DEMO_CUSTOM_LAYOUTS}
               mode="reference"
               filterLayer={activeFilterLayer}
               locale={locale}
               fourCharMode={demoFourChar}
-              defaultCompactMode={true}
-              defaultView="keyboard-only"
-              defaultMaxExpandedLayers={2}
+              defaultCompactMode={demoApp !== "ny43"}
+              defaultView={demoApp === "ny43" ? "keyboard-and-list" : "keyboard-only"}
+              defaultMaxExpandedLayers={demoApp === "ny43" ? 3 : 2}
               statusAutoHideMs={3000}
               defaultExportTheme={themeVariant}
               onKeyClick={handleKeyClick}
@@ -522,30 +571,39 @@ export function LandingPage({
                     className="qp-btn qp-btn-primary qp-btn-sm no-underline"
                   >
                     <Download size={13} aria-hidden="true" />
-                    <span>{t("下载 Windows 安装包 (.exe)", "Download Windows (.exe)")}</span>
+                    <span>
+                      {t(
+                        `下载 Windows 安装包 (v${DESKTOP_VERSION})`,
+                        `Download Windows Installer (v${DESKTOP_VERSION})`,
+                      )}
+                    </span>
                   </a>
-                  <a
-                    href={WIN_FALLBACK_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
+                  <QuietButton
+                    size="sm"
+                    variant="secondary"
+                    icon={
+                      shaCopied ? (
+                        <Check size={13} aria-hidden="true" />
+                      ) : (
+                        <Copy size={13} aria-hidden="true" />
+                      )
+                    }
+                    onClick={() => void handleCopySha256()}
                   >
-                    <GitHubIcon size={13} />
-                    <span>{t("GitHub 备用", "GitHub mirror")}</span>
-                  </a>
-                  <a
-                    href={RELEASE_TAG_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="qp-btn qp-btn-ghost qp-btn-sm no-underline"
-                  >
-                    <ExternalLink size={13} aria-hidden="true" />
-                    <span>{t("全部发行版", "All Releases")}</span>
-                  </a>
+                    {shaCopied
+                      ? t("已复制 SHA-256", "SHA-256 Copied")
+                      : t("复制 SHA-256", "Copy SHA-256")}
+                  </QuietButton>
                 </div>
                 <p className="qp-caption m-0 flex flex-wrap items-center gap-1.5">
                   <span>SHA256</span>
                   <code className="qp-mono break-all select-all">{DESKTOP_INSTALLER.sha256}</code>
+                </p>
+                <p className="qp-caption m-0">
+                  {t(
+                    "Obsidian 端请直接在社区插件市场搜索 MameKeyNote 安装（GitHub Releases 仅限发布 Obsidian 插件三件套）。",
+                    "For Obsidian, search MameKeyNote directly in the Community Plugin Directory (GitHub Releases is reserved for the Obsidian plugin bundle).",
+                  )}
                 </p>
               </div>
             </article>
@@ -874,6 +932,14 @@ export function LandingPage({
           <div className="flex items-center gap-4">
             <button
               type="button"
+              onClick={() => onOpenDocs()}
+              className="cursor-pointer border-0 bg-transparent p-0 text-xs underline"
+              style={{ color: "inherit" }}
+            >
+              {t("使用指南", "Docs")}
+            </button>
+            <button
+              type="button"
               onClick={onOpenEditor}
               className="cursor-pointer border-0 bg-transparent p-0 text-xs underline"
               style={{ color: "inherit" }}
@@ -884,10 +950,11 @@ export function LandingPage({
               href={REPO_URL}
               target="_blank"
               rel="noreferrer"
-              className="no-underline hover:underline"
+              className="inline-flex items-center gap-1 no-underline hover:underline"
               style={{ color: "inherit" }}
             >
-              GitHub
+              <GitHubIcon size={12} />
+              <span>GitHub</span>
             </a>
           </div>
         </div>

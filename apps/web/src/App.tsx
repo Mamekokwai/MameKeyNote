@@ -13,6 +13,11 @@ import {
   type ThemeVariant,
 } from "@mamekeynote/ui";
 import { LandingPage } from "./components/LandingPage.js";
+import {
+  DEFAULT_GUIDE_SLUG,
+  isValidGuideSlug,
+  type GuideSlug,
+} from "./docs/guideData.js";
 
 const LazyWebEditorPage = lazy(() =>
   import("./components/WebEditorPage.js").then((mod) => ({
@@ -20,20 +25,55 @@ const LazyWebEditorPage = lazy(() =>
   })),
 );
 
-type RouteMode = "home" | "editor";
+const LazyDocsPage = lazy(() =>
+  import("./components/DocsPage.js").then((mod) => ({
+    default: mod.DocsPage,
+  })),
+);
 
-function readRouteFromLocation(): RouteMode {
-  if (typeof window === "undefined") return "home";
-  const path = window.location.pathname.toLowerCase();
-  const hash = window.location.hash.toLowerCase();
-  if (path.startsWith("/editor") || hash.startsWith("#/editor")) {
-    return "editor";
+export type WebRouteState =
+  | { readonly mode: "home" }
+  | { readonly mode: "editor" }
+  | { readonly mode: "docs"; readonly slug: GuideSlug };
+
+export function parseRouteFromParts(pathname: string, hash: string): WebRouteState {
+  const normPath = pathname.toLowerCase();
+  const normHash = hash.toLowerCase();
+
+  // 兼容 #/editor 与 /editor
+  if (normPath.startsWith("/editor") || normHash.startsWith("#/editor")) {
+    return { mode: "editor" };
   }
-  return "home";
+
+  // 兼容 #/docs/<slug> 与 /docs/<slug>（确保无 nginx try_files 时 hash 也能无 404 直达）
+  const hashDocsMatch = hash.match(/^#\/docs(?:\/([^/?#]+))?/i);
+  if (hashDocsMatch) {
+    const rawSlug = hashDocsMatch[1]?.replace(/\.md$/i, "");
+    return {
+      mode: "docs",
+      slug: rawSlug && isValidGuideSlug(rawSlug) ? rawSlug : DEFAULT_GUIDE_SLUG,
+    };
+  }
+
+  const pathDocsMatch = pathname.match(/^\/docs(?:\/([^/?#]+))?/i);
+  if (pathDocsMatch) {
+    const rawSlug = pathDocsMatch[1]?.replace(/\.md$/i, "");
+    return {
+      mode: "docs",
+      slug: rawSlug && isValidGuideSlug(rawSlug) ? rawSlug : DEFAULT_GUIDE_SLUG,
+    };
+  }
+
+  return { mode: "home" };
+}
+
+function readRouteFromLocation(): WebRouteState {
+  if (typeof window === "undefined") return { mode: "home" };
+  return parseRouteFromParts(window.location.pathname, window.location.hash);
 }
 
 export function App() {
-  const [route, setRoute] = useState<RouteMode>(() => readRouteFromLocation());
+  const [route, setRoute] = useState<WebRouteState>(() => readRouteFromLocation());
   const [themePrefs, setThemePrefs] = useState<ThemePreferences>(() =>
     loadThemePreferences(),
   );
@@ -68,11 +108,22 @@ export function App() {
     };
   }, []);
 
-  const navigate = (next: RouteMode) => {
+  const navigate = (next: WebRouteState) => {
     setRoute(next);
-    const targetPath = next === "editor" ? "/editor" : "/";
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState(null, "", targetPath);
+    if (next.mode === "home") {
+      if (window.location.pathname !== "/" || window.location.hash) {
+        window.history.pushState(null, "", "/");
+      }
+    } else if (next.mode === "editor") {
+      if (window.location.pathname !== "/editor") {
+        window.history.pushState(null, "", "/editor");
+      }
+    } else {
+      // 使用 #/docs/<slug> 兼顾 nginx 未配 /docs try_files 时的刷新防 404，同时保留 /docs 直达解析
+      const targetHash = `#/docs/${next.slug}`;
+      if (window.location.pathname !== "/" || window.location.hash !== targetHash) {
+        window.history.pushState(null, "", `/${targetHash}`);
+      }
     }
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   };
@@ -93,15 +144,48 @@ export function App() {
     saveThemePreferences(next);
   };
 
-  if (route === "home") {
+  if (route.mode === "home") {
     return (
       <LandingPage
         locale={resolvedLocale}
         themeVariant={resolvedVariant}
         onToggleLocale={handleToggleLocale}
         onToggleTheme={handleToggleTheme}
-        onOpenEditor={() => navigate("editor")}
+        onOpenEditor={() => navigate({ mode: "editor" })}
+        onOpenDocs={(slug) =>
+          navigate({ mode: "docs", slug: slug ?? DEFAULT_GUIDE_SLUG })
+        }
       />
+    );
+  }
+
+  if (route.mode === "docs") {
+    return (
+      <Suspense
+        fallback={
+          <div
+            className="mkn-root flex h-screen items-center justify-center text-sm"
+            data-theme={resolvedVariant}
+            style={{
+              backgroundColor: "var(--qp-bg-app)",
+              color: "var(--qp-text-secondary)",
+            }}
+          >
+            {pickText(resolvedLocale, "正在加载使用指南…", "Loading user guide...")}
+          </div>
+        }
+      >
+        <LazyDocsPage
+          slug={route.slug}
+          locale={resolvedLocale}
+          themeVariant={resolvedVariant}
+          onSelectDoc={(slug) => navigate({ mode: "docs", slug })}
+          onToggleLocale={handleToggleLocale}
+          onToggleTheme={handleToggleTheme}
+          onBackHome={() => navigate({ mode: "home" })}
+          onOpenEditor={() => navigate({ mode: "editor" })}
+        />
+      </Suspense>
     );
   }
 
@@ -122,7 +206,7 @@ export function App() {
     >
       <LazyWebEditorPage
         resolvedLocale={resolvedLocale}
-        onBackHome={() => navigate("home")}
+        onBackHome={() => navigate({ mode: "home" })}
         onToggleLocale={handleToggleLocale}
       />
     </Suspense>

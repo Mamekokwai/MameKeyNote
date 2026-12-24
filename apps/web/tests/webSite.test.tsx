@@ -1,0 +1,213 @@
+// @vitest-environment jsdom
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  formatAccessPathLabel,
+  resolveBindingInLayout,
+} from "@mamekeynote/core";
+import { parseRouteFromParts } from "../src/App.js";
+import { DocsPage } from "../src/components/DocsPage.js";
+import { LandingPage } from "../src/components/LandingPage.js";
+import {
+  GUIDE_DOCS,
+  resolveGuideSlugFromHref,
+} from "../src/docs/guideData.js";
+import {
+  DEMO_APPS,
+  DEMO_NY43_LAYOUT,
+  getDemoKeymap,
+} from "../src/storage/webStorage.js";
+
+const REPO_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../..",
+);
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+let mountedRoot: Root | null = null;
+let mountedContainer: HTMLDivElement | null = null;
+
+function mount(element: React.ReactElement): HTMLDivElement {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  act(() => {
+    root.render(element);
+  });
+  mountedRoot = root;
+  mountedContainer = container;
+  return container;
+}
+
+afterEach(() => {
+  if (mountedRoot) {
+    act(() => {
+      mountedRoot!.unmount();
+    });
+    mountedRoot = null;
+  }
+  if (mountedContainer) {
+    mountedContainer.remove();
+    mountedContainer = null;
+  }
+  vi.restoreAllMocks();
+});
+
+describe("apps/web Stage B-1: docs loader, routing, NY43 multi-layer demo & no dead exe links", () => {
+  it("loads all 5 bilingual guide docs without missing content and resolves internal relative doc links", () => {
+    expect(GUIDE_DOCS).toHaveLength(5);
+    for (const doc of GUIDE_DOCS) {
+      expect(doc.title.zh.trim().length).toBeGreaterThan(0);
+      expect(doc.title.en.trim().length).toBeGreaterThan(0);
+      expect(doc.content.zh.trim().startsWith("#")).toBe(true);
+      expect(doc.content.en.trim().startsWith("#")).toBe(true);
+    }
+
+    expect(resolveGuideSlugFromHref("./02-layouts-and-layers.md")).toBe(
+      "02-layouts-and-layers",
+    );
+    expect(resolveGuideSlugFromHref("./04-obsidian-plugin.md#section")).toBe(
+      "04-obsidian-plugin",
+    );
+    expect(resolveGuideSlugFromHref("https://mamekeynote.nywerya.xyz/")).toBeNull();
+    expect(resolveGuideSlugFromHref("./non-existent.md")).toBeNull();
+  });
+
+  it("supports both History pathname and Hash routing for /docs and /editor", () => {
+    expect(parseRouteFromParts("/", "")).toEqual({ mode: "home" });
+    expect(parseRouteFromParts("/editor", "")).toEqual({ mode: "editor" });
+    expect(parseRouteFromParts("/", "#/editor")).toEqual({ mode: "editor" });
+    expect(parseRouteFromParts("/docs", "")).toEqual({
+      mode: "docs",
+      slug: "01-getting-started",
+    });
+    expect(parseRouteFromParts("/docs/02-layouts-and-layers", "")).toEqual({
+      mode: "docs",
+      slug: "02-layouts-and-layers",
+    });
+    expect(parseRouteFromParts("/", "#/docs/04-obsidian-plugin")).toEqual({
+      mode: "docs",
+      slug: "04-obsidian-plugin",
+    });
+    expect(parseRouteFromParts("/", "#/docs/unknown-slug")).toEqual({
+      mode: "docs",
+      slug: "01-getting-started",
+    });
+  });
+
+  it("provides valid NY43 multi-layer demo data resolving F1, Ctrl+F1, and Alt+F1 modifier-unavailable", () => {
+    expect(DEMO_APPS.some((a) => a.id === "ny43")).toBe(true);
+    expect(DEMO_NY43_LAYOUT.keys).toHaveLength(43);
+    expect(DEMO_NY43_LAYOUT.layers).toHaveLength(3);
+
+    const zhKm = getDemoKeymap("ny43", "zh");
+    const enKm = getDemoKeymap("ny43", "en");
+    expect(zhKm.layout).toBe(DEMO_NY43_LAYOUT.id);
+    expect(enKm.layout).toBe(DEMO_NY43_LAYOUT.id);
+
+    const f1 = resolveBindingInLayout(DEMO_NY43_LAYOUT, "F1", []);
+    expect(f1.status).toBe("layered");
+    if (f1.status === "layered") {
+      expect(formatAccessPathLabel(f1.primary)).toBe("TT(1)+T");
+    }
+
+    expect(resolveBindingInLayout(DEMO_NY43_LAYOUT, "F1", ["Ctrl"]).status).toBe(
+      "layered",
+    );
+    expect(resolveBindingInLayout(DEMO_NY43_LAYOUT, "F1", ["Alt"]).status).toBe(
+      "modifier-unavailable",
+    );
+  });
+
+  it("renders LandingPage without WIN_FALLBACK_URL or GitHub .exe links and supports NY43 multi-layer interactive demo", () => {
+    const landingSrc = fs.readFileSync(
+      path.join(REPO_ROOT, "apps/web/src/components/LandingPage.tsx"),
+      "utf8",
+    );
+    expect(landingSrc).not.toContain("WIN_FALLBACK_URL");
+    expect(landingSrc).not.toMatch(/releases\/download\/.*\.exe/i);
+
+    const onOpenDocs = vi.fn();
+    const container = mount(
+      <LandingPage
+        locale="zh"
+        themeVariant="light"
+        onToggleLocale={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onOpenEditor={vi.fn()}
+        onOpenDocs={onOpenDocs}
+      />,
+    );
+
+    const anchors = Array.from(container.querySelectorAll("a[href]"));
+    for (const a of anchors) {
+      const href = a.getAttribute("href") ?? "";
+      expect(href).not.toMatch(/github\.com\/.*\/releases\/download\/.*\.exe/i);
+    }
+
+    const ny43Btn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "NY43 (40% 多层)",
+    );
+    expect(ny43Btn).toBeTruthy();
+    act(() => {
+      ny43Btn!.click();
+    });
+
+    const switcher = container.querySelector(
+      '[data-testid="embed-layout-layer-switcher-default"]',
+    );
+    expect(switcher).toBeTruthy();
+    expect(switcher?.textContent).toContain("L1");
+    expect(switcher?.textContent).toContain("L2");
+
+    const f1Path = container.querySelector('[data-testid="embed-path-badge-F1"]');
+    expect(f1Path?.textContent?.trim()).toBe("⟨TT(1)+T⟩");
+
+    const altModUnavail = container.querySelector(
+      '[data-testid="embed-mod-unavail-badge-F1"]',
+    );
+    expect(altModUnavail?.textContent?.trim()).toBe("该路径下 Alt 不可用");
+
+    const docsBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "使用指南",
+    );
+    expect(docsBtn).toBeTruthy();
+    act(() => {
+      docsBtn!.click();
+    });
+    expect(onOpenDocs).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders DocsPage markdown and intercepts internal relative guide links", () => {
+    const onSelectDoc = vi.fn();
+    const container = mount(
+      <DocsPage
+        slug="01-getting-started"
+        locale="zh"
+        themeVariant="light"
+        onSelectDoc={onSelectDoc}
+        onToggleLocale={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onBackHome={vi.fn()}
+        onOpenEditor={vi.fn()}
+      />,
+    );
+
+    const h1 = container.querySelector("h1");
+    expect(h1?.textContent?.trim()).toBe("快速上手与数据管理");
+
+    const link = Array.from(container.querySelectorAll("a")).find(
+      (a) => a.textContent?.trim() === "自定义配列与 QMK / VIA 多层键盘",
+    );
+    expect(link).toBeTruthy();
+    act(() => {
+      link!.click();
+    });
+    expect(onSelectDoc).toHaveBeenCalledWith("02-layouts-and-layers");
+  });
+});
