@@ -22,7 +22,6 @@ export {
   CategoryPicker,
   type CategoryPickerProps,
 } from "./components/CategoryPicker.js";
-export { SearchPanel, type SearchPanelProps } from "./components/SearchPanel.js";
 export {
   LayerOverviewPanel,
   type LayerOverviewPanelProps,
@@ -38,10 +37,6 @@ export {
   type PopoverSavePayload,
   type PopoverSaveResult,
 } from "./components/KeyBindingPopover.js";
-export {
-  CopyFallbackModal,
-  type CopyFallbackModalProps,
-} from "./components/CopyFallbackModal.js";
 export {
   ExportImageModal,
   type ExportImageModalProps,
