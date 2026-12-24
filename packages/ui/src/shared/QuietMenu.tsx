@@ -38,7 +38,6 @@ export function QuietMenu({
 
   useEffect(() => {
     rootRef.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅在挂载时聚焦一次，避免父组件传内联 items 重渲染抢焦点
   }, []);
 
   const move = (delta: number) => {
