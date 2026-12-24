@@ -45,32 +45,11 @@
   background-size: 36px 36px;
 }
 
-/* 网站演示区：已绑定键主色实心填充、修饰键浅色底+主色描边，深浅主题都高对比清晰 */
+/* 网站演示区：将 embed.css 强调色变量映射到 Quiet Pro Token，不覆写键帽内分类色继承 */
 .mkn-web-shell .mkn-embed-root {
   --mkn-accent: var(--qp-accent-default);
-  --mkn-accent-fg: var(--qp-text-on-accent);
+  --mkn-on-accent: var(--qp-text-on-accent);
   --mkn-accent-soft: var(--qp-accent-muted);
-}
-
-.mkn-web-shell .mkn-embed-root button.mkn-embed-key-bound {
-  background-color: var(--qp-accent-default);
-  border-color: var(--qp-accent-default);
-  color: var(--qp-text-on-accent);
-}
-
-.mkn-web-shell .mkn-embed-root button.mkn-embed-key-bound .mkn-embed-key-label,
-.mkn-web-shell .mkn-embed-root button.mkn-embed-key-bound .mkn-embed-key-action {
-  color: var(--qp-text-on-accent);
-}
-
-.mkn-web-shell .mkn-embed-root button.mkn-embed-key-held {
-  background-color: var(--qp-accent-muted);
-  border-color: var(--qp-accent-default);
-  color: var(--qp-accent-default);
-}
-
-.mkn-web-shell .mkn-embed-root button.mkn-embed-key-held .mkn-embed-key-label {
-  color: var(--qp-accent-default);
 }
 
 /* 手机窄屏下保证键盘可读：允许横向平滑滚动，不无限缩小到看不清 */
