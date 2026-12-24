@@ -1,5 +1,6 @@
 export * from "./types.js";
 export * from "./modifiers.js";
+export * from "./categoryPalette.js";
 export * from "./filename.js";
 export * from "./validation.js";
 export * from "./layouts/ansi-87.js";

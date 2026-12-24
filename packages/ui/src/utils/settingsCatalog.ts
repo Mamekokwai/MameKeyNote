@@ -152,8 +152,8 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     section: "keycaps",
     title: "已绑定键样式",
     titleEn: "Bound key style",
-    description: "实心高亮、护眼浅底描边或底部色条",
-    descriptionEn: "Solid fill, tinted outline, or bottom accent bar",
+    description: "实心高亮、护眼浅底描边或底部色条（线框造型下为分类色描边）",
+    descriptionEn: "Solid fill, tinted outline, or bottom accent bar (colored border in outlined style)",
     keywords: ["bound", "accent", "bar", "tinted", "绑定", "高亮", "色条"],
   },
   {

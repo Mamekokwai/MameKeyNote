@@ -179,23 +179,21 @@ export function KeycapStylePreview({
         "--qp-key-bar-color": hasCategory
           ? catColors.fgVar
           : "var(--qp-accent-default)",
+        ...(hasCategory
+          ? {
+              "--qp-key-cat-bg": catColors.bgVar,
+              "--qp-key-cat-fg": catColors.fgVar,
+            }
+          : {}),
       } as CSSProperties;
-    }
-    if (deviceSettings.boundKeyStyle === "tinted") {
-      if (hasCategory) {
-        return {
-          backgroundColor: catColors.bgVar,
-          borderColor: catColors.fgVar,
-          color: catColors.fgVar,
-        };
-      }
-      return undefined;
     }
     if (hasCategory) {
       return {
+        "--qp-key-cat-bg": catColors.bgVar,
+        "--qp-key-cat-fg": catColors.fgVar,
         backgroundColor: catColors.bgVar,
         color: catColors.fgVar,
-      };
+      } as CSSProperties;
     }
     return undefined;
   };
@@ -296,6 +294,9 @@ export function KeycapStylePreview({
               const keyStyle = spec.binding
                 ? computePreviewBoundStyle(spec.binding.category)
                 : undefined;
+              const hasCatColor = Boolean(
+                spec.binding && spec.binding.category.trim().length > 0,
+              );
 
               return (
                 <div
@@ -307,7 +308,11 @@ export function KeycapStylePreview({
                     padding: "var(--qp-key-gap, 2px)",
                   }}
                 >
-                  <div className={keyClasses.join(" ")} style={keyStyle}>
+                  <div
+                    className={keyClasses.join(" ")}
+                    data-has-category-color={hasCatColor ? "true" : undefined}
+                    style={keyStyle}
+                  >
                     <span className="qp-keycap-grid-inner">
                       {boxes.map((box) => {
                         const typo = effectiveGrid.elements[box.kind];

@@ -17,7 +17,7 @@ if (UNKNOWN.length > 0) {
 }
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PALETTE_PATH = path.join(ROOT, "packages/ui/src/utils/categoryPalette.ts");
+const PALETTE_PATH = path.join(ROOT, "packages/core/src/categoryPalette.ts");
 const TOKENS_PATH = path.join(ROOT, "packages/ui/src/styles/tokens.css");
 
 const OBSIDIAN_TOKENS_PATH = path.join(ROOT, "apps/obsidian/src/tokens.css");

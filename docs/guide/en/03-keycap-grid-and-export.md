@@ -16,7 +16,7 @@ Open **Settings → Keycaps & Layout** to customize keycap sizing and internal e
 ## 2. Keycap Styles, Themes & Two-Row Mode
 
 - **11 Quiet Pro Themes**: Switch between Light, Dark, or Auto and pick from 11 semantic color palettes (including Argus Fluent) under **Settings → Appearance & Theme**, alongside global UI/mono fonts, base font size (`11–18px`), and UI scale (`80%–150%`).
-- **Keycap & Bound Styles**: Mix `flat`, `outlined`, or `sculpted` keycap silhouettes with `solid`, `tinted`, or `accent-bar` bound key indicators.
+- **Keycap & Bound Styles**: Mix `flat`, `outlined`, or `sculpted` keycap silhouettes with `solid`, `tinted`, or `accent-bar` bound key indicators (in `outlined` style, `accent-bar` switches cleanly to colored borders—as used in the Blueprint preset).
 - **Two-Row Mode**: Stacks two-word English actions top/bottom (truncating overly long words with `.`) and formats CJK descriptions up to 4 characters (`2+2` or `2+1`), while keeping full descriptions intact in lists and tooltips.
 
 ## 3. Compact Mode & Side-by-Side Sparse Layers

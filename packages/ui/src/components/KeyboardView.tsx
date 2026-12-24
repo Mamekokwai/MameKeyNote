@@ -345,6 +345,19 @@ export const KeyboardView = memo(function KeyboardView({
     }
   };
 
+  const hasBindingCategoryColor = (binding: Binding | undefined): boolean => {
+    if (!binding || hideBindingActions) return false;
+    const catColors = getCategoryColorVars(
+      binding.category,
+      categoryColors,
+      themeVariant,
+    );
+    return Boolean(
+      catColors.customHex ||
+        (showCategoryColors && binding.category.trim().length > 0),
+    );
+  };
+
   const computeBoundKeyStyle = (binding: Binding): CSSProperties | undefined => {
     if (hideBindingActions) return undefined;
     const catColors = getCategoryColorVars(
@@ -354,6 +367,7 @@ export const KeyboardView = memo(function KeyboardView({
     );
     const hasCustomColor = Boolean(catColors.customHex);
     const hasCategory = binding.category.trim().length > 0;
+    const useCategoryColor = hasCustomColor || (showCategoryColors && hasCategory);
     if (boundKeyStyle === "accent-bar") {
       const barColor =
         catColors.customHex ??
@@ -362,23 +376,21 @@ export const KeyboardView = memo(function KeyboardView({
           : "var(--qp-accent-default)");
       return {
         "--qp-key-bar-color": barColor,
+        ...(useCategoryColor
+          ? {
+              "--qp-key-cat-bg": catColors.bgVar,
+              "--qp-key-cat-fg": catColors.customHex ?? catColors.fgVar,
+            }
+          : {}),
       } as CSSProperties;
     }
-    if (boundKeyStyle === "tinted") {
-      if (hasCustomColor || (showCategoryColors && hasCategory)) {
-        return {
-          backgroundColor: catColors.bgVar,
-          borderColor: catColors.customHex ?? catColors.fgVar,
-          color: catColors.fgVar,
-        };
-      }
-      return undefined;
-    }
-    if (hasCustomColor || (showCategoryColors && hasCategory)) {
+    if (useCategoryColor) {
       return {
+        "--qp-key-cat-bg": catColors.bgVar,
+        "--qp-key-cat-fg": catColors.customHex ?? catColors.fgVar,
         backgroundColor: catColors.bgVar,
         color: catColors.fgVar,
-      };
+      } as CSSProperties;
     }
     return undefined;
   };
@@ -479,6 +491,9 @@ export const KeyboardView = memo(function KeyboardView({
                 disabled={disabled}
                 data-key-code={keyDef.code}
                 data-has-binding="true"
+                data-has-category-color={
+                  hasBindingCategoryColor(binding) ? "true" : undefined
+                }
                 data-search-match={
                   isCurrentMatch ? "current" : isOtherMatch ? "other" : "none"
                 }
@@ -693,6 +708,9 @@ export const KeyboardView = memo(function KeyboardView({
                       disabled={disabled || isBlockedKey}
                       data-key-code={keyDef.code}
                       data-has-binding={binding ? "true" : "false"}
+                      data-has-category-color={
+                        hasBindingCategoryColor(binding) ? "true" : undefined
+                      }
                       data-layer-switch-active={isLayerTrigger ? "true" : undefined}
                       data-layer-transparent={isTransparentKey ? "true" : undefined}
                       data-layer-blocked={isBlockedKey ? "true" : undefined}

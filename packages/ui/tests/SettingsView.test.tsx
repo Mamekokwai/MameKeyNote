@@ -77,9 +77,14 @@ describe("SettingsView redesign", () => {
     await user.click(screen.getByRole("button", { name: "键帽与布局" }));
     const previewEl = screen.getByTestId("personalization-preview");
     expect(previewEl).toBeInTheDocument();
-    // 预览中的已绑定键帽应与主页 KeyboardView 一致地应用分类语义色变量
+    // 预览中的已绑定键帽应与主页 KeyboardView 一致地应用分类语义色变量与 data-has-category-color 标记
     const boundPreviewKey = previewEl.querySelector(".qp-keycap-bound") as HTMLElement | null;
     expect(boundPreviewKey?.getAttribute("style")).toContain("--qp-cat-");
+    expect(boundPreviewKey?.getAttribute("data-has-category-color")).toBe("true");
+    expect(boundPreviewKey?.getAttribute("style")).toContain("--qp-key-cat-bg");
+    expect(boundPreviewKey?.getAttribute("style")).toContain("--qp-key-cat-fg");
+    // 极简蓝图预设描述已更新为「分类色描边」
+    expect(screen.getByText(/分类色描边/)).toBeInTheDocument();
     expect(screen.getByText("+ D")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "键帽网格与基准尺寸" }),

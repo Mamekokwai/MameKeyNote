@@ -1262,32 +1262,118 @@
   color: var(--qp-text-primary);
 }
 
+/* 有分类色实心键帽：降级使用同色相底色边框（零异色外框、零硬编码色值） */
+:is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="solid"] .qp-keycap-bound[data-has-category-color="true"] {
+  border-color: var(--qp-key-cat-bg);
+}
+
 /* 已绑定键样式：柔和浅底描边 */
 :is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="tinted"] .qp-keycap-bound {
   border-width: 1.5px;
 }
 
-/* 已绑定键样式：纯净键帽 + 底部彩色色条 */
+:is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="tinted"] .qp-keycap-bound[data-has-category-color="true"] {
+  border-color: var(--qp-key-cat-fg);
+}
+
+/* 机械 + 分类色（solid / tinted）：降级同色相柔和外圈与裙边，杜绝贴纸套框感 */
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="sculpted"]:is([data-bound-style="solid"], [data-bound-style="tinted"]) .qp-keycap-bound[data-has-category-color="true"] {
+  border-width: 1px;
+  border-bottom-width: 2px;
+  border-color: var(--qp-key-cat-bg);
+  border-bottom-color: var(--qp-key-cat-fg);
+  box-shadow:
+    inset 0 -2px 0 var(--qp-key-cat-fg),
+    0 1px 0 var(--qp-border-subtle);
+}
+
+@supports (color: color-mix(in srgb, white, black)) {
+  /* 扁平/线框 + 实心（有分类色）：同色相柔和边框（浅 82% / 深 78%，与 Core 纯函数同源） */
+  :is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="solid"] .qp-keycap-bound[data-has-category-color="true"] {
+    border-color: color-mix(in srgb, var(--qp-key-cat-bg) 82%, var(--qp-key-cat-fg));
+  }
+
+  :root[data-theme="dark"] :is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="solid"] .qp-keycap-bound[data-has-category-color="true"] {
+    border-color: color-mix(in srgb, var(--qp-key-cat-bg) 78%, var(--qp-key-cat-fg));
+  }
+
+  /* 机械 + 分类色（solid / tinted）：同色相明暗体系——裙边暗一档 + 中性微高光 */
+  :is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="sculpted"]:is([data-bound-style="solid"], [data-bound-style="tinted"]) .qp-keycap-bound[data-has-category-color="true"] {
+    border-color: color-mix(in srgb, var(--qp-key-cat-bg) 82%, var(--qp-key-cat-fg));
+    border-bottom-color: color-mix(in srgb, var(--qp-key-cat-bg) 72%, var(--qp-key-cat-fg));
+    box-shadow:
+      inset 0 -2px 0 color-mix(in srgb, var(--qp-key-cat-bg) 72%, var(--qp-key-cat-fg)),
+      inset 0 1px 0 color-mix(in srgb, var(--qp-bg-canvas) 45%, transparent),
+      0 1px 0 var(--qp-border-subtle);
+  }
+
+  :root[data-theme="dark"] :is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="sculpted"]:is([data-bound-style="solid"], [data-bound-style="tinted"]) .qp-keycap-bound[data-has-category-color="true"] {
+    border-color: color-mix(in srgb, var(--qp-key-cat-bg) 78%, var(--qp-key-cat-fg));
+    border-bottom-color: color-mix(in srgb, var(--qp-key-cat-bg) 62%, var(--qp-stage-bg));
+    box-shadow:
+      inset 0 -2px 0 color-mix(in srgb, var(--qp-key-cat-bg) 62%, var(--qp-stage-bg)),
+      inset 0 1px 0 color-mix(in srgb, var(--qp-text-primary) 10%, transparent);
+  }
+}
+
+/* 已绑定键样式：纯净键帽 + 底部彩色色条（扁平/机械预留文字外安全空间，杜绝遮挡） */
 :is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="accent-bar"] .qp-keycap-bound {
   background-color: var(--qp-bg-panel);
   border-color: var(--qp-border-default);
   color: var(--qp-text-primary);
 }
 
-:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="outlined"][data-bound-style="accent-bar"] .qp-keycap-bound {
-  background-color: transparent;
-}
-
 :is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="accent-bar"] .qp-keycap-bound::after {
   content: "";
   position: absolute;
-  left: 5px;
-  right: 5px;
-  bottom: 2px;
-  height: 3px;
+  left: 6px;
+  right: 6px;
+  bottom: 3px;
+  height: 2px;
   border-radius: 999px;
   background-color: var(--qp-key-bar-color, var(--qp-accent-default));
   pointer-events: none;
+}
+
+:is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="accent-bar"] .qp-keycap-bound .qp-keycap-grid-inner {
+  bottom: 7px;
+}
+
+:is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="accent-bar"] .qp-sparse-keycap.qp-keycap-bound {
+  padding-bottom: 11px;
+}
+
+/* 机械 + 色条：底条抬高避开 2px 机械裙边，同步加高文字安全区 */
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="sculpted"][data-bound-style="accent-bar"] .qp-keycap-bound::after {
+  bottom: 5px;
+}
+
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="sculpted"][data-bound-style="accent-bar"] .qp-keycap-bound .qp-keycap-grid-inner {
+  bottom: 9px;
+}
+
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="sculpted"][data-bound-style="accent-bar"] .qp-sparse-keycap.qp-keycap-bound {
+  padding-bottom: 13px;
+}
+
+/* 线框 + 色条（极简蓝图 · 方案 B）：去掉底部横线，改为分类色线框描边 + 中性文字 */
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="outlined"][data-bound-style="accent-bar"] .qp-keycap-bound {
+  background-color: transparent;
+  border-color: var(--qp-key-bar-color, var(--qp-accent-default));
+  color: var(--qp-text-primary);
+}
+
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="outlined"][data-bound-style="accent-bar"] .qp-keycap-bound::after {
+  content: none;
+  display: none;
+}
+
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="outlined"][data-bound-style="accent-bar"] .qp-keycap-bound .qp-keycap-grid-inner {
+  bottom: 3px;
+}
+
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="outlined"][data-bound-style="accent-bar"] .qp-sparse-keycap.qp-keycap-bound {
+  padding-bottom: 8px;
 }
 
 .qp-keycap:hover:not(:disabled) {

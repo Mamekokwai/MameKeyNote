@@ -186,8 +186,8 @@ export const PERSONALIZATION_PRESETS: readonly PersonalizationPreset[] = [
     id: "blueprint",
     nameZh: "极简蓝图",
     nameEn: "Blueprint",
-    descZh: "线框键帽 · 底部色条 · 4px 硬朗圆角 · 极简列表",
-    descEn: "Outlined keys · Accent bar · Crisp 4px corners · Minimal list",
+    descZh: "线框键帽 · 分类色描边 · 4px 硬朗圆角 · 极简列表",
+    descEn: "Outlined keys · Colored border · Crisp 4px corners · Minimal list",
     patch: {
       keycapStyle: "outlined",
       boundKeyStyle: "accent-bar",
