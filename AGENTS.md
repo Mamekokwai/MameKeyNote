@@ -90,6 +90,6 @@
    - `apps/obsidian` 与其引用的 `packages/core`、`packages/ui` 打包进 `main.js` 的路径内，严禁引入 Node / Electron / Tauri 依赖、外部网络请求或破坏移动端（iOS/Android）的正则后行断言（`(?<=` / `(?<!`）。
    - `apps/obsidian/src/embed.css` 与 `tokens.css` 的全部选择器必须严格限定在 `.mkn-*` / `.qp-*` 作用域内，严禁污染 Obsidian 全局样式。
    - 仓库内任意 `eslint-disable*` / `@ts-expect-error` / `@ts-ignore` 注释必须在同行附带非空说明。
-5. **发布前强制三道门禁 + 发布后必验**：
-   - 打 Tag 前必须依次通过 `pnpm run check:all`、`pnpm run check:ssot:release` 与 `pnpm run pack:obsidian` 零报错；
+5. **发布前强制三道门禁 + 预审 + 发布后必验**：
+   - 打 Tag 前必须依次通过 `pnpm run check:all`（已内置官方同款 `eslint-plugin-obsidianmd` 门禁 `pnpm run lint:obsidian`）、`pnpm run check:ssot:release` 与 `pnpm run pack:obsidian` 零报错；大版本打 Tag 前建议在 Obsidian 插件管理页先执行 **`Review branch`** 预扫；
    - 推送 Tag 后必须确认 `.github/workflows/release.yml` 全绿、GitHub Release 仅含三件套，并复核 Obsidian 社区插件页（`community.obsidian.md/plugins/mamekeynote`）最新 Review 状态为 `Completed`（若出现 `Failed`，立即停发并优先修复至重新 `Completed`）。

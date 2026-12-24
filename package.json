@@ -17,9 +17,11 @@
     "check:ssot:release": "node scripts/sync-ssot.mjs --check --release",
     "sync:ssot": "node scripts/sync-ssot.mjs",
     "check:obsidian": "node scripts/check-obsidian-release.mjs",
+    "lint:obsidian": "eslint . --quiet",
+    "lint:obsidian:full": "eslint .",
     "pack:obsidian": "node scripts/pack-obsidian-release.mjs",
     "check:desktop:bundle": "node scripts/check-desktop-bundle.mjs",
-    "check:all": "pnpm check:ssot && pnpm check:palette && pnpm check:vitest && pnpm check:obsidian && pnpm typecheck && pnpm check:arch && pnpm check:style-debt && pnpm test",
+    "check:all": "pnpm check:ssot && pnpm check:palette && pnpm check:vitest && pnpm check:obsidian && pnpm lint:obsidian && pnpm typecheck && pnpm check:arch && pnpm check:style-debt && pnpm test",
     "dev:desktop": "pnpm --filter @mamekeynote/desktop tauri dev",
     "dev:web": "pnpm --filter @mamekeynote/desktop dev",
     "build:desktop": "pnpm --filter @mamekeynote/desktop tauri build",
@@ -30,7 +32,12 @@
     "build:all": "pnpm run build:obsidian && pnpm run build:web && pnpm run build:site"
   },
   "devDependencies": {
+    "eslint": "^9.39.4",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "obsidian": "^1.16.0",
     "typescript": "^5.8.3",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^3.2.4"
   }
 }
