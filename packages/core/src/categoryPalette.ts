@@ -73,22 +73,12 @@ export const ANCHORED_CATEGORY_SLOTS: Readonly<Record<string, number>> = {
 };
 
 /**
- * 单软件内确定性槽位互换规则（仅在对应软件内生效，不影响其他软件与用户自定义颜色）：
- * - Premiere Pro 10 分类同时含「文件(C0)」「编辑(C1)」「播放(C4)」「效果」「项目面板」，
- *   将「效果」锚定到 C10、「项目面板」锚定到 C9（橄榄绿），避免与「编辑/播放」撞红。
+ * 单软件内确定性槽位互换规则（仅在某软件需要偏离 ANCHORED_CATEGORY_SLOTS 默认锚点时声明）。
+ * Premiere 的「效果(C10)」「项目面板(C9)」已在 ANCHORED_CATEGORY_SLOTS 中直接锚定，此处不重复声明。
  */
 export const APP_CATEGORY_SLOT_OVERRIDES: Readonly<
   Record<string, Readonly<Record<string, number>>>
-> = {
-  "premiere pro": {
-    效果: 10,
-    项目面板: 9,
-  },
-  premiere: {
-    效果: 10,
-    项目面板: 9,
-  },
-};
+> = {};
 
 /**
  * 键帽分类表面同色相混色权重常量（与 packages/ui/src/styles/theme.css 和 apps/obsidian/src/embed.css 的
@@ -134,11 +124,7 @@ export function allocateCategorySlots(
   appName?: string,
 ): Record<string, number> {
   const normalizedApp = (appName ?? "").trim().toLowerCase();
-  const appOverrides =
-    APP_CATEGORY_SLOT_OVERRIDES[normalizedApp] ??
-    (normalizedApp.includes("premiere")
-      ? APP_CATEGORY_SLOT_OVERRIDES["premiere"]
-      : undefined);
+  const appOverrides = APP_CATEGORY_SLOT_OVERRIDES[normalizedApp];
 
   const uniqueKeys = Array.from(
     new Set(categories.map((c) => c.trim()).filter((c) => c.length > 0)),

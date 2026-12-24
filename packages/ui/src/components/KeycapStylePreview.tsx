@@ -17,7 +17,10 @@ import {
   type ResolvedLocale,
 } from "@mamekeynote/core";
 import { formatCssFontStack, type DeviceSettings } from "../utils/deviceSettings.js";
-import { getCategoryColorVars } from "../utils/categoryColor.js";
+import {
+  allocateCategorySlots,
+  getCategoryColorVars,
+} from "../utils/categoryColor.js";
 import { pickText, useLocale } from "../i18n/index.js";
 
 type AlignValue = "flex-start" | "center" | "flex-end";
@@ -168,12 +171,31 @@ export function KeycapStylePreview({
     : Math.round(realUnitPx * 0.9);
   const fontScale = previewUnitPx / realUnitPx;
 
+  const previewCategorySlots = useMemo(() => {
+    const cats: string[] = [];
+    for (const row of SAMPLE_ROWS) {
+      for (const spec of row) {
+        if (spec.binding?.category) {
+          cats.push(spec.binding.category);
+        }
+      }
+    }
+    cats.push("编辑", "文件");
+    return allocateCategorySlots(cats);
+  }, []);
+
   // 与主页 KeyboardView 的 computeBoundKeyStyle 保持完全一致
   const computePreviewBoundStyle = (
     category: string,
   ): CSSProperties | undefined => {
-    const catColors = getCategoryColorVars(category);
-    const hasCategory = category.trim().length > 0;
+    const trimmed = category.trim();
+    const catColors = getCategoryColorVars(
+      category,
+      undefined,
+      "light",
+      previewCategorySlots[trimmed],
+    );
+    const hasCategory = trimmed.length > 0;
     if (deviceSettings.boundKeyStyle === "accent-bar") {
       return {
         "--qp-key-bar-color": hasCategory
@@ -416,7 +438,12 @@ export function KeycapStylePreview({
               <span
                 className="h-2 w-2 shrink-0 rounded-full"
                 style={{
-                  backgroundColor: getCategoryColorVars(item.category).fgVar,
+                  backgroundColor: getCategoryColorVars(
+                    item.category,
+                    undefined,
+                    "light",
+                    previewCategorySlots[item.category.trim()],
+                  ).fgVar,
                 }}
                 aria-hidden="true"
               />

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  allocateCategorySlots as coreAllocateCategorySlots,
   findCategoryPaletteSlotByHex,
   resolveBindingCategorySurface,
 } from "@mamekeynote/core";
@@ -212,6 +213,31 @@ describe("CATEGORY_PALETTE_12 & allocateCategorySlots", () => {
       expect(darkMap.get(`--qp-cat-${slot.index}-fg`)).toBe(
         slot.darkFg.toLowerCase(),
       );
+    }
+  });
+
+  it("shares a single allocateCategorySlots implementation with core and keeps UI/SVG slots aligned across 13 categories", () => {
+    expect(allocateCategorySlots).toBe(coreAllocateCategorySlots);
+
+    const thirteenCats = Array.from({ length: 13 }, (_, i) => `分类_${i + 1}`);
+    const slots = allocateCategorySlots(thirteenCats, "DemoApp");
+    expect(Object.keys(slots)).toHaveLength(13);
+
+    for (const cat of thirteenCats) {
+      const slot = slots[cat]!;
+      expect(slot).toBeGreaterThanOrEqual(0);
+      expect(slot).toBeLessThan(12);
+
+      const uiVars = getCategoryColorVars(cat, undefined, "light", slot);
+      expect(uiVars.slot).toBe(slot);
+      expect(uiVars.bgVar).toBe(`var(--qp-cat-${slot}-bg)`);
+
+      const svgSurface = resolveBindingCategorySurface(cat, "light", {
+        slotOverride: slot,
+      });
+      const expectedPalette = CATEGORY_PALETTE_12[slot]!;
+      expect(svgSurface?.topBg).toBe(expectedPalette.lightBg.toLowerCase());
+      expect(svgSurface?.textFg).toBe(expectedPalette.lightFg.toLowerCase());
     }
   });
 });
