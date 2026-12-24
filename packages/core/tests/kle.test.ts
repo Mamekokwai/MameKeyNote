@@ -276,4 +276,41 @@ describe("KLE parser, custom layouts, fallback, and inline customLayout", () => 
     expect(draft.unmatchedIndices).toHaveLength(0);
     expect(Object.keys(draft.duplicateCodes)).toHaveLength(0);
   });
+
+  it("prioritizes top digit/dot on numpad dual-legends, recognizes literal '*', and preserves bottom primary on main-row keys", () => {
+    const numpadSnippet = `
+      ["Num Lock","/","*","-",{x:0.25,f:4,w:14,h:5,d:true},"<h5><b>Getting Started</b></h5><p>Intro</p>"],
+      [{f:3},"7\\nHome","8\\n↑","9\\nPgUp",{h:2},"+"],
+      ["4\\n←","5","6\\n→"],
+      ["1\\nEnd","2\\n↓","3\\nPgDn",{h:2},"Enter"],
+      [{w:2},"0\\nIns",".\\nDel"]
+    `;
+    const draft = parseKleJson(numpadSnippet, "NumpadDemo");
+    expect(draft.unmatchedIndices).toHaveLength(0);
+
+    const byLegend = new Map(draft.keys.map((k) => [k.rawLegend, k.keyDef]));
+    expect(byLegend.get("*")?.code).toBe("NumpadMultiply");
+    expect(byLegend.get("*")?.label).toBe("*");
+    expect(byLegend.get("7\nHome")?.code).toBe("Digit7");
+    expect(byLegend.get("7\nHome")?.label).toBe("7");
+    expect(byLegend.get("7\nHome")?.subLabel).toBe("Home");
+    expect(byLegend.get("8\n↑")?.code).toBe("Digit8");
+    expect(byLegend.get("0\nIns")?.code).toBe("Digit0");
+    expect(byLegend.get("0\nIns")?.subLabel).toBe("Ins");
+    expect(byLegend.get(".\nDel")?.code).toBe("Period");
+    expect(byLegend.get(".\nDel")?.subLabel).toBe("Del");
+
+    const decal = draft.keys.find((k) => k.keyDef.d === true);
+    expect(decal).toBeDefined();
+    expect(decal?.matchStatus).toBe("decal");
+
+    // 常规主键行双行键帽（如 "*\n8"、"!\n1"、"+\n="）仍保持下行为主字符、上行为副符号
+    const mainRow = parseKleJson(JSON.stringify([["!\n1", "*\n8", "+\n="]]), "MainRow");
+    expect(mainRow.keys[0]?.keyDef.code).toBe("Digit1");
+    expect(mainRow.keys[0]?.keyDef.subLabel).toBe("!");
+    expect(mainRow.keys[1]?.keyDef.code).toBe("Digit8");
+    expect(mainRow.keys[1]?.keyDef.subLabel).toBe("*");
+    expect(mainRow.keys[2]?.keyDef.code).toBe("Equal");
+    expect(mainRow.keys[2]?.keyDef.subLabel).toBe("+");
+  });
 });

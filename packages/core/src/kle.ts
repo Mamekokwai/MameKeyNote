@@ -406,6 +406,7 @@ const LEGEND_TO_CODE: Record<string, { code: string; label: string }> = {
   kp_slash: { code: "NumpadDivide", label: "/" },
   kp_divide: { code: "NumpadDivide", label: "/" },
   past: { code: "NumpadMultiply", label: "*" },
+  "*": { code: "NumpadMultiply", label: "*" },
   kp_asterisk: { code: "NumpadMultiply", label: "*" },
   kp_multiply: { code: "NumpadMultiply", label: "*" },
   pmns: { code: "NumpadSubtract", label: "-" },
@@ -784,9 +785,20 @@ function extractLegendParts(rawLegend: string): {
   if (lines.length === 1) {
     return { primary: lines[0]!, candidates: [lines[0]!] };
   }
-  // KLE 中双行键帽（如 "!\n1"、"~\n`"）通常是上行副符号、下行主字符
+  // KLE 中双行键帽分两类：
+  // 1) 小键盘主数字/小数点在上、导航说明在下（如 "7\nHome"、"8\n↑"、"0\nIns"、".\nDel"）：首行为主标签；
+  // 2) 常规主键副符号在上、主字符在下（如 "!\n1"、"*\n8"、"+\n="、"~\n`"）：下行为主标签。
   const top = lines[0]!;
   const bottom = lines[1]!;
+  const isNumpadTopPrimary = /^(?:[0-9]|00|\.)$/.test(top);
+  if (isNumpadTopPrimary) {
+    const rest = lines.slice(1).join(" ");
+    return {
+      primary: top,
+      secondary: rest || undefined,
+      candidates: [top, ...lines.slice(1), `${top} ${rest}`.trim()],
+    };
+  }
   return {
     primary: bottom,
     secondary: top,
