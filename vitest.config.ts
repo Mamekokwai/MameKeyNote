@@ -8,6 +8,7 @@ export default defineConfig({
       "packages/ui/tests/**/*.test.ts",
       "apps/web/tests/**/*.test.tsx",
       "apps/web/tests/**/*.test.ts",
+      "apps/desktop/tests/**/*.test.ts",
       "scripts/__tests__/**/*.test.ts",
     ],
     environmentOptions: {
