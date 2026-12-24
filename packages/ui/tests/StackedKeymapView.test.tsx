@@ -417,4 +417,20 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
     ) as HTMLButtonElement | null;
     expect(monoKey?.getAttribute("data-has-category-color")).toBeNull();
   });
+
+  it("hides Key radar and Practice buttons when hideRadarAndPractice is true and renders square quick-copy button", () => {
+    render(
+      <StackedKeymapView
+        keymap={MULTI_LAYER_KEYMAP}
+        mode="reference"
+        hideRadarAndPractice
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: /按键反查/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^练习$/ })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "按默认参数一键复制键位图" }),
+    ).toBeInTheDocument();
+  });
 });

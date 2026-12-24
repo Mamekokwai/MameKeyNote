@@ -265,6 +265,13 @@
   color: var(--qp-text-primary);
 }
 
+.mkn-embed-root button.mkn-embed-quick-copy-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
 /* 轻量堆叠层：去掉卡片边框和标题底色，改用克制小标题 */
 .mkn-embed-stack {
   display: flex;
@@ -335,7 +342,7 @@
   padding: var(--mkn-key-gap, 1.5px);
 }
 
-.mkn-embed-root button.mkn-embed-key {
+.mkn-embed-root :is(button, div).mkn-embed-key {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -354,14 +361,18 @@
   cursor: pointer;
 }
 
-.mkn-embed-root[data-keycap-style="sculpted"] button.mkn-embed-key {
+.mkn-embed-root div.mkn-embed-key {
+  cursor: default;
+}
+
+.mkn-embed-root[data-keycap-style="sculpted"] :is(button, div).mkn-embed-key {
   border-bottom-width: 2px;
   box-shadow:
     inset 0 -2px 0 var(--qp-border-strong),
     0 1px 0 var(--qp-border-subtle);
 }
 
-.mkn-embed-root[data-keycap-style="outlined"] button.mkn-embed-key {
+.mkn-embed-root[data-keycap-style="outlined"] :is(button, div).mkn-embed-key {
   background-color: transparent;
   border-width: 1.5px;
 }
@@ -1006,14 +1017,20 @@ button.mkn-font-picker-item:hover {
   border-color: var(--mkn-accent);
   background-color: var(--mkn-accent-soft);
   color: var(--mkn-accent);
-  box-shadow: inset 0 0 0 1px var(--mkn-accent);
 }
 
 .theme-dark .mkn-embed-root .mkn-embed-key-layer-switch {
-  background-color: color-mix(in srgb, var(--mkn-accent) 42%, var(--qp-bg-control));
-  border-color: color-mix(in srgb, var(--mkn-accent) 75%, var(--qp-text-on-accent));
-  color: var(--qp-text-on-accent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mkn-accent) 75%, var(--qp-text-on-accent));
+  background-color: var(--mkn-accent-soft);
+  border-color: var(--mkn-accent);
+  color: var(--qp-text-primary);
+}
+
+@supports (color: color-mix(in srgb, white, black)) {
+  .theme-dark .mkn-embed-root .mkn-embed-key-layer-switch {
+    background-color: color-mix(in srgb, var(--mkn-accent) 22%, var(--qp-bg-panel));
+    border-color: color-mix(in srgb, var(--mkn-accent) 70%, var(--qp-border-strong));
+    color: var(--qp-text-primary);
+  }
 }
 
 .mkn-embed-root .mkn-embed-key-layer-transparent {
@@ -1483,7 +1500,7 @@ button.mkn-font-picker-item:hover {
   color: var(--qp-text-secondary);
 }
 
-.mkn-embed-root button.mkn-embed-sparse-key {
+.mkn-embed-root :is(button, div).mkn-embed-sparse-key {
   width: auto;
   height: auto;
   min-width: 78px;

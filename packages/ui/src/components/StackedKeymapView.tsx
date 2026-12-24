@@ -10,6 +10,7 @@ import {
 import {
   ChevronDown,
   ChevronRight,
+  Copy,
   Image as ImageIcon,
   List,
   Maximize2,
@@ -186,6 +187,8 @@ export interface StackedKeymapViewProps {
   readonly showCategoryColors?: boolean;
   readonly showLayerCounts?: boolean;
   readonly hostThemeVariant?: ExportSvgTheme;
+  /** 是否在工具栏隐藏「按键反查」与「练习」（仅 Obsidian 等易受宿主快捷键拦截的环境） */
+  readonly hideRadarAndPractice?: boolean;
   /** 右上角纯图标设置按钮回调（阶段 4） */
   readonly onOpenSettings?: () => void;
   /** 剪贴板写入 PNG 不可用时的降级保存回调（如 Obsidian 写入仓库文件） */
@@ -238,6 +241,7 @@ export function StackedKeymapView({
   showCategoryColors = true,
   showLayerCounts = true,
   hostThemeVariant,
+  hideRadarAndPractice = false,
   onOpenSettings,
   onSaveImageFallback,
   onExportPrefsChange,
@@ -401,6 +405,15 @@ export function StackedKeymapView({
     onRevealLayer: revealLayerByMods,
     onRevealLayoutLayer: revealLayoutLayerForPractice,
   });
+
+  useEffect(() => {
+    if (!hideRadarAndPractice) return;
+    setRadarActive(false);
+    setRadarHit(null);
+    if (practice.active) {
+      practice.stop();
+    }
+  }, [hideRadarAndPractice, practice.active, practice.stop]);
 
   // 实体键盘实时雷达：开启后按下任意物理组合键，自动展开并高亮对应层键帽与操作说明
   useEffect(() => {
@@ -826,56 +839,77 @@ export function StackedKeymapView({
             </span>
           </button>
 
+          {!hideRadarAndPractice ? (
+            <>
+              <button
+                type="button"
+                className={`mkn-embed-btn ${
+                  radarActive ? "mkn-embed-btn-primary" : ""
+                }`}
+                aria-pressed={radarActive}
+                onClick={() => {
+                  if (!radarActive && practice.active) {
+                    practice.stop();
+                  }
+                  setRadarActive((prev) => {
+                    if (prev) setRadarHit(null);
+                    return !prev;
+                  });
+                }}
+                title={t(
+                  "开启按键反查：按下任意实体键盘组合键，自动定位高亮对应按键与操作说明（Esc 退出）",
+                  "Toggle Key Radar: press any physical shortcut combo to locate and inspect it (Esc exits)",
+                )}
+              >
+                <Radio size={12} aria-hidden="true" />
+                <span>{t("按键反查", "Key radar")}</span>
+              </button>
+
+              {keymap.bindings.length > 0 ? (
+                <button
+                  type="button"
+                  className={`mkn-embed-btn ${
+                    practice.active ? "mkn-embed-btn-primary" : ""
+                  }`}
+                  aria-pressed={practice.active}
+                  onClick={() => {
+                    if (practice.active) {
+                      practice.stop();
+                    } else {
+                      setRadarActive(false);
+                      setRadarHit(null);
+                      setExportOpen(false);
+                      practice.start(filterLayer ? "current" : "all");
+                    }
+                  }}
+                  title={t(
+                    "开启肌肉记忆互动练习：隐藏键帽答案，直接敲击物理键盘作答并统计连击与耗时",
+                    "Start muscle-memory practice: hides answers and tests your physical shortcut recall",
+                  )}
+                >
+                  <Target size={12} aria-hidden="true" />
+                  <span>{t("练习", "Practice")}</span>
+                </button>
+              ) : null}
+            </>
+          ) : null}
+
           <button
             type="button"
-            className={`mkn-embed-btn ${
-              radarActive ? "mkn-embed-btn-primary" : ""
-            }`}
-            aria-pressed={radarActive}
-            onClick={() => {
-              if (!radarActive && practice.active) {
-                practice.stop();
-              }
-              setRadarActive((prev) => {
-                if (prev) setRadarHit(null);
-                return !prev;
-              });
-            }}
-            title={t(
-              "开启按键反查：按下任意实体键盘组合键，自动定位高亮对应按键与操作说明（Esc 退出）",
-              "Toggle Key Radar: press any physical shortcut combo to locate and inspect it (Esc exits)",
+            className="mkn-embed-btn mkn-embed-quick-copy-btn"
+            disabled={exportBusy}
+            aria-label={t(
+              "按默认参数一键复制键位图",
+              "Quick copy keymap image with default settings",
             )}
+            title={t(
+              "按默认参数一键复制键位图",
+              "Quick copy keymap image with default settings",
+            )}
+            onClick={() => void handleCopyImage()}
           >
-            <Radio size={12} aria-hidden="true" />
-            <span>{t("按键反查", "Key radar")}</span>
+            <Copy size={13} aria-hidden="true" />
           </button>
-
-          {keymap.bindings.length > 0 ? (
-            <button
-              type="button"
-              className={`mkn-embed-btn ${
-                practice.active ? "mkn-embed-btn-primary" : ""
-              }`}
-              aria-pressed={practice.active}
-              onClick={() => {
-                if (practice.active) {
-                  practice.stop();
-                } else {
-                  setRadarActive(false);
-                  setRadarHit(null);
-                  setExportOpen(false);
-                  practice.start(filterLayer ? "current" : "all");
-                }
-              }}
-              title={t(
-                "开启肌肉记忆互动练习：隐藏键帽答案，直接敲击物理键盘作答并统计连击与耗时",
-                "Start muscle-memory practice: hides answers and tests your physical shortcut recall",
-              )}
-            >
-              <Target size={12} aria-hidden="true" />
-              <span>{t("练习", "Practice")}</span>
-            </button>
-          ) : null}
 
           <button
             type="button"

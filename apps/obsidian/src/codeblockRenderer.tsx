@@ -290,6 +290,7 @@ export function ReferenceBlockView({
         listItemStyle={deviceSettings.listItemStyle}
         showCategoryDot={deviceSettings.showCategoryDot}
         showLayerCounts={deviceSettings.showLayerCounts}
+        hideRadarAndPractice
         onOpenSettings={() => new DeviceSettingsModal(app).open()}
         onExportPrefsChange={(prefs) =>
           updateObsidianDeviceSettings(app, prefs)
@@ -529,6 +530,7 @@ function InlineBlockView({
       listItemStyle={deviceSettings.listItemStyle}
       showCategoryDot={deviceSettings.showCategoryDot}
       showLayerCounts={deviceSettings.showLayerCounts}
+      hideRadarAndPractice
       onOpenSettings={() => new DeviceSettingsModal(app).open()}
       onExportPrefsChange={(prefs) => updateObsidianDeviceSettings(app, prefs)}
       onSaveImageFallback={(bytes, suggested) =>
