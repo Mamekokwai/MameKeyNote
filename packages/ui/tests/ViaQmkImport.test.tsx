@@ -269,4 +269,44 @@ describe("KleImportModal VIA / QMK multi-layer import & re-import (stage 1b-2)",
     const savedKeys = saved.keys as Array<Record<string, unknown>>;
     expect(savedKeys[0]?.keyExtra).toBe("keep-key-extra");
   });
+
+  it("allows replacing KLE source JSON in edit mode while preserving layout id and name", async () => {
+    const user = userEvent.setup();
+    const editingLayout: KeyboardLayout = {
+      id: "custom-numpad",
+      name: "我的小键盘",
+      width: 4,
+      height: 2,
+      keys: [
+        { code: "NumLock", label: "Num", x: 0, y: 0, w: 1, h: 1 },
+        { code: "Decal_2", label: "", x: 1, y: 0, w: 3, h: 2, d: true },
+      ],
+    };
+
+    const onSave = vi.fn();
+    render(
+      <KleImportModal
+        editingLayout={editingLayout}
+        onSaveLayout={onSave}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByTestId("toggle-edit-kle-source-btn"));
+    const textarea = screen.getByTestId("edit-kle-source-textarea");
+    fireEvent.change(textarea, {
+      target: {
+        value: '[["Num","/","*","-"],["7\\nHome","8\\n↑","9\\nPgUp"]]',
+      },
+    });
+
+    await user.click(screen.getByTestId("layout-import-save-btn"));
+    expect(onSave).toHaveBeenCalledTimes(1);
+    const saved = onSave.mock.calls[0]![0] as KeyboardLayout;
+    expect(saved.id).toBe("custom-numpad");
+    expect(saved.name).toBe("我的小键盘");
+    expect(saved.keys).toHaveLength(7);
+    expect(saved.keys.map((k) => k.code)).toContain("NumpadMultiply");
+    expect(saved.keys.map((k) => k.code)).toContain("Digit7");
+  });
 });

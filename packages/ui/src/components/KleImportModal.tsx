@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { ChevronDown, ChevronRight, Keyboard, Layers, Upload, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Code2, Keyboard, Layers, Upload, X } from "lucide-react";
 import {
   applyQmkKeymapJsonToLayout,
   applyViaBackupToLayout,
@@ -165,6 +165,7 @@ export function KleImportModal({
 
   // --- 编辑模式重导备份状态 ---
   const [reimportOpen, setReimportOpen] = useState(false);
+  const [editKleSourceOpen, setEditKleSourceOpen] = useState(false);
   const [reimportRaw, setReimportRaw] = useState("");
   const [reimportFileName, setReimportFileName] = useState<string | null>(null);
   const [showReimportPaste, setShowReimportPaste] = useState(false);
@@ -214,6 +215,32 @@ export function KleImportModal({
       setDraft(null);
       setRawEntries([]);
       setSelectedIndex(null);
+    }
+  };
+
+  const handleReplaceKleSource = (jsonText: string) => {
+    setRawJson(jsonText);
+    setParseError(null);
+    if (!jsonText.trim()) {
+      return;
+    }
+    try {
+      const keepName = layoutName.trim() || editingLayout?.name || "自定义 KLE 配列";
+      const parsed = parseKleJson(jsonText, keepName);
+      const entries = parsed.keys.map((k) => ({
+        keyDef: k.keyDef,
+        rawLegend: k.rawLegend,
+      }));
+      setRawEntries(entries);
+      rebuildDraft(keepName, entries);
+      const firstIssue =
+        parsed.unmatchedIndices[0] ??
+        Object.values(parsed.duplicateCodes)[0]?.[0] ??
+        null;
+      setSelectedIndex(firstIssue);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      setParseError(detail);
     }
   };
 
@@ -929,29 +956,52 @@ export function KleImportModal({
         ) : (
           /* === 原有 KLE 导入 & 已有配列编辑模式 === */
           <>
-            {/* 编辑模式：默认折叠的「导入 VIA / QMK 键位备份」入口 */}
+            {/* 编辑模式：默认折叠的「导入 VIA / QMK 键位备份」与「替换 KLE 配列代码」入口 */}
             {isEditing ? (
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    className="qp-btn qp-btn-secondary qp-btn-sm"
-                    data-testid="toggle-reimport-backup-btn"
-                    onClick={() => {
-                      setReimportOpen((v) => !v);
-                      setReimportError(null);
-                    }}
-                  >
-                    <Layers size={13} aria-hidden="true" />
-                    <span>
-                      {t("导入 VIA / QMK 键位备份", "Import VIA / QMK keymap backup")}
-                    </span>
-                    {reimportOpen ? (
-                      <ChevronDown size={13} aria-hidden="true" />
-                    ) : (
-                      <ChevronRight size={13} aria-hidden="true" />
-                    )}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="qp-btn qp-btn-secondary qp-btn-sm"
+                      data-testid="toggle-edit-kle-source-btn"
+                      onClick={() => {
+                        setEditKleSourceOpen((v) => !v);
+                        setReimportOpen(false);
+                        setParseError(null);
+                      }}
+                    >
+                      <Code2 size={13} aria-hidden="true" />
+                      <span>
+                        {t("替换 KLE 配列代码", "Replace KLE source")}
+                      </span>
+                      {editKleSourceOpen ? (
+                        <ChevronDown size={13} aria-hidden="true" />
+                      ) : (
+                        <ChevronRight size={13} aria-hidden="true" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="qp-btn qp-btn-secondary qp-btn-sm"
+                      data-testid="toggle-reimport-backup-btn"
+                      onClick={() => {
+                        setReimportOpen((v) => !v);
+                        setEditKleSourceOpen(false);
+                        setReimportError(null);
+                      }}
+                    >
+                      <Layers size={13} aria-hidden="true" />
+                      <span>
+                        {t("导入 VIA / QMK 键位备份", "Import VIA / QMK keymap backup")}
+                      </span>
+                      {reimportOpen ? (
+                        <ChevronDown size={13} aria-hidden="true" />
+                      ) : (
+                        <ChevronRight size={13} aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
                   {preservedLayers && preservedLayers.length > 0 ? (
                     <span className="qp-caption">
                       {t(
@@ -961,6 +1011,57 @@ export function KleImportModal({
                     </span>
                   ) : null}
                 </div>
+
+                {editKleSourceOpen ? (
+                  <div
+                    className="qp-subpanel-inset flex flex-col gap-2 p-3"
+                    data-testid="edit-kle-source-panel"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="qp-btn qp-btn-secondary qp-btn-sm cursor-pointer">
+                        <Upload size={13} aria-hidden="true" />
+                        <span>
+                          {t("选择新 KLE JSON 文件", "Choose new KLE JSON file")}
+                        </span>
+                        <input
+                          type="file"
+                          accept=".json,application/json"
+                          className="hidden"
+                          data-testid="edit-kle-source-file-input"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            void readTextFromFile(file)
+                              .then((text) => handleReplaceKleSource(text))
+                              .catch((err: unknown) => {
+                                setParseError(
+                                  err instanceof Error ? err.message : String(err),
+                                );
+                              });
+                          }}
+                        />
+                      </label>
+                      <span className="qp-caption">
+                        {t(
+                          "保留原配列 ID 与名称，解析后实时刷新下方预览，点击「保存修改」生效。",
+                          "Keeps layout ID and name. Preview refreshes live; click Save changes to apply.",
+                        )}
+                      </span>
+                    </div>
+                    <textarea
+                      aria-label={t("替换 KLE 配列代码", "Replace KLE source")}
+                      data-testid="edit-kle-source-textarea"
+                      rows={3}
+                      value={rawJson}
+                      onChange={(e) => handleReplaceKleSource(e.target.value)}
+                      placeholder={t(
+                        '粘贴新的 KLE JSON 或 Raw Data，例如：[["Num","/","*","-"],["7","8","9","+"]]',
+                        'Paste new KLE JSON or Raw Data, e.g.: [["Num","/","*","-"],["7","8","9","+"]]',
+                      )}
+                      className="qp-textarea w-full max-w-full min-h-[84px] max-h-[40vh] resize-y font-mono text-xs"
+                    />
+                  </div>
+                ) : null}
 
                 {reimportAppliedNotice ? (
                   <div
