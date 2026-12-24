@@ -437,15 +437,15 @@ describe("AppShell UI", () => {
     expect(compareSemver("0.3.0", "0.2.0")).toBeGreaterThan(0);
     expect(compareSemver("v0.2.0", "0.2.0")).toBe(0);
 
-    const installerName = "MameKeyNote_0.3.0_x64-setup.exe";
+    const installerName = "MameKeyNote_9.9.0_x64-setup.exe";
     const installerDirectUrl =
-      "https://github.com/demo/mamekeynote-releases/releases/download/v0.3.0/MameKeyNote_0.3.0_x64-setup.exe";
+      "https://github.com/demo/mamekeynote-releases/releases/download/v9.9.0/MameKeyNote_9.9.0_x64-setup.exe";
     const mockFetch = vi.fn(async () => ({
       ok: true,
       status: 200,
       json: async () => ({
-        tag_name: "v0.3.0",
-        html_url: "https://github.com/demo/mamekeynote-releases/releases/tag/v0.3.0",
+        tag_name: "v9.9.0",
+        html_url: "https://github.com/demo/mamekeynote-releases/releases/tag/v9.9.0",
         body: "新增按键录制与分类着色",
         assets: [
           {
@@ -462,7 +462,7 @@ describe("AppShell UI", () => {
       mockFetch,
     );
     expect(directResult.status).toBe("available");
-    expect(directResult.latestVersion).toBe("0.3.0");
+    expect(directResult.latestVersion).toBe("9.9.0");
     // 下载源优先走 Release 资产直链，官网 downloads 作为备用。
     expect(directResult.downloadUrl).toBe(installerDirectUrl);
     expect(directResult.fallbackUrl).toBe(
@@ -493,7 +493,7 @@ describe("AppShell UI", () => {
     await user.click(screen.getByRole("button", { name: "检查更新" }));
 
     const statusBox = await screen.findByRole("status");
-    expect(statusBox).toHaveTextContent("发现新版本 v0.3.0");
+    expect(statusBox).toHaveTextContent("发现新版本 v9.9.0");
 
     // Verify sponsor dialog opens and shows WeChat + Ko-fi
     await user.click(screen.getByRole("button", { name: "赞助项目" }));

@@ -1,7 +1,7 @@
 // AUTO-GENERATED FROM config/ssot.yaml — DO NOT EDIT MANUALLY.
 // 修改元数据请编辑 config/ssot.yaml，然后运行 `pnpm run sync:ssot`。
 
-export const APP_VERSION = "0.2.8" as const;
+export const APP_VERSION = "0.3.0" as const;
 export const APP_MIN_OBSIDIAN_VERSION = "1.6.6" as const;
 export const APP_BRAND_NAME = "MameKeyNote" as const;
 export const APP_SUBTITLE = "快捷键可视化记录工具" as const;
@@ -23,7 +23,7 @@ export const STORE_JSDELIVR_BASE_URL = "https://cdn.jsdelivr.net/gh/Mamekokwai/M
 export const STORE_GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com/Mamekokwai/MameKeyNote-Keymaps/main/dist" as const;
 
 export const DESKTOP_INSTALLER = {
-  version: "0.2.8",
-  windowsFileName: "MameKeyNote_0.2.8_x64-setup.exe",
-  sha256: "a3314ba8d37cdf64b2da0e6ea021d27076de049dcb74269e23285756c78a8443",
+  version: "0.3.0",
+  windowsFileName: "MameKeyNote_0.3.0_x64-setup.exe",
+  sha256: "e3409607f5e0f90e52a147036aa9e158e703d4a674129182ad7064883029ae94",
 } as const;
