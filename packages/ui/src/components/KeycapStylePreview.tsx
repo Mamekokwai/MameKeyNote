@@ -17,6 +17,7 @@ import {
   type ResolvedLocale,
 } from "@mamekeynote/core";
 import { formatCssFontStack, type DeviceSettings } from "../utils/deviceSettings.js";
+import { getCategoryColorVars } from "../utils/categoryColor.js";
 import { pickText, useLocale } from "../i18n/index.js";
 
 type AlignValue = "flex-start" | "center" | "flex-end";
@@ -39,7 +40,7 @@ interface SampleKeySpec {
   readonly subLabel?: string;
   readonly w: number;
   readonly isActiveMod?: boolean;
-  readonly binding?: Pick<Binding, "action" | "i18n">;
+  readonly binding?: Pick<Binding, "action" | "i18n" | "category">;
 }
 
 /**
@@ -55,6 +56,7 @@ const SAMPLE_ROWS: readonly (readonly SampleKeySpec[])[] = [
       w: 1.5,
       binding: {
         action: "显隐面板",
+        category: "视图",
         i18n: {
           zh: { action: "隐藏/显示面板", short: "显示/隐藏" },
           en: { action: "Toggle Panels", short: "Toggle UI" },
@@ -67,6 +69,7 @@ const SAMPLE_ROWS: readonly (readonly SampleKeySpec[])[] = [
       w: 1,
       binding: {
         action: "快速蒙版",
+        category: "工具",
         i18n: {
           zh: { action: "快速蒙版", short: "快速蒙版" },
           en: { action: "Quick Mask", short: "Quick Mask" },
@@ -85,6 +88,7 @@ const SAMPLE_ROWS: readonly (readonly SampleKeySpec[])[] = [
       w: 1,
       binding: {
         action: "重复上次",
+        category: "编辑",
         i18n: {
           zh: { action: "重复上次操作", short: "重复上次" },
           en: { action: "Repeat Last", short: "Repeat Last" },
@@ -105,6 +109,7 @@ const SAMPLE_ROWS: readonly (readonly SampleKeySpec[])[] = [
       w: 1,
       binding: {
         action: "保存文档",
+        category: "文件",
         i18n: {
           zh: { action: "保存当前文档", short: "保存" },
           en: { action: "Save Document", short: "Save" },
@@ -117,6 +122,7 @@ const SAMPLE_ROWS: readonly (readonly SampleKeySpec[])[] = [
       w: 2.25,
       binding: {
         action: "确认执行",
+        category: "编辑",
         i18n: {
           zh: { action: "确认并执行", short: "确认执行" },
           en: { action: "Confirm Action", short: "Confirm" },
@@ -155,12 +161,44 @@ export function KeycapStylePreview({
   const effectiveGrid: KeycapGridConfig =
     deviceSettings.keycapGrid ?? DEFAULT_KEYCAP_GRID_CONFIG;
 
-  // 预览基准缩放到适合右侧吸顶栏（最大 348px 宽），同时保留小/中/大三档的相对比例差异
+  // 预览基准缩放到适合右侧吸顶栏（300px 宽），同时保留小/中/大三档的相对比例差异
   const realUnitPx = resolveKeyboardUnitPx(deviceSettings.keyboardScale);
   const previewUnitPx = compact
-    ? Math.round(realUnitPx * 0.86)
-    : Math.round(realUnitPx * 0.96);
+    ? Math.round(realUnitPx * 0.8)
+    : Math.round(realUnitPx * 0.9);
   const fontScale = previewUnitPx / realUnitPx;
+
+  // 与主页 KeyboardView 的 computeBoundKeyStyle 保持完全一致
+  const computePreviewBoundStyle = (
+    category: string,
+  ): CSSProperties | undefined => {
+    const catColors = getCategoryColorVars(category);
+    const hasCategory = category.trim().length > 0;
+    if (deviceSettings.boundKeyStyle === "accent-bar") {
+      return {
+        "--qp-key-bar-color": hasCategory
+          ? catColors.fgVar
+          : "var(--qp-accent-default)",
+      } as CSSProperties;
+    }
+    if (deviceSettings.boundKeyStyle === "tinted") {
+      if (hasCategory) {
+        return {
+          backgroundColor: catColors.bgVar,
+          borderColor: catColors.fgVar,
+          color: catColors.fgVar,
+        };
+      }
+      return undefined;
+    }
+    if (hasCategory) {
+      return {
+        backgroundColor: catColors.bgVar,
+        color: catColors.fgVar,
+      };
+    }
+    return undefined;
+  };
 
   const stageStyle = useMemo((): CSSProperties => {
     const vars: CSSProperties & Record<string, string> = {
@@ -186,11 +224,13 @@ export function KeycapStylePreview({
         {
           mods: ["Ctrl"] as const,
           keyLabel: "D",
+          category: "编辑",
           action: t("重复上次操作", "Repeat Last"),
         },
         {
           mods: ["Ctrl", "Alt"] as const,
           keyLabel: "Enter",
+          category: "文件",
           action: t("确认并执行", "Confirm Action"),
         },
       ] as const,
@@ -253,6 +293,10 @@ export function KeycapStylePreview({
                 keyClasses.push("qp-keycap-bound");
               }
 
+              const keyStyle = spec.binding
+                ? computePreviewBoundStyle(spec.binding.category)
+                : undefined;
+
               return (
                 <div
                   key={spec.code}
@@ -263,7 +307,7 @@ export function KeycapStylePreview({
                     padding: "var(--qp-key-gap, 2px)",
                   }}
                 >
-                  <div className={keyClasses.join(" ")}>
+                  <div className={keyClasses.join(" ")} style={keyStyle}>
                     <span className="qp-keycap-grid-inner">
                       {boxes.map((box) => {
                         const typo = effectiveGrid.elements[box.kind];
@@ -366,7 +410,9 @@ export function KeycapStylePreview({
             {deviceSettings.showCategoryDot ? (
               <span
                 className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: "var(--qp-accent-default)" }}
+                style={{
+                  backgroundColor: getCategoryColorVars(item.category).fgVar,
+                }}
                 aria-hidden="true"
               />
             ) : null}

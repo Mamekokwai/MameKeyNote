@@ -477,9 +477,9 @@
 
 .qp-keycaps-split[data-layout-mode="wide"] .qp-keycaps-preview-aside {
   order: 2;
-  flex: 0 0 348px;
-  width: 348px;
-  max-width: 368px;
+  flex: 0 0 300px;
+  width: 300px;
+  max-width: 308px;
   position: sticky;
   top: 0;
   max-height: 100%;
@@ -1237,20 +1237,20 @@
 }
 
 /* 键帽造型：拟真机械键帽（立体底座裙边 + 按压触感） */
-.qp-keyboard-stage[data-keycap-style="sculpted"] .qp-keycap {
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="sculpted"] .qp-keycap {
   border-bottom-width: 2px;
   box-shadow:
     inset 0 -2px 0 var(--qp-border-strong),
     0 1px 0 var(--qp-border-subtle);
 }
 
-.qp-keyboard-stage[data-keycap-style="sculpted"] .qp-keycap:active:not(:disabled) {
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="sculpted"] .qp-keycap:active:not(:disabled) {
   transform: translateY(1px);
   box-shadow: inset 0 -1px 0 var(--qp-border-strong);
 }
 
 /* 键帽造型：极简线框 */
-.qp-keyboard-stage[data-keycap-style="outlined"] .qp-keycap {
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="outlined"] .qp-keycap {
   background-color: transparent;
   border-width: 1.5px;
 }
@@ -1263,22 +1263,22 @@
 }
 
 /* 已绑定键样式：柔和浅底描边 */
-.qp-keyboard-stage[data-bound-style="tinted"] .qp-keycap-bound {
+:is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="tinted"] .qp-keycap-bound {
   border-width: 1.5px;
 }
 
 /* 已绑定键样式：纯净键帽 + 底部彩色色条 */
-.qp-keyboard-stage[data-bound-style="accent-bar"] .qp-keycap-bound {
+:is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="accent-bar"] .qp-keycap-bound {
   background-color: var(--qp-bg-panel);
   border-color: var(--qp-border-default);
   color: var(--qp-text-primary);
 }
 
-.qp-keyboard-stage[data-keycap-style="outlined"][data-bound-style="accent-bar"] .qp-keycap-bound {
+:is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="outlined"][data-bound-style="accent-bar"] .qp-keycap-bound {
   background-color: transparent;
 }
 
-.qp-keyboard-stage[data-bound-style="accent-bar"] .qp-keycap-bound::after {
+:is(.qp-keyboard-stage, .qp-live-preview)[data-bound-style="accent-bar"] .qp-keycap-bound::after {
   content: "";
   position: absolute;
   left: 5px;
@@ -1476,17 +1476,17 @@
     border-color var(--qp-motion-fast) var(--qp-motion-ease);
 }
 
-.qp-overview-panel[data-list-style="pill"] .qp-overview-bubble {
+:is(.qp-overview-panel, .qp-live-preview-list)[data-list-style="pill"] .qp-overview-bubble {
   border-radius: 999px;
 }
 
-.qp-overview-panel[data-list-style="minimal"] .qp-overview-bubble {
+:is(.qp-overview-panel, .qp-live-preview-list)[data-list-style="minimal"] .qp-overview-bubble {
   border-color: transparent;
   background-color: transparent;
   padding: 3px 6px;
 }
 
-.qp-overview-panel[data-list-style="minimal"] .qp-overview-bubble:hover {
+:is(.qp-overview-panel, .qp-live-preview-list)[data-list-style="minimal"] .qp-overview-bubble:hover {
   background-color: var(--qp-bg-control-hover);
 }
 

@@ -75,7 +75,11 @@ describe("SettingsView redesign", () => {
     const user = userEvent.setup();
     const { onChangeDeviceSettings } = renderSettings();
     await user.click(screen.getByRole("button", { name: "键帽与布局" }));
-    expect(screen.getByTestId("personalization-preview")).toBeInTheDocument();
+    const previewEl = screen.getByTestId("personalization-preview");
+    expect(previewEl).toBeInTheDocument();
+    // 预览中的已绑定键帽应与主页 KeyboardView 一致地应用分类语义色变量
+    const boundPreviewKey = previewEl.querySelector(".qp-keycap-bound") as HTMLElement | null;
+    expect(boundPreviewKey?.getAttribute("style")).toContain("--qp-cat-");
     expect(screen.getByText("+ D")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "键帽网格与基准尺寸" }),
