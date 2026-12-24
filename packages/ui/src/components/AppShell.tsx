@@ -309,12 +309,21 @@ export function AppShell({
     });
   }, []);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [scrollToCategoryRequest, setScrollToCategoryRequest] = useState<{
+    readonly key: string;
+    readonly seq: number;
+  } | null>(null);
   const handleToggleCategory = useCallback((categoryKey: string) => {
-    setSelectedCategories((prev) =>
-      prev.includes(categoryKey)
-        ? prev.filter((k) => k !== categoryKey)
-        : [...prev, categoryKey],
-    );
+    setSelectedCategories((prev) => {
+      if (prev.includes(categoryKey)) {
+        return prev.filter((k) => k !== categoryKey);
+      }
+      setScrollToCategoryRequest((cur) => ({
+        key: categoryKey,
+        seq: (cur?.seq ?? 0) + 1,
+      }));
+      return [...prev, categoryKey];
+    });
   }, []);
   const handleClearCategories = useCallback(() => {
     setSelectedCategories([]);
@@ -2574,6 +2583,7 @@ export function AppShell({
                       categorySlots={categorySlotMap}
                       themeVariant={resolvedThemeVariant}
                       selectedCategories={selectedCategories}
+                      scrollToCategoryRequest={scrollToCategoryRequest}
                       onSelectKey={(code, targetLayer) => {
                         if (
                           targetLayer !== undefined &&

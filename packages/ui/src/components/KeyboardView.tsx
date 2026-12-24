@@ -29,6 +29,7 @@ import {
   resolveKeycapActionLines,
   resolveLayerDisplayPlan,
   resolveWidthRuleForKey,
+  truncateTextToWidth,
   type Binding,
   type BoundKeyVisualStyle,
   type CategoryLabelsMap,
@@ -43,6 +44,7 @@ import {
   type SearchMatch,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
+import { getBrowserTextMeasurer } from "../utils/imageExport.js";
 import {
   formatCssFontStack,
   type FontSetting,
@@ -847,6 +849,25 @@ export const KeyboardView = memo(function KeyboardView({
                               </span>
                             );
                           }
+                          const innerWidthPx = Math.max(
+                            12,
+                            keyDef.w * unitPx - 8,
+                          );
+                          const boxWidthPx = Math.max(
+                            10,
+                            innerWidthPx * (box.widthPct / 100),
+                          );
+                          const measureText = getBrowserTextMeasurer();
+                          const truncateAction = (text: string) =>
+                            truncateTextToWidth(
+                              text,
+                              boxWidthPx,
+                              typo.sizePx,
+                              String(boxStyle.fontFamily ?? "sans-serif"),
+                              measureText,
+                              ".",
+                            );
+
                           if (isTwoLineAction) {
                             return (
                               <span
@@ -854,8 +875,8 @@ export const KeyboardView = memo(function KeyboardView({
                                 className="qp-keycap-action qp-keycap-action-two-line"
                                 style={boxStyle}
                               >
-                                <span>{actionLines[0]}</span>
-                                <span>{actionLines[1]}</span>
+                                <span>{truncateAction(actionLines[0] ?? "")}</span>
+                                <span>{truncateAction(actionLines[1] ?? "")}</span>
                               </span>
                             );
                           }
@@ -866,7 +887,7 @@ export const KeyboardView = memo(function KeyboardView({
                               style={boxStyle}
                             >
                               <span className="qp-keycap-action-text">
-                                {actionLines[0] ?? ""}
+                                {truncateAction(actionLines[0] ?? "")}
                               </span>
                             </span>
                           );

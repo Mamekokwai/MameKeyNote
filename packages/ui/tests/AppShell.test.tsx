@@ -1087,9 +1087,17 @@ describe("AppShell UI", () => {
     expect(viewChip).toHaveAttribute("aria-pressed", "false");
     expect(sketchChip).toHaveAttribute("aria-pressed", "false");
 
-    // 选中「草图」分类：未命中的 KeyF（视图）键帽与分组应降淡，命中的 KeyG（草图）保持不透明
+    // 选中「草图」分类：未命中的 KeyF（视图）键帽与分组应降淡，命中的 KeyG（草图）保持不透明，并滚动总览列表到目标分组
+    const overviewScroll = document.querySelector(".qp-overview-scroll") as HTMLElement;
+    const sketchGroup = screen.getByTestId("layer-category-group-草图");
+    Object.defineProperty(overviewScroll, "offsetTop", { configurable: true, value: 0 });
+    Object.defineProperty(sketchGroup, "offsetTop", { configurable: true, value: 180 });
+    const scrollToSpy = vi.fn();
+    overviewScroll.scrollTo = scrollToSpy;
+
     await user.click(sketchChip);
     expect(sketchChip).toHaveAttribute("aria-pressed", "true");
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 180, behavior: "smooth" });
     expect(
       document.querySelector('button[data-key-code="KeyF"]'),
     ).toHaveStyle({ opacity: "0.35" });

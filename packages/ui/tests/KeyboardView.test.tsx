@@ -352,4 +352,47 @@ describe("KeyboardView", () => {
     expect(actionSpan.style.fontSize).toBe("12px");
     expect(actionSpan.style.fontFamily).toBe("var(--qp-font-sans)");
   });
+
+  it("超长键帽操作名使用单个英文句号 '.' 省略（中英文一致）", () => {
+    render(
+      <KeyboardView
+        layout={SMALL_KLE_LAYOUT}
+        activeMods={[]}
+        layerBindings={[
+          {
+            mods: [],
+            code: "KeyA",
+            action: "缩小时间轴缩放比例",
+            note: "",
+            category: "播放",
+          },
+          {
+            mods: [],
+            code: "Digit1",
+            action: "SynchronizeTimelineZoom",
+            note: "",
+            category: "Tools",
+          },
+        ]}
+        selectedCode={null}
+        searchMatches={[]}
+        onSelectKey={vi.fn()}
+        fourCharMode={false}
+      />,
+    );
+
+    const zhText = document
+      .querySelector('button[data-key-code="KeyA"] .qp-keycap-action-text')
+      ?.textContent?.trim();
+    const enText = document
+      .querySelector('button[data-key-code="Digit1"] .qp-keycap-action-text')
+      ?.textContent?.trim();
+
+    expect(zhText).toMatch(/\.$/);
+    expect(zhText).not.toContain("...");
+    expect(zhText).not.toContain("…");
+    expect(enText).toMatch(/\.$/);
+    expect(enText).not.toContain("...");
+    expect(enText).not.toContain("…");
+  });
 });

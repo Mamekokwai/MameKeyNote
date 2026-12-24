@@ -1480,7 +1480,7 @@
   font-family: var(--qp-font-key-action, var(--qp-font-sans));
   line-height: 1.15;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   white-space: nowrap;
 }
 
@@ -1488,7 +1488,7 @@
   display: block;
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   white-space: nowrap;
 }
 
@@ -1500,7 +1500,7 @@
 .qp-keycap-action-two-line > span {
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-overflow: clip;
   white-space: nowrap;
 }
 

@@ -61,6 +61,7 @@ import {
   resolveWidthRuleForKey,
   searchBindings,
   sortLayers,
+  truncateTextToWidth,
   type Binding,
   type BoundKeyVisualStyle,
   type ExportSvgTheme,
@@ -1923,6 +1924,25 @@ export function StackedKeymapView({
                                         </span>
                                       );
                                     }
+                                    const innerWidthPx = Math.max(
+                                      12,
+                                      keyDef.w * unitPx - 8,
+                                    );
+                                    const boxWidthPx = Math.max(
+                                      10,
+                                      innerWidthPx * (box.widthPct / 100),
+                                    );
+                                    const measureText = getBrowserTextMeasurer();
+                                    const truncateAction = (text: string) =>
+                                      truncateTextToWidth(
+                                        text,
+                                        boxWidthPx,
+                                        typo.sizePx,
+                                        String(boxStyle.fontFamily ?? "sans-serif"),
+                                        measureText,
+                                        ".",
+                                      );
+
                                     if (isTwoLineAction) {
                                       return (
                                         <span
@@ -1930,8 +1950,8 @@ export function StackedKeymapView({
                                           className="mkn-embed-key-action mkn-embed-key-action-two-line"
                                           style={boxStyle}
                                         >
-                                          <span>{actionLines[0]}</span>
-                                          <span>{actionLines[1]}</span>
+                                          <span>{truncateAction(actionLines[0] ?? "")}</span>
+                                          <span>{truncateAction(actionLines[1] ?? "")}</span>
                                         </span>
                                       );
                                     }
@@ -1942,7 +1962,7 @@ export function StackedKeymapView({
                                         style={boxStyle}
                                       >
                                         <span className="mkn-embed-key-action-text">
-                                          {actionLines[0] ?? ""}
+                                          {truncateAction(actionLines[0] ?? "")}
                                         </span>
                                       </span>
                                     );

@@ -1,4 +1,4 @@
-import { memo, type CSSProperties } from "react";
+import { memo, useEffect, useRef, type CSSProperties } from "react";
 import {
   clampListColumns,
   DEFAULT_LIST_COLUMNS,
@@ -46,6 +46,7 @@ export interface LayerOverviewPanelProps {
   categorySlots?: Readonly<Record<string, number>>;
   themeVariant?: "light" | "dark";
   selectedCategories?: readonly string[];
+  scrollToCategoryRequest?: { readonly key: string; readonly seq: number } | null;
   onSelectKey: (code: string, targetLayoutLayer?: number) => void;
 }
 
@@ -71,11 +72,36 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   categorySlots,
   themeVariant = "light",
   selectedCategories = [],
+  scrollToCategoryRequest = null,
   onSelectKey,
 }: LayerOverviewPanelProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const layerLabel = formatLayerLabel(activeMods, locale);
+
+  useEffect(() => {
+    const targetKey = scrollToCategoryRequest?.key;
+    const container = scrollContainerRef.current;
+    if (!targetKey || !container) return;
+    const groups = container.querySelectorAll<HTMLElement>(
+      "[data-category-group-key]",
+    );
+    let targetEl: HTMLElement | null = null;
+    for (const el of groups) {
+      if (el.dataset.categoryGroupKey === targetKey) {
+        targetEl = el;
+        break;
+      }
+    }
+    if (!targetEl) return;
+    const targetTop = Math.max(0, targetEl.offsetTop - container.offsetTop);
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({ top: targetTop, behavior: "smooth" });
+    } else {
+      container.scrollTop = targetTop;
+    }
+  }, [scrollToCategoryRequest]);
   const selectedCategorySet = new Set(selectedCategories);
   const hasCategoryFilter = selectedCategorySet.size > 0;
   const groupedBindings = (() => {
@@ -146,7 +172,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
         ) : null}
       </div>
 
-      <div className="qp-overview-scroll">
+      <div ref={scrollContainerRef} className="qp-overview-scroll">
         {layerBindings.length === 0 ? (
           <div className="qp-caption flex min-h-0 items-center justify-center py-1 text-center">
             {t(
@@ -185,6 +211,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                 <div
                   key={groupKey}
                   data-testid={`layer-category-group-${groupKey}`}
+                  data-category-group-key={groupKey}
                   className="flex flex-col gap-1.5"
                   style={{ opacity: groupMatches ? 1 : 0.45 }}
                 >
