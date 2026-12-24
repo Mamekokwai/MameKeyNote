@@ -24,6 +24,6 @@ export default defineConfig({
         execArgv: ["--no-warnings=ExperimentalWarning"],
       },
     },
-    passWithNoTests: true,
+    passWithNoTests: false,
   },
 });
