@@ -6,6 +6,12 @@
 
 A local-first, zero-database visual keyboard shortcut organizer for **Obsidian (Desktop & Mobile)**, **Windows Desktop (Tauri v2)**, and the **Web**. Map any app's shortcuts right onto an interactive keyboard diagram—from standard ANSI-87 to QMK / VIA multi-layer compact boards—stored as clean local JSON files.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/screenshots/desktop-workbench-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="apps/web/public/screenshots/desktop-workbench-light.png">
+  <img alt="MameKeyNote Workbench Preview" src="apps/web/public/screenshots/desktop-workbench-light.png">
+</picture>
+
 ---
 
 ## Highlights

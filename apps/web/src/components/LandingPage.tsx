@@ -235,16 +235,18 @@ export function LandingPage({
     <div className="mkn-web-shell" data-theme={themeVariant}>
       {/* Sticky Top Navigation */}
       <header className="mkn-web-nav">
-        <div className="mkn-web-container flex h-13 items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+        <div className="mkn-web-container flex h-13 items-center justify-between gap-2 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <img
               src="/mamekeynote-icon.svg"
               alt="MameKeyNote"
-              className="h-7 w-7 rounded-md"
+              className="h-7 w-7 shrink-0 rounded-md"
               draggable={false}
             />
-            <span className="text-sm font-bold tracking-tight">MameKeyNote</span>
-            <QuietBadge tone="neutral">v{APP_VERSION}</QuietBadge>
+            <span className="truncate text-sm font-bold tracking-tight">MameKeyNote</span>
+            <span className="hidden sm:inline-flex">
+              <QuietBadge tone="neutral">v{APP_VERSION}</QuietBadge>
+            </span>
           </div>
 
           <nav
@@ -277,7 +279,7 @@ export function LandingPage({
             </a>
           </nav>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <QuietButton
               size="sm"
               variant="ghost"
@@ -300,7 +302,12 @@ export function LandingPage({
               )}
             </QuietButton>
             <QuietButton size="sm" variant="primary" onClick={onOpenEditor}>
-              {t("在线编辑器", "Online Editor")}
+              <span className="hidden sm:inline">
+                {t("在线编辑器", "Online Editor")}
+              </span>
+              <span className="sm:hidden">
+                {t("编辑器", "Editor")}
+              </span>
               <ArrowRight size={13} aria-hidden="true" />
             </QuietButton>
           </div>
@@ -383,7 +390,7 @@ export function LandingPage({
 
         {/* Live Interactive Demo directly visible below Hero buttons */}
         <div id="preview" className="mkn-web-container mt-7">
-          <div className="qp-panel flex flex-col gap-3 p-4" style={{ backgroundColor: "var(--qp-bg-panel)" }}>
+          <div className="qp-panel flex min-w-0 flex-col gap-3 p-3 sm:p-4" style={{ backgroundColor: "var(--qp-bg-panel)" }}>
             {/* Demo Controls Bar: App Switch + Layer Tabs + Stacked View Toggle + 4-char + Reset */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3" style={{ borderColor: "var(--qp-border-subtle)" }}>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -526,7 +533,7 @@ export function LandingPage({
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             {/* Desktop Card + Real Export Screenshot */}
-            <article className="qp-subpanel-inset flex flex-col justify-between gap-4 p-5">
+            <article className="qp-subpanel-inset flex min-w-0 flex-col justify-between gap-4 p-4 sm:p-5">
               <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-2">
                   <Monitor size={18} style={{ color: "var(--qp-accent-default)" }} aria-hidden="true" />
@@ -609,7 +616,7 @@ export function LandingPage({
             </article>
 
             {/* Obsidian Plugin Card + Real Obsidian Screenshot */}
-            <article className="qp-subpanel-inset flex flex-col justify-between gap-4 p-5">
+            <article className="qp-subpanel-inset flex min-w-0 flex-col justify-between gap-4 p-4 sm:p-5">
               <div className="flex flex-col gap-3">
                 <div className="flex items-center gap-2">
                   <Blocks size={18} style={{ color: "var(--qp-accent-default)" }} aria-hidden="true" />

@@ -6,6 +6,12 @@
 
 一款本地优先、零数据库的快捷键可视化记录工具，覆盖 **Obsidian 插件（桌面端 & 移动端）**、**Windows 桌面端（Tauri v2）** 与 **在线编辑器**。点击键盘图即可为任意软件记录快捷键——从标准 ANSI-87 到 QMK / VIA 多层小配列键盘——全部以纯文本 JSON 本地存储。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/screenshots/desktop-workbench-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="apps/web/public/screenshots/desktop-workbench-light.png">
+  <img alt="MameKeyNote 工作台预览" src="apps/web/public/screenshots/desktop-workbench-light.png">
+</picture>
+
 ---
 
 ## 核心亮点

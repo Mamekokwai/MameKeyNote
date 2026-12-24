@@ -124,13 +124,32 @@ describe("apps/web Stage B-1: docs loader, routing, NY43 multi-layer demo & no d
     );
   });
 
-  it("renders LandingPage without WIN_FALLBACK_URL or GitHub .exe links and supports NY43 multi-layer interactive demo", () => {
+  it("renders LandingPage without WIN_FALLBACK_URL, GitHub .exe links, or external pic.nywerya.xyz images and supports NY43 multi-layer interactive demo", () => {
     const landingSrc = fs.readFileSync(
       path.join(REPO_ROOT, "apps/web/src/components/LandingPage.tsx"),
       "utf8",
     );
+    const screenshotsSrc = fs.readFileSync(
+      path.join(REPO_ROOT, "apps/web/src/config/screenshots.ts"),
+      "utf8",
+    );
     expect(landingSrc).not.toContain("WIN_FALLBACK_URL");
     expect(landingSrc).not.toMatch(/releases\/download\/.*\.exe/i);
+    expect(landingSrc).not.toContain("pic.nywerya.xyz");
+    expect(screenshotsSrc).not.toContain("pic.nywerya.xyz");
+
+    for (const file of [
+      "desktop-workbench-light.png",
+      "desktop-workbench-dark.png",
+      "obsidian-embed-light.png",
+      "obsidian-embed-dark.png",
+    ]) {
+      expect(
+        fs.existsSync(
+          path.join(REPO_ROOT, "apps/web/public/screenshots", file),
+        ),
+      ).toBe(true);
+    }
 
     const onOpenDocs = vi.fn();
     const container = mount(

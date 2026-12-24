@@ -60,25 +60,27 @@ export function DocsPage({
     <div className="mkn-web-shell flex flex-col" data-theme={themeVariant}>
       {/* Sticky Top Header */}
       <header className="mkn-web-nav">
-        <div className="mkn-web-container flex h-13 items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="mkn-web-container flex h-13 items-center justify-between gap-2 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={onBackHome}
-              className="flex cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
+              className="flex min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
               style={{ color: "var(--qp-text-primary)" }}
             >
               <img
                 src="/mamekeynote-icon.svg"
                 alt="MameKeyNote"
-                className="h-7 w-7 rounded-md"
+                className="h-7 w-7 shrink-0 rounded-md"
                 draggable={false}
               />
-              <span className="text-sm font-bold tracking-tight">
+              <span className="truncate text-sm font-bold tracking-tight">
                 MameKeyNote
               </span>
             </button>
-            <QuietBadge tone="neutral">v{APP_VERSION}</QuietBadge>
+            <span className="hidden sm:inline-flex">
+              <QuietBadge tone="neutral">v{APP_VERSION}</QuietBadge>
+            </span>
             <span
               className="hidden text-xs sm:inline"
               style={{ color: "var(--qp-text-tertiary)" }}
@@ -87,7 +89,7 @@ export function DocsPage({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <QuietButton
               size="sm"
               variant="ghost"
@@ -118,7 +120,12 @@ export function DocsPage({
               )}
             </QuietButton>
             <QuietButton size="sm" variant="primary" onClick={onOpenEditor}>
-              {t("在线编辑器", "Online Editor")}
+              <span className="hidden sm:inline">
+                {t("在线编辑器", "Online Editor")}
+              </span>
+              <span className="sm:hidden">
+                {t("编辑器", "Editor")}
+              </span>
               <ArrowRight size={13} aria-hidden="true" />
             </QuietButton>
           </div>
