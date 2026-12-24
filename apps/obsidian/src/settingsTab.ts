@@ -375,7 +375,12 @@ export function renderDeviceSettingsPanel(
     .addDropdown((dd) => {
       dd.addOption("solid", t("实心高亮", "Solid fill"))
         .addOption("tinted", t("浅底描边", "Tinted outline"))
-        .addOption("accent-bar", t("底部色条", "Bottom accent bar"))
+        .addOption(
+          "accent-bar",
+          settings.keycapStyle === "outlined"
+            ? t("分类色描边（线框模式）", "Colored border (Outlined)")
+            : t("底部色条（线框下为描边）", "Bottom accent bar (Border in outlined)"),
+        )
         .setValue(settings.boundKeyStyle)
         .onChange((v) => {
           updateObsidianDeviceSettings(app, {

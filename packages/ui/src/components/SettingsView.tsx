@@ -1361,10 +1361,17 @@ export function SettingsView({
                         <QuietSettingRow
                           dataSettingId="personalization.boundKeyStyle"
                           title={t("已绑定键样式", "Bound key style")}
-                          description={t(
-                            "控制已绑定快捷键的高亮方式",
-                            "How keys with bindings are highlighted",
-                          )}
+                          description={
+                            deviceSettings.keycapStyle === "outlined"
+                              ? t(
+                                  "线框造型下「描边」直接使用分类色线框（不绘制底部横线）",
+                                  "In Outlined style, Border uses colored outlines with no bottom bar",
+                                )
+                              : t(
+                                  "控制已绑定快捷键的高亮方式（线框造型下「色条」自动转为分类色描边）",
+                                  "How bound keys are highlighted (Bar becomes colored border in Outlined style)",
+                                )
+                          }
                           control={
                             <QuietSegmented<BoundKeyVisualStyle>
                               ariaLabel={t("已绑定键样式", "Bound key style")}
@@ -1377,7 +1384,10 @@ export function SettingsView({
                                 { value: "tinted", label: t("浅底", "Tinted") },
                                 {
                                   value: "accent-bar",
-                                  label: t("色条", "Bar"),
+                                  label:
+                                    deviceSettings.keycapStyle === "outlined"
+                                      ? t("描边", "Border")
+                                      : t("色条", "Bar"),
                                 },
                               ]}
                             />

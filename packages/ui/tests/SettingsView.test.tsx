@@ -83,8 +83,9 @@ describe("SettingsView redesign", () => {
     expect(boundPreviewKey?.getAttribute("data-has-category-color")).toBe("true");
     expect(boundPreviewKey?.getAttribute("style")).toContain("--qp-key-cat-bg");
     expect(boundPreviewKey?.getAttribute("style")).toContain("--qp-key-cat-fg");
-    // 极简蓝图预设描述已更新为「分类色描边」
-    expect(screen.getByText(/分类色描边/)).toBeInTheDocument();
+    // 极简蓝图预设描述与已绑定键样式说明均已同步「分类色描边」
+    expect(screen.getAllByText(/分类色描边/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("radio", { name: "色条" })).toBeInTheDocument();
     expect(screen.getByText("+ D")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "键帽网格与基准尺寸" }),
