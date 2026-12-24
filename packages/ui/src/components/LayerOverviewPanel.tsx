@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, type CSSProperties } from "react";
+import { memo, useEffect, useMemo, useRef, type CSSProperties } from "react";
 import {
   clampListColumns,
   DEFAULT_LIST_COLUMNS,
@@ -53,6 +53,144 @@ export interface LayerOverviewPanelProps {
 const ORPHAN_GROUP_KEY = "__orphan_warning__";
 const UNCATEGORIZED_GROUP_KEY = "__uncategorized__";
 
+interface PreparedOverviewItem {
+  readonly code: string;
+  readonly categoryKey: string;
+  readonly isMissing: boolean;
+  readonly isModUnavailable: boolean;
+  readonly pathLabel: string | null;
+  readonly modUnavailableText: string | null;
+  readonly badgeShortcutText: string;
+  readonly actionText: string;
+  readonly hoverTitle: string;
+  readonly targetLayer: number;
+  readonly dotColor: string;
+}
+
+interface OverviewBindingButtonProps {
+  readonly item: PreparedOverviewItem;
+  readonly compactList: boolean;
+  readonly showCategoryDot: boolean;
+  readonly isSelected: boolean;
+  readonly isMatched: boolean;
+  readonly missingBadgeText: string;
+  readonly onSelectKey: (code: string, targetLayoutLayer?: number) => void;
+}
+
+const OverviewBindingButton = memo(function OverviewBindingButton({
+  item,
+  compactList,
+  showCategoryDot,
+  isSelected,
+  isMatched,
+  missingBadgeText,
+  onSelectKey,
+}: OverviewBindingButtonProps) {
+  if (compactList) {
+    return (
+      <button
+        type="button"
+        onClick={() => onSelectKey(item.code, item.targetLayer)}
+        title={item.hoverTitle}
+        className={`qp-overview-bubble ${
+          item.isMissing ? "qp-overview-bubble-orphan" : ""
+        } ${
+          item.isModUnavailable ? "qp-overview-bubble-mod-unavail" : ""
+        } ${isSelected ? "qp-overview-bubble-selected" : ""}`}
+        style={{ opacity: isMatched ? 1 : 0.42 }}
+      >
+        {showCategoryDot ? (
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: item.dotColor }}
+            aria-hidden="true"
+          />
+        ) : null}
+        <span className="qp-overview-bubble-key">{item.badgeShortcutText}</span>
+        <span className="qp-overview-bubble-action">{item.actionText}</span>
+        {item.pathLabel ? (
+          <span
+            className="qp-path-badge shrink-0"
+            data-testid={`binding-path-badge-${item.code}`}
+          >
+            {`⟨${item.pathLabel}⟩`}
+          </span>
+        ) : null}
+        {item.isModUnavailable ? (
+          <span
+            className="qp-mod-unavail-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
+            data-testid={`binding-mod-unavail-badge-${item.code}`}
+          >
+            {item.modUnavailableText}
+          </span>
+        ) : null}
+        {item.isMissing ? (
+          <span
+            className="qp-orphan-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
+            data-testid={`binding-missing-badge-${item.code}`}
+          >
+            {missingBadgeText}
+          </span>
+        ) : null}
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelectKey(item.code, item.targetLayer)}
+      title={item.hoverTitle}
+      className={`qp-overview-row min-w-0 ${
+        item.isMissing ? "qp-overview-row-orphan" : ""
+      } ${
+        item.isModUnavailable ? "qp-overview-row-mod-unavail" : ""
+      } ${isSelected ? "qp-overview-row-selected" : ""}`}
+      style={{ opacity: isMatched ? 1 : 0.42 }}
+    >
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        {showCategoryDot ? (
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: item.dotColor }}
+            aria-hidden="true"
+          />
+        ) : null}
+        <span className="min-w-0 truncate text-xs font-medium">
+          {item.actionText}
+        </span>
+        {item.pathLabel ? (
+          <span
+            className="qp-path-badge shrink-0"
+            data-testid={`binding-path-badge-${item.code}`}
+          >
+            {`⟨${item.pathLabel}⟩`}
+          </span>
+        ) : null}
+        {item.isModUnavailable ? (
+          <span
+            className="qp-mod-unavail-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
+            data-testid={`binding-mod-unavail-badge-${item.code}`}
+          >
+            {item.modUnavailableText}
+          </span>
+        ) : null}
+        {item.isMissing ? (
+          <span
+            className="qp-orphan-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
+            data-testid={`binding-missing-badge-${item.code}`}
+          >
+            {missingBadgeText}
+          </span>
+        ) : null}
+      </span>
+      <span className="qp-caption qp-mono shrink-0">
+        {item.badgeShortcutText}
+      </span>
+    </button>
+  );
+});
+
 export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   layout,
   activeMods,
@@ -102,52 +240,170 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
       container.scrollTop = targetTop;
     }
   }, [scrollToCategoryRequest]);
-  const selectedCategorySet = new Set(selectedCategories);
+  const selectedCategorySet = useMemo(
+    () => new Set(selectedCategories),
+    [selectedCategories],
+  );
   const hasCategoryFilter = selectedCategorySet.size > 0;
-  const groupedBindings = (() => {
-    const orphanBindings: Binding[] = [];
-    const uncategorizedBindings: Binding[] = [];
-    const categorizedGroups = new Map<string, Binding[]>();
+
+  // 单次遍历完成 resolveBindingInLayout、分组与展示文本预计算，避免选中态/筛选态变化时重算整层列表。
+  const groupedItems = useMemo(() => {
+    const tr = (zh: string, en: string) => pickText(locale, zh, en);
+    const orphanItems: PreparedOverviewItem[] = [];
+    const uncategorizedItems: PreparedOverviewItem[] = [];
+    const categorizedGroups = new Map<string, PreparedOverviewItem[]>();
 
     for (const binding of layerBindings) {
-      const resolution = resolveBindingInLayout(layout, binding.code, binding.mods);
-      if (
-        resolution.status === "missing" ||
-        resolution.status === "modifier-unavailable"
-      ) {
-        orphanBindings.push(binding);
+      const resolution = resolveBindingInLayout(
+        layout,
+        binding.code,
+        binding.mods,
+      );
+      const isMissing = resolution.status === "missing";
+      const isModUnavailable = resolution.status === "modifier-unavailable";
+      const isLayered = resolution.status === "layered";
+      const pathLabel = isLayered
+        ? formatAccessPathLabel(resolution.primary)
+        : null;
+      const modUnavailableText = isModUnavailable
+        ? tr(
+            `该路径下 ${resolution.unavailableModifiers.join("+")} 不可用`,
+            `${resolution.unavailableModifiers.join("+")} unavailable on path`,
+          )
+        : null;
+      const keyDef = findKeyDef(layout, binding.code);
+      const keyLabel = keyDef?.label ?? binding.code;
+      const fullShortcutText = formatShortcut(binding.mods, keyLabel, layout);
+      const badgeShortcutText = formatLayerShortcut(
+        binding.mods,
+        keyLabel,
+        omitModifierPrefix,
+        layout,
+      );
+      const categoryKey = binding.category.trim();
+      const catColors = getCategoryColorVars(
+        binding.category,
+        categoryColors,
+        themeVariant,
+        categorySlots?.[categoryKey],
+      );
+      const actionText =
+        resolveBindingDisplayAction(binding, locale, fourCharMode) ||
+        tr("（未命名操作）", "(Untitled)");
+      const fullAction =
+        resolveBindingFullAction(binding, locale) ||
+        tr("（未命名操作）", "(Untitled)");
+      const fullCat = resolveCategoryLabel(
+        binding.category,
+        locale,
+        categoryLabels,
+      );
+      const fullNote = resolveBindingNote(binding, locale, {
+        defaultLocale,
+      }).trim();
+      let pathDetail = "";
+      if (isLayered) {
+        const trig = resolution.primary.triggers[0];
+        const modeStr = trig ? formatLayerSwitchMode(trig.kind, locale) : "";
+        const altNote =
+          resolution.alternatives.length > 0
+            ? tr(
+                `（另有 ${resolution.alternatives.length} 条路径：${resolution.alternatives
+                  .slice(0, 2)
+                  .map((p) => `⟨${formatAccessPathLabel(p)}⟩`)
+                  .join("、")}）`,
+                ` (${resolution.alternatives.length} more: ${resolution.alternatives
+                  .slice(0, 2)
+                  .map((p) => `⟨${formatAccessPathLabel(p)}⟩`)
+                  .join(", ")})`,
+              )
+            : "";
+        pathDetail = tr(
+          ` [换层路径：${modeStr ? `${modeStr} ` : ""}⟨${pathLabel}⟩ · L${resolution.primary.targetLayer}${altNote}]`,
+          ` [Path: ${modeStr ? `${modeStr} ` : ""}⟨${pathLabel}⟩ · L${resolution.primary.targetLayer}${altNote}]`,
+        );
+      } else if (isModUnavailable) {
+        const blockedStr = resolution.blockedPaths
+          .slice(0, 2)
+          .map((p) => `⟨${formatAccessPathLabel(p)}⟩`)
+          .join("、");
+        pathDetail = ` [${modUnavailableText}${blockedStr ? `：${blockedStr}` : ""}]`;
+      } else if (isMissing) {
+        pathDetail = tr(" [当前配列无此键]", " [Not in layout]");
+      }
+
+      const hoverTitle = `${fullAction} — ${fullShortcutText}${pathDetail}${fullCat ? ` [${fullCat}]` : ""}${fullNote ? `\n${fullNote}` : ""}`;
+      const targetLayer = isLayered ? resolution.primary.targetLayer : 0;
+      const dotColor = isMissing
+        ? "var(--qp-status-danger)"
+        : isModUnavailable
+          ? "var(--qp-status-warning)"
+          : catColors.fgVar;
+
+      const prepared: PreparedOverviewItem = {
+        code: binding.code,
+        categoryKey,
+        isMissing,
+        isModUnavailable,
+        pathLabel,
+        modUnavailableText,
+        badgeShortcutText,
+        actionText,
+        hoverTitle,
+        targetLayer,
+        dotColor,
+      };
+
+      if (isMissing || isModUnavailable) {
+        orphanItems.push(prepared);
         continue;
       }
-      const key = binding.category.trim();
-      if (!key) {
-        uncategorizedBindings.push(binding);
+      if (!categoryKey) {
+        uncategorizedItems.push(prepared);
         continue;
       }
-      const list = categorizedGroups.get(key) ?? [];
-      list.push(binding);
-      categorizedGroups.set(key, list);
+      const list = categorizedGroups.get(categoryKey) ?? [];
+      list.push(prepared);
+      categorizedGroups.set(categoryKey, list);
     }
 
-    const ordered: Array<[string, Binding[]]> = [];
-    if (orphanBindings.length > 0) {
-      ordered.push([ORPHAN_GROUP_KEY, orphanBindings]);
+    const ordered: Array<[string, PreparedOverviewItem[]]> = [];
+    if (orphanItems.length > 0) {
+      ordered.push([ORPHAN_GROUP_KEY, orphanItems]);
     }
-    if (uncategorizedBindings.length > 0) {
-      ordered.push([UNCATEGORIZED_GROUP_KEY, uncategorizedBindings]);
+    if (uncategorizedItems.length > 0) {
+      ordered.push([UNCATEGORIZED_GROUP_KEY, uncategorizedItems]);
     }
     for (const entry of categorizedGroups.entries()) {
       ordered.push(entry);
     }
     return ordered;
-  })();
-  const panelVars: CSSProperties & Record<string, string> = {};
-  if (listFont?.family) {
-    panelVars["--qp-font-list"] = formatCssFontStack(
-      listFont.family,
-      "var(--qp-font-sans)",
-    );
-  }
-  if (listFont?.sizePx) panelVars["--qp-size-list"] = `${listFont.sizePx}px`;
+  }, [
+    categoryColors,
+    categoryLabels,
+    categorySlots,
+    defaultLocale,
+    fourCharMode,
+    layerBindings,
+    layout,
+    locale,
+    omitModifierPrefix,
+    themeVariant,
+  ]);
+
+  const panelVars = useMemo(() => {
+    const vars: CSSProperties & Record<string, string> = {};
+    if (listFont?.family) {
+      vars["--qp-font-list"] = formatCssFontStack(
+        listFont.family,
+        "var(--qp-font-sans)",
+      );
+    }
+    if (listFont?.sizePx) vars["--qp-size-list"] = `${listFont.sizePx}px`;
+    return vars;
+  }, [listFont?.family, listFont?.sizePx]);
+
+  const missingBadgeText = t("当前配列无此键", "Not in layout");
 
   return (
     <section
@@ -182,7 +438,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {groupedBindings.map(([groupKey, groupBindings]) => {
+            {groupedItems.map(([groupKey, groupItems]) => {
               const isOrphanGroup = groupKey === ORPHAN_GROUP_KEY;
               const isUncategorizedGroup = groupKey === UNCATEGORIZED_GROUP_KEY;
               const groupLabel = isOrphanGroup
@@ -193,8 +449,8 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
               const groupMatches =
                 !hasCategoryFilter ||
                 (isOrphanGroup
-                  ? groupBindings.some((b) =>
-                      selectedCategorySet.has(b.category.trim()),
+                  ? groupItems.some((item) =>
+                      selectedCategorySet.has(item.categoryKey),
                     )
                   : selectedCategorySet.has(groupKey));
               const groupDotColor = isOrphanGroup
@@ -241,7 +497,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                           : undefined
                       }
                     >
-                      {groupBindings.length}
+                      {groupItems.length}
                     </span>
                   </div>
                   <div
@@ -258,221 +514,21 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                           }
                     }
                   >
-                    {groupBindings.map((binding) => {
-                      const keyDef = findKeyDef(layout, binding.code);
-                      const resolution = resolveBindingInLayout(
-                        layout,
-                        binding.code,
-                        binding.mods,
-                      );
-                      const isMissing = resolution.status === "missing";
-                      const isModUnavailable =
-                        resolution.status === "modifier-unavailable";
-                      const isLayered = resolution.status === "layered";
-                      const pathLabel = isLayered
-                        ? formatAccessPathLabel(resolution.primary)
-                        : null;
-                      const modUnavailableText = isModUnavailable
-                        ? t(
-                            `该路径下 ${resolution.unavailableModifiers.join("+")} 不可用`,
-                            `${resolution.unavailableModifiers.join("+")} unavailable on path`,
-                          )
-                        : null;
-                      const keyLabel = keyDef?.label ?? binding.code;
-                      const fullShortcutText = formatShortcut(
-                        binding.mods,
-                        keyLabel,
-                        layout,
-                      );
-                      const badgeShortcutText = formatLayerShortcut(
-                        binding.mods,
-                        keyLabel,
-                        omitModifierPrefix,
-                        layout,
-                      );
-                      const catColors = getCategoryColorVars(
-                        binding.category,
-                        categoryColors,
-                        themeVariant,
-                        categorySlots?.[binding.category.trim()],
-                      );
-                      const isSelected = selectedCode === binding.code;
-                      const isMatched =
-                        !hasCategoryFilter ||
-                        selectedCategorySet.has(binding.category.trim());
-                      const actionText =
-                        resolveBindingDisplayAction(
-                          binding,
-                          locale,
-                          fourCharMode,
-                        ) || t("（未命名操作）", "(Untitled)");
-                      const fullAction =
-                        resolveBindingFullAction(binding, locale) ||
-                        t("（未命名操作）", "(Untitled)");
-                      const fullCat = resolveCategoryLabel(
-                        binding.category,
-                        locale,
-                        categoryLabels,
-                      );
-                      const fullNote = resolveBindingNote(binding, locale, {
-                        defaultLocale,
-                      }).trim();
-                      const pathDetail = (() => {
-                        if (isLayered) {
-                          const trig = resolution.primary.triggers[0];
-                          const modeStr = trig
-                            ? formatLayerSwitchMode(trig.kind, locale)
-                            : "";
-                          const altNote =
-                            resolution.alternatives.length > 0
-                              ? t(
-                                  `（另有 ${resolution.alternatives.length} 条路径：${resolution.alternatives
-                                    .slice(0, 2)
-                                    .map((p) => `⟨${formatAccessPathLabel(p)}⟩`)
-                                    .join("、")}）`,
-                                  ` (${resolution.alternatives.length} more: ${resolution.alternatives
-                                    .slice(0, 2)
-                                    .map((p) => `⟨${formatAccessPathLabel(p)}⟩`)
-                                    .join(", ")})`,
-                                )
-                              : "";
-                          return t(
-                            ` [换层路径：${modeStr ? `${modeStr} ` : ""}⟨${pathLabel}⟩ · L${resolution.primary.targetLayer}${altNote}]`,
-                            ` [Path: ${modeStr ? `${modeStr} ` : ""}⟨${pathLabel}⟩ · L${resolution.primary.targetLayer}${altNote}]`,
-                          );
+                    {groupItems.map((item) => (
+                      <OverviewBindingButton
+                        key={item.code}
+                        item={item}
+                        compactList={compactList}
+                        showCategoryDot={showCategoryDot}
+                        isSelected={selectedCode === item.code}
+                        isMatched={
+                          !hasCategoryFilter ||
+                          selectedCategorySet.has(item.categoryKey)
                         }
-                        if (isModUnavailable) {
-                          const blockedStr = resolution.blockedPaths
-                            .slice(0, 2)
-                            .map((p) => `⟨${formatAccessPathLabel(p)}⟩`)
-                            .join("、");
-                          return ` [${modUnavailableText}${blockedStr ? `：${blockedStr}` : ""}]`;
-                        }
-                        if (isMissing) {
-                          return t(" [当前配列无此键]", " [Not in layout]");
-                        }
-                        return "";
-                      })();
-                      const hoverTitle = `${fullAction} — ${fullShortcutText}${pathDetail}${fullCat ? ` [${fullCat}]` : ""}${fullNote ? `\n${fullNote}` : ""}`;
-                      const targetLayer = isLayered
-                        ? resolution.primary.targetLayer
-                        : 0;
-                      const dotColor = isMissing
-                        ? "var(--qp-status-danger)"
-                        : isModUnavailable
-                          ? "var(--qp-status-warning)"
-                          : catColors.fgVar;
-
-                      return compactList ? (
-                        <button
-                          key={binding.code}
-                          type="button"
-                          onClick={() => onSelectKey(binding.code, targetLayer)}
-                          title={hoverTitle}
-                          className={`qp-overview-bubble ${
-                            isMissing ? "qp-overview-bubble-orphan" : ""
-                          } ${
-                            isModUnavailable
-                              ? "qp-overview-bubble-mod-unavail"
-                              : ""
-                          } ${isSelected ? "qp-overview-bubble-selected" : ""}`}
-                          style={{ opacity: isMatched ? 1 : 0.42 }}
-                        >
-                          {showCategoryDot ? (
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: dotColor }}
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                          <span className="qp-overview-bubble-key">
-                            {badgeShortcutText}
-                          </span>
-                          <span className="qp-overview-bubble-action">
-                            {actionText}
-                          </span>
-                          {pathLabel ? (
-                            <span
-                              className="qp-path-badge shrink-0"
-                              data-testid={`binding-path-badge-${binding.code}`}
-                            >
-                              {`⟨${pathLabel}⟩`}
-                            </span>
-                          ) : null}
-                          {isModUnavailable ? (
-                            <span
-                              className="qp-mod-unavail-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
-                              data-testid={`binding-mod-unavail-badge-${binding.code}`}
-                            >
-                              {modUnavailableText}
-                            </span>
-                          ) : null}
-                          {isMissing ? (
-                            <span
-                              className="qp-orphan-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
-                              data-testid={`binding-missing-badge-${binding.code}`}
-                            >
-                              {t("当前配列无此键", "Not in layout")}
-                            </span>
-                          ) : null}
-                        </button>
-                      ) : (
-                        <button
-                          key={binding.code}
-                          type="button"
-                          onClick={() => onSelectKey(binding.code, targetLayer)}
-                          title={hoverTitle}
-                          className={`qp-overview-row min-w-0 ${
-                            isMissing ? "qp-overview-row-orphan" : ""
-                          } ${
-                            isModUnavailable
-                              ? "qp-overview-row-mod-unavail"
-                              : ""
-                          } ${isSelected ? "qp-overview-row-selected" : ""}`}
-                          style={{ opacity: isMatched ? 1 : 0.42 }}
-                        >
-                          <span className="flex min-w-0 flex-1 items-center gap-2">
-                            {showCategoryDot ? (
-                              <span
-                                className="h-2 w-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: dotColor }}
-                                aria-hidden="true"
-                              />
-                            ) : null}
-                            <span className="min-w-0 truncate text-xs font-medium">
-                              {actionText}
-                            </span>
-                            {pathLabel ? (
-                              <span
-                                className="qp-path-badge shrink-0"
-                                data-testid={`binding-path-badge-${binding.code}`}
-                              >
-                                {`⟨${pathLabel}⟩`}
-                              </span>
-                            ) : null}
-                            {isModUnavailable ? (
-                              <span
-                                className="qp-mod-unavail-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
-                                data-testid={`binding-mod-unavail-badge-${binding.code}`}
-                              >
-                                {modUnavailableText}
-                              </span>
-                            ) : null}
-                            {isMissing ? (
-                              <span
-                                className="qp-orphan-badge shrink-0 rounded px-1 py-0.5 text-[10px]"
-                                data-testid={`binding-missing-badge-${binding.code}`}
-                              >
-                                {t("当前配列无此键", "Not in layout")}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="qp-caption qp-mono shrink-0">
-                            {badgeShortcutText}
-                          </span>
-                        </button>
-                      );
-                    })}
+                        missingBadgeText={missingBadgeText}
+                        onSelectKey={onSelectKey}
+                      />
+                    ))}
                   </div>
                 </div>
               );

@@ -1899,6 +1899,18 @@ export function AppShell({
     resolvedLocale,
   ]);
 
+  const handleSelectOverviewKey = useCallback(
+    (code: string, targetLayer?: number) => {
+      if (targetLayer !== undefined && targetLayer !== activeLayoutLayer) {
+        setActiveLayoutLayer(targetLayer);
+        setSelectedCode(code);
+        return;
+      }
+      setSelectedCode((prev) => (prev === code ? null : code));
+    },
+    [activeLayoutLayer, setSelectedCode],
+  );
+
   return (
     <LocaleContext.Provider value={resolvedLocale}>
     <div
@@ -2584,19 +2596,7 @@ export function AppShell({
                       themeVariant={resolvedThemeVariant}
                       selectedCategories={selectedCategories}
                       scrollToCategoryRequest={scrollToCategoryRequest}
-                      onSelectKey={(code, targetLayer) => {
-                        if (
-                          targetLayer !== undefined &&
-                          targetLayer !== activeLayoutLayer
-                        ) {
-                          setActiveLayoutLayer(targetLayer);
-                          setSelectedCode(code);
-                          return;
-                        }
-                        setSelectedCode((prev) =>
-                          prev === code ? null : code,
-                        );
-                      }}
+                      onSelectKey={handleSelectOverviewKey}
                     />
                   ) : null}
                 </>
