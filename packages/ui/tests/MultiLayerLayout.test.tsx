@@ -181,8 +181,10 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
         "该路径下 Ctrl 不可用",
       );
     });
-    // Ctrl 层没有可用的 layered 绑定，配列层分段控件自动隐藏且重置回 0
-    expect(screen.queryByTestId("workbench-layout-layer-switcher")).not.toBeInTheDocument();
+    // Ctrl 层虽无可用 layered 绑定，但工作台保留已定义非基础层入口（不显示绑定计数），便于直接切入录入
+    const ctrlSwitcher = screen.getByTestId("workbench-layout-layer-switcher");
+    expect(within(ctrlSwitcher).getByRole("tab", { name: "L1" })).toBeInTheDocument();
+    expect(within(ctrlSwitcher).getByRole("tab", { name: "L2" })).toBeInTheDocument();
 
     // 4) 切回默认层，为缺失键 F24 添加手动映射，随后移除该配列映射
     await user.click(screen.getByRole("button", { name: /^默认\s+\d+$/ }));
@@ -272,5 +274,43 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     );
     expect(screen.queryByTestId("embed-layout-layer-switcher-default")).not.toBeInTheDocument();
     expect(screen.queryByTestId("embed-path-badge-F1")).not.toBeInTheDocument();
+  });
+
+  it("exposes all defined non-base layout layers in workbench even when 0 bindings exist, allowing direct entry to record bindings", async () => {
+    const user = userEvent.setup();
+    const ny43 = createNy43Layout();
+    const emptyKeymap: Keymap = {
+      version: 1,
+      app: "FreshApp",
+      layout: "ny43",
+      bindings: [],
+    };
+    const { storage } = createMemoryStorage({ FreshApp: emptyKeymap });
+
+    render(
+      <AppShell
+        storage={storage}
+        loadCustomLayouts={async () => ({ layouts: { ny43 }, errors: {} })}
+        autoSaveDelayMs={20}
+      />,
+    );
+
+    // 即使 0 条快捷键绑定，工作台依然展示 基础层 | L1 | L2 切换器（打破先有鸡先有蛋死锁）
+    const switcher = await screen.findByTestId("workbench-layout-layer-switcher");
+    expect(within(switcher).getByRole("tab", { name: "基础层" })).toBeInTheDocument();
+    const l1Tab = within(switcher).getByRole("tab", { name: "L1" });
+    const l2Tab = within(switcher).getByRole("tab", { name: "L2" });
+    expect(l1Tab).toBeInTheDocument();
+    expect(l2Tab).toBeInTheDocument();
+
+    // 直接切到空的 L1 层，能够看到该层的 F1 键并点击录入快捷键
+    await user.click(l1Tab);
+    expect(l1Tab).toHaveAttribute("aria-selected", "true");
+    const f1Key = document.querySelector('button[data-key-code="F1"]') as HTMLButtonElement;
+    expect(f1Key).not.toBeNull();
+    await user.click(f1Key);
+    const actionInput = screen.getByLabelText("操作名");
+    await user.type(actionInput, "新建帮助");
+    expect(actionInput).toHaveValue("新建帮助");
   });
 });

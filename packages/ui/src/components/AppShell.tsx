@@ -1328,6 +1328,29 @@ export function AppShell({
     [layout, layerBindings],
   );
 
+  // 工作台可编辑模式：保留所有已定义的非基础配列层入口（即使当前 0 条绑定也允许切入录入，打破先有鸡先有蛋死锁）
+  const workbenchLayoutLayers = useMemo(() => {
+    const map = new Map<number, { name: string; count: number }>();
+    for (const item of reachableLayoutLayers) {
+      map.set(item.layerIndex, { name: item.name, count: item.count });
+    }
+    for (const layerDef of layout.layers ?? []) {
+      if (layerDef.index > 0 && !map.has(layerDef.index)) {
+        map.set(layerDef.index, {
+          name: layerDef.name?.trim() || `L${layerDef.index}`,
+          count: 0,
+        });
+      }
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([layerIndex, meta]) => ({
+        layerIndex,
+        name: meta.name,
+        count: meta.count,
+      }));
+  }, [layout.layers, reachableLayoutLayers]);
+
   // 防止配列层状态卡死：切换软件或配列后重置回基础层 0
   useEffect(() => {
     setActiveLayoutLayer(0);
@@ -1557,16 +1580,16 @@ export function AppShell({
     onRevealLayoutLayer: setActiveLayoutLayer,
   });
 
-  // 切换修饰键层或移除绑定后，若当前配列层已不在可达层列表中，自动重置回基础层 0
+  // 切换配列后，若当前配列层已不存在于当前配列可用层列表中，自动重置回基础层 0
   useEffect(() => {
     if (
       activeLayoutLayer > 0 &&
       !practice.active &&
-      !reachableLayoutLayers.some((l) => l.layerIndex === activeLayoutLayer)
+      !workbenchLayoutLayers.some((l) => l.layerIndex === activeLayoutLayer)
     ) {
       setActiveLayoutLayer(0);
     }
-  }, [activeLayoutLayer, practice.active, reachableLayoutLayers]);
+  }, [activeLayoutLayer, practice.active, workbenchLayoutLayers]);
 
   // 切换标签页或软件时清理实体键雷达高亮
   useEffect(() => {
@@ -1706,7 +1729,7 @@ export function AppShell({
   const keyboardStageToolbar = useMemo(
     () => (
       <div className="flex flex-wrap items-center gap-2">
-        {reachableLayoutLayers.length > 0 && !practice.active ? (
+        {workbenchLayoutLayers.length > 0 && !practice.active ? (
           <div
             role="tablist"
             aria-label={pickText(resolvedLocale, "配列层切换", "Layout layer")}
@@ -1724,7 +1747,7 @@ export function AppShell({
             >
               {pickText(resolvedLocale, "基础层", "Base")}
             </button>
-            {reachableLayoutLayers.map((item) => (
+            {workbenchLayoutLayers.map((item) => (
               <button
                 key={item.layerIndex}
                 type="button"
@@ -1738,7 +1761,9 @@ export function AppShell({
                 onClick={() => setActiveLayoutLayer(item.layerIndex)}
               >
                 <span>{item.name}</span>
-                <span className="qp-layer-seg-count">{item.count}</span>
+                {item.count > 0 ? (
+                  <span className="qp-layer-seg-count">{item.count}</span>
+                ) : null}
               </button>
             ))}
           </div>
@@ -1823,7 +1848,7 @@ export function AppShell({
     ),
     [
       activeLayoutLayer,
-      reachableLayoutLayers,
+      workbenchLayoutLayers,
       resolvedLocale,
       radarActive,
       practice,
