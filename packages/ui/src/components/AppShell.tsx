@@ -355,16 +355,13 @@ export function AppShell({
       if (!isLocked && pendingNavExpandRef.current) {
         pendingNavExpandRef.current = false;
         setCopyNotice(null);
-        if (isNarrow) {
-          setManualNavOverride(true);
-        } else {
-          setManualNavOverride(null);
-          setDeviceSettings((prev) => {
-            const next = { ...prev, navExpanded: true };
-            saveDeviceSettings(next, "desktop");
-            return next;
-          });
-        }
+        setManualNavOverride(isNarrow ? true : null);
+        setDeviceSettings((prev) => {
+          if (prev.navExpanded) return prev;
+          const next = { ...prev, navExpanded: true };
+          saveDeviceSettings(next, "desktop");
+          return next;
+        });
         return;
       }
       if (!isNarrow) {
@@ -2086,12 +2083,8 @@ export function AppShell({
                     }
                     pendingNavExpandRef.current = false;
                     const next = !effectiveNavExpanded;
-                    if (narrowAutoCollapsed) {
-                      setManualNavOverride(next);
-                    } else {
-                      setManualNavOverride(null);
-                      handleUpdateDeviceSettings({ navExpanded: next });
-                    }
+                    setManualNavOverride(narrowAutoCollapsed ? next : null);
+                    handleUpdateDeviceSettings({ navExpanded: next });
                   }}
                   className="qp-nav-toggle-btn"
                 >

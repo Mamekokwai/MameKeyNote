@@ -1223,4 +1223,69 @@ describe("AppShell UI", () => {
       generalGroupDot.style.backgroundColor,
     );
   });
+
+  it("keeps sidebar expanded after pending auto-expand when widening past both 1080px and 1180px thresholds", async () => {
+    const user = userEvent.setup();
+    const origWidth = window.innerWidth;
+    try {
+      // 先在宽窗下把侧栏收起（模拟用户曾设置 navExpanded=false）
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 1280,
+      });
+
+      const { storage } = createMemoryStorage({ SolidWorks: SOLIDWORKS_KEYMAP });
+      render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+      await screen.findByRole("region", { name: "本层快捷键总览" });
+
+      const nav = screen.getByRole("navigation", { name: "主导航" });
+      if (nav.getAttribute("data-expanded") === "true") {
+        await user.click(screen.getByRole("button", { name: "收起侧边导航栏" }));
+      }
+      expect(nav).toHaveAttribute("data-expanded", "false");
+
+      // 缩窄窗口到 <= 1080
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 1000,
+      });
+      fireEvent(window, new Event("resize"));
+
+      // 在 <=1080 时点击展开按钮 -> 提示空间不足并挂起自动展开
+      await user.click(
+        await screen.findByRole("button", { name: "空间不足，请尝试拉大窗口" }),
+      );
+      expect(nav).toHaveAttribute("data-expanded", "false");
+
+      // 第一段拉大至 1120px（1081..1179 区间）-> 应自动展开
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 1120,
+      });
+      fireEvent(window, new Event("resize"));
+      await waitFor(() => {
+        expect(nav).toHaveAttribute("data-expanded", "true");
+      });
+
+      // 继续拉大超过 1180px 阈值（1280px）-> 必须保持展开，绝不再缩回
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: 1280,
+      });
+      fireEvent(window, new Event("resize"));
+      await waitFor(() => {
+        expect(nav).toHaveAttribute("data-expanded", "true");
+      });
+    } finally {
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        writable: true,
+        value: origWidth,
+      });
+    }
+  });
 });
