@@ -90,6 +90,8 @@ export interface KeyboardViewProps {
   allBindings?: readonly Binding[];
   selectedCode: string | null;
   searchMatches: readonly SearchMatch[];
+  /** 是否处于搜索筛选模式（开启后仅高亮当前层命中键，其余含未绑定键一律暗淡） */
+  searchActive?: boolean;
   onSelectKey: (code: string) => void;
   /** 可选：点击带输出修饰键或未识别的配列层按键时回调，优先于 onSelectKey */
   onSelectProjectedKey?: (selection: ProjectedKeySelection) => void;
@@ -146,6 +148,7 @@ export const KeyboardView = memo(function KeyboardView({
   allBindings,
   selectedCode,
   searchMatches,
+  searchActive = false,
   onSelectKey,
   onSelectProjectedKey,
   onKeyContextMenu,
@@ -556,6 +559,9 @@ export const KeyboardView = memo(function KeyboardView({
             } else if (isOtherMatch) {
               stateClasses.push("qp-keycap-match-other");
             }
+            if (searchActive && !isCurrentMatch && !isSelected) {
+              stateClasses.push("qp-keycap-search-dimmed");
+            }
 
             const fullAction = resolveBindingFullAction(binding, locale);
             const fullNote = resolveBindingNote(binding, locale, { defaultLocale }).trim();
@@ -741,6 +747,9 @@ export const KeyboardView = memo(function KeyboardView({
                 stateClasses.push("qp-keycap-match-other");
               } else if (isActiveModKey && !binding) {
                 stateClasses.push("qp-keycap-mod-active");
+              }
+              if (searchActive && !isCurrentMatch && !isSelected) {
+                stateClasses.push("qp-keycap-search-dimmed");
               }
 
               const keyStyle = binding ? computeBoundKeyStyle(binding) : undefined;

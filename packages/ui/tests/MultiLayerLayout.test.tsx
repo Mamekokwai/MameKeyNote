@@ -493,6 +493,14 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     const editor = await screen.findByTestId("layout-key-output-editor");
     expect(editor).toBeInTheDocument();
     expect(screen.queryByLabelText("操作名")).toBeNull();
+    // 精简后的标签、占位符与 ? 详情展开
+    const codeInput = within(editor).getByLabelText("输出逻辑键码");
+    expect(codeInput).toHaveAttribute("placeholder", "如 End、KeyP、F1");
+    const labelInput = within(editor).getByLabelText("键帽显示名");
+    expect(labelInput).toHaveAttribute("placeholder", "留空自动推导");
+    expect(within(editor).queryByTestId("layout-key-output-help-detail")).toBeNull();
+    await user.click(within(editor).getByTestId("layout-key-output-help-btn"));
+    expect(within(editor).getByTestId("layout-key-output-help-detail")).toBeInTheDocument();
 
     // 2) 使用实体键录制将物理键改为 End，并保存到当前配列
     await user.click(within(editor).getByTestId("record-layout-key-output-btn"));

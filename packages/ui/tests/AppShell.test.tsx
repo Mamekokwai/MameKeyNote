@@ -250,7 +250,7 @@ describe("AppShell UI", () => {
     });
   });
 
-  it("searches across layers, displays layer labels, and jumps to matched layer on click", async () => {
+  it("filters across layers on search: highlights matching layers/keys/overview items and dims non-matching keys without showing a search result list", async () => {
     const user = userEvent.setup();
     const { storage } = createMemoryStorage({
       VSCode: VSCODE_KEYMAP,
@@ -266,15 +266,29 @@ describe("AppShell UI", () => {
     const searchInput = screen.getByLabelText("搜索快捷键");
     await user.type(searchInput, "命令面板");
 
-    const matchBtn = await screen.findByRole("button", {
-      name: /命令面板.*Ctrl \+ Shift/,
-    });
-    expect(matchBtn).toBeInTheDocument();
+    // 顶部不再渲染独立的搜索结果列表，改为输入框内显示匹配总数
+    expect(
+      screen.queryByRole("region", { name: "软件内快捷键搜索结果" }),
+    ).toBeNull();
+    expect(screen.getByTestId("search-match-count")).toHaveTextContent("1 项");
 
-    await user.click(matchBtn);
+    // 修饰层标签：命中的 Ctrl+Shift 高亮，未命中的默认层暗淡
+    const comboBtn = screen.getByRole("button", { name: /Ctrl\+Shift\s*1/ });
+    const baseBtn = screen.getByRole("button", { name: /默认\s*0/ });
+    expect(comboBtn).toHaveAttribute("data-search-layer", "hit");
+    expect(baseBtn).toHaveAttribute("data-search-layer", "dim");
+
+    // 切换到命中的 Ctrl+Shift 层后，目标键 KeyP 高亮，其余键（含未设置快捷键的键）暗淡
+    await user.click(comboBtn);
     expect(screen.getByTestId("active-layer-label")).toHaveTextContent(
       "Ctrl + Shift",
     );
+    const keyP = document.querySelector('button[data-key-code="KeyP"]');
+    expect(keyP).toHaveAttribute("data-search-match", "current");
+    expect(keyP?.className).not.toContain("qp-keycap-search-dimmed");
+
+    // 点击命中的 KeyP 即可编辑
+    await user.click(keyP!);
     expect(screen.getByLabelText("操作名")).toHaveValue("命令面板");
   });
 
@@ -864,7 +878,7 @@ describe("AppShell UI", () => {
     ).not.toBeInTheDocument();
 
     // 输入超长中文简化描述 -> 给出警告且弹出旧文件语种确认，确认后保留完整输入不截断
-    const shortInput = screen.getByLabelText("简化描述（最多 4 字）");
+    const shortInput = screen.getByLabelText("简化描述");
     fireEvent.change(shortInput, { target: { value: "启动继续调试" } });
     const legacyDialog = await screen.findByRole("dialog", {
       name: "确认旧文件基础语种",
@@ -910,7 +924,7 @@ describe("AppShell UI", () => {
       );
     });
     await user.click(document.querySelector('button[data-key-code="KeyG"]')!);
-    const enShort = screen.getByLabelText("Short label (max 2 words)");
+    const enShort = screen.getByLabelText("Short label");
     fireEvent.change(enShort, { target: { value: "Move Object Now" } });
     const skipDlg = await screen.findByRole("dialog", {
       name: "Confirm legacy file language",
@@ -936,7 +950,7 @@ describe("AppShell UI", () => {
     await screen.findByRole("region", { name: "本层快捷键总览" });
 
     await user.click(document.querySelector('button[data-key-code="KeyF"]')!);
-    const shortInput = screen.getByLabelText("简化描述（最多 4 字）");
+    const shortInput = screen.getByLabelText("简化描述");
     await user.type(shortInput, "启动继续调试");
     expect(shortInput).toHaveValue("启动继续调试");
     expect(screen.getByTestId("binding-short-warning")).toHaveTextContent(

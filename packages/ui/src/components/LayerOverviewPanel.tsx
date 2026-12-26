@@ -50,6 +50,8 @@ export interface LayerOverviewPanelProps {
   categorySlots?: Readonly<Record<string, number>>;
   themeVariant?: "light" | "dark";
   selectedCategories?: readonly string[];
+  searchActive?: boolean;
+  matchedCodes?: ReadonlySet<string>;
   scrollToCategoryRequest?: { readonly key: string; readonly seq: number } | null;
   onSelectKey: (code: string, targetLayoutLayer?: number) => void;
   onKeyContextMenu?: (code: string, event: ReactMouseEvent) => void;
@@ -81,6 +83,8 @@ interface OverviewBindingButtonProps {
   readonly showMouseIcons: boolean;
   readonly isSelected: boolean;
   readonly isMatched: boolean;
+  readonly isSearchHit: boolean;
+  readonly isSearchDimmed: boolean;
   readonly missingBadgeText: string;
   readonly onSelectKey: (code: string, targetLayoutLayer?: number) => void;
   readonly onKeyContextMenu?: (code: string, event: ReactMouseEvent) => void;
@@ -93,6 +97,8 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
   showMouseIcons,
   isSelected,
   isMatched,
+  isSearchHit,
+  isSearchDimmed,
   missingBadgeText,
   onSelectKey,
   onKeyContextMenu,
@@ -126,8 +132,11 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
           item.isMissing ? "qp-overview-bubble-orphan" : ""
         } ${
           item.isModUnavailable ? "qp-overview-bubble-mod-unavail" : ""
-        } ${isSelected ? "qp-overview-bubble-selected" : ""}`}
-        style={{ opacity: isMatched ? 1 : 0.42 }}
+        } ${isSelected ? "qp-overview-bubble-selected" : ""} ${
+          isSearchHit ? "qp-overview-search-hit" : ""
+        }`}
+        data-search-match={isSearchHit ? "hit" : isSearchDimmed ? "dim" : undefined}
+        style={{ opacity: isSearchDimmed ? 0.26 : isMatched ? 1 : 0.42 }}
       >
         {showCategoryDot ? (
           <span
@@ -180,8 +189,11 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
         item.isMissing ? "qp-overview-row-orphan" : ""
       } ${
         item.isModUnavailable ? "qp-overview-row-mod-unavail" : ""
-      } ${isSelected ? "qp-overview-row-selected" : ""}`}
-      style={{ opacity: isMatched ? 1 : 0.42 }}
+      } ${isSelected ? "qp-overview-row-selected" : ""} ${
+        isSearchHit ? "qp-overview-search-hit" : ""
+      }`}
+      data-search-match={isSearchHit ? "hit" : isSearchDimmed ? "dim" : undefined}
+      style={{ opacity: isSearchDimmed ? 0.26 : isMatched ? 1 : 0.42 }}
     >
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {showCategoryDot ? (
@@ -246,6 +258,8 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   categorySlots,
   themeVariant = "light",
   selectedCategories = [],
+  searchActive = false,
+  matchedCodes,
   scrollToCategoryRequest = null,
   onSelectKey,
   onKeyContextMenu,
@@ -497,13 +511,17 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                 : isUncategorizedGroup
                   ? t("未分类", "Uncategorized")
                   : resolveCategoryLabel(groupKey, locale, categoryLabels);
-              const groupMatches =
+              const groupCategoryMatches =
                 !hasCategoryFilter ||
                 (isOrphanGroup
                   ? groupItems.some((item) =>
                       selectedCategorySet.has(item.categoryKey),
                     )
                   : selectedCategorySet.has(groupKey));
+              const groupSearchMatches =
+                !searchActive ||
+                groupItems.some((item) => Boolean(matchedCodes?.has(item.code)));
+              const groupMatches = groupCategoryMatches && groupSearchMatches;
               const groupDotColor = isOrphanGroup
                 ? "var(--qp-status-danger)"
                 : isUncategorizedGroup
@@ -565,7 +583,14 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                           }
                     }
                   >
-                    {groupItems.map((item) => (
+                    {groupItems.map((item) => {
+                      const isSearchHit = Boolean(
+                        searchActive && matchedCodes?.has(item.code),
+                      );
+                      const isSearchDimmed = Boolean(
+                        searchActive && !isSearchHit && selectedCode !== item.code,
+                      );
+                      return (
                       <OverviewBindingButton
                         key={item.code}
                         item={item}
@@ -577,11 +602,14 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                           !hasCategoryFilter ||
                           selectedCategorySet.has(item.categoryKey)
                         }
+                        isSearchHit={isSearchHit}
+                        isSearchDimmed={isSearchDimmed}
                         missingBadgeText={missingBadgeText}
                         onSelectKey={onSelectKey}
                         onKeyContextMenu={onKeyContextMenu}
                       />
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               );

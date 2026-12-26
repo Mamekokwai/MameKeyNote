@@ -13,9 +13,8 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { formatShortcut, type SearchMatch } from "@mamekeynote/core";
+import type { SearchMatch } from "@mamekeynote/core";
 import {
-  QuietBadge,
   QuietButton,
   QuietInput,
   QuietMenu,
@@ -68,7 +67,7 @@ export interface TopBarProps {
   onToggleInspector?: () => void;
   onOpenGlobalSearch?: () => void;
   onSearchQueryChange: (nextQuery: string) => void;
-  onSelectSearchMatch: (match: SearchMatch) => void;
+  onSelectSearchMatch?: (match: SearchMatch) => void;
 }
 
 export function TopBar({
@@ -100,7 +99,6 @@ export function TopBar({
   inspectorOpen = true,
   onToggleInspector,
   onSearchQueryChange,
-  onSelectSearchMatch,
 }: TopBarProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -307,16 +305,33 @@ export function TopBar({
             placeholder={t("搜索操作名、分类或按键...", "Search actions, categories, or keys...")}
             aria-label={t("搜索快捷键", "Search shortcuts")}
             className="qp-input qp-input-with-icon"
+            style={hasQuery ? { paddingRight: "86px" } : undefined}
           />
           {hasQuery ? (
-            <button
-              type="button"
-              aria-label={t("清空搜索", "Clear search")}
-              onClick={() => onSearchQueryChange("")}
-              className="qp-btn qp-btn-ghost absolute top-1/2 right-1.5 h-6 w-6 -translate-y-1/2 p-0"
-            >
-              <X size={13} />
-            </button>
+            <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
+              <span
+                data-testid="search-match-count"
+                className="qp-caption qp-mono pointer-events-none select-none px-1 text-[11px]"
+                style={{
+                  color:
+                    searchMatches.length > 0
+                      ? "var(--qp-status-warning)"
+                      : "var(--qp-text-tertiary)",
+                }}
+              >
+                {locale === "en"
+                  ? `${searchMatches.length}`
+                  : `${searchMatches.length} 项`}
+              </span>
+              <button
+                type="button"
+                aria-label={t("清空搜索", "Clear search")}
+                onClick={() => onSearchQueryChange("")}
+                className="qp-btn qp-btn-ghost h-6 w-6 p-0"
+              >
+                <X size={13} />
+              </button>
+            </div>
           ) : null}
         </div>
 
@@ -574,68 +589,6 @@ export function TopBar({
             </QuietButton>
           </div>
         </div>
-      ) : null}
-
-      {/* Compact Cross-Layer Search Results Panel (only visible while searching) */}
-      {hasQuery ? (
-        <section
-          aria-label={t("软件内快捷键搜索结果", "Shortcut search results")}
-          className="qp-panel px-3 py-2.5"
-        >
-          <div className="qp-caption mb-1.5 flex items-center justify-between">
-            <span>
-              {locale === "en" ? (
-                <>
-                  Found <strong className="qp-mono">{searchMatches.length}</strong>{" "}
-                  matches (click to jump to layer)
-                </>
-              ) : (
-                <>
-                  找到 <strong className="qp-mono">{searchMatches.length}</strong>{" "}
-                  个匹配项（点击跳转到对应修饰键层）
-                </>
-              )}
-            </span>
-          </div>
-          {searchMatches.length === 0 ? (
-            <div className="qp-caption py-1">
-              {t("当前软件内没有匹配的快捷键", "No matching shortcuts found in this app")}
-            </div>
-          ) : (
-            <ul className="m-0 grid max-h-32 list-none grid-cols-1 gap-1.5 overflow-y-auto p-0 sm:grid-cols-2 lg:grid-cols-3">
-              {searchMatches.map((match) => (
-                <li
-                  key={`${match.layerKey}::${match.binding.code}`}
-                  className="min-w-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectSearchMatch(match)}
-                    className="qp-subpanel-inset flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className="truncate text-xs font-semibold"
-                        title={match.binding.action || t("（未命名操作）", "(Untitled)")}
-                      >
-                        {match.binding.action || t("（未命名操作）", "(Untitled)")}
-                      </div>
-                      <div className="qp-caption truncate">
-                        {formatShortcut(match.binding.mods, match.keyLabel)}
-                        {match.binding.category
-                          ? ` · ${match.binding.category}`
-                          : ""}
-                      </div>
-                    </div>
-                    <QuietBadge tone="busy" className="shrink-0">
-                      {match.layerLabel}
-                    </QuietBadge>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       ) : null}
     </header>
   );

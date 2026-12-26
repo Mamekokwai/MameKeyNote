@@ -1818,6 +1818,7 @@ export function AppShell({
     () => (keymap ? searchBindings(keymap, searchQuery, layout) : []),
     [keymap, layout, searchQuery],
   );
+  const activeLayerKeyStr = useMemo(() => getLayerKey(activeMods), [activeMods]);
 
   const selectedKey = useMemo(
     () => (selectedCode ? findKeyDef(layout, selectedCode) ?? null : null),
@@ -1972,6 +1973,37 @@ export function AppShell({
     onRevealLayer: revealPracticeLayer,
     onRevealLayoutLayer: setActiveLayoutLayer,
   });
+
+  const isSearchActive = searchQuery.trim().length > 0 && !practice.active;
+  const { matchedLayerKeys, currentLayerMatchCodes, matchedLayoutLayerCounts } =
+    useMemo(() => {
+      const layerMap = new Map<string, number>();
+      const curCodes = new Set<string>();
+      const layoutLayerMap = new Map<number, number>();
+      if (!isSearchActive) {
+        return {
+          matchedLayerKeys: layerMap,
+          currentLayerMatchCodes: curCodes,
+          matchedLayoutLayerCounts: layoutLayerMap,
+        };
+      }
+      for (const match of searchMatches) {
+        layerMap.set(match.layerKey, (layerMap.get(match.layerKey) ?? 0) + 1);
+        if (match.layerKey === activeLayerKeyStr) {
+          curCodes.add(match.binding.code);
+        }
+        const layoutLayerIdx = match.accessLayerIndex ?? 0;
+        layoutLayerMap.set(
+          layoutLayerIdx,
+          (layoutLayerMap.get(layoutLayerIdx) ?? 0) + 1,
+        );
+      }
+      return {
+        matchedLayerKeys: layerMap,
+        currentLayerMatchCodes: curCodes,
+        matchedLayoutLayerCounts: layoutLayerMap,
+      };
+    }, [activeLayerKeyStr, isSearchActive, searchMatches]);
 
   // 切换配列后，若当前配列层已不存在于当前配列可用层列表中，自动重置回基础层 0
   useEffect(() => {
@@ -2382,22 +2414,48 @@ export function AppShell({
               type="button"
               role="tab"
               aria-selected={activeLayoutLayer === 0}
+              data-search-layout-layer={
+                isSearchActive
+                  ? (matchedLayoutLayerCounts.get(0) ?? 0) > 0
+                    ? "hit"
+                    : "dim"
+                  : undefined
+              }
               className={`qp-layer-seg-btn ${
                 activeLayoutLayer === 0 ? "qp-layer-seg-btn-active" : ""
+              } ${
+                isSearchActive
+                  ? (matchedLayoutLayerCounts.get(0) ?? 0) > 0
+                    ? "qp-search-hit"
+                    : "qp-search-dimmed"
+                  : ""
               }`}
               onClick={() => setActiveLayoutLayer(0)}
             >
               {pickText(resolvedLocale, "基础层", "Base")}
             </button>
-            {workbenchLayoutLayers.map((item) => (
+            {workbenchLayoutLayers.map((item) => {
+              const hasSearchHit =
+                isSearchActive &&
+                (matchedLayoutLayerCounts.get(item.layerIndex) ?? 0) > 0;
+              return (
               <button
                 key={item.layerIndex}
                 type="button"
                 role="tab"
                 aria-selected={activeLayoutLayer === item.layerIndex}
+                data-search-layout-layer={
+                  isSearchActive ? (hasSearchHit ? "hit" : "dim") : undefined
+                }
                 className={`qp-layer-seg-btn ${
                   activeLayoutLayer === item.layerIndex
                     ? "qp-layer-seg-btn-active"
+                    : ""
+                } ${
+                  isSearchActive
+                    ? hasSearchHit
+                      ? "qp-search-hit"
+                      : "qp-search-dimmed"
                     : ""
                 }`}
                 onClick={() => setActiveLayoutLayer(item.layerIndex)}
@@ -2407,7 +2465,8 @@ export function AppShell({
                   <span className="qp-layer-seg-count">{item.count}</span>
                 ) : null}
               </button>
-            ))}
+              );
+            })}
           </div>
         ) : null}
 
@@ -2542,6 +2601,8 @@ export function AppShell({
     ),
     [
       activeLayoutLayer,
+      isSearchActive,
+      matchedLayoutLayerCounts,
       workbenchLayoutLayers,
       resolvedLocale,
       radarActive,
@@ -3223,6 +3284,8 @@ export function AppShell({
                           onAddCustomModifier={handleAddCustomModifier}
                           onRemoveCustomModifier={handleRemoveCustomModifier}
                           onDeleteLayer={handleDeleteLayer}
+                          searchActive={isSearchActive}
+                          matchedLayerKeys={matchedLayerKeys}
                           disabled={isInteractionDisabled}
                         />
                       </div>
@@ -3355,6 +3418,7 @@ export function AppShell({
                     allBindings={keymap.bindings}
                     selectedCode={practice.active ? null : selectedCode}
                     searchMatches={practice.active ? [] : searchMatches}
+                    searchActive={isSearchActive}
                     onSelectKey={
                       practice.active
                         ? (code) => practice.submitCombo(activeMods, code)
@@ -3436,6 +3500,8 @@ export function AppShell({
                       categorySlots={categorySlotMap}
                       themeVariant={resolvedThemeVariant}
                       selectedCategories={selectedCategories}
+                      searchActive={isSearchActive}
+                      matchedCodes={currentLayerMatchCodes}
                     />
                   ) : null}
 
@@ -3460,6 +3526,8 @@ export function AppShell({
                       categorySlots={categorySlotMap}
                       themeVariant={resolvedThemeVariant}
                       selectedCategories={selectedCategories}
+                      searchActive={isSearchActive}
+                      matchedCodes={currentLayerMatchCodes}
                       scrollToCategoryRequest={scrollToCategoryRequest}
                       onSelectKey={handleSelectOverviewKey}
                       onKeyContextMenu={handleKeyContextMenu}

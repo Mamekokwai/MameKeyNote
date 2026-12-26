@@ -32,6 +32,8 @@ export interface MouseActionStripProps {
   readonly categorySlots?: Readonly<Record<string, number>>;
   readonly themeVariant?: "light" | "dark";
   readonly selectedCategories?: readonly string[];
+  readonly searchActive?: boolean;
+  readonly matchedCodes?: ReadonlySet<string>;
   readonly hideBindingActions?: boolean;
 }
 
@@ -51,6 +53,8 @@ export const MouseActionStrip = memo(function MouseActionStrip({
   categorySlots,
   themeVariant = "light",
   selectedCategories,
+  searchActive = false,
+  matchedCodes,
   hideBindingActions = false,
 }: MouseActionStripProps) {
   const locale = useLocale();
@@ -108,11 +112,13 @@ export const MouseActionStrip = memo(function MouseActionStrip({
             hasCategoryFilter &&
             Boolean(binding) &&
             !selectedCategorySet.has(catKey || "__uncategorized__");
+          const isSearchHit = Boolean(searchActive && matchedCodes?.has(item.code));
+          const isSearchDimmed = Boolean(searchActive && !isSearchHit && !isSelected);
 
           let cardStyle: CSSProperties = {
             minWidth: "68px",
             maxWidth: "152px",
-            opacity: isCategoryDimmed ? 0.38 : 1,
+            opacity: isSearchDimmed ? 0.26 : isCategoryDimmed ? 0.38 : 1,
           };
 
           if (binding && showCategoryColors && catKey) {
@@ -167,7 +173,7 @@ export const MouseActionStrip = memo(function MouseActionStrip({
               }
               className={`flex flex-col items-center justify-center rounded-md border px-2 py-1 text-center transition-colors ${
                 isSelected ? "ring-2 ring-[var(--qp-focus-ring)]" : ""
-              }`}
+              } ${isSearchHit ? "qp-search-hit" : ""}`}
               style={cardStyle}
             >
               <span

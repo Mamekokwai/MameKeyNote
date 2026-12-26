@@ -44,6 +44,10 @@ export interface ModifierBarProps {
   onAddCustomModifier?: (code: string) => void;
   onRemoveCustomModifier?: (code: string) => void;
   onDeleteLayer?: (mods: Modifier[]) => void;
+  /** 搜索筛选模式：为 true 时，有命中的层高亮，无命中的层暗淡 */
+  searchActive?: boolean;
+  /** 搜索筛选模式下各修饰层（getLayerKey）的命中条数 */
+  matchedLayerKeys?: ReadonlyMap<string, number>;
   disabled?: boolean;
 }
 
@@ -88,10 +92,21 @@ export function ModifierBar({
   onAddCustomModifier,
   onRemoveCustomModifier,
   onDeleteLayer,
+  searchActive = false,
+  matchedLayerKeys,
   disabled = false,
 }: ModifierBarProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
+  const getSearchLayerClass = (layerKey: string): string | undefined => {
+    if (!searchActive) return undefined;
+    const hitCount = matchedLayerKeys?.get(layerKey) ?? 0;
+    return hitCount > 0 ? "qp-search-hit" : "qp-search-dimmed";
+  };
+  const getSearchLayerMatchAttr = (layerKey: string): string | undefined => {
+    if (!searchActive) return undefined;
+    return (matchedLayerKeys?.get(layerKey) ?? 0) > 0 ? "hit" : "dim";
+  };
   const countTitle = (count: number) =>
     t(`${count} 条绑定（右键管理）`, `${count} ${count === 1 ? "binding" : "bindings"} (right-click for actions)`);
   const activeLayerKey = getLayerKey(activeMods);
@@ -391,6 +406,8 @@ export function ModifierBar({
               isCurrent: activeMods.length === 0,
             })}
             aria-pressed={activeMods.length === 0}
+            className={getSearchLayerClass("")}
+            data-search-layer={getSearchLayerMatchAttr("")}
           >
             <span>{t("默认", "Base")}</span>
             <span
@@ -431,6 +448,8 @@ export function ModifierBar({
                   isCurrent: isActive,
                 })}
                 aria-pressed={isActive}
+                className={getSearchLayerClass(mod)}
+                data-search-layer={getSearchLayerMatchAttr(mod)}
               >
                 <span>{mod}</span>
                 <span
@@ -475,6 +494,8 @@ export function ModifierBar({
                   customModCode: modCode,
                 })}
                 aria-pressed={isActive}
+                className={getSearchLayerClass(modCode)}
+                data-search-layer={getSearchLayerMatchAttr(modCode)}
               >
                 <span>{label}</span>
                 <span
@@ -525,7 +546,13 @@ export function ModifierBar({
                     isEmptyCombo,
                   })}
                   aria-pressed={isCurrent}
-                  className={isEmptyCombo ? "rounded-r-none border-r-0" : undefined}
+                  data-search-layer={getSearchLayerMatchAttr(combo.key)}
+                  className={[
+                    isEmptyCombo ? "rounded-r-none border-r-0" : "",
+                    getSearchLayerClass(combo.key) ?? "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined}
                 >
                   <span>{combo.label}</span>
                   <span

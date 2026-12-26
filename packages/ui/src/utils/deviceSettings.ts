@@ -244,6 +244,8 @@ export interface DeviceSettings {
   readonly showMouseIcons: boolean;
   /** 工作台分类胶囊栏是否折叠（默认展开 false，由设备设置持久化） */
   readonly categoryBarCollapsed: boolean;
+  /** 已选择“永久忽略”旧版固件占位键提示的自定义配列 ID 列表 */
+  readonly dismissedLegacyNoticeLayoutIds: readonly string[];
   readonly exportScale: ExportImageScale;
   /** 默认导出背景：默认自动跟随当前深浅色主题，也可固定浅色/深色 */
   readonly exportTheme: ExportImageTheme;
@@ -305,6 +307,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   showTransparentBindings: false,
   showMouseIcons: true,
   categoryBarCollapsed: false,
+  dismissedLegacyNoticeLayoutIds: [],
   exportScale: 2,
   exportTheme: "auto",
   keyLabelFont: { family: "", sizePx: 14 },
@@ -534,6 +537,15 @@ export function normalizeDeviceSettings(
       typeof parsed.categoryBarCollapsed === "boolean"
         ? parsed.categoryBarCollapsed
         : DEFAULT_DEVICE_SETTINGS.categoryBarCollapsed,
+    dismissedLegacyNoticeLayoutIds: Array.isArray(parsed.dismissedLegacyNoticeLayoutIds)
+      ? Array.from(
+          new Set(
+            parsed.dismissedLegacyNoticeLayoutIds.filter(
+              (id): id is string => typeof id === "string" && id.trim().length > 0,
+            ),
+          ),
+        )
+      : DEFAULT_DEVICE_SETTINGS.dismissedLegacyNoticeLayoutIds,
     exportScale:
       parsed.exportScale === 1 ||
       parsed.exportScale === 2 ||
