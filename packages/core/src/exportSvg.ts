@@ -31,6 +31,7 @@ import {
   resolveBindingInLayout,
 } from "./layoutLayers.js";
 import { findKeyDef, getLayoutOrDefault } from "./layouts/index.js";
+import { formatMouseActionLabel, isMouseActionCode } from "./mouseActions.js";
 import {
   formatLayerLabel,
   formatLayerShortcut,
@@ -1204,6 +1205,45 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     cursorY += Math.ceil(kbHeightPx) + 10;
     }
 
+    // 若本层存在鼠标按键绑定，在键盘图下方补充紧凑鼠标键帽条（确保纯键盘图导出也完整包含鼠标快捷键）
+    const mouseLayerBindings = layerBindings.filter((b) => isMouseActionCode(b.code));
+    if (mouseLayerBindings.length > 0) {
+      const mKeyH = 40;
+      const mGap = 8;
+      let mX = PADDING_X;
+      let mRow = 0;
+      for (const b of mouseLayerBindings) {
+        const mLabel = formatMouseActionLabel(b.code, locale, false);
+        const mAction = resolveBindingDisplayAction(b, locale, fourCharMode);
+        const labelW = estimateTextWidth(mLabel, 10.5);
+        const actionW = estimateTextWidth(mAction, 11.5);
+        const cardW = Math.min(220, Math.max(88, Math.ceil(Math.max(labelW, actionW) + 24)));
+        if (mX > PADDING_X && mX + cardW > PADDING_X + INNER_WIDTH) {
+          mRow += 1;
+          mX = PADDING_X;
+        }
+        const cardY = cursorY + mRow * (mKeyH + mGap);
+        const catSurface = showCategoryColors
+          ? resolveBindingCategorySurface(b.category, theme, {
+              categoryColors: keymap.categoryColors,
+              slotOverride: categorySlotMap[b.category.trim()],
+              darkStageBgHex: palette.bg,
+              keyBgHex: palette.keyBg,
+            })
+          : null;
+        const fill = catSurface ? catSurface.topBg : palette.boundBg;
+        const stroke = catSurface ? catSurface.border : palette.boundBorder;
+        const textFg = catSurface ? catSurface.textFg : palette.boundText;
+        elements.push(
+          `<rect x="${mX.toFixed(1)}" y="${cardY.toFixed(1)}" width="${cardW.toFixed(1)}" height="${mKeyH}" rx="${Math.min(resolvedKeycapRadius, 8)}" fill="${fill}" stroke="${stroke}" stroke-width="1.2" />`,
+          `<text x="${(mX + cardW / 2).toFixed(1)}" y="${(cardY + 15).toFixed(1)}" text-anchor="middle" fill="${textFg}" opacity="0.82" font-family="${escapeXml(keyLabelFamily)}" font-size="10.5" font-weight="600">${escapeXml(mLabel)}</text>`,
+          `<text x="${(mX + cardW / 2).toFixed(1)}" y="${(cardY + 32).toFixed(1)}" text-anchor="middle" fill="${textFg}" font-family="${escapeXml(keyActionFamily)}" font-size="11.5" font-weight="600">${escapeXml(truncateTextToWidth(mAction, cardW - 14, 11.5, keyActionFamily, measureTextWidth))}</text>`,
+        );
+        mX += cardW + mGap;
+      }
+      cursorY += (mRow + 1) * (mKeyH + mGap) + 6;
+    }
+
     // 可选本层快捷键列表（跟随视图模式与紧凑/列对齐/列表样式设置）
     if (includeList && layerBindings.length > 0) {
       const badgeFontSize = Math.max(10, listFontSize - 1);
@@ -1265,14 +1305,17 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         let rowIdx = 0;
 
         for (const b of layerBindings) {
-          const keyDef = findKeyDef(rawLayout, b.code);
+          const isMouse = isMouseActionCode(b.code);
+          const keyDef = isMouse ? undefined : findKeyDef(rawLayout, b.code);
           const shortcutStr = formatLayerShortcut(
             b.mods,
-            keyDef?.label ?? b.code,
+            isMouse ? formatMouseActionLabel(b.code, locale) : (keyDef?.label ?? b.code),
             omitModifierPrefix,
             rawLayout,
           );
-          const bindingRes = resolveBindingInLayout(rawLayout, b.code, b.mods);
+          const bindingRes = isMouse
+            ? ({ status: "direct" } as const)
+            : resolveBindingInLayout(rawLayout, b.code, b.mods);
           const pathSuffix =
             bindingRes.status === "layered"
               ? ` ⟨${formatAccessPathLabel(bindingRes.primary)}⟩`
@@ -1340,14 +1383,17 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           const itemX = PADDING_X + col * (colWidth + LIST_COL_GAP);
           const itemY = cursorY + row * (LIST_ROW_HEIGHT + LIST_ROW_GAP);
 
-          const keyDef = findKeyDef(rawLayout, b.code);
+          const isMouse = isMouseActionCode(b.code);
+          const keyDef = isMouse ? undefined : findKeyDef(rawLayout, b.code);
           const shortcutStr = formatLayerShortcut(
             b.mods,
-            keyDef?.label ?? b.code,
+            isMouse ? formatMouseActionLabel(b.code, locale) : (keyDef?.label ?? b.code),
             omitModifierPrefix,
             rawLayout,
           );
-          const bindingRes = resolveBindingInLayout(rawLayout, b.code, b.mods);
+          const bindingRes = isMouse
+            ? ({ status: "direct" } as const)
+            : resolveBindingInLayout(rawLayout, b.code, b.mods);
           const pathSuffix =
             bindingRes.status === "layered"
               ? ` ⟨${formatAccessPathLabel(bindingRes.primary)}⟩`

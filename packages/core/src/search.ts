@@ -5,6 +5,7 @@ import {
 } from "./layoutLayers.js";
 import { findKeyDef, getLayoutOrDefault } from "./layouts/index.js";
 import { formatLayerLabel, getLayerKey } from "./modifiers.js";
+import { getMouseActionDef } from "./mouseActions.js";
 import type {
   KeyboardLayout,
   Keymap,
@@ -30,13 +31,16 @@ export function searchBindings(
   const results: SearchMatch[] = [];
 
   for (const binding of keymap.bindings) {
-    const keyDef = findKeyDef(resolvedLayout, binding.code);
-    const keyLabel = keyDef?.label ?? binding.code;
-    const resolution = resolveBindingInLayout(
-      resolvedLayout,
-      binding.code,
-      binding.mods,
-    );
+    const mouseDef = getMouseActionDef(binding.code);
+    const keyDef = mouseDef ? undefined : findKeyDef(resolvedLayout, binding.code);
+    const keyLabel = mouseDef ? mouseDef.labelZh : (keyDef?.label ?? binding.code);
+    const resolution = mouseDef
+      ? ({ status: "direct" } as const)
+      : resolveBindingInLayout(
+          resolvedLayout,
+          binding.code,
+          binding.mods,
+        );
     const accessPathLabel =
       resolution.status === "layered"
         ? formatAccessPathLabel(resolution.primary)
@@ -61,7 +65,10 @@ export function searchBindings(
     if (binding.code.toLocaleLowerCase().includes(needle)) {
       matchedFields.push("code");
     }
-    if (keyLabel.toLocaleLowerCase().includes(needle)) {
+    if (
+      keyLabel.toLocaleLowerCase().includes(needle) ||
+      (mouseDef && mouseDef.searchAliases.some((alias) => alias.includes(needle)))
+    ) {
       matchedFields.push("label");
     }
     if (

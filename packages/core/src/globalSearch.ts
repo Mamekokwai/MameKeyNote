@@ -5,6 +5,7 @@ import {
   resolveCategoryLabel,
 } from "./bindingText.js";
 import { formatLayerLabel, getLayerKey } from "./modifiers.js";
+import { formatMouseActionLabel, getMouseActionDef } from "./mouseActions.js";
 import { getLayout } from "./layouts/index.js";
 import type { ResolvedLocale } from "./i18n.js";
 import type {
@@ -419,7 +420,10 @@ function resolveKeyLabel(
   layoutId: string,
   code: string,
   layoutsById?: Readonly<Record<string, KeyboardLayout>>,
+  locale: ResolvedLocale = "zh",
 ): string {
+  const mouseDef = getMouseActionDef(code);
+  if (mouseDef) return formatMouseActionLabel(code, locale);
   const layout = layoutsById?.[layoutId] ?? getLayout(layoutId);
   return layout?.keys.find((key) => key.code === code)?.label ?? code;
 }
@@ -452,7 +456,8 @@ export async function searchGlobalBindings(
       const mods = [...binding.mods] as Modifier[];
       const layerKey = getLayerKey(mods);
       const layerLabel = formatLayerLabel(mods, locale);
-      const keyLabel = resolveKeyLabel(keymap.layout, binding.code, layoutsById);
+      const keyLabel = resolveKeyLabel(keymap.layout, binding.code, layoutsById, locale);
+      const mouseDef = getMouseActionDef(binding.code);
       const searchTexts = collectBindingSearchTexts(
         binding,
         keymap.categoryLabels,
@@ -465,6 +470,11 @@ export async function searchGlobalBindings(
           (val): [keyof typeof FIELD_WEIGHTS, string] => ["category", val],
         ),
         ["keyLabel", keyLabel],
+        ...(mouseDef
+          ? mouseDef.searchAliases.map(
+              (alias): [keyof typeof FIELD_WEIGHTS, string] => ["keyLabel", alias],
+            )
+          : []),
         ["code", binding.code],
         ...searchTexts.notes.map(
           (val): [keyof typeof FIELD_WEIGHTS, string] => ["note", val],
