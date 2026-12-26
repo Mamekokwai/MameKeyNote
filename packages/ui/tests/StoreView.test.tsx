@@ -10,6 +10,7 @@ import {
   computeContentHashFromUtf8,
   createMemoryStoreCache,
   createStoreClient,
+  type KeyboardLayout,
   type Keymap,
   type Storage,
   type StoreIndex,
@@ -351,5 +352,70 @@ describe("StoreView & StoreImportModal", () => {
     expect(
       await screen.findByText(/Premiere Pro 2022.*(77|快捷键|shortcuts)/),
     ).toBeInTheDocument();
+  });
+
+  it("allows previewing and importing store keymaps with imported custom layouts", async () => {
+    const user = userEvent.setup();
+    const indexRaw = makePremiereIndexJson();
+    const client = createStoreClient({
+      sources: TEST_SOURCES,
+      cache: createMemoryStoreCache(),
+      fetcher: async (url) => {
+        if (url.endsWith("/index.json")) return makeResponse(indexRaw);
+        if (url.endsWith("premiere-pro-2022.json"))
+          return makeResponse(PREMIERE_RAW);
+        return makeResponse("not found", 404);
+      },
+    });
+    const customWave75: KeyboardLayout = {
+      id: "wave-75-rgb",
+      name: "WAVE 75 RGB",
+      width: 4,
+      height: 1,
+      source: "kle",
+      keys: [
+        { id: "0,0", code: "KeyV", label: "V", x: 0, y: 0, w: 1, h: 1 },
+        { id: "0,1", code: "KeyC", label: "C", x: 1, y: 0, w: 1, h: 1 },
+        { id: "0,2", code: "Space", label: "Space", x: 2, y: 0, w: 2, h: 1 },
+      ],
+    };
+    const storage = createMemoryStorage({});
+
+    render(
+      <AppShell
+        storage={storage}
+        storeClient={client}
+        loadCustomLayouts={async () => ({
+          layouts: { "wave-75-rgb": customWave75 },
+          errors: {},
+        })}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /^(商店|Store)$/ }));
+    await screen.findByRole("heading", { name: /Premiere Pro 2022/ });
+
+    // 商店顶部应出现配列选择器，可切换到已导入的 WAVE 75 RGB
+    const layoutSelect = await screen.findByRole("combobox", {
+      name: /切换商店预览配列|Switch store preview layout/,
+    });
+    await user.click(layoutSelect);
+    await user.click(screen.getByRole("option", { name: "WAVE 75 RGB" }));
+
+    // 导入新软件时应沿用选中的自定义配列 ID
+    await user.click(
+      screen.getByRole("button", { name: /^(导入到本地|Import Locally)$/ }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: /^(确认导入新档案|Confirm Import)$/,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(storage.saved.has("Premiere Pro 2022")).toBe(true);
+    });
+    expect(storage.saved.get("Premiere Pro 2022")?.layout).toBe("wave-75-rgb");
   });
 });

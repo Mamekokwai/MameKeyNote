@@ -13,8 +13,10 @@ import {
   createStoreClient,
   filterStoreEntries,
   KEYMAPS_REPOSITORY_URL,
+  listLayouts,
   resolveStoreKeymapForPlatform,
   STORE_CATEGORIES,
+  type KeyboardLayout,
   type Keymap,
   type StoreBasePlatform,
   type StoreCategory,
@@ -30,6 +32,7 @@ import {
   QuietButton,
   QuietInput,
   QuietSegmented,
+  QuietSelect,
 } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
 import type { DeviceSettings } from "../utils/deviceSettings.js";
@@ -80,6 +83,10 @@ export interface StoreViewProps {
     payload: StoreImportConfirmPayload,
   ) => Promise<string | null>;
   readonly deviceSettings?: DeviceSettings;
+  /** 可选：本地已导入的自定义配列映射，用于在商店预览与导入时直接选用自定义配列 */
+  readonly customLayouts?: Readonly<Record<string, KeyboardLayout>>;
+  /** 可选：默认预览配列 ID（通常透传当前工作台正在使用的配列） */
+  readonly defaultLayoutId?: string;
   /** 宿主可选传入的默认预设平台（避免在共享 UI 中调用 navigator 检测 OS），默认 "win" */
   readonly defaultPlatform?: StoreBasePlatform;
 }
@@ -90,6 +97,8 @@ export function StoreView({
   loadExistingApp,
   onImportKeymap,
   deviceSettings,
+  customLayouts,
+  defaultLayoutId,
   defaultPlatform = "win",
 }: StoreViewProps) {
   const locale = useLocale();
@@ -117,6 +126,42 @@ export function StoreView({
   >("all");
   const [previewPlatform, setPreviewPlatform] =
     useState<StoreBasePlatform>(defaultPlatform);
+
+  const availableLayouts = useMemo(
+    () => listLayouts(customLayouts),
+    [customLayouts],
+  );
+  const layoutOptions = useMemo(
+    () =>
+      availableLayouts.map((item) => ({
+        value: item.id,
+        label: item.name,
+      })),
+    [availableLayouts],
+  );
+  const [selectedLayoutId, setSelectedLayoutId] = useState<string | null>(
+    () => defaultLayoutId ?? null,
+  );
+  useEffect(() => {
+    if (defaultLayoutId) {
+      setSelectedLayoutId((prev) => prev ?? defaultLayoutId);
+    }
+  }, [defaultLayoutId]);
+  const activePreviewLayoutId = useMemo(() => {
+    if (
+      selectedLayoutId &&
+      availableLayouts.some((item) => item.id === selectedLayoutId)
+    ) {
+      return selectedLayoutId;
+    }
+    if (
+      defaultLayoutId &&
+      availableLayouts.some((item) => item.id === defaultLayoutId)
+    ) {
+      return defaultLayoutId;
+    }
+    return availableLayouts[0]?.id ?? "ansi-87";
+  }, [availableLayouts, defaultLayoutId, selectedLayoutId]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [keymapResult, setKeymapResult] =
@@ -241,12 +286,19 @@ export function StoreView({
 
   const previewKeymap = useMemo(() => {
     if (!keymapResult) return null;
-    return resolveStoreKeymapForPlatform(
+    const resolved = resolveStoreKeymapForPlatform(
       keymapResult.document.keymap,
       keymapResult.document.meta,
       previewPlatform,
     );
-  }, [keymapResult, previewPlatform]);
+    if (activePreviewLayoutId && activePreviewLayoutId !== resolved.layout) {
+      return {
+        ...resolved,
+        layout: activePreviewLayoutId,
+      };
+    }
+    return resolved;
+  }, [activePreviewLayoutId, keymapResult, previewPlatform]);
 
   const isStaleActive = Boolean(
     indexResult?.isStaleCache || keymapResult?.isStaleCache,
@@ -378,7 +430,19 @@ export function StoreView({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {layoutOptions.length > 1 ? (
+            <div className="flex items-center gap-1.5">
+              <span className="qp-caption">{t("配列", "Layout")}</span>
+              <QuietSelect
+                className="qp-layout-select"
+                ariaLabel={t("切换商店预览配列", "Switch store preview layout")}
+                value={activePreviewLayoutId}
+                options={layoutOptions}
+                onChange={(nextId) => setSelectedLayoutId(nextId)}
+              />
+            </div>
+          ) : null}
           <span className="qp-caption">{t("键位视图", "Platform")}</span>
           <QuietSegmented
             ariaLabel={t("切换预览平台键位", "Switch preview platform")}
@@ -540,6 +604,7 @@ export function StoreView({
                 <div className="qp-store-preview min-h-0 flex-1">
                   <StackedKeymapView
                     keymap={previewKeymap}
+                    customLayouts={customLayouts}
                     mode="inline"
                     locale={locale}
                     fourCharMode={deviceSettings?.fourCharMode}

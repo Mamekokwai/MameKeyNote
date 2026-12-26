@@ -3422,9 +3422,9 @@ export function AppShell({
                     onSelectKey={
                       practice.active
                         ? (code) => practice.submitCombo(activeMods, code)
-                        : (code) => {
+                        : (code, keyId) => {
                             setUnrecognizedKeySelection(null);
-                            setSelectedPhysicalKeyId(null);
+                            setSelectedPhysicalKeyId(keyId ?? null);
                             handleToggleSelectKey(code);
                           }
                     }
@@ -3590,6 +3590,8 @@ export function AppShell({
                 loadExistingApp={handleLoadAppForStore}
                 onImportKeymap={handleImportFromStore}
                 deviceSettings={deviceSettings}
+                customLayouts={customLayouts}
+                defaultLayoutId={layout.id}
               />
             </Suspense>
           </div>
