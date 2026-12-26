@@ -15,6 +15,7 @@ export function MouseActionIcon({
   className = "",
 }: MouseActionIconProps) {
   const width = Math.round((size * 14) / 16);
+  const isSideButton = code === "MouseBack" || code === "MouseForward";
   return (
     <svg
       width={width}
@@ -24,33 +25,67 @@ export function MouseActionIcon({
       aria-hidden="true"
       className={`inline-block shrink-0 align-middle ${className}`.trim()}
     >
-      <rect
-        x="2.5"
-        y="1"
-        width="9"
-        height="14"
-        rx="4.5"
-        stroke="currentColor"
-        strokeWidth="1.25"
-      />
-      <line
-        x1="7"
-        y1="1"
-        x2="7"
-        y2="7"
-        stroke="currentColor"
-        strokeWidth="1"
-        opacity="0.65"
-      />
-      <line
-        x1="2.5"
-        y1="7"
-        x2="11.5"
-        y2="7"
-        stroke="currentColor"
-        strokeWidth="1"
-        opacity="0.55"
-      />
+      {isSideButton ? (
+        <>
+          <rect
+            x="5"
+            y="1"
+            width="8.2"
+            height="14"
+            rx="4.1"
+            stroke="currentColor"
+            strokeWidth="1.25"
+          />
+          <line
+            x1="9.1"
+            y1="1"
+            x2="9.1"
+            y2="6.8"
+            stroke="currentColor"
+            strokeWidth="1"
+            opacity="0.6"
+          />
+          <line
+            x1="5"
+            y1="6.8"
+            x2="13.2"
+            y2="6.8"
+            stroke="currentColor"
+            strokeWidth="1"
+            opacity="0.5"
+          />
+        </>
+      ) : (
+        <>
+          <rect
+            x="2.5"
+            y="1"
+            width="9"
+            height="14"
+            rx="4.5"
+            stroke="currentColor"
+            strokeWidth="1.25"
+          />
+          <line
+            x1="7"
+            y1="1"
+            x2="7"
+            y2="7"
+            stroke="currentColor"
+            strokeWidth="1"
+            opacity="0.65"
+          />
+          <line
+            x1="2.5"
+            y1="7"
+            x2="11.5"
+            y2="7"
+            stroke="currentColor"
+            strokeWidth="1"
+            opacity="0.55"
+          />
+        </>
+      )}
       {code === "MouseLeft" ? (
         <path
           d="M7 1.3 H6.8 A4.2 4.2 0 0 0 2.8 5.5 V6.8 H7 Z"
@@ -79,10 +114,16 @@ export function MouseActionIcon({
         </>
       ) : null}
       {code === "MouseForward" ? (
-        <rect x="0.8" y="4.2" width="2.2" height="3.2" rx="0.9" fill="currentColor" />
+        <>
+          <rect x="0.4" y="3" width="3.2" height="4.4" rx="1.4" fill="currentColor" />
+          <rect x="1.6" y="8.6" width="1.8" height="3.6" rx="0.9" fill="currentColor" opacity="0.28" />
+        </>
       ) : null}
       {code === "MouseBack" ? (
-        <rect x="0.8" y="8.2" width="2.2" height="3.2" rx="0.9" fill="currentColor" />
+        <>
+          <rect x="1.6" y="3.4" width="1.8" height="3.6" rx="0.9" fill="currentColor" opacity="0.28" />
+          <rect x="0.4" y="8.2" width="3.2" height="4.4" rx="1.4" fill="currentColor" />
+        </>
       ) : null}
     </svg>
   );

@@ -105,7 +105,7 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
           data-testid={`mouse-icon-badge-${item.code}`}
         >
           {item.mousePrefixText ? <span>{item.mousePrefixText}</span> : null}
-          <MouseActionIcon code={item.code} size={13} />
+          <MouseActionIcon code={item.code} size={14} />
         </span>
       );
     }

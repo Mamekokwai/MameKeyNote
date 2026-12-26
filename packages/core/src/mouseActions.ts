@@ -118,12 +118,20 @@ export function renderMouseActionIconSvg(
 ): string {
   if (!isMouseActionCode(code)) return "";
   const scale = size / 16;
-  const parts: string[] = [
-    // 鼠标机身外轮廓 + 左右键中线与横分隔线
-    `<rect x="2.5" y="1" width="9" height="14" rx="4.5" fill="none" stroke="${color}" stroke-width="1.25" />`,
-    `<line x1="7" y1="1" x2="7" y2="7" stroke="${color}" stroke-width="1" opacity="0.65" />`,
-    `<line x1="2.5" y1="7" x2="11.5" y2="7" stroke="${color}" stroke-width="1" opacity="0.55" />`,
-  ];
+  const isSideButton = code === "MouseBack" || code === "MouseForward";
+  const parts: string[] = isSideButton
+    ? [
+        // 侧键专用构图：机身右移留出左侧呼吸间距，同时渲染双侧键参照位，高亮目标侧键
+        `<rect x="5" y="1" width="8.2" height="14" rx="4.1" fill="none" stroke="${color}" stroke-width="1.25" />`,
+        `<line x1="9.1" y1="1" x2="9.1" y2="6.8" stroke="${color}" stroke-width="1" opacity="0.6" />`,
+        `<line x1="5" y1="6.8" x2="13.2" y2="6.8" stroke="${color}" stroke-width="1" opacity="0.5" />`,
+      ]
+    : [
+        // 鼠标机身外轮廓 + 左右键中线与横分隔线
+        `<rect x="2.5" y="1" width="9" height="14" rx="4.5" fill="none" stroke="${color}" stroke-width="1.25" />`,
+        `<line x1="7" y1="1" x2="7" y2="7" stroke="${color}" stroke-width="1" opacity="0.65" />`,
+        `<line x1="2.5" y1="7" x2="11.5" y2="7" stroke="${color}" stroke-width="1" opacity="0.55" />`,
+      ];
 
   switch (code) {
     case "MouseLeft":
@@ -155,12 +163,14 @@ export function renderMouseActionIconSvg(
       break;
     case "MouseForward":
       parts.push(
-        `<rect x="0.8" y="4.2" width="2.2" height="3.2" rx="0.9" fill="${color}" />`,
+        `<rect x="0.4" y="3" width="3.2" height="4.4" rx="1.4" fill="${color}" />`,
+        `<rect x="1.6" y="8.6" width="1.8" height="3.6" rx="0.9" fill="${color}" opacity="0.28" />`,
       );
       break;
     case "MouseBack":
       parts.push(
-        `<rect x="0.8" y="8.2" width="2.2" height="3.2" rx="0.9" fill="${color}" />`,
+        `<rect x="1.6" y="3.4" width="1.8" height="3.6" rx="0.9" fill="${color}" opacity="0.28" />`,
+        `<rect x="0.4" y="8.2" width="3.2" height="4.4" rx="1.4" fill="${color}" />`,
       );
       break;
   }

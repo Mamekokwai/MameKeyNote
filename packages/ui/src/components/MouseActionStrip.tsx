@@ -175,7 +175,7 @@ export const MouseActionStrip = memo(function MouseActionStrip({
                 aria-label={shortLabel}
               >
                 {showMouseIcons ? (
-                  <MouseActionIcon code={item.code} size={13} />
+                  <MouseActionIcon code={item.code} size={15} />
                 ) : null}
                 <span>{shortLabel}</span>
               </span>
