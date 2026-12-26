@@ -162,10 +162,35 @@ export interface SearchMatch {
   accessLayerIndex?: number;
 }
 
+export type SnapshotReason =
+  | "before-delete"
+  | "before-clear-layer"
+  | "before-import"
+  | "before-delete-app"
+  | "before-restore"
+  | "periodic"
+  | "before-switch"
+  | "before-exit";
+
+export interface KeymapSnapshotMeta {
+  readonly id: string;
+  readonly fileName: string;
+  readonly createdAt: string;
+  readonly reason: SnapshotReason;
+  readonly bindingCount: number;
+  readonly bytes: number;
+}
+
+export interface SaveSnapshotOptions {
+  readonly reason: SnapshotReason;
+  readonly maxCount?: number;
+  readonly maxTotalBytes?: number;
+}
+
 /**
  * 存储抽象接口。
  * 必选方法仅包含 list / load / save，保证桌面端与未来 Obsidian 插件都能轻量实现；
- * 可选方法用于外部修改冲突覆盖与数据目录管理。
+ * 可选方法用于外部修改冲突覆盖、数据目录管理与自动历史快照。
  */
 export interface Storage {
   list(): Promise<string[]>;
@@ -177,6 +202,13 @@ export interface Storage {
   getDataDir?(): Promise<string>;
   chooseDataDir?(): Promise<string | null>;
   resetDataDir?(): Promise<string>;
+  saveSnapshot?(
+    name: string,
+    data: Keymap,
+    options: SaveSnapshotOptions,
+  ): Promise<KeymapSnapshotMeta | null>;
+  listSnapshots?(name: string): Promise<KeymapSnapshotMeta[]>;
+  loadSnapshot?(name: string, snapshotId: string): Promise<Keymap>;
 }
 
 export class KeymapValidationError extends Error {

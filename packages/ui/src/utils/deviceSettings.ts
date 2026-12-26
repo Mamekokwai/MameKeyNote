@@ -278,6 +278,12 @@ export interface DeviceSettings {
   readonly keyboardScale: KeyboardScalePreset;
   /** 键帽 N×N 等分网格排版配置 */
   readonly keycapGrid: KeycapGridConfig;
+  /** 是否开启自动历史快照（桌面端默认开启，Obsidian 端默认关闭） */
+  readonly autoSnapshotEnabled: boolean;
+  /** 单软件最多保留的历史快照份数（5–100，默认 20） */
+  readonly autoSnapshotMaxCount: number;
+  /** 历史快照目录总容量上限（MB，5–200，默认 20） */
+  readonly autoSnapshotMaxTotalMb: number;
 }
 
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
@@ -314,6 +320,9 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   navExpanded: true,
   keyboardScale: "medium",
   keycapGrid: DEFAULT_KEYCAP_GRID_CONFIG,
+  autoSnapshotEnabled: true,
+  autoSnapshotMaxCount: 20,
+  autoSnapshotMaxTotalMb: 20,
 };
 
 export function resolveExportTheme(
@@ -574,6 +583,20 @@ export function normalizeDeviceSettings(
       normalizedLabelFont,
       normalizedActionFont,
     ),
+    autoSnapshotEnabled:
+      typeof parsed.autoSnapshotEnabled === "boolean"
+        ? parsed.autoSnapshotEnabled
+        : DEFAULT_DEVICE_SETTINGS.autoSnapshotEnabled,
+    autoSnapshotMaxCount:
+      typeof parsed.autoSnapshotMaxCount === "number" &&
+      Number.isFinite(parsed.autoSnapshotMaxCount)
+        ? Math.min(100, Math.max(5, Math.round(parsed.autoSnapshotMaxCount)))
+        : DEFAULT_DEVICE_SETTINGS.autoSnapshotMaxCount,
+    autoSnapshotMaxTotalMb:
+      typeof parsed.autoSnapshotMaxTotalMb === "number" &&
+      Number.isFinite(parsed.autoSnapshotMaxTotalMb)
+        ? Math.min(200, Math.max(5, Math.round(parsed.autoSnapshotMaxTotalMb)))
+        : DEFAULT_DEVICE_SETTINGS.autoSnapshotMaxTotalMb,
   };
 }
 
@@ -763,18 +786,31 @@ export function loadLegacyDeviceSettingsIfPresent(
 }
 
 export function loadDeviceSettings(scopeId = "default"): DeviceSettings {
+  const defaultSnapshotEnabled = scopeId !== "obsidian";
   if (
     typeof window === "undefined" ||
     typeof window.localStorage === "undefined"
   ) {
-    return normalizeDeviceSettings(null);
+    return normalizeDeviceSettings({
+      autoSnapshotEnabled: defaultSnapshotEnabled,
+    });
   }
   try {
     const raw = window.localStorage.getItem(buildStorageKey(scopeId));
-    if (!raw) return normalizeDeviceSettings(null);
-    return normalizeDeviceSettings(JSON.parse(raw) as Partial<DeviceSettings>);
+    if (!raw) {
+      return normalizeDeviceSettings({
+        autoSnapshotEnabled: defaultSnapshotEnabled,
+      });
+    }
+    const parsed = JSON.parse(raw) as Partial<DeviceSettings>;
+    return normalizeDeviceSettings({
+      autoSnapshotEnabled: defaultSnapshotEnabled,
+      ...parsed,
+    });
   } catch {
-    return normalizeDeviceSettings(null);
+    return normalizeDeviceSettings({
+      autoSnapshotEnabled: defaultSnapshotEnabled,
+    });
   }
 }
 

@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 export interface QuietContextMenuItem {
   readonly id: string;
   readonly label: string;
+  readonly title?: string;
+  readonly ariaLabel?: string;
   readonly icon?: ReactNode;
   readonly danger?: boolean;
   readonly disabled?: boolean;
@@ -83,7 +85,7 @@ export function QuietContextMenu({
       ref={menuRef}
       role="menu"
       aria-label={ariaLabel}
-      className="qp-select-menu fixed z-50 min-w-[168px] py-1"
+      className="qp-context-menu"
       style={{
         left: `${pos.left}px`,
         top: `${pos.top}px`,
@@ -105,13 +107,15 @@ export function QuietContextMenu({
           <button
             type="button"
             role="menuitem"
+            title={item.title}
+            aria-label={item.ariaLabel}
             disabled={item.disabled}
             onClick={() => {
               if (item.disabled) return;
               onClose();
               item.onSelect();
             }}
-            className="qp-select-option flex w-full items-center gap-2 text-left text-xs disabled:cursor-not-allowed disabled:opacity-45"
+            className="qp-select-option flex w-full items-center gap-2 whitespace-nowrap text-left text-xs disabled:cursor-not-allowed disabled:opacity-45"
             style={
               item.danger
                 ? { color: "var(--qp-status-danger)" }

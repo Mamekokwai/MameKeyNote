@@ -70,10 +70,12 @@ import {
   validateNewAppName,
   type KeyboardLayout,
   type Keymap,
+  type KeymapSnapshotMeta,
   type ManualKeyMapping,
   type Modifier,
   type ResolvedLocale,
   type SearchMatch,
+  type SnapshotReason,
   type Storage,
   type StoreClient,
 } from "@mamekeynote/core";
@@ -82,6 +84,7 @@ import {
   CategoryFilterBar,
   type CategoryFilterChip,
 } from "./CategoryFilterBar.js";
+import { HistorySnapshotModal } from "./HistorySnapshotModal.js";
 import { KeyboardView } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
@@ -414,6 +417,72 @@ export function AppShell({
     [deviceSettings.locale],
   );
 
+  const hasUnsnapshottedChangesRef = useRef(false);
+  const lastSnapshotTimeByAppRef = useRef<Map<string, number>>(new Map());
+  const snapshotContextRef = useRef<{
+    fileName: string | null;
+    keymap: Keymap | null;
+    enabled: boolean;
+    maxCount: number;
+    maxTotalMb: number;
+  }>({
+    fileName: null,
+    keymap: null,
+    enabled: deviceSettings.autoSnapshotEnabled,
+    maxCount: deviceSettings.autoSnapshotMaxCount,
+    maxTotalMb: deviceSettings.autoSnapshotMaxTotalMb,
+  });
+
+  const saveSnapshotSafe = useCallback(
+    async (
+      fileName: string,
+      data: Keymap,
+      reason: SnapshotReason,
+      options?: { throttleMs?: number; bypassEnabled?: boolean },
+    ): Promise<KeymapSnapshotMeta | null> => {
+      if (typeof storage.saveSnapshot !== "function") return null;
+      const ctx = snapshotContextRef.current;
+      if (!options?.bypassEnabled && !ctx.enabled) return null;
+      if (options?.throttleMs && options.throttleMs > 0) {
+        const lastTs = lastSnapshotTimeByAppRef.current.get(fileName) ?? 0;
+        if (Date.now() - lastTs < options.throttleMs) {
+          return null;
+        }
+      }
+      try {
+        const meta = await storage.saveSnapshot(fileName, data, {
+          reason,
+          maxCount: ctx.maxCount,
+          maxTotalBytes: ctx.maxTotalMb * 1024 * 1024,
+        });
+        if (meta) {
+          lastSnapshotTimeByAppRef.current.set(fileName, Date.now());
+          if (snapshotContextRef.current.fileName === fileName) {
+            hasUnsnapshottedChangesRef.current = false;
+          }
+        }
+        return meta;
+      } catch {
+        return null;
+      }
+    },
+    [storage],
+  );
+
+  const registerBeforeCloseWithSnapshot = useCallback(
+    (flush: () => Promise<boolean>) => {
+      if (!onRegisterBeforeClose) return undefined;
+      return onRegisterBeforeClose(async () => {
+        const ctx = snapshotContextRef.current;
+        if (hasUnsnapshottedChangesRef.current && ctx.fileName && ctx.keymap) {
+          await saveSnapshotSafe(ctx.fileName, ctx.keymap, "before-exit");
+        }
+        return flush();
+      });
+    },
+    [onRegisterBeforeClose, saveSnapshotSafe],
+  );
+
   const {
     apps,
     setApps,
@@ -448,10 +517,47 @@ export function AppShell({
     globalSearchIndexRef,
     onResetSelection: resetSelection,
     onNotice: setCopyNotice,
-    onRegisterBeforeClose,
+    onRegisterBeforeClose: onRegisterBeforeClose
+      ? registerBeforeCloseWithSnapshot
+      : undefined,
     onRegisterAutoMerged,
     locale: resolvedLocale,
   });
+
+  snapshotContextRef.current = {
+    fileName: currentAppFile,
+    keymap,
+    enabled: deviceSettings.autoSnapshotEnabled,
+    maxCount: deviceSettings.autoSnapshotMaxCount,
+    maxTotalMb: deviceSettings.autoSnapshotMaxTotalMb,
+  };
+
+  // 定时自动历史快照（每 10 分钟，仅在存在未快照改动时落盘）
+  useEffect(() => {
+    if (
+      !deviceSettings.autoSnapshotEnabled ||
+      typeof storage.saveSnapshot !== "function"
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const ctx = snapshotContextRef.current;
+      if (hasUnsnapshottedChangesRef.current && ctx.fileName && ctx.keymap) {
+        void saveSnapshotSafe(ctx.fileName, ctx.keymap, "periodic");
+      }
+    }, 10 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [deviceSettings.autoSnapshotEnabled, saveSnapshotSafe, storage]);
+
+  // 通知条自动消失（用于删除后的 8 秒「已删除 · 撤销」提示）
+  useEffect(() => {
+    if (!copyNotice?.autoDismissMs) return;
+    const active = copyNotice;
+    const timer = window.setTimeout(() => {
+      setCopyNotice((cur) => (cur === active ? null : cur));
+    }, active.autoDismissMs);
+    return () => window.clearTimeout(timer);
+  }, [copyNotice]);
 
   const handleUpdateDeviceSettings = useCallback(
     (patch: Partial<DeviceSettings>) => {
@@ -535,6 +641,7 @@ export function AppShell({
               ),
       }));
       setKeymap(nextKeymap);
+      hasUnsnapshottedChangesRef.current = true;
       if (currentAppFile) {
         scheduleAutoSave(currentAppFile, nextKeymap);
       }
@@ -557,6 +664,7 @@ export function AppShell({
     };
     setHistorySlot({ fileName: currentAppFile, state: nextState });
     setKeymap(nextState.present);
+    hasUnsnapshottedChangesRef.current = true;
     scheduleAutoSave(currentAppFile, nextState.present);
   }, [
     currentAppFile,
@@ -565,6 +673,10 @@ export function AppShell({
     scheduleAutoSave,
     setKeymap,
   ]);
+
+  const handleUndoRef = useRef(handleUndo);
+  handleUndoRef.current = handleUndo;
+  const layoutRef = useRef<KeyboardLayout | undefined>(undefined);
 
   const handleRedo = useCallback(() => {
     if (
@@ -704,8 +816,38 @@ export function AppShell({
     }
     const nextKeymap = removeBinding(keymap, activeMods, selectedCode);
     if (nextKeymap === keymap) return;
+    void saveSnapshotSafe(currentAppFile, keymap, "before-delete", {
+      throttleMs: 60_000,
+    });
+    const currentLayout = layoutRef.current;
+    const keyLabel = isMouseActionCode(selectedCode)
+      ? formatMouseActionLabel(selectedCode, resolvedLocale)
+      : (currentLayout
+          ? (findKeyDef(currentLayout, selectedCode)?.label ?? selectedCode)
+          : selectedCode);
+    const shortcutText = formatShortcut(activeMods, keyLabel, currentLayout);
     commitKeymapMutation(nextKeymap);
-  }, [activeMods, commitKeymapMutation, currentAppFile, isCorruptedRef, keymap, selectedCode]);
+    setCopyNotice({
+      tone: "ready",
+      message: pickText(
+        resolvedLocale,
+        `已删除「${shortcutText}」`,
+        `Deleted "${shortcutText}"`,
+      ),
+      actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
+      onAction: () => handleUndoRef.current(),
+      autoDismissMs: 8000,
+    });
+  }, [
+    activeMods,
+    commitKeymapMutation,
+    currentAppFile,
+    isCorruptedRef,
+    keymap,
+    resolvedLocale,
+    saveSnapshotSafe,
+    selectedCode,
+  ]);
 
   const handleDeleteLayer = useCallback(
     (targetMods: Modifier[]) => {
@@ -716,20 +858,48 @@ export function AppShell({
       const nextBindings = keymap.bindings.filter(
         (b) => getLayerKey(b.mods) !== targetKey,
       );
+      const removedCount = keymap.bindings.length - nextBindings.length;
       if (getLayerKey(activeMods) === targetKey) {
         setActiveMods([]);
         setSelectedCode(null);
       }
-      if (nextBindings.length === keymap.bindings.length) {
+      if (removedCount === 0) {
         return;
       }
+      void saveSnapshotSafe(currentAppFile, keymap, "before-clear-layer", {
+        throttleMs: 60_000,
+      });
       const nextKeymap: Keymap = {
         ...keymap,
         bindings: nextBindings,
       };
       commitKeymapMutation(nextKeymap);
+      const layerLabel = formatLayerLabel(
+        targetMods,
+        resolvedLocale,
+        layoutRef.current,
+      );
+      setCopyNotice({
+        tone: "ready",
+        message: pickText(
+          resolvedLocale,
+          `已删除「${layerLabel}」层的 ${removedCount} 条快捷键`,
+          `Deleted ${removedCount} shortcuts in "${layerLabel}"`,
+        ),
+        actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
+        onAction: () => handleUndoRef.current(),
+        autoDismissMs: 8000,
+      });
     },
-    [activeMods, commitKeymapMutation, currentAppFile, isCorruptedRef, keymap],
+    [
+      activeMods,
+      commitKeymapMutation,
+      currentAppFile,
+      isCorruptedRef,
+      keymap,
+      resolvedLocale,
+      saveSnapshotSafe,
+    ],
   );
 
   const handleSelectSingleMod = useCallback((mod: Modifier) => {
@@ -777,13 +947,17 @@ export function AppShell({
       if (nextFileName === currentAppFile) {
         return;
       }
+      if (hasUnsnapshottedChangesRef.current && currentAppFile && keymap) {
+        await saveSnapshotSafe(currentAppFile, keymap, "before-switch");
+      }
       const ok = await flushPendingSave();
       if (!ok) {
         return;
       }
+      hasUnsnapshottedChangesRef.current = false;
       await loadAppFile(nextFileName);
     },
-    [currentAppFile, flushPendingSave, loadAppFile],
+    [currentAppFile, flushPendingSave, keymap, loadAppFile, saveSnapshotSafe],
   );
 
   const handleLoadAppForStore = useCallback(
@@ -801,6 +975,18 @@ export function AppShell({
       const flushed = await flushPendingSave();
       if (!flushed) {
         return "当前文件尚未成功保存，请先处理保存错误或冲突后再导入";
+      }
+
+      if (payload.mode === "merge") {
+        try {
+          const existing =
+            payload.fileName === currentAppFile && keymap
+              ? keymap
+              : await storage.load(payload.fileName);
+          await saveSnapshotSafe(payload.fileName, existing, "before-import");
+        } catch {
+          // ignore snapshot error before import
+        }
       }
 
       try {
@@ -1047,6 +1233,16 @@ export function AppShell({
         if (!flushed) {
           return "当前文件尚未成功保存，请先处理保存错误或冲突后再删除";
         }
+      }
+
+      try {
+        const toArchive =
+          fileName === currentAppFile && keymap
+            ? keymap
+            : await storage.load(fileName);
+        await saveSnapshotSafe(fileName, toArchive, "before-delete-app");
+      } catch {
+        // ignore snapshot error before app deletion
       }
 
       try {
@@ -1308,6 +1504,7 @@ export function AppShell({
     [corruptedLayoutErrors, customLayouts, keymap?.layout],
   );
   const layout = resolvedLayout.layout;
+  layoutRef.current = layout;
   const availableLayouts = useMemo(
     () => listLayouts(customLayouts),
     [customLayouts],
@@ -1838,10 +2035,24 @@ export function AppShell({
           if (!currentAppFile || isCorruptedRef.current) return;
           const nextKeymap = removeBinding(keymap, activeMods, code);
           if (nextKeymap === keymap) return;
+          void saveSnapshotSafe(currentAppFile, keymap, "before-delete", {
+            throttleMs: 60_000,
+          });
           commitKeymapMutation(nextKeymap);
           if (selectedCode === code) {
             setSelectedCode(null);
           }
+          setCopyNotice({
+            tone: "ready",
+            message: pickText(
+              resolvedLocale,
+              `已删除「${shortcutText}」`,
+              `Deleted "${shortcutText}"`,
+            ),
+            actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
+            onAction: () => handleUndoRef.current(),
+            autoDismissMs: 8000,
+          });
         },
       },
     ];
@@ -1855,8 +2066,80 @@ export function AppShell({
     keymap,
     layout,
     resolvedLocale,
+    saveSnapshotSafe,
     selectedCode,
   ]);
+
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [historySnapshots, setHistorySnapshots] = useState<KeymapSnapshotMeta[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyRestoringId, setHistoryRestoringId] = useState<string | null>(null);
+
+  const handleOpenHistorySnapshots = useCallback(async () => {
+    if (!currentAppFile || typeof storage.listSnapshots !== "function") return;
+    setHistoryModalOpen(true);
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const list = await storage.listSnapshots(currentAppFile);
+      setHistorySnapshots(list);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      setHistoryError(detail);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [currentAppFile, storage]);
+
+  const handleRestoreSnapshot = useCallback(
+    async (snapshotId: string) => {
+      if (
+        !currentAppFile ||
+        !keymap ||
+        typeof storage.loadSnapshot !== "function"
+      ) {
+        return;
+      }
+      setHistoryRestoringId(snapshotId);
+      setHistoryError(null);
+      try {
+        await flushPendingSave();
+        // 恢复前强制为当前状态额外打一份安全快照，保证恢复本身可逆
+        await saveSnapshotSafe(currentAppFile, keymap, "before-restore", {
+          bypassEnabled: true,
+        });
+        const restored = await storage.loadSnapshot(currentAppFile, snapshotId);
+        commitKeymapMutation(restored);
+        setHistoryModalOpen(false);
+        setCopyNotice({
+          tone: "ready",
+          message: pickText(
+            resolvedLocale,
+            `已恢复历史版本（共 ${restored.bindings.length} 条快捷键）`,
+            `Restored snapshot (${restored.bindings.length} shortcuts)`,
+          ),
+          actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
+          onAction: () => handleUndoRef.current(),
+          autoDismissMs: 8000,
+        });
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        setHistoryError(detail);
+      } finally {
+        setHistoryRestoringId(null);
+      }
+    },
+    [
+      commitKeymapMutation,
+      currentAppFile,
+      flushPendingSave,
+      keymap,
+      resolvedLocale,
+      saveSnapshotSafe,
+      storage,
+    ],
+  );
 
   const keyboardStageToolbar = useMemo(
     () => (
@@ -2404,6 +2687,11 @@ export function AppShell({
                 onDuplicateApp={handleDuplicateApp}
                 onDeleteApp={handleDeleteApp}
                 onCopyCodeBlock={handleCopyCodeBlock}
+                onOpenHistorySnapshots={
+                  typeof storage.listSnapshots === "function" && currentAppFile
+                    ? () => void handleOpenHistorySnapshots()
+                    : undefined
+                }
                 onOpenExportImage={() => setExportImageOpen(true)}
                 onQuickCopyImage={() =>
                   handleCopyPng({
@@ -2492,6 +2780,20 @@ export function AppShell({
                 >
                   <span className="min-w-0 flex-1">{copyNotice.message}</span>
                   <div className="flex shrink-0 items-center gap-2">
+                    {copyNotice.actionLabel && copyNotice.onAction ? (
+                      <QuietButton
+                        size="sm"
+                        variant="secondary"
+                        data-testid="notice-action-btn"
+                        onClick={() => {
+                          const fn = copyNotice.onAction;
+                          setCopyNotice(null);
+                          fn?.();
+                        }}
+                      >
+                        {copyNotice.actionLabel}
+                      </QuietButton>
+                    ) : null}
                     <QuietButton
                       size="sm"
                       variant="ghost"
@@ -3140,6 +3442,17 @@ export function AppShell({
           onClose={() => setKeyContextMenu(null)}
         />
       ) : null}
+
+      <HistorySnapshotModal
+        open={historyModalOpen}
+        appName={keymap?.app ?? currentAppFile ?? ""}
+        snapshots={historySnapshots}
+        loading={historyLoading}
+        error={historyError}
+        restoringId={historyRestoringId}
+        onRestore={handleRestoreSnapshot}
+        onClose={() => setHistoryModalOpen(false)}
+      />
 
     </div>
     </LocaleContext.Provider>

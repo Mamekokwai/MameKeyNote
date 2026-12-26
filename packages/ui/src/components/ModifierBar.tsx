@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type TouchEvent as ReactTouchEvent,
+} from "react";
 import { ArrowRight, Plus, Trash2, X } from "lucide-react";
 import {
   CUSTOM_MODIFIER_PRESETS,
@@ -194,8 +201,9 @@ export function ModifierBar({
     );
   };
 
-  const openLayerContextMenu = (
-    event: ReactMouseEvent,
+  const openLayerContextMenuAt = (
+    clientX: number,
+    clientY: number,
     options: {
       mods: Modifier[];
       label: string;
@@ -206,14 +214,14 @@ export function ModifierBar({
     },
   ) => {
     if (disabled) return;
-    event.preventDefault();
-    event.stopPropagation();
 
     const items: QuietContextMenuItem[] = [];
     if (!options.isCurrent) {
       items.push({
         id: "switch",
-        label: t(`切换到「${options.label}」层`, `Switch to "${options.label}"`),
+        label: t("切换", "Switch"),
+        title: t(`切换到「${options.label}」层`, `Switch to "${options.label}"`),
+        ariaLabel: t(`切换到「${options.label}」层`, `Switch to "${options.label}"`),
         icon: <ArrowRight size={13} />,
         onSelect: () => {
           if (options.mods.length === 0) {
@@ -228,7 +236,9 @@ export function ModifierBar({
     if (options.isEmptyCombo) {
       items.push({
         id: "close-empty",
-        label: t("关闭空组合层", "Close empty combo layer"),
+        label: t("关闭", "Close"),
+        title: t("关闭空组合层", "Close empty combo layer"),
+        ariaLabel: t("关闭空组合层", "Close empty combo layer"),
         icon: <X size={13} />,
         separatorBefore: items.length > 0,
         onSelect: () => onClearMods(),
@@ -243,7 +253,9 @@ export function ModifierBar({
       const code = options.customModCode;
       items.push({
         id: "remove-custom-mod",
-        label: t(`移除自定义修饰键「${options.label}」`, `Remove custom modifier "${options.label}"`),
+        label: t("移除", "Remove"),
+        title: t(`移除自定义修饰键「${options.label}」`, `Remove custom modifier "${options.label}"`),
+        ariaLabel: t(`移除自定义修饰键「${options.label}」`, `Remove custom modifier "${options.label}"`),
         icon: <Trash2 size={13} />,
         danger: true,
         separatorBefore: items.length > 0,
@@ -254,9 +266,14 @@ export function ModifierBar({
     if (options.count > 0 && onDeleteLayer) {
       items.push({
         id: "delete-layer",
-        label: t(
-          `清空该层快捷键（${options.count} 条）…`,
-          `Clear ${options.count} shortcuts in this layer…`,
+        label: t("删除", "Delete"),
+        title: t(
+          `清空该层快捷键（将删除 ${options.count} 条）`,
+          `Clear layer (will delete ${options.count} shortcuts)`,
+        ),
+        ariaLabel: t(
+          `删除「${options.label}」层（将删除 ${options.count} 条快捷键）`,
+          `Delete "${options.label}" layer (${options.count} shortcuts)`,
         ),
         icon: <Trash2 size={13} />,
         danger: true,
@@ -273,12 +290,75 @@ export function ModifierBar({
     if (items.length === 0) return;
 
     setContextMenu({
-      x: event.clientX,
-      y: event.clientY,
+      x: clientX,
+      y: clientY,
       items,
       ariaLabel: t(`${options.label} 层操作菜单`, `${options.label} layer menu`),
     });
   };
+
+  const openLayerContextMenu = (
+    event: ReactMouseEvent,
+    options: {
+      mods: Modifier[];
+      label: string;
+      count: number;
+      isCurrent: boolean;
+      customModCode?: string;
+      isEmptyCombo?: boolean;
+    },
+  ) => {
+    if (disabled) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openLayerContextMenuAt(event.clientX, event.clientY, options);
+  };
+
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ x: number; y: number } | null>(null);
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  };
+
+  useEffect(() => clearLongPressTimer, []);
+
+  const makeTouchLongPressHandlers = (options: {
+    mods: Modifier[];
+    label: string;
+    count: number;
+    isCurrent: boolean;
+    customModCode?: string;
+    isEmptyCombo?: boolean;
+  }) => ({
+    onTouchStart: (event: ReactTouchEvent) => {
+      if (disabled || event.touches.length !== 1) return;
+      const touch = event.touches[0]!;
+      longPressOriginRef.current = { x: touch.clientX, y: touch.clientY };
+      clearLongPressTimer();
+      longPressTimerRef.current = window.setTimeout(() => {
+        longPressTimerRef.current = null;
+        openLayerContextMenuAt(touch.clientX, touch.clientY, options);
+      }, 500);
+    },
+    onTouchMove: (event: ReactTouchEvent) => {
+      const origin = longPressOriginRef.current;
+      const touch = event.touches[0];
+      if (!origin || !touch) return;
+      if (
+        Math.abs(touch.clientX - origin.x) > 10 ||
+        Math.abs(touch.clientY - origin.y) > 10
+      ) {
+        clearLongPressTimer();
+      }
+    },
+    onTouchEnd: clearLongPressTimer,
+    onTouchCancel: clearLongPressTimer,
+  });
 
   return (
     <div
@@ -304,6 +384,12 @@ export function ModifierBar({
                 isCurrent: activeMods.length === 0,
               })
             }
+            {...makeTouchLongPressHandlers({
+              mods: [],
+              label: t("默认", "Base"),
+              count: baseCount,
+              isCurrent: activeMods.length === 0,
+            })}
             aria-pressed={activeMods.length === 0}
           >
             <span>{t("默认", "Base")}</span>
@@ -338,6 +424,12 @@ export function ModifierBar({
                     isCurrent: isActive,
                   })
                 }
+                {...makeTouchLongPressHandlers({
+                  mods: [mod],
+                  label: mod,
+                  count,
+                  isCurrent: isActive,
+                })}
                 aria-pressed={isActive}
               >
                 <span>{mod}</span>
@@ -375,6 +467,13 @@ export function ModifierBar({
                     customModCode: modCode,
                   })
                 }
+                {...makeTouchLongPressHandlers({
+                  mods: [modCode],
+                  label,
+                  count,
+                  isCurrent: isActive,
+                  customModCode: modCode,
+                })}
                 aria-pressed={isActive}
               >
                 <span>{label}</span>
@@ -418,6 +517,13 @@ export function ModifierBar({
                       isEmptyCombo,
                     })
                   }
+                  {...makeTouchLongPressHandlers({
+                    mods: combo.mods,
+                    label: combo.label,
+                    count: combo.count,
+                    isCurrent,
+                    isEmptyCombo,
+                  })}
                   aria-pressed={isCurrent}
                   className={isEmptyCombo ? "rounded-r-none border-r-0" : undefined}
                 >
@@ -597,8 +703,8 @@ export function ModifierBar({
             </div>
             <p className="qp-caption text-xs leading-relaxed">
               {t(
-                `该层共包含 ${pendingDeleteLayer.count} 条快捷键绑定，清空后将从当前软件中移除（可通过 Ctrl+Z 撤销恢复）。`,
-                `This will remove all ${pendingDeleteLayer.count} shortcuts in this layer (you can restore them anytime with Undo / Ctrl+Z).`,
+                `将删除 ${pendingDeleteLayer.count} 条快捷键，清空后可通过撤销（Ctrl+Z）或历史版本恢复。`,
+                `This will delete ${pendingDeleteLayer.count} shortcuts. You can restore them via Undo (Ctrl+Z) or Version History.`,
               )}
             </p>
             <div className="flex items-center justify-end gap-2 pt-1">

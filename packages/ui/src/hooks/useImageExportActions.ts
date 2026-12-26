@@ -24,6 +24,9 @@ import {
 export interface AppNotice {
   tone: "ready" | "warning" | "danger";
   message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  autoDismissMs?: number;
 }
 
 export interface UseImageExportActionsOptions {

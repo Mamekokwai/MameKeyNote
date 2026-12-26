@@ -377,6 +377,16 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     keywords: ["reset", "default", "folder", "恢复", "默认", "目录"],
   },
   {
+    id: "data.autoSnapshot",
+    group: "settings",
+    section: "data",
+    title: "自动历史快照",
+    titleEn: "Automatic history snapshots",
+    description: "在破坏性操作前、删除前与定时保存历史快照到隐藏目录",
+    descriptionEn: "Save automatic snapshots before destructive edits and periodically",
+    keywords: ["snapshot", "history", "backup", "restore", "快照", "历史", "备份", "恢复"],
+  },
+  {
     id: "shortcuts.customize",
     group: "settings",
     section: "shortcuts",

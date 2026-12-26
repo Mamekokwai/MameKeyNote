@@ -1944,6 +1944,84 @@ export function SettingsView({
                   </div>
                 </div>
               </QuietSection>
+
+              {deviceSettings && onChangeDeviceSettings ? (
+                <QuietSection
+                  title={t("自动历史快照", "Automatic History Snapshots")}
+                  description={t(
+                    "在删除绑定/修饰层、批量导入前及编辑期间定时自动保存快照至隐藏目录 .mamekeynote-history。Obsidian 默认忽略隐藏目录，但使用 Syncthing / Git 等全目录同步工具时可能产生额外同步流量。",
+                    "Automatically saves snapshots to the hidden .mamekeynote-history folder before destructive edits and periodically. Obsidian ignores dot-folders by default, while full-folder sync tools (Syncthing/Git) may sync them.",
+                  )}
+                >
+                  {switchRow(
+                    "autoSnapshotEnabled",
+                    t("开启自动历史快照", "Enable automatic history snapshots"),
+                    t(
+                      "桌面端默认开启，Obsidian 端默认关闭；可在顶栏「更多 → 历史版本」恢复",
+                      "On by default on desktop, off by default in Obsidian; restore via More → Version History",
+                    ),
+                    "data.autoSnapshot",
+                  )}
+                  <QuietSettingRow
+                    title={t("单软件最多保留份数", "Max snapshots per app")}
+                    description={t(
+                      "超出后按最旧优先自动清理（5–100 份，默认 20）",
+                      "Oldest snapshots are pruned FIFO above this limit (5–100, default 20)",
+                    )}
+                    control={
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={5}
+                          max={100}
+                          step={5}
+                          disabled={!deviceSettings.autoSnapshotEnabled}
+                          aria-label={t("单软件最多保留份数", "Max snapshots per app")}
+                          value={deviceSettings.autoSnapshotMaxCount}
+                          onChange={(e) =>
+                            onChangeDeviceSettings({
+                              autoSnapshotMaxCount: Number(e.target.value),
+                            })
+                          }
+                          className="qp-range"
+                        />
+                        <span className="qp-mono w-10 text-right text-xs font-semibold">
+                          {deviceSettings.autoSnapshotMaxCount}
+                        </span>
+                      </div>
+                    }
+                  />
+                  <QuietSettingRow
+                    title={t("快照总容量上限（MB）", "Max total snapshot size (MB)")}
+                    description={t(
+                      "超出总上限时按时间最旧优先清理（5–200 MB，默认 20 MB）",
+                      "Prunes oldest snapshots across all apps when exceeded (5–200 MB, default 20 MB)",
+                    )}
+                    control={
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={5}
+                          max={200}
+                          step={5}
+                          disabled={!deviceSettings.autoSnapshotEnabled}
+                          aria-label={t("快照总容量上限", "Max total snapshot size")}
+                          value={deviceSettings.autoSnapshotMaxTotalMb}
+                          onChange={(e) =>
+                            onChangeDeviceSettings({
+                              autoSnapshotMaxTotalMb: Number(e.target.value),
+                            })
+                          }
+                          className="qp-range"
+                        />
+                        <span className="qp-mono w-12 text-right text-xs font-semibold">
+                          {deviceSettings.autoSnapshotMaxTotalMb} MB
+                        </span>
+                      </div>
+                    }
+                  />
+                </QuietSection>
+              ) : null}
             </div>
           ) : null}
 

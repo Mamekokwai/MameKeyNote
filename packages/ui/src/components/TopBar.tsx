@@ -61,6 +61,7 @@ export interface TopBarProps {
     mode: CopyCodeBlockMode,
     currentLayerOnly: boolean,
   ) => Promise<void>;
+  onOpenHistorySnapshots?: () => void;
   onOpenExportImage?: () => void;
   onQuickCopyImage?: () => void;
   inspectorOpen?: boolean;
@@ -93,6 +94,7 @@ export function TopBar({
   onDuplicateApp,
   onDeleteApp,
   onCopyCodeBlock,
+  onOpenHistorySnapshots,
   onOpenExportImage,
   onQuickCopyImage,
   inspectorOpen = true,
@@ -412,6 +414,15 @@ export function TopBar({
                     ),
                     onSelect: () => void onCopyCodeBlock("inline", true),
                   },
+                  ...(onOpenHistorySnapshots
+                    ? [
+                        {
+                          key: "history-snapshots",
+                          label: t("历史版本…", "Version History…"),
+                          onSelect: () => onOpenHistorySnapshots(),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             ) : null}

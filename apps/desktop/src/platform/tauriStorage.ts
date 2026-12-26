@@ -6,6 +6,8 @@ import {
   serializeKeymap,
   StorageConflictError,
   type Keymap,
+  type KeymapSnapshotMeta,
+  type SaveSnapshotOptions,
   type Storage,
 } from "@mamekeynote/core";
 
@@ -104,6 +106,33 @@ export class TauriStorage implements Storage {
     this.fingerprints.clear();
     this.baselines.clear();
     return defaultDir;
+  }
+
+  async saveSnapshot(
+    name: string,
+    data: Keymap,
+    options: SaveSnapshotOptions,
+  ): Promise<KeymapSnapshotMeta | null> {
+    const content = serializeKeymap(data);
+    return invoke<KeymapSnapshotMeta>("save_keymap_snapshot", {
+      name,
+      content,
+      reason: options.reason,
+      maxCount: options.maxCount ?? null,
+      maxTotalBytes: options.maxTotalBytes ?? null,
+    });
+  }
+
+  async listSnapshots(name: string): Promise<KeymapSnapshotMeta[]> {
+    return invoke<KeymapSnapshotMeta[]>("list_keymap_snapshots", { name });
+  }
+
+  async loadSnapshot(name: string, snapshotId: string): Promise<Keymap> {
+    const raw = await invoke<string>("load_keymap_snapshot", {
+      name,
+      snapshotId,
+    });
+    return parseKeymapJson(raw);
   }
 
   private async writeInternal(

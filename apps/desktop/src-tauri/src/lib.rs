@@ -518,6 +518,299 @@ fn save_keymap_to_vault_dir(
     })
 }
 
+const SNAPSHOT_DIR_NAME: &str = ".mamekeynote-history";
+const DEFAULT_SNAPSHOT_MAX_COUNT: usize = 20;
+const DEFAULT_SNAPSHOT_MAX_TOTAL_BYTES: u64 = 20 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotMetaPayload {
+    id: String,
+    file_name: String,
+    created_at: String,
+    reason: String,
+    binding_count: usize,
+    bytes: u64,
+}
+
+fn validate_snapshot_reason(reason: &str) -> String {
+    let cleaned: String = reason
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(32)
+        .collect();
+    if cleaned.is_empty() {
+        "manual".to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn validate_snapshot_id(id: &str) -> Result<String, String> {
+    let trimmed = id.trim();
+    if trimmed.is_empty()
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(format!("非法的快照标识：{id}"));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn parse_snapshot_id_parts(id: &str) -> (u64, String) {
+    if let Some((ts_str, reason)) = id.split_once('-') {
+        let ts = ts_str.parse::<u64>().unwrap_or(0);
+        return (ts, reason.to_string());
+    }
+    (0, "periodic".to_string())
+}
+
+fn format_epoch_ms_iso(ms: u64) -> String {
+    // 轻量 UTC ISO-8601 格式化，避免引入 chrono 依赖
+    let total_secs = (ms / 1000) as i64;
+    let millis = ms % 1000;
+    let days_since_epoch = total_secs.div_euclid(86_400);
+    let secs_of_day = total_secs.rem_euclid(86_400);
+    let hour = secs_of_day / 3600;
+    let minute = (secs_of_day % 3600) / 60;
+    let second = secs_of_day % 60;
+
+    // Howard Hinnant civil_from_days 算法
+    let z = days_since_epoch + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + if m <= 2 { 1 } else { 0 };
+
+    format!(
+        "{year:04}-{m:02}-{d:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z"
+    )
+}
+
+fn count_bindings_in_json(raw: &str) -> usize {
+    serde_json::from_str::<serde_json::Value>(raw)
+        .ok()
+        .and_then(|v| v.get("bindings")?.as_array().map(|a| a.len()))
+        .unwrap_or(0)
+}
+
+fn save_snapshot_in_dir(
+    data_dir: &Path,
+    name: &str,
+    content: &str,
+    reason: &str,
+    max_count: usize,
+    max_total_bytes: u64,
+) -> Result<SnapshotMetaPayload, String> {
+    let stem = validate_safe_stem(name)?;
+    let safe_reason = validate_snapshot_reason(reason);
+    let max_keep = max_count.clamp(1, 100);
+    let max_bytes = max_total_bytes.max(1024 * 1024);
+
+    let history_root = data_dir.join(SNAPSHOT_DIR_NAME);
+    let app_history_dir = history_root.join(&stem);
+    fs::create_dir_all(&app_history_dir)
+        .map_err(|e| format!("无法创建历史快照目录：{e}"))?;
+
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let mut id = format!("{now_ms}-{safe_reason}");
+    let mut target = app_history_dir.join(format!("{id}.json"));
+    let mut seq: u32 = 1;
+    while target.exists() {
+        id = format!("{}-{safe_reason}", now_ms + u64::from(seq));
+        target = app_history_dir.join(format!("{id}.json"));
+        seq += 1;
+    }
+
+    let bytes = content.as_bytes();
+    atomic_write(&target, bytes)?;
+
+    // 1) 单软件按保留份数 FIFO 清理最旧快照
+    let mut app_entries: Vec<(String, PathBuf)> = fs::read_dir(&app_history_dir)
+        .map_err(|e| format!("读取快照目录失败：{e}"))?
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let path = entry.path();
+            if !path.is_file() {
+                return None;
+            }
+            let stem_str = path.file_stem()?.to_str()?.to_string();
+            Some((stem_str, path))
+        })
+        .collect();
+    app_entries.sort_by(|a, b| a.0.cmp(&b.0));
+    if app_entries.len() > max_keep {
+        let remove_n = app_entries.len() - max_keep;
+        for (_, old_path) in app_entries.iter().take(remove_n) {
+            let _ = fs::remove_file(old_path);
+        }
+    }
+
+    // 2) 全快照目录按总容量上限 FIFO 清理（不删除刚刚写入的最新一份）
+    let mut all_files: Vec<(u64, PathBuf, u64)> = Vec::new();
+    let mut total_size: u64 = 0;
+    if let Ok(sub_dirs) = fs::read_dir(&history_root) {
+        for sub in sub_dirs.filter_map(Result::ok) {
+            let sub_path = sub.path();
+            if !sub_path.is_dir() {
+                continue;
+            }
+            if let Ok(files) = fs::read_dir(&sub_path) {
+                for f in files.filter_map(Result::ok) {
+                    let p = f.path();
+                    if !p.is_file() {
+                        continue;
+                    }
+                    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+                    total_size = total_size.saturating_add(size);
+                    let id_str = p
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or_default();
+                    let (ts, _) = parse_snapshot_id_parts(id_str);
+                    all_files.push((ts, p, size));
+                }
+            }
+        }
+    }
+    if total_size > max_bytes {
+        all_files.sort_by_key(|(ts, _, _)| *ts);
+        for (_, old_path, size) in all_files {
+            if total_size <= max_bytes {
+                break;
+            }
+            if old_path == target {
+                continue;
+            }
+            if fs::remove_file(&old_path).is_ok() {
+                total_size = total_size.saturating_sub(size);
+            }
+        }
+    }
+
+    let (ts_ms, parsed_reason) = parse_snapshot_id_parts(&id);
+    Ok(SnapshotMetaPayload {
+        id,
+        file_name: stem,
+        created_at: format_epoch_ms_iso(ts_ms),
+        reason: parsed_reason,
+        binding_count: count_bindings_in_json(content),
+        bytes: bytes.len() as u64,
+    })
+}
+
+fn list_snapshots_in_dir(
+    data_dir: &Path,
+    name: &str,
+) -> Result<Vec<SnapshotMetaPayload>, String> {
+    let stem = validate_safe_stem(name)?;
+    let app_history_dir = data_dir.join(SNAPSHOT_DIR_NAME).join(&stem);
+    if !app_history_dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut items: Vec<(u64, SnapshotMetaPayload)> = Vec::new();
+    let entries = fs::read_dir(&app_history_dir)
+        .map_err(|e| format!("无法读取历史快照目录：{e}"))?;
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let is_json = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+        if !is_json {
+            continue;
+        }
+        let Some(id) = path.file_stem().and_then(|s| s.to_str()).map(str::to_string) else {
+            continue;
+        };
+        let bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        let raw = fs::read_to_string(&path).unwrap_or_default();
+        let (ts_ms, reason) = parse_snapshot_id_parts(&id);
+        items.push((
+            ts_ms,
+            SnapshotMetaPayload {
+                id,
+                file_name: stem.clone(),
+                created_at: format_epoch_ms_iso(ts_ms),
+                reason,
+                binding_count: count_bindings_in_json(&raw),
+                bytes,
+            },
+        ));
+    }
+    items.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.id.cmp(&a.1.id)));
+    Ok(items.into_iter().map(|(_, meta)| meta).collect())
+}
+
+fn load_snapshot_in_dir(
+    data_dir: &Path,
+    name: &str,
+    snapshot_id: &str,
+) -> Result<String, String> {
+    let stem = validate_safe_stem(name)?;
+    let safe_id = validate_snapshot_id(snapshot_id)?;
+    let target = data_dir
+        .join(SNAPSHOT_DIR_NAME)
+        .join(&stem)
+        .join(format!("{safe_id}.json"));
+    fs::read_to_string(&target).map_err(|e| format!("读取历史快照失败：{e}"))
+}
+
+#[tauri::command]
+fn save_keymap_snapshot(
+    app: AppHandle,
+    name: String,
+    content: String,
+    reason: String,
+    max_count: Option<usize>,
+    max_total_bytes: Option<u64>,
+) -> Result<SnapshotMetaPayload, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    save_snapshot_in_dir(
+        &dir,
+        &name,
+        &content,
+        &reason,
+        max_count.unwrap_or(DEFAULT_SNAPSHOT_MAX_COUNT),
+        max_total_bytes.unwrap_or(DEFAULT_SNAPSHOT_MAX_TOTAL_BYTES),
+    )
+}
+
+#[tauri::command]
+fn list_keymap_snapshots(
+    app: AppHandle,
+    name: String,
+) -> Result<Vec<SnapshotMetaPayload>, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    list_snapshots_in_dir(&dir, &name)
+}
+
+#[tauri::command]
+fn load_keymap_snapshot(
+    app: AppHandle,
+    name: String,
+    snapshot_id: String,
+) -> Result<String, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    load_snapshot_in_dir(&dir, &name, &snapshot_id)
+}
+
 #[tauri::command]
 fn list_custom_layouts(app: AppHandle) -> Result<Vec<RawLayoutEntry>, String> {
     let (dir, _) = resolve_data_dir(&app)?;
@@ -895,6 +1188,9 @@ pub fn run() {
             list_custom_layouts,
             save_custom_layout,
             delete_custom_layout,
+            save_keymap_snapshot,
+            list_keymap_snapshots,
+            load_keymap_snapshot,
             list_system_fonts,
             updater::download_and_install_update,
         ])
@@ -976,6 +1272,34 @@ mod tests {
             .filter_map(Result::ok)
             .any(|e| e.file_name().to_string_lossy().contains(".tmp."));
         assert!(!left_tmp);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn snapshots_save_list_load_and_prune_fifo_by_count() {
+        let dir = make_temp_dir("snapshots");
+        let make_json = |n: usize| {
+            let bindings: Vec<String> = (0..n)
+                .map(|i| format!(r#"{{"mods":[],"code":"KeyA","action":"a{i}","note":"","category":""}}"#))
+                .collect();
+            format!(r#"{{"version":1,"app":"Demo","layout":"ansi-87","bindings":[{}]}}"#, bindings.join(","))
+        };
+
+        let m1 = save_snapshot_in_dir(&dir, "Demo", &make_json(1), "before-delete", 2, 10 * 1024 * 1024).unwrap();
+        let m2 = save_snapshot_in_dir(&dir, "Demo", &make_json(2), "periodic", 2, 10 * 1024 * 1024).unwrap();
+        let m3 = save_snapshot_in_dir(&dir, "Demo", &make_json(3), "before-clear-layer", 2, 10 * 1024 * 1024).unwrap();
+
+        let listed = list_snapshots_in_dir(&dir, "Demo").unwrap();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].id, m3.id);
+        assert_eq!(listed[0].binding_count, 3);
+        assert_eq!(listed[1].id, m2.id);
+        assert_eq!(listed[1].binding_count, 2);
+        assert!(load_snapshot_in_dir(&dir, "Demo", &m1.id).is_err());
+
+        let loaded = load_snapshot_in_dir(&dir, "Demo", &m2.id).unwrap();
+        assert!(loaded.contains(r#""action":"a1""#));
 
         let _ = fs::remove_dir_all(&dir);
     }
