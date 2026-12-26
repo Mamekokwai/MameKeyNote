@@ -188,6 +188,56 @@ export function mixSrgbHex(
   );
 }
 
+function relativeLuminanceHex(hex: string): number {
+  const [r, g, b] = parseHexRgb(hex);
+  const toLinear = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+export function contrastRatioHex(hex1: string, hex2: string): number {
+  const l1 = relativeLuminanceHex(hex1);
+  const l2 = relativeLuminanceHex(hex2);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * 保证前景色相对背景色的 WCAG 对比度达到 minRatio（默认 4.5:1）：
+ * - 若原色已达标则原样返回（绝不改变旧的高对比自定义色）；
+ * - 否则保持色相，按主题向深色（#111827）或浅色（#ffffff）最小幅度插值直到达标。
+ */
+export function ensureContrastTextHex(
+  fgHex: string,
+  bgHex: string,
+  theme: "light" | "dark",
+  minRatio = 4.5,
+): string {
+  const normalizedFg = normalizeHexColor(fgHex);
+  const normalizedBg = normalizeHexColor(bgHex);
+  if (contrastRatioHex(normalizedFg, normalizedBg) >= minRatio) {
+    return normalizedFg;
+  }
+  const target = theme === "dark" ? "#ffffff" : "#111827";
+  let lo = 0;
+  let hi = 100;
+  let best = target;
+  for (let i = 0; i < 12; i += 1) {
+    const mid = (lo + hi) / 2;
+    const candidate = mixSrgbHex(normalizedFg, 100 - mid, target);
+    if (contrastRatioHex(candidate, normalizedBg) >= minRatio) {
+      best = candidate;
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  return best;
+}
+
 export interface CategoryKeycapSurface {
   /** 键帽顶面底色（与 --qp-cat-N-bg 一致） */
   readonly topBg: string;
@@ -273,12 +323,13 @@ export function resolveBindingCategorySurface(
       );
     }
     const baseBg = options?.keyBgHex ?? (theme === "dark" ? "#2d2d2d" : "#ffffff");
-    const fg =
-      theme === "dark" ? mixSrgbHex(customHex, 58, "#ffffff") : customHex;
     const bg =
       theme === "dark"
         ? mixSrgbHex(customHex, 28, baseBg)
         : mixSrgbHex(customHex, 14, baseBg);
+    const rawFg =
+      theme === "dark" ? mixSrgbHex(customHex, 58, "#ffffff") : customHex;
+    const fg = ensureContrastTextHex(rawFg, bg, theme, 4.5);
     return resolveCategoryKeycapSurface(
       bg,
       fg,

@@ -1341,8 +1341,8 @@ button.mkn-font-picker-item:hover {
 }
 
 .mkn-popover-swatches {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, 18px);
   align-items: center;
   gap: 6px;
 }
@@ -1354,6 +1354,10 @@ button.mkn-font-picker-item:hover {
   border-radius: 999px;
   border: 1.5px solid transparent;
   cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .mkn-popover-swatch-active {
@@ -1361,14 +1365,23 @@ button.mkn-font-picker-item:hover {
   box-shadow: 0 0 0 2px var(--qp-bg-panel), 0 0 0 3.5px var(--mkn-accent);
 }
 
-.mkn-popover-color-input {
-  width: 22px;
-  height: 18px;
-  padding: 0;
-  border: 1px solid var(--qp-border-default);
-  border-radius: 4px;
-  background: transparent;
-  cursor: pointer;
+.mkn-popover-swatch-custom {
+  background:
+    linear-gradient(var(--qp-bg-panel), var(--qp-bg-panel)) padding-box,
+    conic-gradient(
+      from 0deg,
+      hsl(0 84% 60%),
+      hsl(38 92% 50%),
+      hsl(48 96% 47%),
+      hsl(142 71% 45%),
+      hsl(189 94% 43%),
+      hsl(217 91% 60%),
+      hsl(271 91% 65%),
+      hsl(330 81% 60%),
+      hsl(0 84% 60%)
+    ) border-box;
+  border: 2px solid transparent;
+  color: var(--qp-text-secondary);
 }
 
 .mkn-modal-textarea {

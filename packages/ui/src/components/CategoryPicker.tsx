@@ -5,19 +5,63 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Pencil, Plus, RotateCcw, X } from "lucide-react";
 import {
   BUILTIN_CATEGORY_LABELS,
   CATEGORY_PALETTE_12,
   findCategoryPaletteSlotByHex,
+  formatRgbHex,
   getOtherLocale,
+  isValidHexColor,
+  normalizeHexColor,
+  parseHexRgb,
   resolveCategoryLabel,
   type CategoryLabelsMap,
   type ResolvedLocale,
 } from "@mamekeynote/core";
 import { pickText } from "../i18n/index.js";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
+
+function hexToHsv(hex: string): { h: number; s: number; v: number } {
+  if (!isValidHexColor(hex)) return { h: 215, s: 0.72, v: 0.65 };
+  const [r255, g255, b255] = parseHexRgb(hex);
+  const r = r255 / 255;
+  const g = g255 / 255;
+  const b = b255 / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  if (h < 0) h += 360;
+  const s = max === 0 ? 0 : d / max;
+  return { h, s, v: max };
+}
+
+function hsvToHex(h: number, s: number, v: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.max(0, Math.min(1, s));
+  const val = Math.max(0, Math.min(1, v));
+  const c = val * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = val - c;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (hue < 60) [r, g, b] = [c, x, 0];
+  else if (hue < 120) [r, g, b] = [x, c, 0];
+  else if (hue < 180) [r, g, b] = [0, c, x];
+  else if (hue < 240) [r, g, b] = [0, x, c];
+  else if (hue < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  return formatRgbHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
+}
 
 export interface CategoryPickerProps {
   /** 当前绑定存储的分类原始键（如 "视图"、"View" 或 ""） */
@@ -66,15 +110,28 @@ export function CategoryPicker({
   const inputId = useId();
   const zhInputId = useId();
   const enInputId = useId();
+  const hexInputId = useId();
   const otherLocale = getOtherLocale(locale);
   const t = (zh: string, en: string) => pickText(locale, zh, en);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const zhInputRef = useRef<HTMLInputElement | null>(null);
   const enInputRef = useRef<HTMLInputElement | null>(null);
+  const customPopoverRef = useRef<HTMLDivElement | null>(null);
+  const customTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const svAreaRef = useRef<HTMLDivElement | null>(null);
+  const hueSliderRef = useRef<HTMLDivElement | null>(null);
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [customPopoverOpen, setCustomPopoverOpen] = useState(false);
+  const [hsv, setHsv] = useState<{ h: number; s: number; v: number }>({
+    h: 215,
+    s: 0.72,
+    v: 0.65,
+  });
+  const [hexDraft, setHexDraft] = useState("#2f5fa7");
+  const [hexError, setHexError] = useState<string | null>(null);
   const [draftQuery, setDraftQuery] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(0);
 
@@ -87,10 +144,43 @@ export function CategoryPicker({
   useEffect(() => {
     setDraftQuery(null);
     setDropdownOpen(false);
+    setCustomPopoverOpen(false);
+    setHexError(null);
     if (!trimmedKey) {
       setEditorOpen(false);
     }
   }, [trimmedKey]);
+
+  // 点击自定义色弹出层外部或按 Esc 时关闭弹出层
+  useEffect(() => {
+    if (!customPopoverOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        customPopoverRef.current &&
+        !customPopoverRef.current.contains(target) &&
+        customTriggerRef.current &&
+        !customTriggerRef.current.contains(target)
+      ) {
+        setCustomPopoverOpen(false);
+        setHexError(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setCustomPopoverOpen(false);
+        setHexError(null);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [customPopoverOpen]);
 
   // 点击组件外部时关闭下拉并还原输入框显示名
   useEffect(() => {
@@ -185,9 +275,109 @@ export function CategoryPicker({
       )
     : null;
   const activeHex = trimmedKey ? categoryColors?.[trimmedKey] : undefined;
+  const matchedPresetSlot = activeHex
+    ? findCategoryPaletteSlotByHex(activeHex)
+    : -1;
+  const isCustomHexSelected = Boolean(
+    activeHex && isValidHexColor(activeHex) && matchedPresetSlot === -1,
+  );
   const canEditDefinition = Boolean(
     trimmedKey && (onChangeCategoryLabel || onChangeCategoryColor),
   );
+
+  const openCustomColorPopover = () => {
+    if (customPopoverOpen) {
+      setCustomPopoverOpen(false);
+      setHexError(null);
+      return;
+    }
+    const seedHex =
+      activeHex && isValidHexColor(activeHex)
+        ? normalizeHexColor(activeHex)
+        : "#2f5fa7";
+    setHsv(hexToHsv(seedHex));
+    setHexDraft(seedHex);
+    setHexError(null);
+    setCustomPopoverOpen(true);
+  };
+
+  const applyCustomHex = (nextHex: string) => {
+    const normalized = normalizeHexColor(nextHex);
+    setHexDraft(normalized);
+    setHexError(null);
+    onChangeCategoryColor?.(trimmedKey, normalized);
+  };
+
+  const updateSvFromClientPoint = (clientX: number, clientY: number) => {
+    const rect = svAreaRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
+    const s = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const v = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+    const next = { h: hsv.h, s, v };
+    setHsv(next);
+    applyCustomHex(hsvToHex(next.h, next.s, next.v));
+  };
+
+  const updateHueFromClientPoint = (clientX: number) => {
+    const rect = hueSliderRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const next = { h: ratio * 360, s: hsv.s, v: hsv.v };
+    setHsv(next);
+    applyCustomHex(hsvToHex(next.h, next.s, next.v));
+  };
+
+  const handleSvPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    updateSvFromClientPoint(e.clientX, e.clientY);
+  };
+
+  const handleSvPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (disabled || e.buttons === 0) return;
+    updateSvFromClientPoint(e.clientX, e.clientY);
+  };
+
+  const handleHuePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    updateHueFromClientPoint(e.clientX);
+  };
+
+  const handleHuePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (disabled || e.buttons === 0) return;
+    updateHueFromClientPoint(e.clientX);
+  };
+
+  const handleHexDraftChange = (raw: string) => {
+    setHexDraft(raw);
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) {
+      setHexError(
+        t(
+          "请输入 6 位十六进制色值（如 #3b82f6）",
+          "Enter a 6-digit hex color (e.g. #3b82f6)",
+        ),
+      );
+      return;
+    }
+    const candidate = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+    if (isValidHexColor(candidate)) {
+      const normalized = normalizeHexColor(candidate);
+      setHsv(hexToHsv(normalized));
+      setHexError(null);
+      onChangeCategoryColor?.(trimmedKey, normalized);
+    } else {
+      setHexError(
+        t(
+          "色值格式无效，请输入 #RRGGBB（如 #3b82f6）",
+          "Invalid hex format. Use #RRGGBB (e.g. #3b82f6)",
+        ),
+      );
+    }
+  };
 
   const commitSelect = (catKey: string) => {
     onSelectCategory(catKey);
@@ -550,7 +740,11 @@ export function CategoryPicker({
                   <button
                     type="button"
                     disabled={disabled}
-                    onClick={() => onChangeCategoryColor(trimmedKey, null)}
+                    onClick={() => {
+                      setCustomPopoverOpen(false);
+                      setHexError(null);
+                      onChangeCategoryColor(trimmedKey, null);
+                    }}
                     className={
                       isObsidian
                         ? "mkn-embed-btn"
@@ -562,83 +756,214 @@ export function CategoryPicker({
                   </button>
                 ) : null}
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {CATEGORY_PALETTE_12.map((paletteSlot) => {
-                  const canonicalHex = paletteSlot.lightFg;
-                  const displayColor =
-                    themeVariant === "dark"
-                      ? paletteSlot.darkFg
-                      : paletteSlot.lightFg;
-                  const matchedSlot = activeHex
-                    ? findCategoryPaletteSlotByHex(activeHex)
-                    : -1;
-                  const isSelected = matchedSlot === paletteSlot.index;
-                  return (
-                    <button
-                      key={paletteSlot.index}
-                      type="button"
-                      disabled={disabled}
-                      aria-label={`${trimmedKey} ${canonicalHex}`}
-                      aria-pressed={isSelected}
-                      onClick={() =>
-                        onChangeCategoryColor(trimmedKey, canonicalHex)
-                      }
-                      className={
-                        isObsidian
-                          ? `mkn-popover-swatch ${
-                              isSelected ? "mkn-popover-swatch-active" : ""
-                            }`
-                          : "h-5 w-5 cursor-pointer rounded-full border p-0"
-                      }
-                      style={
-                        isObsidian
-                          ? { backgroundColor: displayColor }
-                          : {
-                              backgroundColor: displayColor,
-                              borderColor: isSelected
-                                ? "var(--qp-text-primary)"
-                                : "transparent",
-                              boxShadow: isSelected
-                                ? "0 0 0 2px var(--qp-bg-panel), 0 0 0 3.5px var(--qp-accent-default)"
-                                : undefined,
-                            }
-                      }
-                    />
-                  );
-                })}
-                <label
+
+              <div className="qp-color-picker-row">
+                <div
+                  className={
+                    isObsidian ? "mkn-popover-swatches" : "qp-color-swatch-grid"
+                  }
+                  role="group"
+                  aria-label={t("预设分类颜色", "Preset category colors")}
+                >
+                  {CATEGORY_PALETTE_12.map((paletteSlot) => {
+                    const canonicalHex = paletteSlot.lightFg;
+                    const displayColor =
+                      themeVariant === "dark"
+                        ? paletteSlot.darkFg
+                        : paletteSlot.lightFg;
+                    const isSelected = matchedPresetSlot === paletteSlot.index;
+                    return (
+                      <button
+                        key={paletteSlot.index}
+                        type="button"
+                        disabled={disabled}
+                        aria-label={`${trimmedKey} ${canonicalHex}`}
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setCustomPopoverOpen(false);
+                          setHexError(null);
+                          onChangeCategoryColor(trimmedKey, canonicalHex);
+                        }}
+                        className={
+                          isObsidian
+                            ? `mkn-popover-swatch ${
+                                isSelected ? "mkn-popover-swatch-active" : ""
+                              }`
+                            : `qp-color-swatch ${
+                                isSelected ? "qp-color-swatch-active" : ""
+                              }`
+                        }
+                        style={{ backgroundColor: displayColor }}
+                      />
+                    );
+                  })}
+                </div>
+
+                <span
+                  className="qp-color-picker-divider"
+                  aria-hidden="true"
+                />
+
+                <button
+                  ref={customTriggerRef}
+                  type="button"
+                  disabled={disabled}
+                  data-testid="category-custom-color-btn"
+                  aria-label={t("自定义分类颜色", "Custom category color")}
+                  aria-expanded={customPopoverOpen}
+                  aria-pressed={isCustomHexSelected}
+                  title={
+                    isCustomHexSelected && activeHex
+                      ? t(`自定义颜色：${activeHex}`, `Custom color: ${activeHex}`)
+                      : t("自定义颜色", "Custom color")
+                  }
+                  onClick={openCustomColorPopover}
                   className={
                     isObsidian
-                      ? "inline-flex items-center"
-                      : "inline-flex h-5 cursor-pointer items-center gap-1 rounded border px-1.5 text-[11px]"
+                      ? `mkn-popover-swatch ${
+                          isCustomHexSelected
+                            ? "mkn-popover-swatch-active"
+                            : "mkn-popover-swatch-custom"
+                        }`
+                      : `qp-color-swatch ${
+                          isCustomHexSelected
+                            ? "qp-color-swatch-active"
+                            : "qp-color-swatch-custom"
+                        }`
                   }
                   style={
-                    isObsidian
-                      ? undefined
-                      : {
-                          borderColor: "var(--qp-border-default)",
-                          color: activeColors?.fgVar,
-                          backgroundColor: activeColors?.bgVar,
-                        }
+                    isCustomHexSelected && activeHex
+                      ? { backgroundColor: normalizeHexColor(activeHex) }
+                      : undefined
                   }
-                  title={t("自定义色值", "Custom color")}
                 >
-                  <input
-                    type="color"
-                    disabled={disabled}
-                    aria-label={t("自定义分类颜色", "Custom category color")}
-                    value={activeHex ?? "#2f5fa7"}
-                    onChange={(e) =>
-                      onChangeCategoryColor(trimmedKey, e.target.value)
-                    }
-                    className={
-                      isObsidian
-                        ? "mkn-popover-color-input"
-                        : "h-3.5 w-3.5 cursor-pointer border-0 bg-transparent p-0"
-                    }
-                  />
-                </label>
+                  {!isCustomHexSelected ? (
+                    <Plus size={11} strokeWidth={2.4} aria-hidden="true" />
+                  ) : null}
+                </button>
               </div>
+
+              {customPopoverOpen ? (
+                <div
+                  ref={customPopoverRef}
+                  role="dialog"
+                  aria-label={t("自定义分类颜色", "Custom category color")}
+                  data-testid="category-custom-color-popover"
+                  className="qp-color-popover"
+                >
+                  <div
+                    ref={svAreaRef}
+                    data-testid="custom-color-sv-area"
+                    className="qp-color-sv-area"
+                    style={{
+                      backgroundColor: `hsl(${Math.round(hsv.h)}, 100%, 50%)`,
+                      backgroundImage:
+                        "linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, transparent)",
+                    }}
+                    onPointerDown={handleSvPointerDown}
+                    onPointerMove={handleSvPointerMove}
+                  >
+                    <span
+                      className="qp-color-sv-thumb"
+                      style={{
+                        left: `${hsv.s * 100}%`,
+                        top: `${(1 - hsv.v) * 100}%`,
+                        backgroundColor: hsvToHex(hsv.h, hsv.s, hsv.v),
+                      }}
+                    />
+                  </div>
+
+                  <div
+                    ref={hueSliderRef}
+                    data-testid="custom-color-hue-slider"
+                    className="qp-color-hue-slider"
+                    onPointerDown={handleHuePointerDown}
+                    onPointerMove={handleHuePointerMove}
+                  >
+                    <span
+                      className="qp-color-hue-thumb"
+                      style={{
+                        left: `${(hsv.h / 360) * 100}%`,
+                        backgroundColor: `hsl(${Math.round(hsv.h)}, 100%, 50%)`,
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <label
+                      htmlFor={hexInputId}
+                      className="qp-caption shrink-0 text-[11px]"
+                    >
+                      {t("十六进制", "Hex")}
+                    </label>
+                    <input
+                      id={hexInputId}
+                      type="text"
+                      spellCheck={false}
+                      autoComplete="off"
+                      maxLength={7}
+                      disabled={disabled}
+                      data-testid="custom-color-hex-input"
+                      aria-label={t("十六进制色值", "Hex color")}
+                      aria-invalid={Boolean(hexError)}
+                      value={hexDraft}
+                      placeholder="#3b82f6"
+                      onChange={(e) => handleHexDraftChange(e.target.value)}
+                      className={
+                        isObsidian
+                          ? "mkn-popover-input qp-mono min-w-0 flex-1"
+                          : "qp-input qp-mono h-7 min-w-0 flex-1 px-2 text-xs"
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomPopoverOpen(false);
+                        setHexError(null);
+                      }}
+                      className={
+                        isObsidian
+                          ? "mkn-embed-btn shrink-0"
+                          : "qp-btn qp-btn-secondary h-7 shrink-0 px-2 text-xs"
+                      }
+                    >
+                      {t("完成", "Done")}
+                    </button>
+                  </div>
+
+                  {hexError ? (
+                    <div
+                      role="alert"
+                      data-testid="custom-color-hex-error"
+                      className="text-[11px] leading-snug"
+                      style={{ color: "var(--qp-status-danger)" }}
+                    >
+                      {hexError}
+                    </div>
+                  ) : activeColors ? (
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="qp-caption">{t("预览", "Preview")}</span>
+                      <span
+                        data-testid="custom-color-preview-pill"
+                        className="inline-flex max-w-[160px] items-center gap-1.5 truncate rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                        style={{
+                          backgroundColor: activeColors.bgVar,
+                          color: activeColors.fgVar,
+                          borderColor:
+                            activeColors.borderVar ?? activeColors.fgVar,
+                        }}
+                      >
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: activeColors.fgVar }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{displayValue || trimmedKey}</span>
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>

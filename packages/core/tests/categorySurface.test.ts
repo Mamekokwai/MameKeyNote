@@ -136,5 +136,31 @@ describe("category keycap surface pure functions (CSS color-mix parity)", () => 
     });
     expect(customDark).not.toBeNull();
     expect(customDark?.topBg).toBe(mixSrgbHex("#2563eb", 28, "#2d2d2d"));
+    expect(
+      contrastRatio(customDark!.textFg, customDark!.topBg),
+    ).toBeGreaterThanOrEqual(4.5);
+
+    // 极端浅色/深色自定义色：自动调整前景色满足 WCAG >= 4.5:1，同时保持高对比旧色不变
+    const brightYellowLight = resolveBindingCategorySurface("亮黄", "light", {
+      categoryColors: { 亮黄: "#ffff00" },
+    });
+    expect(brightYellowLight).not.toBeNull();
+    expect(
+      contrastRatio(brightYellowLight!.textFg, brightYellowLight!.topBg),
+    ).toBeGreaterThanOrEqual(4.5);
+
+    const nearBlackDark = resolveBindingCategorySurface("极暗", "dark", {
+      categoryColors: { 极暗: "#111111" },
+    });
+    expect(nearBlackDark).not.toBeNull();
+    expect(
+      contrastRatio(nearBlackDark!.textFg, nearBlackDark!.topBg),
+    ).toBeGreaterThanOrEqual(4.5);
+
+    // 原本就满足 >= 4.5:1 的旧自定义色（如 #112233 浅色）保持原样不变
+    const legacyLight = resolveBindingCategorySurface("旧色", "light", {
+      categoryColors: { 旧色: "#112233" },
+    });
+    expect(legacyLight?.textFg).toBe("#112233");
   });
 });

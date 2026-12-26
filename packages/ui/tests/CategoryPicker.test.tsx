@@ -101,8 +101,72 @@ describe("CategoryPicker", () => {
     const swatchBtns = within(editor).getAllByRole("button", {
       name: /^草图 #/,
     });
-    expect(swatchBtns.length).toBeGreaterThan(0);
+    expect(swatchBtns).toHaveLength(12);
     await user.click(swatchBtns[0]!);
     expect(onChangeColor).toHaveBeenCalledWith("草图", expect.stringMatching(/^#/));
+  });
+
+  it("renders circular rainbow + custom color dot (no native color input), validates hex in popover, and fills dot with ring when custom hex is active", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const onChangeColor = vi.fn();
+
+    const { rerender } = render(
+      <CategoryPicker
+        value="工具"
+        locale="zh"
+        existingCategories={["工具"]}
+        onSelectCategory={onSelect}
+        onChangeCategoryColor={onChangeColor}
+      />,
+    );
+
+    await user.click(screen.getByTestId("category-edit-btn"));
+    const editor = screen.getByTestId("category-editor-panel");
+
+    // 不得露出浏览器原生 <input type="color">
+    expect(editor.querySelector('input[type="color"]')).toBeNull();
+
+    // 未选自定义色时：彩虹渐变描边 + "+" 图标圆点
+    const customBtn = within(editor).getByTestId("category-custom-color-btn");
+    expect(customBtn.className).toContain("qp-color-swatch-custom");
+    expect(customBtn).toHaveAttribute("aria-pressed", "false");
+    expect(customBtn.querySelector("svg")).not.toBeNull();
+
+    // 点击打开弹出层（含 SV 取色区、色相条与十六进制输入）
+    await user.click(customBtn);
+    const popover = screen.getByTestId("category-custom-color-popover");
+    expect(within(popover).getByTestId("custom-color-sv-area")).toBeInTheDocument();
+    expect(within(popover).getByTestId("custom-color-hue-slider")).toBeInTheDocument();
+
+    // 输入非法色值 -> 显示错误提示，不写入无效值
+    const hexInput = within(popover).getByTestId("custom-color-hex-input");
+    await user.clear(hexInput);
+    await user.type(hexInput, "#12345z");
+    expect(within(popover).getByTestId("custom-color-hex-error")).toBeInTheDocument();
+    expect(onChangeColor).not.toHaveBeenCalled();
+
+    // 输入合法 6 位色值 -> 清除错误并写入规范化后的小写 hex
+    await user.clear(hexInput);
+    await user.type(hexInput, "#4A90E2");
+    expect(within(popover).queryByTestId("custom-color-hex-error")).toBeNull();
+    expect(onChangeColor).toHaveBeenLastCalledWith("工具", "#4a90e2");
+
+    // 当分类已选中自定义色时：圆点填成所选颜色并显示选中环，不再显示 "+"
+    rerender(
+      <CategoryPicker
+        value="工具"
+        locale="zh"
+        existingCategories={["工具"]}
+        categoryColors={{ 工具: "#4a90e2" }}
+        onSelectCategory={onSelect}
+        onChangeCategoryColor={onChangeColor}
+      />,
+    );
+    const activeCustomBtn = screen.getByTestId("category-custom-color-btn");
+    expect(activeCustomBtn).toHaveAttribute("aria-pressed", "true");
+    expect(activeCustomBtn.className).toContain("qp-color-swatch-active");
+    expect(activeCustomBtn.style.backgroundColor).toBe("rgb(74, 144, 226)");
+    expect(activeCustomBtn.querySelector("svg")).toBeNull();
   });
 });

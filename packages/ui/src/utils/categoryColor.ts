@@ -4,6 +4,7 @@ import {
   hashCategoryName,
   isValidHexColor,
   normalizeHexColor,
+  resolveBindingCategorySurface,
 } from "@mamekeynote/core";
 import {
   ANCHORED_CATEGORY_SLOTS,
@@ -17,6 +18,7 @@ export { allocateCategorySlots, CATEGORY_COLOR_SWATCHES };
 export interface CategoryColorVars {
   readonly bgVar: string;
   readonly fgVar: string;
+  readonly borderVar?: string;
   readonly slot: number;
   readonly customHex?: string;
   /** 是否为用户在 categoryColors 中显式指定（含 12 档预设与任意自定义色） */
@@ -30,13 +32,6 @@ function hexToRgb(hex: string): [number, number, number] {
     Number.parseInt(clean.slice(2, 4), 16),
     Number.parseInt(clean.slice(4, 6), 16),
   ];
-}
-
-function lightenForDarkMode(hex: string): string {
-  const [r, g, b] = hexToRgb(hex);
-  const mix = (c: number) => Math.round(c + (255 - c) * 0.42);
-  const toHex = (n: number) => n.toString(16).padStart(2, "0");
-  return `#${toHex(mix(r))}${toHex(mix(g))}${toHex(mix(b))}`;
 }
 
 /**
@@ -69,11 +64,15 @@ export function getCategoryColorVars(
         isExplicit: true,
       };
     }
+    const surface = resolveBindingCategorySurface(trimmed, themeVariant, {
+      categoryColors,
+    });
     const [r, g, b] = hexToRgb(hex);
     if (themeVariant === "dark") {
       return {
         bgVar: `rgba(${r}, ${g}, ${b}, 0.28)`,
-        fgVar: lightenForDarkMode(hex),
+        fgVar: surface?.textFg ?? hex,
+        borderVar: surface?.border,
         slot: -2,
         customHex: hex,
         isExplicit: true,
@@ -81,7 +80,8 @@ export function getCategoryColorVars(
     }
     return {
       bgVar: `rgba(${r}, ${g}, ${b}, 0.14)`,
-      fgVar: hex,
+      fgVar: surface?.textFg ?? hex,
+      borderVar: surface?.border,
       slot: -2,
       customHex: hex,
       isExplicit: true,

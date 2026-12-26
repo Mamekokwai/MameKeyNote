@@ -721,6 +721,8 @@
   color: var(--qp-text-primary);
   font-size: var(--qp-font-size-body);
   text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
 }
 .qp-menu-item:disabled {
   color: var(--qp-text-disabled);
@@ -1073,6 +1075,7 @@
 }
 
 .qp-category-editor {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1081,6 +1084,157 @@
   border-radius: var(--qp-radius-control);
   border: 1px solid var(--qp-border-default);
   background-color: var(--qp-bg-subpanel);
+}
+
+.qp-color-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.qp-color-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 20px);
+  gap: 7px;
+  align-items: center;
+}
+
+@container (min-width: 340px) {
+  .qp-color-swatch-grid {
+    grid-template-columns: repeat(12, 20px);
+    gap: 6px;
+  }
+}
+
+.qp-color-picker-divider {
+  width: 1px;
+  align-self: stretch;
+  min-height: 20px;
+  background-color: var(--qp-border-subtle);
+  flex-shrink: 0;
+}
+
+.qp-color-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    transform var(--qp-motion-fast) var(--qp-motion-ease),
+    box-shadow var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-color-swatch:hover:not(:disabled) {
+  transform: scale(1.08);
+}
+
+.qp-color-swatch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.qp-color-swatch-active {
+  border-color: var(--qp-text-primary);
+  box-shadow:
+    0 0 0 2px var(--qp-bg-panel),
+    0 0 0 3.5px var(--qp-accent-default);
+}
+
+.qp-color-swatch-custom {
+  background:
+    linear-gradient(var(--qp-bg-panel), var(--qp-bg-panel)) padding-box,
+    conic-gradient(
+      from 0deg,
+      hsl(0 84% 60%),
+      hsl(38 92% 50%),
+      hsl(48 96% 47%),
+      hsl(142 71% 45%),
+      hsl(189 94% 43%),
+      hsl(217 91% 60%),
+      hsl(271 91% 65%),
+      hsl(330 81% 60%),
+      hsl(0 84% 60%)
+    ) border-box;
+  border: 2px solid transparent;
+  color: var(--qp-text-secondary);
+}
+
+.qp-color-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 2px;
+  padding: 8px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-strong);
+  background-color: var(--qp-bg-panel);
+  box-shadow: var(--qp-shadow-overlay);
+}
+
+.qp-color-sv-area {
+  position: relative;
+  width: 100%;
+  height: 104px;
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+  border: 1px solid var(--qp-border-subtle);
+}
+
+.qp-color-sv-thumb {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 2px solid var(--qp-on-accent, white);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 1px 3px rgba(0, 0, 0, 0.35);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.qp-color-hue-slider {
+  position: relative;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  background: linear-gradient(
+    to right,
+    hsl(0 100% 50%) 0%,
+    hsl(60 100% 50%) 17%,
+    hsl(120 100% 50%) 33%,
+    hsl(180 100% 50%) 50%,
+    hsl(240 100% 50%) 67%,
+    hsl(300 100% 50%) 83%,
+    hsl(360 100% 50%) 100%
+  );
+}
+
+.qp-color-hue-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 2px solid var(--qp-on-accent, white);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 /* 键盘高亮：与 hover 共用浅底，左侧细色条标识当前键盘焦点项。 */
@@ -1498,12 +1652,33 @@
 
 .qp-keycap-match-current {
   border-color: var(--qp-status-warning);
-  box-shadow: inset 0 0 0 1px var(--qp-status-warning);
+  box-shadow: inset 0 0 0 1.5px var(--qp-status-warning);
   z-index: 10;
 }
 
 .qp-keycap-match-other {
   border-color: var(--qp-status-ready);
+}
+
+/* 搜索筛选模式下未命中的键帽（含未绑定键）统一暗淡 */
+.qp-keycap-search-dimmed {
+  opacity: 0.26;
+}
+
+/* 搜索筛选模式下命中的修饰层 / 配列层标签高亮，未命中暗淡 */
+.qp-search-hit {
+  border-color: var(--qp-status-warning) !important;
+  box-shadow: inset 0 0 0 1px var(--qp-status-warning);
+}
+
+.qp-search-dimmed {
+  opacity: 0.34;
+}
+
+/* 搜索筛选模式下总览列表命中项高亮 */
+.qp-overview-search-hit {
+  border-color: var(--qp-status-warning) !important;
+  box-shadow: inset 0 0 0 1px var(--qp-status-warning);
 }
 
 /* 跨层搜索命中徽章：键帽右上角小提示，标注匹配到的其他修饰层 */
