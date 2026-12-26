@@ -3256,6 +3256,7 @@ export function AppShell({
                       fourCharMode={deviceSettings.fourCharMode}
                       defaultLocale={keymap.defaultLocale}
                       showCategoryColors
+                      showMouseIcons={deviceSettings.showMouseIcons}
                       categoryColors={keymap.categoryColors}
                       categorySlots={categorySlotMap}
                       themeVariant={resolvedThemeVariant}
@@ -3278,6 +3279,7 @@ export function AppShell({
                       listItemStyle={deviceSettings.listItemStyle}
                       showCategoryDot={deviceSettings.showCategoryDot}
                       showLayerCounts={deviceSettings.showLayerCounts}
+                      showMouseIcons={deviceSettings.showMouseIcons}
                       listFont={deviceSettings.listFont}
                       categoryColors={keymap.categoryColors}
                       categorySlots={categorySlotMap}

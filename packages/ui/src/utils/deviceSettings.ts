@@ -240,6 +240,8 @@ export interface DeviceSettings {
   readonly showSubLabels: boolean;
   /** 非基础配列层视图下，是否在透明穿透键上重复标注基础层快捷键（默认关闭 false） */
   readonly showTransparentBindings: boolean;
+  /** 鼠标按键是否默认使用矢量鼠标图标（默认开启 true；关闭后显示文字名称） */
+  readonly showMouseIcons: boolean;
   /** 工作台分类胶囊栏是否折叠（默认展开 false，由设备设置持久化） */
   readonly categoryBarCollapsed: boolean;
   readonly exportScale: ExportImageScale;
@@ -301,6 +303,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   fourCharMode: true,
   showSubLabels: false,
   showTransparentBindings: false,
+  showMouseIcons: true,
   categoryBarCollapsed: false,
   exportScale: 2,
   exportTheme: "auto",
@@ -523,6 +526,10 @@ export function normalizeDeviceSettings(
       typeof parsed.showTransparentBindings === "boolean"
         ? parsed.showTransparentBindings
         : DEFAULT_DEVICE_SETTINGS.showTransparentBindings,
+    showMouseIcons:
+      typeof parsed.showMouseIcons === "boolean"
+        ? parsed.showMouseIcons
+        : DEFAULT_DEVICE_SETTINGS.showMouseIcons,
     categoryBarCollapsed:
       typeof parsed.categoryBarCollapsed === "boolean"
         ? parsed.categoryBarCollapsed

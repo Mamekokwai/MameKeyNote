@@ -73,12 +73,16 @@ describe("mouseActions", () => {
     }).svg;
     expect(svgZh).toContain("鼠标右键");
     expect(svgZh).toContain("旋转视角");
+    // 默认开启 showMouseIcons：应包含鼠标 SVG 图标路径，且紧凑模式下仅鼠标层不绘制空键盘主体
+    expect(svgZh).toContain("M7 1.3 H7.2 A4.2 4.2 0 0 1 11.2 5.5 V6.8 H7 Z");
+    expect(svgZh).not.toContain(">Space<");
 
-    const svgEn = renderKeymapSvg({
+    const svgEnText = renderKeymapSvg({
       keymap,
       locale: "en",
       includeList: false,
+      showMouseIcons: false,
     }).svg;
-    expect(svgEn).toContain("Right Click");
+    expect(svgEnText).toContain("Right Click");
   });
 });

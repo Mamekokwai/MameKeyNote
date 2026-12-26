@@ -166,6 +166,7 @@ const KEYCAPS_KEYS: readonly (keyof DeviceSettings)[] = [
   "showCategoryDot",
   "showLayerCounts",
   "fourCharMode",
+  "showMouseIcons",
 ];
 
 const EXPORT_KEYS: readonly (keyof DeviceSettings)[] = [
@@ -1583,6 +1584,15 @@ export function SettingsView({
                             "Wrap short labels onto two lines on keycaps (up to 4 CJK chars / 2 words); turn off for single-line full actions",
                           ),
                           "fonts.fourCharMode",
+                        )}
+                        {switchRow(
+                          "showMouseIcons",
+                          t("鼠标按键显示图标", "Show mouse button icons"),
+                          t(
+                            "默认使用鼠标图案标识左/右/中键、滚轮与侧键；关闭则显示文字名称",
+                            "Use visual mouse icons for clicks, wheel, and side buttons; turn off for text labels",
+                          ),
+                          "fonts.showMouseIcons",
                         )}
                       </QuietSection>
 

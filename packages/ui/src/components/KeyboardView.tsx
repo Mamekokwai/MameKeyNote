@@ -465,7 +465,31 @@ export const KeyboardView = memo(function KeyboardView({
         <div className="qp-keyboard-toolbar">{stageToolbar}</div>
       ) : null}
 
-      {plan.mode === "sparse" ? (
+      {plan.mode === "mouse-only" ? (
+        <div
+          className="qp-sparse-strip"
+          role="group"
+          data-testid="keyboard-mouse-only-bar"
+          aria-label={`${layout.name}${t("（仅鼠标绑定）", " (mouse only)")}`}
+        >
+          {activeMods.length > 0 ? (
+            <div className="qp-sparse-mod-group" aria-hidden="true">
+              {activeMods.map((mod) => (
+                <span key={mod} className="qp-sparse-mod-badge">
+                  {formatModifierLabel(mod, layout)}
+                </span>
+              ))}
+              <span className="qp-sparse-mod-plus">+</span>
+            </div>
+          ) : null}
+          <span className="qp-caption text-xs">
+            {t(
+              "本层仅含鼠标快捷键（下方鼠标区可编辑）",
+              "Mouse-only layer (edit in the mouse strip below)",
+            )}
+          </span>
+        </div>
+      ) : plan.mode === "sparse" ? (
         <div
           className="qp-sparse-strip"
           role="group"

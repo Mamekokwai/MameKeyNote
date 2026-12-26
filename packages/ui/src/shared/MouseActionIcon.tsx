@@ -1,0 +1,89 @@
+import type { MouseActionCode } from "@mamekeynote/core";
+
+export interface MouseActionIconProps {
+  readonly code: MouseActionCode;
+  readonly size?: number;
+  readonly className?: string;
+}
+
+/**
+ * 7 种鼠标按键的内联 SVG 图标（与 core renderMouseActionIconSvg 几何严格一致）。
+ */
+export function MouseActionIcon({
+  code,
+  size = 14,
+  className = "",
+}: MouseActionIconProps) {
+  const width = Math.round((size * 14) / 16);
+  return (
+    <svg
+      width={width}
+      height={size}
+      viewBox="0 0 14 16"
+      fill="none"
+      aria-hidden="true"
+      className={`inline-block shrink-0 align-middle ${className}`.trim()}
+    >
+      <rect
+        x="2.5"
+        y="1"
+        width="9"
+        height="14"
+        rx="4.5"
+        stroke="currentColor"
+        strokeWidth="1.25"
+      />
+      <line
+        x1="7"
+        y1="1"
+        x2="7"
+        y2="7"
+        stroke="currentColor"
+        strokeWidth="1"
+        opacity="0.65"
+      />
+      <line
+        x1="2.5"
+        y1="7"
+        x2="11.5"
+        y2="7"
+        stroke="currentColor"
+        strokeWidth="1"
+        opacity="0.55"
+      />
+      {code === "MouseLeft" ? (
+        <path
+          d="M7 1.3 H6.8 A4.2 4.2 0 0 0 2.8 5.5 V6.8 H7 Z"
+          fill="currentColor"
+        />
+      ) : null}
+      {code === "MouseRight" ? (
+        <path
+          d="M7 1.3 H7.2 A4.2 4.2 0 0 1 11.2 5.5 V6.8 H7 Z"
+          fill="currentColor"
+        />
+      ) : null}
+      {code === "MouseMiddle" ? (
+        <rect x="5.9" y="2.8" width="2.2" height="3.8" rx="1.1" fill="currentColor" />
+      ) : null}
+      {code === "MouseWheelUp" ? (
+        <>
+          <rect x="6.1" y="3.3" width="1.8" height="3.2" rx="0.9" fill="currentColor" />
+          <path d="M7 0.2 L5.1 2.4 H8.9 Z" fill="currentColor" />
+        </>
+      ) : null}
+      {code === "MouseWheelDown" ? (
+        <>
+          <rect x="6.1" y="2.2" width="1.8" height="3.2" rx="0.9" fill="currentColor" />
+          <path d="M7 8.4 L5.1 6.2 H8.9 Z" fill="currentColor" />
+        </>
+      ) : null}
+      {code === "MouseForward" ? (
+        <rect x="0.8" y="4.2" width="2.2" height="3.2" rx="0.9" fill="currentColor" />
+      ) : null}
+      {code === "MouseBack" ? (
+        <rect x="0.8" y="8.2" width="2.2" height="3.2" rx="0.9" fill="currentColor" />
+      ) : null}
+    </svg>
+  );
+}

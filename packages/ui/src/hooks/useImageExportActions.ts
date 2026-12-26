@@ -103,6 +103,7 @@ export function useImageExportActions({
         locale: resolvedLocale,
         activeLayoutLayer,
         showTransparentBindings: deviceSettings.showTransparentBindings,
+        showMouseIcons: deviceSettings.showMouseIcons,
         theme: resolveExportTheme(params.theme, resolvedThemeVariant),
         omitModifierPrefix: deviceSettings.omitModifierPrefix,
         keycapStyle: deviceSettings.keycapStyle,

@@ -101,3 +101,69 @@ export function formatMouseActionLabel(
   }
   return short ? def.shortZh : def.labelZh;
 }
+
+/**
+ * 为 7 种鼠标按键生成轻量纯矢量 SVG 片段（14×16 坐标系，无 DOM 依赖，供 SVG 导出与 UI 共享语义）。
+ * - MouseLeft / MouseRight：高亮左上或右上按键扇区；
+ * - MouseMiddle：高亮中央滚轮；
+ * - MouseWheelUp / MouseWheelDown：高亮滚轮并附带向上/向下指示箭头；
+ * - MouseBack / MouseForward：高亮左侧下/上侧键。
+ */
+export function renderMouseActionIconSvg(
+  code: string,
+  color: string,
+  x: number,
+  y: number,
+  size = 14,
+): string {
+  if (!isMouseActionCode(code)) return "";
+  const scale = size / 16;
+  const parts: string[] = [
+    // 鼠标机身外轮廓 + 左右键中线与横分隔线
+    `<rect x="2.5" y="1" width="9" height="14" rx="4.5" fill="none" stroke="${color}" stroke-width="1.25" />`,
+    `<line x1="7" y1="1" x2="7" y2="7" stroke="${color}" stroke-width="1" opacity="0.65" />`,
+    `<line x1="2.5" y1="7" x2="11.5" y2="7" stroke="${color}" stroke-width="1" opacity="0.55" />`,
+  ];
+
+  switch (code) {
+    case "MouseLeft":
+      parts.push(
+        `<path d="M7 1.3 H6.8 A4.2 4.2 0 0 0 2.8 5.5 V6.8 H7 Z" fill="${color}" />`,
+      );
+      break;
+    case "MouseRight":
+      parts.push(
+        `<path d="M7 1.3 H7.2 A4.2 4.2 0 0 1 11.2 5.5 V6.8 H7 Z" fill="${color}" />`,
+      );
+      break;
+    case "MouseMiddle":
+      parts.push(
+        `<rect x="5.9" y="2.8" width="2.2" height="3.8" rx="1.1" fill="${color}" />`,
+      );
+      break;
+    case "MouseWheelUp":
+      parts.push(
+        `<rect x="6.1" y="3.3" width="1.8" height="3.2" rx="0.9" fill="${color}" />`,
+        `<path d="M7 0.2 L5.1 2.4 H8.9 Z" fill="${color}" />`,
+      );
+      break;
+    case "MouseWheelDown":
+      parts.push(
+        `<rect x="6.1" y="2.2" width="1.8" height="3.2" rx="0.9" fill="${color}" />`,
+        `<path d="M7 8.4 L5.1 6.2 H8.9 Z" fill="${color}" />`,
+      );
+      break;
+    case "MouseForward":
+      parts.push(
+        `<rect x="0.8" y="4.2" width="2.2" height="3.2" rx="0.9" fill="${color}" />`,
+      );
+      break;
+    case "MouseBack":
+      parts.push(
+        `<rect x="0.8" y="8.2" width="2.2" height="3.2" rx="0.9" fill="${color}" />`,
+      );
+      break;
+  }
+
+  return `<g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${scale.toFixed(4)})">${parts.join("")}</g>`;
+}

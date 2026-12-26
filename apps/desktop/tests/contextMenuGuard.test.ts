@@ -101,4 +101,38 @@ describe("desktop contextMenuGuard", () => {
     });
     expect(preventDefault).not.toHaveBeenCalled();
   });
+
+  it("blocks mouse side-button (button 3/4) back/forward history navigation in capture phase", () => {
+    const cleanup = installDesktopContextMenuGuard();
+    try {
+      for (const type of ["mousedown", "mouseup", "auxclick"] as const) {
+        const backEvent = new MouseEvent(type, {
+          button: 3,
+          bubbles: true,
+          cancelable: true,
+        });
+        window.dispatchEvent(backEvent);
+        expect(backEvent.defaultPrevented).toBe(true);
+
+        const fwdEvent = new MouseEvent(type, {
+          button: 4,
+          bubbles: true,
+          cancelable: true,
+        });
+        window.dispatchEvent(fwdEvent);
+        expect(fwdEvent.defaultPrevented).toBe(true);
+
+        // Normal left clicks are NOT prevented by the side-button guard
+        const leftEvent = new MouseEvent(type, {
+          button: 0,
+          bubbles: true,
+          cancelable: true,
+        });
+        window.dispatchEvent(leftEvent);
+        expect(leftEvent.defaultPrevented).toBe(false);
+      }
+    } finally {
+      cleanup();
+    }
+  });
 });

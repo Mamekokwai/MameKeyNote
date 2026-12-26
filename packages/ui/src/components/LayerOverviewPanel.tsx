@@ -28,6 +28,7 @@ import {
   type FontSetting,
 } from "../utils/deviceSettings.js";
 import { pickText, useLocale } from "../i18n/index.js";
+import { MouseActionIcon } from "../shared/index.js";
 
 export interface LayerOverviewPanelProps {
   layout: KeyboardLayout;
@@ -43,6 +44,7 @@ export interface LayerOverviewPanelProps {
   listItemStyle?: ListItemVisualStyle;
   showCategoryDot?: boolean;
   showLayerCounts?: boolean;
+  showMouseIcons?: boolean;
   listFont?: FontSetting;
   categoryColors?: Readonly<Record<string, string>>;
   categorySlots?: Readonly<Record<string, number>>;
@@ -58,6 +60,8 @@ const UNCATEGORIZED_GROUP_KEY = "__uncategorized__";
 
 interface PreparedOverviewItem {
   readonly code: string;
+  readonly isMouse: boolean;
+  readonly mousePrefixText: string;
   readonly categoryKey: string;
   readonly isMissing: boolean;
   readonly isModUnavailable: boolean;
@@ -74,6 +78,7 @@ interface OverviewBindingButtonProps {
   readonly item: PreparedOverviewItem;
   readonly compactList: boolean;
   readonly showCategoryDot: boolean;
+  readonly showMouseIcons: boolean;
   readonly isSelected: boolean;
   readonly isMatched: boolean;
   readonly missingBadgeText: string;
@@ -85,12 +90,27 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
   item,
   compactList,
   showCategoryDot,
+  showMouseIcons,
   isSelected,
   isMatched,
   missingBadgeText,
   onSelectKey,
   onKeyContextMenu,
 }: OverviewBindingButtonProps) {
+  const renderKeyBadgeContent = () => {
+    if (showMouseIcons && item.isMouse && isMouseActionCode(item.code)) {
+      return (
+        <span
+          className="inline-flex items-center gap-1"
+          data-testid={`mouse-icon-badge-${item.code}`}
+        >
+          {item.mousePrefixText ? <span>{item.mousePrefixText}</span> : null}
+          <MouseActionIcon code={item.code} size={13} />
+        </span>
+      );
+    }
+    return item.badgeShortcutText;
+  };
   if (compactList) {
     return (
       <button
@@ -116,7 +136,7 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
             aria-hidden="true"
           />
         ) : null}
-        <span className="qp-overview-bubble-key">{item.badgeShortcutText}</span>
+        <span className="qp-overview-bubble-key">{renderKeyBadgeContent()}</span>
         <span className="qp-overview-bubble-action">{item.actionText}</span>
         {item.pathLabel ? (
           <span
@@ -200,7 +220,7 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
         ) : null}
       </span>
       <span className="qp-caption qp-mono shrink-0">
-        {item.badgeShortcutText}
+        {renderKeyBadgeContent()}
       </span>
     </button>
   );
@@ -220,6 +240,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   listItemStyle = "card",
   showCategoryDot = true,
   showLayerCounts = true,
+  showMouseIcons = true,
   listFont,
   categoryColors,
   categorySlots,
@@ -361,8 +382,17 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
           ? "var(--qp-status-warning)"
           : catColors.fgVar;
 
+      const mousePrefixText = isMouse
+        ? binding.mods.length === 0
+          ? ""
+          : omitModifierPrefix
+            ? "+"
+            : `${formatLayerLabel(binding.mods, locale, layout)} +`
+        : "";
       const prepared: PreparedOverviewItem = {
         code: binding.code,
+        isMouse,
+        mousePrefixText,
         categoryKey,
         isMissing,
         isModUnavailable,
@@ -541,6 +571,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                         item={item}
                         compactList={compactList}
                         showCategoryDot={showCategoryDot}
+                        showMouseIcons={showMouseIcons}
                         isSelected={selectedCode === item.code}
                         isMatched={
                           !hasCategoryFilter ||

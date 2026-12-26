@@ -1381,7 +1381,25 @@ export function StackedKeymapView({
 
               {!isCollapsed ? (
                 <>
-                  {plan.mode === "sparse" ? (
+                  {plan.mode === "mouse-only" ? (
+                    <div className="mkn-embed-stage mkn-embed-sparse-stage">
+                      <div className="mkn-embed-sparse-strip">
+                        {layer.length > 0 ? (
+                          <div
+                            className="mkn-embed-sparse-mod-group"
+                            aria-hidden="true"
+                          >
+                            {layer.map((mod) => (
+                              <span key={mod} className="mkn-embed-sparse-mod">
+                                {formatModifierLabel(mod, layout)}
+                              </span>
+                            ))}
+                            <span className="mkn-embed-sparse-plus">+</span>
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : plan.mode === "sparse" ? (
                     <div className="mkn-embed-stage mkn-embed-sparse-stage">
                       <div className="mkn-embed-sparse-strip">
                         {layer.length > 0 ? (

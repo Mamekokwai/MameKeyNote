@@ -20,5 +20,6 @@ export {
   type QuietContextMenuItem,
 } from "./QuietContextMenu.js";
 export { QuietKbd, type QuietKbdProps } from "./QuietKbd.js";
+export { MouseActionIcon, type MouseActionIconProps } from "./MouseActionIcon.js";
 export { GitHubIcon, type GitHubIconProps } from "./GitHubIcon.js";
 export { QuietErrorBoundary, type QuietErrorBoundaryProps } from "./QuietErrorBoundary.js";

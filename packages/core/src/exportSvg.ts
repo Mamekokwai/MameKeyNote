@@ -31,7 +31,11 @@ import {
   resolveBindingInLayout,
 } from "./layoutLayers.js";
 import { findKeyDef, getLayoutOrDefault } from "./layouts/index.js";
-import { formatMouseActionLabel, isMouseActionCode } from "./mouseActions.js";
+import {
+  formatMouseActionLabel,
+  isMouseActionCode,
+  renderMouseActionIconSvg,
+} from "./mouseActions.js";
 import {
   formatLayerLabel,
   formatLayerShortcut,
@@ -133,6 +137,8 @@ export interface ExportSvgOptions {
   readonly activeLayoutLayer?: number;
   /** 可选：非基础配列层视图下，是否在透明穿透键上重复显示基础层快捷键（默认 false） */
   readonly showTransparentBindings?: boolean;
+  /** 可选：鼠标按键是否默认渲染矢量鼠标图标（默认 true；关闭则显示文字） */
+  readonly showMouseIcons?: boolean;
   /** 背景与配色主题 */
   readonly theme?: ExportSvgTheme;
   /** 字体与字号配置（预留给阶段 4 同步生效） */
@@ -584,7 +590,9 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       sparseLayerThreshold: clampSparseLayerThreshold(sparseLayerThreshold),
     });
 
-    if (plan.mode === "sparse") {
+    if (plan.mode === "mouse-only") {
+      // 仅含鼠标绑定：不绘制空键盘，直接交由下方鼠标键帽条（附带修饰键前缀）展示
+    } else if (plan.mode === "sparse") {
       // 稀疏层紧凑排列：统一键帽高度，可比标准键宽，按内容自适应宽度并自动换行，修饰键标蓝不计入绑定数
       const SPARSE_KEY_H = 56;
       const SPARSE_GAP = Math.max(6, resolvedKeyGap * 2 + 2);
@@ -1218,14 +1226,29 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     // 若本层存在鼠标按键绑定，在键盘图下方补充紧凑鼠标键帽条（确保纯键盘图导出也完整包含鼠标快捷键）
     const mouseLayerBindings = layerBindings.filter((b) => isMouseActionCode(b.code));
     if (mouseLayerBindings.length > 0) {
-      const mKeyH = 40;
+      const useMouseIcons = options.showMouseIcons !== false;
+      const mKeyH = 42;
       const mGap = 8;
       let mX = PADDING_X;
       let mRow = 0;
+
+      // 仅鼠标层时，在鼠标条最左侧补齐修饰键前缀徽章
+      if (plan.mode === "mouse-only" && mods.length > 0) {
+        for (const mod of mods) {
+          const modText = formatModifierLabel(mod, layout);
+          const modW = Math.max(40, Math.ceil(estimateTextWidth(modText, 11) + 18));
+          elements.push(
+            `<rect x="${mX.toFixed(1)}" y="${cursorY.toFixed(1)}" width="${modW.toFixed(1)}" height="${mKeyH}" rx="${Math.min(resolvedKeycapRadius, 8)}" fill="${palette.modBg}" stroke="${palette.modBorder}" stroke-width="1.2" />`,
+            `<text x="${(mX + modW / 2).toFixed(1)}" y="${(cursorY + mKeyH / 2 + 4).toFixed(1)}" text-anchor="middle" fill="${palette.modText}" font-family="${escapeXml(keyLabelFamily)}" font-size="11" font-weight="700">${escapeXml(modText)}</text>`,
+          );
+          mX += modW + mGap;
+        }
+      }
+
       for (const b of mouseLayerBindings) {
         const mLabel = formatMouseActionLabel(b.code, locale, false);
         const mAction = resolveBindingDisplayAction(b, locale, fourCharMode);
-        const labelW = estimateTextWidth(mLabel, 10.5);
+        const labelW = useMouseIcons ? 18 : estimateTextWidth(mLabel, 10.5);
         const actionW = estimateTextWidth(mAction, 11.5);
         const cardW = Math.min(220, Math.max(88, Math.ceil(Math.max(labelW, actionW) + 24)));
         if (mX > PADDING_X && mX + cardW > PADDING_X + INNER_WIDTH) {
@@ -1246,8 +1269,18 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         const textFg = catSurface ? catSurface.textFg : palette.boundText;
         elements.push(
           `<rect x="${mX.toFixed(1)}" y="${cardY.toFixed(1)}" width="${cardW.toFixed(1)}" height="${mKeyH}" rx="${Math.min(resolvedKeycapRadius, 8)}" fill="${fill}" stroke="${stroke}" stroke-width="1.2" />`,
-          `<text x="${(mX + cardW / 2).toFixed(1)}" y="${(cardY + 15).toFixed(1)}" text-anchor="middle" fill="${textFg}" opacity="0.82" font-family="${escapeXml(keyLabelFamily)}" font-size="10.5" font-weight="600">${escapeXml(mLabel)}</text>`,
-          `<text x="${(mX + cardW / 2).toFixed(1)}" y="${(cardY + 32).toFixed(1)}" text-anchor="middle" fill="${textFg}" font-family="${escapeXml(keyActionFamily)}" font-size="11.5" font-weight="600">${escapeXml(truncateTextToWidth(mAction, cardW - 14, 11.5, keyActionFamily, measureTextWidth))}</text>`,
+        );
+        if (useMouseIcons) {
+          elements.push(
+            renderMouseActionIconSvg(b.code, textFg, mX + cardW / 2 - 6.1, cardY + 3.5, 14),
+          );
+        } else {
+          elements.push(
+            `<text x="${(mX + cardW / 2).toFixed(1)}" y="${(cardY + 15).toFixed(1)}" text-anchor="middle" fill="${textFg}" opacity="0.82" font-family="${escapeXml(keyLabelFamily)}" font-size="10.5" font-weight="600">${escapeXml(mLabel)}</text>`,
+          );
+        }
+        elements.push(
+          `<text x="${(mX + cardW / 2).toFixed(1)}" y="${(cardY + 33).toFixed(1)}" text-anchor="middle" fill="${textFg}" font-family="${escapeXml(keyActionFamily)}" font-size="11.5" font-weight="600">${escapeXml(truncateTextToWidth(mAction, cardW - 14, 11.5, keyActionFamily, measureTextWidth))}</text>`,
         );
         mX += cardW + mGap;
       }

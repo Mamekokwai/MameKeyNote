@@ -37,17 +37,39 @@ export function handleDesktopContextMenu(
 }
 
 /**
- * 在冒泡阶段监听 document 的 contextmenu，禁用桌面端非输入区的默认右键菜单。
+ * 在捕获阶段拦截鼠标侧键（button 3 后退 / button 4 前进），
+ * 防止 WebView2 / 浏览器触发历史导航意外离开应用页面。
+ */
+export function handleDesktopMouseNavigation(
+  event: Pick<MouseEvent, "button" | "preventDefault">,
+): void {
+  if (event.button === 3 || event.button === 4) {
+    event.preventDefault();
+  }
+}
+
+/**
+ * 在冒泡阶段监听 document 的 contextmenu，禁用桌面端非输入区的默认右键菜单；
+ * 同时在捕获阶段拦截鼠标侧键（button 3/4）历史导航，确保生产构建按侧键不会离开应用页面。
  */
 export function installDesktopContextMenuGuard(
   doc: Document = document,
   win: Window = window,
 ): () => void {
-  const listener = (event: MouseEvent) => {
+  const contextListener = (event: MouseEvent) => {
     handleDesktopContextMenu(event, win);
   };
-  doc.addEventListener("contextmenu", listener);
+  const sideBtnListener = (event: MouseEvent) => {
+    handleDesktopMouseNavigation(event);
+  };
+  doc.addEventListener("contextmenu", contextListener);
+  win.addEventListener("mousedown", sideBtnListener, true);
+  win.addEventListener("mouseup", sideBtnListener, true);
+  win.addEventListener("auxclick", sideBtnListener, true);
   return () => {
-    doc.removeEventListener("contextmenu", listener);
+    doc.removeEventListener("contextmenu", contextListener);
+    win.removeEventListener("mousedown", sideBtnListener, true);
+    win.removeEventListener("mouseup", sideBtnListener, true);
+    win.removeEventListener("auxclick", sideBtnListener, true);
   };
 }

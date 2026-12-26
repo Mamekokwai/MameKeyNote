@@ -14,6 +14,7 @@ import {
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
 import { pickText, useLocale } from "../i18n/index.js";
+import { MouseActionIcon } from "../shared/index.js";
 
 export interface MouseActionStripProps {
   readonly layout: KeyboardLayout;
@@ -26,6 +27,7 @@ export interface MouseActionStripProps {
   readonly fourCharMode?: boolean;
   readonly defaultLocale?: ResolvedLocale;
   readonly showCategoryColors?: boolean;
+  readonly showMouseIcons?: boolean;
   readonly categoryColors?: Readonly<Record<string, string>>;
   readonly categorySlots?: Readonly<Record<string, number>>;
   readonly themeVariant?: "light" | "dark";
@@ -44,6 +46,7 @@ export const MouseActionStrip = memo(function MouseActionStrip({
   fourCharMode = false,
   defaultLocale,
   showCategoryColors = true,
+  showMouseIcons = true,
   categoryColors,
   categorySlots,
   themeVariant = "light",
@@ -167,8 +170,14 @@ export const MouseActionStrip = memo(function MouseActionStrip({
               }`}
               style={cardStyle}
             >
-              <span className="text-[10px] font-medium leading-tight opacity-80">
-                {shortLabel}
+              <span
+                className="inline-flex items-center gap-1 text-[10px] font-medium leading-tight opacity-85"
+                aria-label={shortLabel}
+              >
+                {showMouseIcons ? (
+                  <MouseActionIcon code={item.code} size={13} />
+                ) : null}
+                <span>{shortLabel}</span>
               </span>
               {displayAction ? (
                 <span className="mt-0.5 max-w-full truncate text-[11px] font-semibold leading-tight">

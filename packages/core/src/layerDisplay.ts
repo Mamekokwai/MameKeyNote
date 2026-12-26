@@ -1,4 +1,5 @@
 import { isKeyHeldAsModifier } from "./modifiers.js";
+import { isMouseActionCode } from "./mouseActions.js";
 import type { Binding, KeyboardLayout, KeyDef, Modifier } from "./types.js";
 
 export const MIN_SPARSE_LAYER_THRESHOLD = 1;
@@ -6,7 +7,7 @@ export const MAX_SPARSE_LAYER_THRESHOLD = 12;
 export const DEFAULT_SPARSE_LAYER_THRESHOLD = 6;
 
 export type KeyboardZone = "function" | "main" | "nav" | "numpad";
-export type LayerDisplayMode = "full" | "sparse" | "zoned";
+export type LayerDisplayMode = "full" | "sparse" | "zoned" | "mouse-only";
 
 export interface SparseKeyItem {
   readonly keyDef: KeyDef;
@@ -162,6 +163,9 @@ export function resolveLayerDisplayPlan(
   );
 
   const boundCount = boundItems.length;
+  const mouseBoundCount = layerBindings.filter((b) =>
+    isMouseActionCode(b.code),
+  ).length;
   const sparseLayerCompact = options.sparseLayerCompact !== false;
   const threshold = clampSparseLayerThreshold(options.sparseLayerThreshold);
 
@@ -175,6 +179,21 @@ export function resolveLayerDisplayPlan(
       visibleKeys: layout.keys,
       ...bounds,
       activeZones: Array.from(allZonesSet),
+    };
+  }
+
+  // 1.5 仅含鼠标绑定（无任何键盘键绑定）：跳过空键盘主体渲染，仅呈现鼠标区与修饰键前缀
+  if (boundCount === 0 && mouseBoundCount > 0) {
+    return {
+      mode: "mouse-only",
+      boundCount: 0,
+      sparseItems: [],
+      visibleKeys: [],
+      widthUnits: 0,
+      heightUnits: 0,
+      xOffsetUnits: 0,
+      yOffsetUnits: 0,
+      activeZones: [],
     };
   }
 

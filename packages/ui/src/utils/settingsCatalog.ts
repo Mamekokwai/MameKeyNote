@@ -207,6 +207,16 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     keywords: ["fourCharMode", "short", "wrap", "line", "四字", "简化", "断行", "两行", "键帽"],
   },
   {
+    id: "fonts.showMouseIcons",
+    group: "settings",
+    section: "keycaps",
+    title: "鼠标按键显示图标",
+    titleEn: "Show mouse button icons",
+    description: "默认使用鼠标图案标识左/右/中键、滚轮与侧键；关闭则显示文字名称",
+    descriptionEn: "Use visual mouse icons for clicks, wheel, and side buttons; turn off for text labels",
+    keywords: ["mouse", "icon", "鼠标", "图标", "图案", "右键", "滚轮"],
+  },
+  {
     id: "fonts.compactMode",
     group: "settings",
     section: "keycaps",
