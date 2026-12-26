@@ -131,6 +131,8 @@ export interface ExportSvgOptions {
   readonly locale?: ResolvedLocale;
   /** 可选：当前选中的配列层号（0 为基础层，>0 时重画该层键帽并在标题区附带轻量层标识） */
   readonly activeLayoutLayer?: number;
+  /** 可选：非基础配列层视图下，是否在透明穿透键上重复显示基础层快捷键（默认 false） */
+  readonly showTransparentBindings?: boolean;
   /** 背景与配色主题 */
   readonly theme?: ExportSvgTheme;
   /** 字体与字号配置（预留给阶段 4 同步生效） */
@@ -839,8 +841,16 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       const isBlockedKey =
         Boolean(key.id) && projectedView.blockedKeyIds.has(key.id!);
       const isHeldMod = isKeyHeldAsModifier(key, activeModSet);
+      const suppressTransparentBinding =
+        activeLayoutLayer > 0 &&
+        isTransparentKey &&
+        options.showTransparentBindings !== true;
       const binding =
-        isDecal || isHeldMod || isLayerTrigger || isBlockedKey
+        isDecal ||
+        isHeldMod ||
+        isLayerTrigger ||
+        isBlockedKey ||
+        suppressTransparentBinding
           ? undefined
           : bindingByCode.get(key.code);
 

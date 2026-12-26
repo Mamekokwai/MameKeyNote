@@ -56,12 +56,18 @@ export interface LayerSwitchSpec {
 export interface LayerKeyAction {
   /** 该层此物理位置输出的逻辑键（KeyboardEvent.code） */
   readonly code?: string;
-  /** 可选显示名（未填时由 code 推导） */
+  /** 可选：该层此物理位置输出时附带的修饰键集合（如 MEH(KC_P) -> ["Ctrl","Shift","Alt"]） */
+  readonly mods?: readonly StandardModifier[];
+  /** 可选显示名（未填时由 code/mods 推导） */
   readonly label?: string;
   /** 透明穿透（KC_TRNS / &trans），在当前激活层集合内向下穿透 */
   readonly transparent?: boolean;
   /** 明确空键（KC_NO / &none），阻断穿透 */
   readonly blocked?: boolean;
+  /** 无法识别的固件键码（宏、自定义、未知 QK_* 等），不强行降级为普通键 */
+  readonly unrecognized?: boolean;
+  /** 原始固件键码文本（如 "MEH(KC_P)"、"0x0313"、"MACRO(0)"），便于未来升级解析器重解读 */
+  readonly rawToken?: string;
   /** 若该位置为换层键，声明换层方式与目标层（LT 可同时具备 code 与 layerSwitch） */
   readonly layerSwitch?: LayerSwitchSpec;
 }

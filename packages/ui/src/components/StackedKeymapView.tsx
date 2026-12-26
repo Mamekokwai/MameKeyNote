@@ -1601,8 +1601,14 @@ export function StackedKeymapView({
                             keyDef,
                             heldModSet,
                           );
+                          const suppressTransparentBinding =
+                            projectedView.activeLayerIndex > 0 &&
+                            isTransparentKey;
                           const binding =
-                            isHeldMod || isLayerTrigger || isBlockedKey
+                            isHeldMod ||
+                            isLayerTrigger ||
+                            isBlockedKey ||
+                            suppressTransparentBinding
                               ? undefined
                               : bindingByCode.get(keyDef.code);
                           const hideActions = practice.active;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyQmkKeymapJsonToLayout,
   applyViaBackupToLayout,
+  countLegacyFirmwarePlaceholderKeys,
   formatAccessPathLabel,
   importQmkLayoutPair,
   importViaLayoutPair,
@@ -135,22 +136,30 @@ describe("viaQmk: VIA definition + backup & QMK info.json + keymap.json import (
     const res = importViaLayoutPair(NY43_VIA_DEFINITION, NY43_VIA_BACKUP);
     expect(res.firmwareFallbackCount).toBeGreaterThanOrEqual(15);
 
-    // 核对单键解析
+    // 核对单键解析（非标准固件/灯效/宏键保留 unrecognized: true 与 rawToken）
     expect(parseFirmwareKeycodeToAction("RM_TOGG").action).toEqual({
       code: "FW_RM_TOGG",
       label: "RGB Tog",
+      unrecognized: true,
+      rawToken: "RM_TOGG",
     });
     expect(parseFirmwareKeycodeToAction("RESET").action).toEqual({
       code: "FW_RESET",
       label: "Boot",
+      unrecognized: true,
+      rawToken: "RESET",
     });
     expect(parseFirmwareKeycodeToAction("MAGIC_TOGGLE_NKRO").action).toEqual({
       code: "FW_MAGIC_TOGGLE_NKRO",
       label: "NKRO",
+      unrecognized: true,
+      rawToken: "MAGIC_TOGGLE_NKRO",
     });
     expect(parseFirmwareKeycodeToAction("MACRO(0)").action).toEqual({
       code: "FW_MACRO_0",
       label: "M0",
+      unrecognized: true,
+      rawToken: "MACRO(0)",
     });
     expect(parseFirmwareKeycodeToAction("KC_F24").action).toEqual({
       code: "F24",
@@ -383,5 +392,145 @@ describe("viaQmk: VIA definition + backup & QMK info.json + keymap.json import (
     expect(applied.layout.keys).toHaveLength(2);
     expect(applied.layout.keys[0]?.code).toBe("KeyA");
     expect(applied.layout.keys[1]?.code).toBe("KeyA");
+  });
+
+  it("parses QMK/ZMK modifier wrappers, nested combos, VIA hex/numeric keycodes, preserves full labels, and marks unknown QK_* unrecognized", () => {
+    // 仅使用内联夹具验证组合键解码
+    expect(parseFirmwareKeycodeToAction("MEH(KC_P)").action).toEqual({
+      code: "KeyP",
+      mods: ["Ctrl", "Shift", "Alt"],
+      label: "Ctrl+Shift+Alt+P",
+      rawToken: "MEH(KC_P)",
+    });
+    expect(parseFirmwareKeycodeToAction("LCTL(KC_X)").action).toEqual({
+      code: "KeyX",
+      mods: ["Ctrl"],
+      label: "Ctrl+X",
+      rawToken: "LCTL(KC_X)",
+    });
+    expect(parseFirmwareKeycodeToAction("HYPR(KC_Q)").action).toEqual({
+      code: "KeyQ",
+      mods: ["Ctrl", "Shift", "Alt", "Meta"],
+      label: "Ctrl+Shift+Alt+Meta+Q",
+      rawToken: "HYPR(KC_Q)",
+    });
+    expect(parseFirmwareKeycodeToAction("LCTL(LSFT(KC_Z))").action).toEqual({
+      code: "KeyZ",
+      mods: ["Ctrl", "Shift"],
+      label: "Ctrl+Shift+Z",
+      rawToken: "LCTL(LSFT(KC_Z))",
+    });
+    expect(parseFirmwareKeycodeToAction("C_S_A(KC_A)").action).toEqual({
+      code: "KeyA",
+      mods: ["Ctrl", "Shift", "Alt"],
+      label: "Ctrl+Shift+Alt+A",
+      rawToken: "C_S_A(KC_A)",
+    });
+    expect(parseFirmwareKeycodeToAction("&kp LC(LS(Z))").action).toEqual({
+      code: "KeyZ",
+      mods: ["Ctrl", "Shift"],
+      label: "Ctrl+Shift+Z",
+      rawToken: "&kp LC(LS(Z))",
+    });
+
+    // VIA 16-bit QMK 键码：0x0313 = 787 = Ctrl(0x0100) | Shift(0x0200) | KC_P(0x0013)
+    expect(parseFirmwareKeycodeToAction("0x0313").action).toEqual({
+      code: "KeyP",
+      mods: ["Ctrl", "Shift"],
+      label: "Ctrl+Shift+P",
+      rawToken: "0x0313",
+    });
+    expect(parseFirmwareKeycodeToAction("787").action).toEqual({
+      code: "KeyP",
+      mods: ["Ctrl", "Shift"],
+      label: "Ctrl+Shift+P",
+      rawToken: "787",
+    });
+
+    // 未知 QK_* 与 0x2000+ 区段标为未识别并保留 rawToken，不强行降级成普通键
+    const unknownQk = parseFirmwareKeycodeToAction("QK_CUSTOM_SPECIAL_KEY");
+    expect(unknownQk.isFirmwareFallback).toBe(true);
+    expect(unknownQk.action.unrecognized).toBe(true);
+    expect(unknownQk.action.rawToken).toBe("QK_CUSTOM_SPECIAL_KEY");
+    expect(unknownQk.action.label).toBe("CUSTOM SPECIAL KEY");
+
+    const unknownNumeric = parseFirmwareKeycodeToAction("0x7701");
+    expect(unknownNumeric.isFirmwareFallback).toBe(true);
+    expect(unknownNumeric.action.unrecognized).toBe(true);
+    expect(unknownNumeric.action.rawToken).toBe("0x7701");
+  });
+
+  it("migrates legacy FW_* placeholder keys on VIA backup re-import while preserving stable ids and manualMappings", () => {
+    const viaDef = JSON.stringify({
+      name: "Legacy-Combo-Board",
+      vendorId: "0x1234",
+      productId: "0x5678",
+      matrix: { rows: 1, cols: 4 },
+      layouts: {
+        keymap: [["0,0", "0,1", "0,2", "0,3"]],
+      },
+    });
+    const parsedDef = parseViaDefinitionJson(viaDef);
+    const legacyLayout: KeyboardLayout = {
+      ...parsedDef.layout,
+      layers: [
+        {
+          index: 0,
+          name: "Base",
+          keys: {
+            "0,0": { code: "KeyP", label: "P" },
+            "0,1": { code: "KeyX", label: "X" },
+            "0,2": { code: "KeyQ", label: "Q" },
+            "0,3": { code: "MO1", label: "MO(1)", layerSwitch: { kind: "mo", targetLayer: 1 } },
+          },
+        },
+        {
+          index: 1,
+          name: "L1",
+          keys: {
+            "0,0": { code: "FW_MEH_KC_P", label: "MEH(KC P)" },
+            "0,1": { code: "FW_LCTL_KC_X", label: "LCTL(KC X)" },
+            "0,2": { code: "FW_0X0313", label: "0X0313" },
+            "0,3": { transparent: true },
+          },
+        },
+      ],
+      manualMappings: [
+        {
+          code: "F13",
+          triggers: [{ keyId: "0,3", kind: "mo" }],
+          targetKeyId: "0,2",
+          layerIndex: 1,
+        },
+      ],
+    };
+
+    expect(countLegacyFirmwarePlaceholderKeys(legacyLayout)).toBe(3);
+
+    const backup = JSON.stringify({
+      name: "Legacy-Combo-Board",
+      vendorProductId: 0x12345678,
+      layers: [
+        ["KC_P", "KC_X", "KC_Q", "MO(1)"],
+        ["MEH(KC_P)", "LCTL(KC_X)", 787, "KC_TRNS"],
+      ],
+    });
+    const migrated = applyViaBackupToLayout(legacyLayout, backup);
+    expect(migrated.status).toBe("applied");
+    expect(countLegacyFirmwarePlaceholderKeys(migrated.layout)).toBe(0);
+    expect(migrated.layout.keys.map((k) => k.id)).toEqual(["0,0", "0,1", "0,2", "0,3"]);
+    expect(migrated.layout.manualMappings).toEqual(legacyLayout.manualMappings);
+    expect(migrated.layout.layers?.[1]?.keys["0,0"]).toEqual({
+      code: "KeyP",
+      mods: ["Ctrl", "Shift", "Alt"],
+      label: "Ctrl+Shift+Alt+P",
+      rawToken: "MEH(KC_P)",
+    });
+    expect(migrated.layout.layers?.[1]?.keys["0,2"]).toEqual({
+      code: "KeyP",
+      mods: ["Ctrl", "Shift"],
+      label: "Ctrl+Shift+P",
+      rawToken: "787",
+    });
   });
 });

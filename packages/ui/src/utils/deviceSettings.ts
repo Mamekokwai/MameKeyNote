@@ -238,6 +238,8 @@ export interface DeviceSettings {
   readonly fourCharMode: boolean;
   /** 键帽副符号（如 ! @ #）：默认隐藏，开启后统一以弱化灰色显示。 */
   readonly showSubLabels: boolean;
+  /** 非基础配列层视图下，是否在透明穿透键上重复标注基础层快捷键（默认关闭 false） */
+  readonly showTransparentBindings: boolean;
   /** 工作台分类胶囊栏是否折叠（默认展开 false，由设备设置持久化） */
   readonly categoryBarCollapsed: boolean;
   readonly exportScale: ExportImageScale;
@@ -298,6 +300,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   showNotes: true,
   fourCharMode: true,
   showSubLabels: false,
+  showTransparentBindings: false,
   categoryBarCollapsed: false,
   exportScale: 2,
   exportTheme: "auto",
@@ -516,6 +519,10 @@ export function normalizeDeviceSettings(
       typeof parsed.showSubLabels === "boolean"
         ? parsed.showSubLabels
         : DEFAULT_DEVICE_SETTINGS.showSubLabels,
+    showTransparentBindings:
+      typeof parsed.showTransparentBindings === "boolean"
+        ? parsed.showTransparentBindings
+        : DEFAULT_DEVICE_SETTINGS.showTransparentBindings,
     categoryBarCollapsed:
       typeof parsed.categoryBarCollapsed === "boolean"
         ? parsed.categoryBarCollapsed

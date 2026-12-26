@@ -15,6 +15,7 @@ import {
   formatShortcut,
   getOtherLocale,
   isMouseActionCode,
+  MODIFIER_ORDER,
   resolveBaseFieldLocale,
   resolveBindingInLayout,
   resolveBindingNote,
@@ -27,6 +28,7 @@ import {
   type ManualKeyMapping,
   type Modifier,
   type ResolvedLocale,
+  type StandardModifier,
 } from "@mamekeynote/core";
 import { QuietButton, QuietInput, QuietTooltip } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
@@ -46,10 +48,19 @@ export interface BindingLocaleEditPatch {
   };
 }
 
+export interface UnrecognizedLayerKeySelection {
+  readonly layerIndex: number;
+  readonly keyId: string;
+  readonly rawToken?: string;
+  readonly label?: string;
+}
+
 export interface BindingSidebarProps {
   selectedKey: KeyDef | null;
   /** 当选中了当前配列基础层不存在的绑定（如换层键或缺失键）时的逻辑键码 */
   selectedCode?: string | null;
+  /** 可选：选中了配列层中的未识别固件键码时，允许在配列里手动指定输出（不写快捷键文件） */
+  unrecognizedKeySelection?: UnrecognizedLayerKeySelection | null;
   layout?: KeyboardLayout;
   activeMods: readonly Modifier[];
   binding: Binding | undefined;
@@ -68,6 +79,13 @@ export interface BindingSidebarProps {
   onAddManualMapping?: (mapping: ManualKeyMapping) => Promise<void> | void;
   /** 可选：仅可编辑工作台传入，移除当前自定义配列中指定逻辑键的手动换层映射 */
   onRemoveManualMapping?: (code: string) => Promise<void> | void;
+  /** 可选：为当前自定义配列指定层的未识别物理键手动指定逻辑输出（写入配列，不写快捷键文件） */
+  onAssignLayerKeyOutput?: (payload: {
+    readonly layerIndex: number;
+    readonly keyId: string;
+    readonly code: string;
+    readonly mods: readonly StandardModifier[];
+  }) => Promise<void> | void;
   onCollapseInspector?: () => void;
 }
 
@@ -121,6 +139,7 @@ function getSaveStatusView(
 export function BindingSidebar({
   selectedKey,
   selectedCode = null,
+  unrecognizedKeySelection = null,
   layout,
   activeMods,
   binding,
@@ -137,6 +156,7 @@ export function BindingSidebar({
   onDeleteBinding,
   onAddManualMapping,
   onRemoveManualMapping,
+  onAssignLayerKeyOutput,
   onCollapseInspector,
 }: BindingSidebarProps) {
   const locale = useLocale();
@@ -150,6 +170,14 @@ export function BindingSidebar({
     useState<LayerSwitchKind>("tt");
   const [manualTargetKeyId, setManualTargetKeyId] = useState("");
   const [manualBusy, setManualBusy] = useState(false);
+  const [assignCode, setAssignCode] = useState("");
+  const [assignMods, setAssignMods] = useState<StandardModifier[]>([]);
+  const [assignBusy, setAssignBusy] = useState(false);
+
+  useEffect(() => {
+    setAssignCode("");
+    setAssignMods([]);
+  }, [unrecognizedKeySelection?.keyId, unrecognizedKeySelection?.layerIndex]);
 
   const effectiveSelectedCode = selectedKey?.code ?? selectedCode ?? null;
   const isMouseAction = Boolean(
@@ -252,7 +280,102 @@ export function BindingSidebar({
           </QuietTooltip>
         </div>
       ) : null}
-      {!effectiveSelectedCode ? (
+      {unrecognizedKeySelection && !effectiveSelectedCode ? (
+        <div
+          className="-mx-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 py-1"
+          data-testid="sidebar-unrecognized-key-panel"
+        >
+          <div>
+            <div className="truncate text-lg font-bold tracking-tight">
+              {unrecognizedKeySelection.label ?? unrecognizedKeySelection.rawToken ?? t("未识别按键", "Unrecognized key")}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <span className="qp-kbd">
+                {`L${unrecognizedKeySelection.layerIndex} · ${unrecognizedKeySelection.keyId}`}
+              </span>
+              {unrecognizedKeySelection.rawToken ? (
+                <span className="qp-caption qp-mono">
+                  {unrecognizedKeySelection.rawToken}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="qp-alert qp-alert-warning text-xs">
+            {t(
+              "该固件键码无法自动识别（如宏或自定义 QK_* 键码）。你可以在下方为当前配列手动指定此键的实际输出，仅写入配列文件，不修改快捷键文件。",
+              "This firmware keycode could not be recognized automatically (e.g., macro or custom QK_*). You can manually assign its output in the layout below without modifying shortcut files.",
+            )}
+          </div>
+
+          {onAssignLayerKeyOutput && layout && layout.id !== "ansi-87" ? (
+            <div className="qp-subpanel-inset flex flex-col gap-2.5 p-3">
+              <div className="flex flex-col gap-1">
+                <span className="qp-field-label m-0">
+                  {t("输出附带修饰键", "Output modifiers")}
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {MODIFIER_ORDER.map((mod) => {
+                    const active = assignMods.includes(mod);
+                    return (
+                      <QuietButton
+                        key={mod}
+                        size="sm"
+                        variant={active ? "primary" : "secondary"}
+                        disabled={disabled || assignBusy}
+                        aria-pressed={active}
+                        onClick={() =>
+                          setAssignMods((prev) =>
+                            prev.includes(mod)
+                              ? prev.filter((m) => m !== mod)
+                              : MODIFIER_ORDER.filter(
+                                  (m) => prev.includes(m) || m === mod,
+                                ),
+                          )
+                        }
+                      >
+                        {mod}
+                      </QuietButton>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <QuietInput
+                label={t("输出逻辑键（如 KeyP、F1）", "Output logical key (e.g. KeyP, F1)")}
+                disabled={disabled || assignBusy}
+                value={assignCode}
+                placeholder="KeyP"
+                onChange={(e) => setAssignCode(e.target.value)}
+              />
+
+              <QuietButton
+                size="sm"
+                variant="primary"
+                disabled={disabled || assignBusy || !assignCode.trim()}
+                data-testid="assign-unrecognized-key-save-btn"
+                onClick={async () => {
+                  const trimmed = assignCode.trim();
+                  if (!trimmed) return;
+                  setAssignBusy(true);
+                  try {
+                    await onAssignLayerKeyOutput({
+                      layerIndex: unrecognizedKeySelection.layerIndex,
+                      keyId: unrecognizedKeySelection.keyId,
+                      code: trimmed,
+                      mods: assignMods,
+                    });
+                  } finally {
+                    setAssignBusy(false);
+                  }
+                }}
+              >
+                {t("保存到当前配列", "Save to layout")}
+              </QuietButton>
+            </div>
+          ) : null}
+        </div>
+      ) : !effectiveSelectedCode ? (
         <div className="flex flex-1 flex-col items-center justify-center text-center">
           <p className="qp-caption m-0 max-w-[22ch]">
             {t(

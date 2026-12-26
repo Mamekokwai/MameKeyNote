@@ -20,6 +20,7 @@ import {
   formatShortcut,
   getLayerKey,
   isKeyHeldAsModifier,
+  normalizeModifiers,
   projectLayoutForLayer,
   resolveBindingDisplayAction,
   resolveBindingFullAction,
@@ -43,6 +44,7 @@ import {
   type Modifier,
   type ResolvedLocale,
   type SearchMatch,
+  type StandardModifier,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
 import { getBrowserTextMeasurer } from "../utils/imageExport.js";
@@ -71,13 +73,26 @@ const V_ALIGN: Record<GridVAlign, AlignValue> = {
   bottom: "flex-end",
 };
 
+export interface ProjectedKeySelection {
+  readonly code: string;
+  readonly mods?: readonly Modifier[];
+  readonly keyId?: string;
+  readonly unrecognized?: boolean;
+  readonly rawToken?: string;
+  readonly label?: string;
+}
+
 export interface KeyboardViewProps {
   layout: KeyboardLayout;
   activeMods: readonly Modifier[];
   layerBindings: readonly Binding[];
+  /** 可选：当前软件全量绑定，供非基础配列层上的组合键输出（如 MEH(KC_P)）直接匹配对应修饰层绑定 */
+  allBindings?: readonly Binding[];
   selectedCode: string | null;
   searchMatches: readonly SearchMatch[];
   onSelectKey: (code: string) => void;
+  /** 可选：点击带输出修饰键或未识别的配列层按键时回调，优先于 onSelectKey */
+  onSelectProjectedKey?: (selection: ProjectedKeySelection) => void;
   onKeyContextMenu?: (code: string, event: ReactMouseEvent) => void;
   disabled?: boolean;
   fourCharMode?: boolean;
@@ -115,6 +130,8 @@ export interface KeyboardViewProps {
   hideBindingActions?: boolean;
   /** 可选：当前预览的配列层号（0 为基础层，>0 时按该层输出重画键帽并高亮换层键） */
   activeLayoutLayer?: number;
+  /** 可选：非基础配列层视图下，是否在透明穿透键上重复显示基础层快捷键（默认 false） */
+  showTransparentBindings?: boolean;
   /** 可选：按分类多选筛选（非空时，未命中分类的已绑定键帽降淡） */
   selectedCategories?: readonly string[];
   radarHighlightCode?: string | null;
@@ -126,9 +143,11 @@ export const KeyboardView = memo(function KeyboardView({
   layout,
   activeMods,
   layerBindings,
+  allBindings,
   selectedCode,
   searchMatches,
   onSelectKey,
+  onSelectProjectedKey,
   onKeyContextMenu,
   disabled = false,
   fourCharMode = false,
@@ -154,6 +173,7 @@ export const KeyboardView = memo(function KeyboardView({
   keycapGrid,
   hideBindingActions = false,
   activeLayoutLayer = 0,
+  showTransparentBindings = false,
   selectedCategories = [],
   radarHighlightCode = null,
   wrongHighlightCode = null,
@@ -161,6 +181,14 @@ export const KeyboardView = memo(function KeyboardView({
 }: KeyboardViewProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
+  const allBindingByLayerAndCode = useMemo(() => {
+    const map = new Map<string, Binding>();
+    for (const b of allBindings ?? layerBindings) {
+      map.set(`${getLayerKey(b.mods)}::${b.code}`, b);
+    }
+    return map;
+  }, [allBindings, layerBindings]);
+
   const activeLayerKey = useMemo(() => getLayerKey(activeMods), [activeMods]);
   const activeModSet = useMemo(() => new Set(activeMods), [activeMods]);
   const selectedCategorySet = useMemo(
@@ -257,7 +285,7 @@ export const KeyboardView = memo(function KeyboardView({
   );
   const effectiveLayout = projectedView.layout;
 
-  // 稀疏/紧凑模式切到非基础层时，仅统计并展示当前层原生定义（非透明穿透）的已绑定键，与分段控件计数一致
+  // 稀疏/紧凑模式切到非基础层时，仅统计并展示当前层原生定义（非透明穿透、非未识别、且输出修饰与当前层一致）的已绑定键
   const planBindings = useMemo(() => {
     if (projectedView.activeLayerIndex <= 0 || !compactMode) {
       return layerBindings;
@@ -269,6 +297,8 @@ export const KeyboardView = memo(function KeyboardView({
         k.id &&
         (projectedView.transparentKeyIds.has(k.id) ||
           projectedView.blockedKeyIds.has(k.id) ||
+          projectedView.unrecognizedKeyIds.has(k.id) ||
+          (projectedView.keyOutputMods[k.id]?.length ?? 0) > 0 ||
           k.id in projectedView.triggerKeyStates)
       ) {
         continue;
@@ -607,16 +637,46 @@ export const KeyboardView = memo(function KeyboardView({
               const isBlockedKey =
                 Boolean(keyDef.id) &&
                 projectedView.blockedKeyIds.has(keyDef.id!);
+              const isUnrecognizedKey =
+                Boolean(keyDef.id) &&
+                projectedView.unrecognizedKeyIds.has(keyDef.id!);
+              const keyRawToken = keyDef.id
+                ? projectedView.keyRawTokens[keyDef.id]
+                : undefined;
+              const outputMods: readonly StandardModifier[] | undefined =
+                keyDef.id ? projectedView.keyOutputMods[keyDef.id] : undefined;
+              const effectiveKeyMods =
+                outputMods && outputMods.length > 0
+                  ? normalizeModifiers([...activeMods, ...outputMods])
+                  : activeMods;
+              const suppressTransparentBinding =
+                projectedView.activeLayerIndex > 0 &&
+                isTransparentKey &&
+                !showTransparentBindings;
               const binding =
-                isLayerTrigger || isBlockedKey
+                isLayerTrigger ||
+                isBlockedKey ||
+                isUnrecognizedKey ||
+                suppressTransparentBinding
                   ? undefined
-                  : bindingByCode.get(keyDef.code);
+                  : outputMods && outputMods.length > 0
+                    ? allBindingByLayerAndCode.get(
+                        `${getLayerKey(effectiveKeyMods)}::${keyDef.code}`,
+                      )
+                    : bindingByCode.get(keyDef.code);
               const isSelected =
-                !isBlockedKey && !isLayerTrigger && selectedCode === keyDef.code;
+                !isBlockedKey &&
+                !isLayerTrigger &&
+                !isUnrecognizedKey &&
+                selectedCode === keyDef.code &&
+                getLayerKey(effectiveKeyMods) === activeLayerKey;
               const isCurrentMatch =
-                !isBlockedKey && !isLayerTrigger && currentLayerMatchCodes.has(keyDef.code);
+                !isBlockedKey &&
+                !isLayerTrigger &&
+                !isUnrecognizedKey &&
+                currentLayerMatchCodes.has(keyDef.code);
               const otherMatchLayers =
-                isBlockedKey || isLayerTrigger
+                isBlockedKey || isLayerTrigger || isUnrecognizedKey
                   ? undefined
                   : otherLayerMatchesByCode.get(keyDef.code);
               const isOtherMatch = Boolean(
@@ -635,7 +695,12 @@ export const KeyboardView = memo(function KeyboardView({
               } else if (binding && !hideBindingActions) {
                 stateClasses.push("qp-keycap-bound");
               }
-              if (isTransparentKey && !binding && !isActiveModKey && !isLayerTrigger) {
+              if (
+                isTransparentKey &&
+                !isActiveModKey &&
+                !isLayerTrigger &&
+                (!binding || !showTransparentBindings)
+              ) {
                 stateClasses.push("qp-keycap-layer-transparent");
               }
               if (isWrong) {
@@ -665,7 +730,10 @@ export const KeyboardView = memo(function KeyboardView({
               const fullCat = binding
                 ? resolveCategoryLabel(binding.category, locale, categoryLabels)
                 : "";
-              const shortcutText = formatShortcut(activeMods, keyDef.label, layout);
+              const shortcutText =
+                outputMods && outputMods.length > 0
+                  ? formatShortcut(effectiveKeyMods, keyDef.code.replace(/^Key/, ""), layout)
+                  : formatShortcut(activeMods, keyDef.label, layout);
 
               const hasSymbol = Boolean(showSubLabels && keyDef.subLabel);
               const triggerStateText = triggerKind
@@ -750,6 +818,12 @@ export const KeyboardView = memo(function KeyboardView({
                       data-layer-switch-active={isLayerTrigger ? "true" : undefined}
                       data-layer-transparent={isTransparentKey ? "true" : undefined}
                       data-layer-blocked={isBlockedKey ? "true" : undefined}
+                      data-layer-unrecognized={isUnrecognizedKey ? "true" : undefined}
+                      data-output-mods={
+                        outputMods && outputMods.length > 0
+                          ? outputMods.join("+")
+                          : undefined
+                      }
                       data-search-match={
                         isCurrentMatch
                           ? "current"
@@ -788,19 +862,39 @@ export const KeyboardView = memo(function KeyboardView({
                                 )
                               : isBlockedKey
                                 ? t("空键（已阻断）", "Blocked (KC_NO)")
-                                : isTransparentKey && !binding
-                                  ? t("透明穿透（沿用基础层）", "Transparent (base layer)")
-                                  : !binding && !hideBindingActions
-                                    ? isActiveModKey
-                                      ? t("当前层修饰键", "Active layer modifier")
-                                      : t("未绑定 · 点击添加快捷键", "Unbound · Click to bind")
-                                    : undefined,
+                                : isUnrecognizedKey
+                                  ? t(
+                                      `未识别固件键码（${keyRawToken ?? keyDef.label}）· 点击可在配列中手动指定输出`,
+                                      `Unrecognized firmware key (${keyRawToken ?? keyDef.label}) · Click to assign output in layout`,
+                                    )
+                                  : isTransparentKey && !binding
+                                    ? t("透明穿透（沿用基础层）", "Transparent (base layer)")
+                                    : !binding && !hideBindingActions
+                                      ? isActiveModKey
+                                        ? t("当前层修饰键", "Active layer modifier")
+                                        : t("未绑定 · 点击添加快捷键", "Unbound · Click to bind")
+                                      : undefined,
                         })
                       }
                       onMouseLeave={() => setHoverTip(null)}
                       onBlur={() => setHoverTip(null)}
                       onClick={() => {
                         if (isLayerTrigger || isBlockedKey) return;
+                        if (
+                          onSelectProjectedKey &&
+                          (isUnrecognizedKey ||
+                            (outputMods && outputMods.length > 0))
+                        ) {
+                          onSelectProjectedKey({
+                            code: keyDef.code,
+                            mods: effectiveKeyMods,
+                            keyId: keyDef.id,
+                            unrecognized: isUnrecognizedKey || undefined,
+                            rawToken: keyRawToken,
+                            label: keyDef.label,
+                          });
+                          return;
+                        }
                         onSelectKey(keyDef.code);
                       }}
                       onContextMenu={

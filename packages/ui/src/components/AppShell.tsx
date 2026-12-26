@@ -42,6 +42,7 @@ import {
   type KeymapHistoryState,
   collectCustomModifiers,
   collectReachableLayoutLayers,
+  countLegacyFirmwarePlaceholderKeys,
   createEmptyKeymap,
   duplicateKeymap,
   ensureLayoutKeyIds,
@@ -76,16 +77,21 @@ import {
   type ResolvedLocale,
   type SearchMatch,
   type SnapshotReason,
+  type StandardModifier,
   type Storage,
   type StoreClient,
 } from "@mamekeynote/core";
-import { BindingSidebar, type BindingLocaleEditPatch } from "./BindingSidebar.js";
+import {
+  BindingSidebar,
+  type BindingLocaleEditPatch,
+  type UnrecognizedLayerKeySelection,
+} from "./BindingSidebar.js";
 import {
   CategoryFilterBar,
   type CategoryFilterChip,
 } from "./CategoryFilterBar.js";
 import { HistorySnapshotModal } from "./HistorySnapshotModal.js";
-import { KeyboardView } from "./KeyboardView.js";
+import { KeyboardView, type ProjectedKeySelection } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
 import { MouseActionStrip } from "./MouseActionStrip.js";
@@ -1556,10 +1562,114 @@ export function AppShell({
       }));
   }, [layout.layers, reachableLayoutLayers]);
 
+  const [unrecognizedKeySelection, setUnrecognizedKeySelection] =
+    useState<UnrecognizedLayerKeySelection | null>(null);
+
+  const legacyPlaceholderCount = useMemo(
+    () => countLegacyFirmwarePlaceholderKeys(layout),
+    [layout],
+  );
+
   // 防止配列层状态卡死：切换软件或配列后重置回基础层 0
   useEffect(() => {
     setActiveLayoutLayer(0);
+    setUnrecognizedKeySelection(null);
   }, [currentAppFile, layout.id]);
+
+  const handleSelectProjectedKey = useCallback(
+    (selection: ProjectedKeySelection) => {
+      if (selection.unrecognized && selection.keyId) {
+        setSelectedCode(null);
+        setUnrecognizedKeySelection({
+          layerIndex: activeLayoutLayer,
+          keyId: selection.keyId,
+          rawToken: selection.rawToken,
+          label: selection.label,
+        });
+        if (!inspectorOpen) {
+          setInspectorOpen(true);
+        }
+        return;
+      }
+      setUnrecognizedKeySelection(null);
+      if (selection.mods && selection.mods.length > 0) {
+        setActiveMods(normalizeModifiers(selection.mods));
+      }
+      setSelectedCode(selection.code);
+      if (!inspectorOpen) {
+        setInspectorOpen(true);
+      }
+    },
+    [activeLayoutLayer, inspectorOpen, setSelectedCode],
+  );
+
+  const handleAssignLayerKeyOutput = useCallback(
+    async (payload: {
+      readonly layerIndex: number;
+      readonly keyId: string;
+      readonly code: string;
+      readonly mods: readonly StandardModifier[];
+    }) => {
+      if (layout.id === "ansi-87") return;
+      const baseLayout = ensureLayoutKeyIds(customLayouts[layout.id] ?? layout);
+      const prevLayers = baseLayout.layers ?? [];
+      const nextLabel =
+        payload.mods.length > 0
+          ? `${payload.mods.join("+")}+${payload.code.replace(/^Key/, "")}`
+          : payload.code.replace(/^Key/, "");
+      const updatedAction = {
+        code: payload.code,
+        ...(payload.mods.length > 0 ? { mods: payload.mods } : {}),
+        label: nextLabel,
+      };
+      const hasLayer = prevLayers.some((l) => l.index === payload.layerIndex);
+      const nextLayers = hasLayer
+        ? prevLayers.map((l) =>
+            l.index === payload.layerIndex
+              ? {
+                  ...l,
+                  keys: {
+                    ...l.keys,
+                    [payload.keyId]: updatedAction,
+                  },
+                }
+              : l,
+          )
+        : [
+            ...prevLayers,
+            {
+              index: payload.layerIndex,
+              name: payload.layerIndex === 0 ? "Base" : `L${payload.layerIndex}`,
+              keys: { [payload.keyId]: updatedAction },
+            },
+          ];
+      const updatedLayout: KeyboardLayout = {
+        ...baseLayout,
+        layers: nextLayers,
+      };
+      if (saveCustomLayout) {
+        await saveCustomLayout(updatedLayout);
+      }
+      setCustomLayouts((prev) => ({
+        ...prev,
+        [updatedLayout.id]: updatedLayout,
+      }));
+      setUnrecognizedKeySelection(null);
+      if (payload.mods.length > 0) {
+        setActiveMods(normalizeModifiers(payload.mods));
+      }
+      setSelectedCode(payload.code);
+      setCopyNotice({
+        tone: "ready",
+        message: pickText(
+          resolvedLocale,
+          `已将 L${payload.layerIndex} 按键输出指定为「${nextLabel}」（写入配列）`,
+          `Assigned L${payload.layerIndex} key output to "${nextLabel}" in layout`,
+        ),
+      });
+    },
+    [customLayouts, layout, resolvedLocale, saveCustomLayout, setSelectedCode],
+  );
 
   const handleAddManualMapping = useCallback(
     async (mapping: ManualKeyMapping) => {
@@ -2182,6 +2292,31 @@ export function AppShell({
               </button>
             ))}
           </div>
+        ) : null}
+
+        {activeLayoutLayer > 0 && !practice.active ? (
+          <QuietTooltip
+            label={pickText(
+              resolvedLocale,
+              "在非基础配列层中是否同时显示穿透键的基础层快捷键（默认关闭，仅淡显）",
+              "Show base-layer shortcuts on transparent keys in non-base layout layers (off by default)",
+            )}
+          >
+            <QuietButton
+              size="sm"
+              variant={deviceSettings.showTransparentBindings ? "primary" : "ghost"}
+              disabled={isInteractionDisabled}
+              aria-pressed={deviceSettings.showTransparentBindings}
+              data-testid="toggle-transparent-bindings-btn"
+              onClick={() =>
+                handleUpdateDeviceSettings({
+                  showTransparentBindings: !deviceSettings.showTransparentBindings,
+                })
+              }
+            >
+              {pickText(resolvedLocale, "显示穿透键的快捷键", "Show transparent shortcuts")}
+            </QuietButton>
+          </QuietTooltip>
         ) : null}
 
         <QuietTooltip
@@ -2813,6 +2948,36 @@ export function AppShell({
                 </div>
               ) : null}
 
+              {legacyPlaceholderCount > 0 && layout.id !== "ansi-87" ? (
+                <div
+                  role="status"
+                  data-testid="legacy-fw-placeholder-notice"
+                  className="qp-alert qp-alert-warning"
+                >
+                  <span className="min-w-0 flex-1">
+                    {t(
+                      `此配列里有 ${legacyPlaceholderCount} 个旧版固件占位键，需要重新导入 VIA 备份以识别组合键`,
+                      `This layout contains ${legacyPlaceholderCount} legacy firmware placeholder keys. Re-import your VIA backup to recognize combo outputs.`,
+                    )}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <QuietButton
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const target = customLayouts[layout.id];
+                        if (target) {
+                          setEditingCustomLayout(target);
+                          setKleImportOpen(true);
+                        }
+                      }}
+                    >
+                      {t("重新导入 VIA", "Re-import VIA")}
+                    </QuietButton>
+                  </div>
+                </div>
+              ) : null}
+
               {(() => {
                 const categoryFilterNode =
                   keymap && !practice.active && layerBindings.length > 0
@@ -3013,12 +3178,19 @@ export function AppShell({
                     layout={layout}
                     activeMods={activeMods}
                     layerBindings={layerBindings}
+                    allBindings={keymap.bindings}
                     selectedCode={practice.active ? null : selectedCode}
                     searchMatches={practice.active ? [] : searchMatches}
                     onSelectKey={
                       practice.active
                         ? (code) => practice.submitCombo(activeMods, code)
-                        : handleToggleSelectKey
+                        : (code) => {
+                            setUnrecognizedKeySelection(null);
+                            handleToggleSelectKey(code);
+                          }
+                    }
+                    onSelectProjectedKey={
+                      practice.active ? undefined : handleSelectProjectedKey
                     }
                     onKeyContextMenu={handleKeyContextMenu}
                     disabled={isInteractionDisabled}
@@ -3028,6 +3200,9 @@ export function AppShell({
                     categorySlots={categorySlotMap}
                     categoryLabels={keymap.categoryLabels}
                     showCategoryColors
+                    showTransparentBindings={
+                      deviceSettings.showTransparentBindings
+                    }
                     compactMode={
                       deviceSettings.compactMode &&
                       !practice.active &&
@@ -3134,6 +3309,7 @@ export function AppShell({
               <BindingSidebar
                 selectedKey={selectedKey}
                 selectedCode={selectedCode}
+                unrecognizedKeySelection={unrecognizedKeySelection}
                 layout={layout}
                 activeMods={activeMods}
                 binding={selectedBinding}
@@ -3152,6 +3328,7 @@ export function AppShell({
                 onDeleteBinding={handleDeleteBinding}
                 onAddManualMapping={handleAddManualMapping}
                 onRemoveManualMapping={handleRemoveManualMapping}
+                onAssignLayerKeyOutput={handleAssignLayerKeyOutput}
                 onCollapseInspector={handleToggleInspector}
               />
             ) : null}

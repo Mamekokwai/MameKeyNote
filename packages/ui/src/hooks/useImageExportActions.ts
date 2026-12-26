@@ -102,6 +102,7 @@ export function useImageExportActions({
         showSubLabels: deviceSettings.showSubLabels,
         locale: resolvedLocale,
         activeLayoutLayer,
+        showTransparentBindings: deviceSettings.showTransparentBindings,
         theme: resolveExportTheme(params.theme, resolvedThemeVariant),
         omitModifierPrefix: deviceSettings.omitModifierPrefix,
         keycapStyle: deviceSettings.keycapStyle,

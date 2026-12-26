@@ -489,4 +489,66 @@ describe("layoutLayers: stable key ids, path-stack penetration, modifier check, 
     });
     expect(l2Svg.svg).toContain("已激活");
   });
+
+  it("prefers minimal physical key count for combo-key outputs (e.g. L1 MEH(KC_P) 2 keys vs base 4 keys) and supports subset modifiers", () => {
+    const comboBoard: KeyboardLayout = {
+      id: "combo-board",
+      name: "Combo Board",
+      width: 6,
+      height: 1,
+      source: "kle",
+      keys: [
+        { id: "k_ctrl", code: "ControlLeft", label: "Ctrl", x: 0, y: 0, w: 1, h: 1, isModifier: true, modifier: "Ctrl" },
+        { id: "k_shift", code: "ShiftLeft", label: "Shift", x: 1, y: 0, w: 1, h: 1, isModifier: true, modifier: "Shift" },
+        { id: "k_alt", code: "AltLeft", label: "Alt", x: 2, y: 0, w: 1, h: 1, isModifier: true, modifier: "Alt" },
+        { id: "k_p", code: "KeyP", label: "P", x: 3, y: 0, w: 1, h: 1 },
+        { id: "k_x", code: "KeyX", label: "X", x: 4, y: 0, w: 1, h: 1 },
+        { id: "k_fn", code: "MO1", label: "Fn", x: 5, y: 0, w: 1, h: 1 },
+      ],
+      layers: [
+        {
+          index: 0,
+          name: "Base",
+          keys: {
+            k_ctrl: { code: "ControlLeft", label: "Ctrl" },
+            k_shift: { code: "ShiftLeft", label: "Shift" },
+            k_alt: { code: "AltLeft", label: "Alt" },
+            k_p: { code: "KeyP", label: "P" },
+            k_x: { code: "KeyX", label: "X" },
+            k_fn: { code: "MO1", label: "Fn", layerSwitch: { kind: "mo", targetLayer: 1 } },
+          },
+        },
+        {
+          index: 1,
+          name: "L1",
+          keys: {
+            k_ctrl: { transparent: true },
+            k_shift: { transparent: true },
+            k_alt: { transparent: true },
+            k_p: { code: "KeyP", mods: ["Ctrl", "Shift", "Alt"], label: "Ctrl+Shift+Alt+P" },
+            k_x: { code: "KeyX", mods: ["Ctrl"], label: "Ctrl+X" },
+            k_fn: { transparent: true },
+          },
+        },
+      ],
+    };
+
+    // Ctrl+Shift+Alt+P：L1 MEH(KC_P) 只需 Fn+P (2 键)，优于基础层直按 (4 键)
+    const mehRes = resolveBindingInLayout(comboBoard, "KeyP", ["Ctrl", "Shift", "Alt"]);
+    expect(mehRes.status).toBe("layered");
+    if (mehRes.status === "layered") {
+      expect(mehRes.primary.targetLayer).toBe(1);
+      expect(mehRes.primary.physicalKeyCount).toBe(2);
+      expect(formatAccessPathLabel(mehRes.primary)).toBe("Fn+P");
+      expect(mehRes.alternatives.some((p) => p.targetLayer === 0 && p.physicalKeyCount === 4)).toBe(true);
+    }
+
+    // Ctrl+Shift+X：基础层直按 3 键 (Ctrl+Shift+X)，L1 LCTL(KC_X) 需 Shift+Fn+X 也是 3 键，按 triggers.length 基础层直按胜出
+    const partialRes = resolveBindingInLayout(comboBoard, "KeyX", ["Ctrl", "Shift"]);
+    expect(partialRes.status).toBe("direct");
+
+    // 单独 P（无修饰键）：L1 的 MEH(KC_P) 不会误匹配无修饰键绑定，直接走基础层 direct
+    const plainP = resolveBindingInLayout(comboBoard, "KeyP", []);
+    expect(plainP.status).toBe("direct");
+  });
 });

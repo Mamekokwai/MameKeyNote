@@ -313,4 +313,124 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     await user.type(actionInput, "新建帮助");
     expect(actionInput).toHaveValue("新建帮助");
   });
+
+  it("edits Ctrl+Shift+Alt+P when clicking L1 MEH(KC_P), hides base shortcuts on transparent keys by default in light/dark themes, and reveals them on toggle", async () => {
+    const user = userEvent.setup();
+    const comboLayout: KeyboardLayout = {
+      id: "combo-repro-board",
+      name: "Combo Repro",
+      width: 6,
+      height: 1,
+      source: "kle",
+      keys: [
+        { id: "0,0", code: "KeyP", label: "P", x: 0, y: 0, w: 1, h: 1 },
+        { id: "0,1", code: "KeyD", label: "D", x: 1, y: 0, w: 1, h: 1 },
+        { id: "0,2", code: "ControlLeft", label: "Ctrl", x: 2, y: 0, w: 1, h: 1, isModifier: true, modifier: "Ctrl" },
+        { id: "0,3", code: "ShiftLeft", label: "Shift", x: 3, y: 0, w: 1, h: 1, isModifier: true, modifier: "Shift" },
+        { id: "0,4", code: "AltLeft", label: "Alt", x: 4, y: 0, w: 1, h: 1, isModifier: true, modifier: "Alt" },
+        { id: "0,5", code: "MO1", label: "Fn", x: 5, y: 0, w: 1, h: 1 },
+      ],
+      layers: [
+        {
+          index: 0,
+          name: "Base",
+          keys: {
+            "0,0": { code: "KeyP", label: "P" },
+            "0,1": { code: "KeyD", label: "D" },
+            "0,2": { code: "ControlLeft", label: "Ctrl" },
+            "0,3": { code: "ShiftLeft", label: "Shift" },
+            "0,4": { code: "AltLeft", label: "Alt" },
+            "0,5": { code: "MO1", label: "Fn", layerSwitch: { kind: "mo", targetLayer: 1 } },
+          },
+        },
+        {
+          index: 1,
+          name: "L1",
+          keys: {
+            "0,0": {
+              code: "KeyP",
+              mods: ["Ctrl", "Shift", "Alt"],
+              label: "Ctrl+Shift+Alt+P",
+              rawToken: "MEH(KC_P)",
+            },
+            "0,1": { transparent: true },
+            "0,2": { transparent: true },
+            "0,3": { transparent: true },
+            "0,4": { transparent: true },
+            "0,5": { transparent: true },
+          },
+        },
+      ],
+    };
+
+    const km: Keymap = {
+      version: 1,
+      app: "DemoApp",
+      layout: "combo-repro-board",
+      defaultLocale: "zh",
+      bindings: [
+        { mods: [], code: "KeyP", action: "默认钢笔", note: "", category: "工具" },
+        { mods: [], code: "KeyD", action: "基础删除", note: "", category: "编辑" },
+      ],
+    };
+
+    const { storage } = createMemoryStorage({ DemoApp: km });
+
+    render(
+      <AppShell
+        storage={storage}
+        loadCustomLayouts={async () => ({
+          layouts: { "combo-repro-board": comboLayout },
+          errors: {},
+        })}
+        autoSaveDelayMs={20}
+      />,
+    );
+
+    const switcher = await screen.findByTestId("workbench-layout-layer-switcher");
+    await user.click(within(switcher).getByRole("tab", { name: /L1/ }));
+
+    // 1) 透明穿透键 KeyD 在 L1 默认淡显且不重复标注基础层「基础删除」（浅色主题）
+    const rootEl = document.querySelector(".mkn-root") as HTMLElement;
+    expect(rootEl.getAttribute("data-theme")).toBe("light");
+    const transparentDLight = document.querySelector(
+      'button[data-key-code="KeyD"]',
+    ) as HTMLButtonElement;
+    expect(transparentDLight).toHaveAttribute("data-layer-transparent", "true");
+    expect(transparentDLight).toHaveAttribute("data-has-binding", "false");
+    expect(transparentDLight.className).toContain("qp-keycap-layer-transparent");
+
+    // 切换深色主题后，透明穿透键依然淡显且不重复标注基础层快捷键
+    await user.click(screen.getByRole("button", { name: /深色|Dark/ }));
+    expect(rootEl.getAttribute("data-theme")).toBe("dark");
+    const transparentDDark = document.querySelector(
+      'button[data-key-code="KeyD"]',
+    ) as HTMLButtonElement;
+    expect(transparentDDark).toHaveAttribute("data-layer-transparent", "true");
+    expect(transparentDDark).toHaveAttribute("data-has-binding", "false");
+    expect(transparentDDark.className).toContain("qp-keycap-layer-transparent");
+
+    // 2) 开启「显示穿透键的快捷键」开关后，KeyD 才显示基础层标注
+    const toggleBtn = screen.getByTestId("toggle-transparent-bindings-btn");
+    expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
+    await user.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute("aria-pressed", "true");
+    expect(
+      document.querySelector('button[data-key-code="KeyD"]'),
+    ).toHaveAttribute("data-has-binding", "true");
+
+    // 3) 在 L1 点击 MEH(KC_P)，应自动切换到 Ctrl+Shift+Alt 修饰层新建/编辑，而非默认层「默认钢笔」
+    const mehP = document.querySelector(
+      'button[data-key-code="KeyP"][data-output-mods="Ctrl+Shift+Alt"]',
+    ) as HTMLButtonElement;
+    expect(mehP).not.toBeNull();
+    await user.click(mehP);
+    expect(screen.getByTestId("active-layer-label")).toHaveTextContent(
+      /Ctrl\s*\+\s*Shift\s*\+\s*Alt/,
+    );
+    const actionInput = screen.getByLabelText("操作名");
+    expect(actionInput).toHaveValue("");
+    await user.type(actionInput, "全局搜索面板");
+    expect(actionInput).toHaveValue("全局搜索面板");
+  });
 });

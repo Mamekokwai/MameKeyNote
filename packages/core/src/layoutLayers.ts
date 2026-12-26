@@ -1,5 +1,5 @@
 import type { ResolvedLocale } from "./i18n.js";
-import { isStandardModifier } from "./modifiers.js";
+import { isStandardModifier, normalizeModifiers } from "./modifiers.js";
 import type {
   Binding,
   KeyboardLayout,
@@ -9,6 +9,7 @@ import type {
   LayerSwitchKind,
   LayerSwitchSpec,
   Modifier,
+  StandardModifier,
 } from "./types.js";
 
 /**
@@ -37,12 +38,17 @@ export interface EffectiveKeyOnStack {
   /** 实际生效的层号（0 为基础层） */
   readonly sourceLayer: number;
   readonly code?: string;
+  /** 该层此物理键输出时自动附带的修饰键集合 */
+  readonly mods?: readonly StandardModifier[];
   readonly label?: string;
   readonly layerSwitch?: LayerSwitchSpec;
   /** 顶层为透明键且穿透到下层生效 */
   readonly penetrated: boolean;
   /** 遇到 KC_NO / &none 被明确阻断 */
   readonly blocked: boolean;
+  /** 无法识别的固件键码（宏、自定义、未知 QK_* 等） */
+  readonly unrecognized?: boolean;
+  readonly rawToken?: string;
 }
 
 export interface KeyAccessTriggerStep {
@@ -63,6 +69,12 @@ export interface KeyAccessPath {
   readonly activeLayers: readonly number[];
   /** 是否经由透明键穿透到达 */
   readonly penetrated: boolean;
+  /** 该物理键自身输出的修饰键集合（如 MEH(KC_P) -> ["Ctrl","Shift","Alt"]） */
+  readonly outputMods?: readonly StandardModifier[];
+  /** 除该键自身输出修饰键外，仍需手动按住的剩余修饰键 */
+  readonly manualMods?: readonly Modifier[];
+  /** 需要同时/依次按下的物理键总数（换层键数 + 需手按修饰键数 + 目标键 1） */
+  readonly physicalKeyCount?: number;
   readonly modifiersAvailable: boolean;
   readonly unavailableModifiers: readonly Modifier[];
 }
@@ -254,7 +266,18 @@ export function formatLayerSwitchState(
 }
 
 export function formatAccessPathLabel(path: KeyAccessPath): string {
-  const parts = path.triggers.map((t) => t.keyLabel);
+  const parts: string[] = [];
+  if (
+    path.outputMods &&
+    path.outputMods.length > 0 &&
+    path.manualMods &&
+    path.manualMods.length > 0
+  ) {
+    parts.push(...path.manualMods);
+  }
+  for (const t of path.triggers) {
+    parts.push(t.keyLabel);
+  }
   parts.push(path.targetKeyDef.label || path.targetKeyDef.code);
   return parts.join("+");
 }
@@ -325,10 +348,13 @@ export function resolveEffectiveKeyOnStack(
         keyDef,
         sourceLayer: layerIdx,
         code: action.code,
+        ...(action.mods && action.mods.length > 0 ? { mods: action.mods } : {}),
         label: action.label ?? action.code,
         layerSwitch: action.layerSwitch,
         penetrated: layerIdx < topLayer,
         blocked: false,
+        ...(action.unrecognized ? { unrecognized: true } : {}),
+        ...(action.rawToken ? { rawToken: action.rawToken } : {}),
       };
     }
 
@@ -350,10 +376,13 @@ export function resolveEffectiveKeyOnStack(
       keyDef,
       sourceLayer: 0,
       code: baseCode,
+      ...(action?.mods && action.mods.length > 0 ? { mods: action.mods } : {}),
       label: baseLabel,
       layerSwitch: baseSwitch,
       penetrated: topLayer > 0,
       blocked: false,
+      ...(action?.unrecognized ? { unrecognized: true } : {}),
+      ...(action?.rawToken ? { rawToken: action.rawToken } : {}),
     };
   }
 
@@ -442,7 +471,32 @@ export function checkModifiersAvailableOnStack(
   };
 }
 
+function matchOutputModsSubset(
+  requiredMods: readonly Modifier[],
+  outputMods: readonly StandardModifier[] | undefined,
+): { matched: boolean; remainingMods: Modifier[] } {
+  if (!outputMods || outputMods.length === 0) {
+    return { matched: true, remainingMods: [...requiredMods] };
+  }
+  const reqSet = new Set<Modifier>(requiredMods);
+  for (const outMod of outputMods) {
+    if (!reqSet.has(outMod)) {
+      return { matched: false, remainingMods: [] };
+    }
+  }
+  const outSet = new Set<Modifier>(outputMods);
+  return {
+    matched: true,
+    remainingMods: requiredMods.filter((m) => !outSet.has(m)),
+  };
+}
+
 function compareAccessPaths(a: KeyAccessPath, b: KeyAccessPath): number {
+  const countA = a.physicalKeyCount ?? a.triggers.length + 1;
+  const countB = b.physicalKeyCount ?? b.triggers.length + 1;
+  if (countA !== countB) {
+    return countA - countB;
+  }
   if (a.triggers.length !== b.triggers.length) {
     return a.triggers.length - b.triggers.length;
   }
@@ -468,11 +522,11 @@ function compareAccessPaths(a: KeyAccessPath, b: KeyAccessPath): number {
 
 /**
  * 反向解析绑定（逻辑键 + 可选修饰键）在当前配列上的可达方式：
- * 1. 优先基础层直达（status: "direct"）；
- * 2. 沿可达换层路径按激活层集合穿透/阻断搜索（支持 MO/TT/TG/TO/LT，不含 DF/OSL），带循环保护；
- * 3. 对带修饰键的绑定，校验路径激活层下修饰键物理位置是否仍输出对应修饰键；
- * 4. 合并配列内手动映射（manualMappings）；
- * 5. 若仅存在修饰键不可用的路径，返回 status: "modifier-unavailable"（不返回成功路径）；
+ * 1. 收集基础层直按路径（含基础层自身带组合修饰输出的键）与各可达配列层的输出路径（支持输出修饰集合 O ⊆ M，剩余修饰 M\O 仍需手按）；
+ * 2. 按“需要同时/依次按下的物理键数量最少”排序，其次按换层次数、换层方式易用度与层号；
+ * 3. 若最优可用路径为基础层普通直按（triggers 为空且无内建修饰输出），返回 status: "direct"；
+ * 4. 否则返回 status: "layered"（包含主路径 primary 与其余合法路径 alternatives）；
+ * 5. 若仅存在修饰键不可用的路径，返回 status: "modifier-unavailable"；
  * 6. 均找不到则返回 status: "missing"。
  */
 export function resolveBindingInLayout(
@@ -482,13 +536,23 @@ export function resolveBindingInLayout(
 ): LogicalKeyResolution {
   const index = buildLayoutKeyIdIndex(layout);
   const layerMap = buildLayerMap(layout);
+  const normalizedMods = normalizeModifiers(mods);
 
-  // 1. 基础层直达优先
+  const candidatePaths: KeyAccessPath[] = [];
+
+  // 1. 基础层直按候选路径
   for (const keyId of index.orderedIds) {
     const keyDef = index.byId.get(keyId)!;
     if (keyDef.d === true) continue;
     const eff0 = resolveEffectiveKeyOnStack(layout, keyId, [0], index, layerMap);
-    if (eff0 && !eff0.blocked && eff0.code === logicalCode) {
+    if (!eff0 || eff0.blocked || eff0.unrecognized || eff0.code !== logicalCode) {
+      continue;
+    }
+    const subset = matchOutputModsSubset(normalizedMods, eff0.mods);
+    if (!subset.matched) continue;
+
+    // 无修饰键且基础层直按仅需 1 键：不可能有更短路径，直接返回 direct
+    if (normalizedMods.length === 0 && (!eff0.mods || eff0.mods.length === 0)) {
       return {
         status: "direct",
         code: logicalCode,
@@ -496,11 +560,34 @@ export function resolveBindingInLayout(
         keyDef,
       };
     }
+
+    const occupied = new Set<string>([keyId]);
+    const modCheck = checkModifiersAvailableOnStack(
+      layout,
+      subset.remainingMods,
+      [0],
+      occupied,
+      index,
+      layerMap,
+    );
+
+    candidatePaths.push({
+      source: "layer",
+      triggers: [],
+      targetKeyId: keyId,
+      targetKeyDef: keyDef,
+      targetLayer: 0,
+      activeLayers: [0],
+      penetrated: false,
+      ...(eff0.mods && eff0.mods.length > 0 ? { outputMods: eff0.mods } : {}),
+      manualMods: subset.remainingMods,
+      physicalKeyCount: subset.remainingMods.length + 1,
+      modifiersAvailable: modCheck.available,
+      unavailableModifiers: modCheck.unavailableModifiers,
+    });
   }
 
-  const candidatePaths: KeyAccessPath[] = [];
-
-  // 2. 多层 BFS 搜索（按激活层集合穿透）
+  // 2. 多层 BFS 搜索（按激活层集合穿透，支持组合键输出 O ⊆ M）
   if (layerMap.size > 0) {
     interface BfsState {
       readonly activeLayers: readonly number[];
@@ -521,7 +608,7 @@ export function resolveBindingInLayout(
       const state = queue.shift()!;
       const depth = state.triggers.length;
 
-      // 在非基础层状态下检查本激活集合是否能输出目标逻辑键
+      // 在非基础层状态下检查本激活集合是否能输出目标逻辑键（或其修饰子集）
       if (depth > 0) {
         const occupiedTriggers = new Set<string>(
           state.triggers
@@ -539,13 +626,17 @@ export function resolveBindingInLayout(
             index,
             layerMap,
           );
-          if (!eff || eff.blocked || eff.code !== logicalCode) continue;
+          if (!eff || eff.blocked || eff.unrecognized || eff.code !== logicalCode) {
+            continue;
+          }
+          const subset = matchOutputModsSubset(normalizedMods, eff.mods);
+          if (!subset.matched) continue;
 
           const occupied = new Set<string>(occupiedTriggers);
           occupied.add(keyId);
           const modCheck = checkModifiersAvailableOnStack(
             layout,
-            mods,
+            subset.remainingMods,
             state.activeLayers,
             occupied,
             index,
@@ -560,6 +651,10 @@ export function resolveBindingInLayout(
             targetLayer: eff.sourceLayer,
             activeLayers: state.activeLayers,
             penetrated: eff.penetrated,
+            ...(eff.mods && eff.mods.length > 0 ? { outputMods: eff.mods } : {}),
+            manualMods: subset.remainingMods,
+            physicalKeyCount:
+              state.triggers.length + subset.remainingMods.length + 1,
             modifiersAvailable: modCheck.available,
             unavailableModifiers: modCheck.unavailableModifiers,
           });
@@ -670,6 +765,8 @@ export function resolveBindingInLayout(
       targetLayer: mapping.layerIndex ?? 1,
       activeLayers,
       penetrated: false,
+      manualMods: normalizedMods,
+      physicalKeyCount: triggerSteps.length + normalizedMods.length + 1,
       modifiersAvailable: modCheck.available,
       unavailableModifiers: modCheck.unavailableModifiers,
     });
@@ -678,7 +775,7 @@ export function resolveBindingInLayout(
   // 4. 去重并按确定性规则排序
   const dedupedBySig = new Map<string, KeyAccessPath>();
   for (const p of candidatePaths) {
-    const sig = `${p.triggers.map((t) => `${t.keyId}:${t.kind}:${t.targetLayer}`).join(">")}->${p.targetKeyId}`;
+    const sig = `${p.triggers.map((t) => `${t.keyId}:${t.kind}:${t.targetLayer}`).join(">")}->${p.targetKeyId}:${(p.outputMods ?? []).join("+")}`;
     const existing = dedupedBySig.get(sig);
     if (!existing || compareAccessPaths(p, existing) < 0) {
       dedupedBySig.set(sig, p);
@@ -690,10 +787,24 @@ export function resolveBindingInLayout(
   const blockedPaths = allPaths.filter((p) => !p.modifiersAvailable);
 
   if (usablePaths.length > 0) {
+    const best = usablePaths[0]!;
+    // 最优可用路径是基础层普通直按（无需换层且无内建修饰输出），返回 direct 保持既有契约
+    if (
+      best.triggers.length === 0 &&
+      best.targetLayer === 0 &&
+      (!best.outputMods || best.outputMods.length === 0)
+    ) {
+      return {
+        status: "direct",
+        code: logicalCode,
+        keyId: best.targetKeyId,
+        keyDef: best.targetKeyDef,
+      };
+    }
     return {
       status: "layered",
       code: logicalCode,
-      primary: usablePaths[0]!,
+      primary: best,
       alternatives: usablePaths.slice(1),
       blockedPaths,
     };
@@ -788,28 +899,57 @@ export interface ProjectedLayoutLayerView {
   readonly transparentKeyIds: ReadonlySet<string>;
   /** 该层上被 KC_NO / &none 阻断的物理键 keyId 集合 */
   readonly blockedKeyIds: ReadonlySet<string>;
+  /** 该层上附带输出修饰键的物理键 keyId -> 修饰键集合（如 MEH(KC_P) -> ["Ctrl","Shift","Alt"]） */
+  readonly keyOutputMods: Readonly<Record<string, readonly StandardModifier[]>>;
+  /** 该层上无法识别的固件键码物理键 keyId 集合 */
+  readonly unrecognizedKeyIds: ReadonlySet<string>;
+  /** 该层上保留原始固件 token 的物理键 keyId -> rawToken */
+  readonly keyRawTokens: Readonly<Record<string, string>>;
 }
 
 /**
- * 将配列投影到指定配列层（0 为基础层原样返回；> 0 时按有效层输出重画各物理键，
- * 同时返回激活的换层键、透明穿透键与阻断键集合，供画布、稀疏层与 SVG 导出共享）。
+ * 将配列投影到指定配列层（0 为基础层原样返回并收集输出修饰/未识别元数据；> 0 时按有效层输出重画各物理键，
+ * 同时返回激活的换层键、透明穿透键、阻断键、组合键输出修饰与未识别键集合，供画布、稀疏层与 SVG 导出共享）。
  */
 export function projectLayoutForLayer(
   layout: KeyboardLayout,
   activeLayerIndex: number,
 ): ProjectedLayoutLayerView {
+  const index = buildLayoutKeyIdIndex(layout);
+  const layerMap = buildLayerMap(layout);
+  const keyOutputMods: Record<string, readonly StandardModifier[]> = {};
+  const unrecognizedKeyIds = new Set<string>();
+  const keyRawTokens: Record<string, string> = {};
+
   if (!Number.isInteger(activeLayerIndex) || activeLayerIndex <= 0) {
+    if (layerMap.has(0)) {
+      const layer0 = layerMap.get(0)!;
+      for (const keyId of index.orderedIds) {
+        const action = layer0.keys[keyId];
+        if (!action) continue;
+        if (action.mods && action.mods.length > 0) {
+          keyOutputMods[keyId] = action.mods;
+        }
+        if (action.unrecognized) {
+          unrecognizedKeyIds.add(keyId);
+        }
+        if (action.rawToken) {
+          keyRawTokens[keyId] = action.rawToken;
+        }
+      }
+    }
     return {
       layout,
       activeLayerIndex: 0,
       triggerKeyStates: {},
       transparentKeyIds: new Set(),
       blockedKeyIds: new Set(),
+      keyOutputMods,
+      unrecognizedKeyIds,
+      keyRawTokens,
     };
   }
 
-  const index = buildLayoutKeyIdIndex(layout);
-  const layerMap = buildLayerMap(layout);
   const triggerKeyStates: Record<string, LayerSwitchKind> = {};
   const transparentKeyIds = new Set<string>();
   const blockedKeyIds = new Set<string>();
@@ -885,6 +1025,15 @@ export function projectLayoutForLayer(
 
     const nextCode = eff.code ?? eff.keyDef.code;
     const nextLabel = eff.label ?? nextCode;
+    if (eff.mods && eff.mods.length > 0) {
+      keyOutputMods[keyId] = eff.mods;
+    }
+    if (eff.unrecognized) {
+      unrecognizedKeyIds.add(keyId);
+    }
+    if (eff.rawToken) {
+      keyRawTokens[keyId] = eff.rawToken;
+    }
     return {
       ...eff.keyDef,
       id: keyId,
@@ -906,5 +1055,8 @@ export function projectLayoutForLayer(
     triggerKeyStates,
     transparentKeyIds,
     blockedKeyIds,
+    keyOutputMods,
+    unrecognizedKeyIds,
+    keyRawTokens,
   };
 }

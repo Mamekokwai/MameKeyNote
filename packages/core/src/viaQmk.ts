@@ -1,13 +1,15 @@
 import { sanitizeAppFileName } from "./filename.js";
 import { buildLayoutKeyIdIndex, ensureLayoutKeyIds } from "./layoutLayers.js";
-import type {
-  KeyboardLayout,
-  KeyboardLayoutLayer,
-  KeyDef,
-  LayerKeyAction,
-  LayerSwitchKind,
-  Modifier,
-  ViaLayoutMeta,
+import {
+  MODIFIER_ORDER,
+  type KeyboardLayout,
+  type KeyboardLayoutLayer,
+  type KeyDef,
+  type LayerKeyAction,
+  type LayerSwitchKind,
+  type Modifier,
+  type StandardModifier,
+  type ViaLayoutMeta,
 } from "./types.js";
 
 export type ViaQmkErrorCode =
@@ -421,7 +423,8 @@ function formatFallbackLabel(
   raw: string,
   customKeycodes?: readonly ViaCustomKeycodeDef[],
 ): string {
-  const upper = raw.trim().toUpperCase();
+  const trimmed = raw.trim();
+  const upper = trimmed.toUpperCase();
   const known = FIRMWARE_FRIENDLY_LABELS[upper];
   if (known) return known;
 
@@ -441,58 +444,336 @@ function formatFallbackLabel(
     const customDef = customKeycodes?.[idx];
     const friendly = customDef?.name?.trim() || customDef?.shortName?.trim();
     if (friendly) {
-      return friendly.length > 10 ? friendly.slice(0, 10).trim() : friendly;
+      return friendly;
     }
     return `K${customMatch[1]}`;
   }
 
-  // 去掉 KC_/QK_/RM_/RGB_ 等冗余前缀并截短，确保绝不暴露 FW_ 前缀
-  const stripped = upper.replace(/^(?:QK_|KC_|MAGIC_)/, "").replace(/_/g, " ");
-  return stripped.length > 10 ? stripped.slice(0, 10).trim() : stripped || "Key";
+  // 保留完整语义文本，不再按 10 字符随机切断
+  const stripped = trimmed.replace(/^(?:QK_|KC_|MAGIC_)/i, "").replace(/_/g, " ").trim();
+  return stripped || "Key";
 }
 
 /**
- * 将单条 QMK / VIA 键码字符串解析为统一 LayerKeyAction：
- * - KC_TRNS / _______ -> transparent
- * - KC_NO / XXXXXXX -> blocked
+ * QMK / ZMK 修饰键包装宏 -> 标准修饰键集合。
+ * 支持任意层级嵌套（如 LCTL(LSFT(KC_Z))、LC(LS(Z))）与组合宏（MEH / HYPR / C_S_A / LCA 等）。
+ */
+const MODIFIER_WRAPPER_MAP: Readonly<Record<string, readonly StandardModifier[]>> = {
+  // QMK 单修饰（含左右与别名）
+  LCTL: ["Ctrl"],
+  RCTL: ["Ctrl"],
+  C: ["Ctrl"],
+  LSFT: ["Shift"],
+  RSFT: ["Shift"],
+  S: ["Shift"],
+  LALT: ["Alt"],
+  RALT: ["Alt"],
+  LOPT: ["Alt"],
+  ROPT: ["Alt"],
+  ALGR: ["Alt"],
+  A: ["Alt"],
+  LGUI: ["Meta"],
+  RGUI: ["Meta"],
+  LCMD: ["Meta"],
+  RCMD: ["Meta"],
+  LWIN: ["Meta"],
+  RWIN: ["Meta"],
+  G: ["Meta"],
+  // ZMK 修饰包装
+  LC: ["Ctrl"],
+  RC: ["Ctrl"],
+  LS: ["Shift"],
+  RS: ["Shift"],
+  LA: ["Alt"],
+  RA: ["Alt"],
+  LG: ["Meta"],
+  RG: ["Meta"],
+  // QMK 组合修饰宏
+  LCS: ["Ctrl", "Shift"],
+  C_S: ["Ctrl", "Shift"],
+  RCS: ["Ctrl", "Shift"],
+  LCA: ["Ctrl", "Alt"],
+  RCA: ["Ctrl", "Alt"],
+  LSA: ["Shift", "Alt"],
+  RSA: ["Shift", "Alt"],
+  LCG: ["Ctrl", "Meta"],
+  RCG: ["Ctrl", "Meta"],
+  LSG: ["Shift", "Meta"],
+  RSG: ["Shift", "Meta"],
+  SGUI: ["Shift", "Meta"],
+  SCMD: ["Shift", "Meta"],
+  SWIN: ["Shift", "Meta"],
+  LAG: ["Alt", "Meta"],
+  RAG: ["Alt", "Meta"],
+  LCAG: ["Ctrl", "Alt", "Meta"],
+  RCAG: ["Ctrl", "Alt", "Meta"],
+  LCSG: ["Ctrl", "Shift", "Meta"],
+  RCSG: ["Ctrl", "Shift", "Meta"],
+  LSAG: ["Shift", "Alt", "Meta"],
+  RSAG: ["Shift", "Alt", "Meta"],
+  MEH: ["Ctrl", "Shift", "Alt"],
+  C_S_A: ["Ctrl", "Shift", "Alt"],
+  HYPR: ["Ctrl", "Shift", "Alt", "Meta"],
+};
+
+/**
+ * USB HID Usage Page 0x07（QMK 基础键码 0x04–0xE7）查表，
+ * 依据 QMK 0.19+ / VIA v2 & v3 标准 16 位键码低字节定义。
+ */
+const HID_USAGE_TO_QMK_BODY: Readonly<Record<number, string>> = {
+  0x04: "A", 0x05: "B", 0x06: "C", 0x07: "D", 0x08: "E", 0x09: "F",
+  0x0a: "G", 0x0b: "H", 0x0c: "I", 0x0d: "J", 0x0e: "K", 0x0f: "L",
+  0x10: "M", 0x11: "N", 0x12: "O", 0x13: "P", 0x14: "Q", 0x15: "R",
+  0x16: "S", 0x17: "T", 0x18: "U", 0x19: "V", 0x1a: "W", 0x1b: "X",
+  0x1c: "Y", 0x1d: "Z",
+  0x1e: "1", 0x1f: "2", 0x20: "3", 0x21: "4", 0x22: "5",
+  0x23: "6", 0x24: "7", 0x25: "8", 0x26: "9", 0x27: "0",
+  0x28: "ENT", 0x29: "ESC", 0x2a: "BSPC", 0x2b: "TAB", 0x2c: "SPC",
+  0x2d: "MINS", 0x2e: "EQL", 0x2f: "LBRC", 0x30: "RBRC", 0x31: "BSLS",
+  0x33: "SCLN", 0x34: "QUOT", 0x35: "GRV", 0x36: "COMM", 0x37: "DOT", 0x38: "SLSH",
+  0x39: "CAPS",
+  0x3a: "F1", 0x3b: "F2", 0x3c: "F3", 0x3d: "F4", 0x3e: "F5", 0x3f: "F6",
+  0x40: "F7", 0x41: "F8", 0x42: "F9", 0x43: "F10", 0x44: "F11", 0x45: "F12",
+  0x46: "PSCR", 0x47: "SCRL", 0x48: "PAUS",
+  0x49: "INS", 0x4a: "HOME", 0x4b: "PGUP", 0x4c: "DEL", 0x4d: "END", 0x4e: "PGDN",
+  0x4f: "RGHT", 0x50: "LEFT", 0x51: "DOWN", 0x52: "UP",
+  0x53: "NUM", 0x54: "PSLS", 0x55: "PAST", 0x56: "PMNS", 0x57: "PPLS", 0x58: "PENT",
+  0x59: "P1", 0x5a: "P2", 0x5b: "P3", 0x5c: "P4", 0x5d: "P5",
+  0x5e: "P6", 0x5f: "P7", 0x60: "P8", 0x61: "P9", 0x62: "P0", 0x63: "PDOT",
+  0x65: "APP",
+  0x68: "F13", 0x69: "F14", 0x6a: "F15", 0x6b: "F16", 0x6c: "F17", 0x6d: "F18",
+  0x6e: "F19", 0x6f: "F20", 0x70: "F21", 0x71: "F22", 0x72: "F23", 0x73: "F24",
+  0xe0: "LCTL", 0xe1: "LSFT", 0xe2: "LALT", 0xe3: "LGUI",
+  0xe4: "RCTL", 0xe5: "RSFT", 0xe6: "RALT", 0xe7: "RGUI",
+};
+
+function sortStandardModifiers(
+  mods: Iterable<StandardModifier>,
+): StandardModifier[] {
+  const set = new Set<StandardModifier>(mods);
+  return MODIFIER_ORDER.filter((m) => set.has(m));
+}
+
+function formatComboActionLabel(
+  mods: readonly StandardModifier[],
+  baseLabel: string,
+): string {
+  if (mods.length === 0) return baseLabel;
+  return `${mods.join("+")}+${baseLabel}`;
+}
+
+/**
+ * 解析外层单参包装调用，如 `LCTL(LSFT(KC_Z))` -> `{ fn: "LCTL", inner: "LSFT(KC_Z)" }`。
+ * 仅当最外层括号严格匹配首尾且内部不含顶层逗号时命中。
+ */
+function unwrapSingleArgCall(token: string): { fn: string; inner: string } | null {
+  const openIdx = token.indexOf("(");
+  if (openIdx <= 0 || !token.endsWith(")")) return null;
+  const fn = token.slice(0, openIdx).trim();
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(fn)) return null;
+
+  let depth = 0;
+  for (let i = openIdx; i < token.length; i += 1) {
+    const ch = token[i]!;
+    if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0 && i < token.length - 1) {
+        return null;
+      }
+      if (depth < 0) return null;
+    } else if (ch === "," && depth === 1) {
+      return null;
+    }
+  }
+  if (depth !== 0) return null;
+  return { fn: fn.toUpperCase(), inner: token.slice(openIdx + 1, -1).trim() };
+}
+
+/**
+ * 按 QMK 0.19+ / VIA v2 & v3 标准 16 位键码位布局解码十六进制/十进制数字键码：
+ * - 0x0000: KC_NO (blocked)
+ * - 0x0001: KC_TRNS (transparent)
+ * - 0x0004–0x00E7: USB HID 基础键码
+ * - 0x0100–0x1FFF: QMK Modified Basic Keycodes（bit8=Ctrl, bit9=Shift, bit10=Alt, bit11=Meta, bit12=Right-hand；低 8 位为 HID 基础键码）
+ * - 其余区段（如 0x2000+ 的量子/宏/自定义键码在 QMK 0.18 与 0.19+ 之间存在区段差异）返回 null，交由上层标为 unrecognized。
+ */
+function decodeQmkNumericKeycode(
+  num: number,
+  rawToken: string,
+): ParsedFirmwareAction | null {
+  if (!Number.isInteger(num) || num < 0 || num > 0xffff) return null;
+  if (num === 0x0000) {
+    return { action: { blocked: true, rawToken }, isFirmwareFallback: false };
+  }
+  if (num === 0x0001) {
+    return { action: { transparent: true, rawToken }, isFirmwareFallback: false };
+  }
+  if (num <= 0x00ff) {
+    const body = HID_USAGE_TO_QMK_BODY[num];
+    const std = body ? QMK_STANDARD_KEYMAP[body] : undefined;
+    if (!std) return null;
+    return {
+      action: { code: std.code, label: std.label, rawToken },
+      modifier: std.modifier,
+      isFirmwareFallback: false,
+    };
+  }
+  if (num >= 0x0100 && num <= 0x1fff) {
+    const modBits = (num >> 8) & 0x1f;
+    const basicCode = num & 0x00ff;
+    const body = HID_USAGE_TO_QMK_BODY[basicCode];
+    const std = body ? QMK_STANDARD_KEYMAP[body] : undefined;
+    if (!std) return null;
+    const modsList: StandardModifier[] = [];
+    if (modBits & 0x01) modsList.push("Ctrl");
+    if (modBits & 0x02) modsList.push("Shift");
+    if (modBits & 0x04) modsList.push("Alt");
+    if (modBits & 0x08) modsList.push("Meta");
+    const mods = sortStandardModifiers(modsList);
+    if (mods.length === 0) return null;
+    return {
+      action: {
+        code: std.code,
+        mods,
+        label: formatComboActionLabel(mods, std.label),
+        rawToken,
+      },
+      isFirmwareFallback: false,
+    };
+  }
+  return null;
+}
+
+/**
+ * 将单条 QMK / VIA / ZMK 键码字符串解析为统一 LayerKeyAction：
+ * - KC_TRNS / _______ / &trans -> transparent
+ * - KC_NO / XXXXXXX / &none -> blocked
  * - MO/TG/TO/TT/OSL/DF(n) -> layerSwitch
  * - LT(n, KC_xxx) -> 同时保留敲击键与 layerSwitch
+ * - QMK / ZMK 修饰键包装（MEH / HYPR / LCTL / C_S_A / LC(LS(...)) 等任意嵌套） -> { code, mods, label, rawToken }
+ * - VIA 十六进制 / 十进制 16 位数字键码（0x0000–0x1FFF） -> 按 QMK 位布局解码
  * - 标准键（含 KC_F13-KC_F24、左右修饰键、媒体/小键盘） -> KeyboardEvent.code
- * - 灯效/宏/固件魔术键（RM_*、RESET、MAGIC_TOGGLE_NKRO、MACRO(n) 等） -> 内部 FW_* + 简短可读 label
+ * - 无法识别的宏/自定义/未知 QK_* 键码 -> 显式标记 unrecognized: true 并保留 rawToken，不强行降级为普通键
  */
 export function parseFirmwareKeycodeToAction(
   rawToken: string,
   customKeycodes?: readonly ViaCustomKeycodeDef[],
 ): ParsedFirmwareAction {
-  const token = rawToken.trim();
+  const originalToken = rawToken.trim();
+  // 兼容 ZMK `&kp ...` / `&trans` / `&none` 前缀
+  const token = originalToken.replace(/^&kp\s+/i, "").trim();
   const upper = token.toUpperCase();
 
-  if (!token || upper === "KC_NO" || upper === "XXXXXXX" || upper === "NO") {
+  if (
+    !token ||
+    upper === "KC_NO" ||
+    upper === "XXXXXXX" ||
+    upper === "NO" ||
+    upper === "&NONE"
+  ) {
     return {
       action: { blocked: true },
       isFirmwareFallback: false,
     };
   }
 
-  if (upper === "KC_TRNS" || upper === "_______" || upper === "TRNS") {
+  if (
+    upper === "KC_TRNS" ||
+    upper === "_______" ||
+    upper === "TRNS" ||
+    upper === "&TRANS"
+  ) {
     return {
       action: { transparent: true },
       isFirmwareFallback: false,
     };
   }
 
+  // VIA 十六进制或十进制数字键码（如 "0x0313"、"787"）
+  if (/^0x[0-9a-f]+$/i.test(token) || /^\d+$/.test(token)) {
+    const parsedNum = /^0x/i.test(token)
+      ? Number.parseInt(token, 16)
+      : Number.parseInt(token, 10);
+    const decoded = decodeQmkNumericKeycode(parsedNum, originalToken);
+    if (decoded) {
+      return decoded;
+    }
+    return {
+      action: {
+        code: sanitizeFirmwareCode(originalToken),
+        label: originalToken,
+        unrecognized: true,
+        rawToken: originalToken,
+      },
+      isFirmwareFallback: true,
+    };
+  }
+
+  // QMK / ZMK 修饰键包装（支持任意嵌套，如 LCTL(LSFT(KC_Z))、MEH(KC_P)、LC(LS(Z))）
+  const wrapped = unwrapSingleArgCall(token);
+  if (wrapped && MODIFIER_WRAPPER_MAP[wrapped.fn]) {
+    const collectedMods: StandardModifier[] = [...MODIFIER_WRAPPER_MAP[wrapped.fn]!];
+    let innerToken = wrapped.inner;
+    let depthGuard = 0;
+    while (depthGuard < 8) {
+      const nextWrapped = unwrapSingleArgCall(innerToken);
+      if (!nextWrapped || !MODIFIER_WRAPPER_MAP[nextWrapped.fn]) break;
+      collectedMods.push(...MODIFIER_WRAPPER_MAP[nextWrapped.fn]!);
+      innerToken = nextWrapped.inner;
+      depthGuard += 1;
+    }
+    const innerParsed = parseFirmwareKeycodeToAction(innerToken, customKeycodes);
+    if (
+      !innerParsed.isFirmwareFallback &&
+      !innerParsed.action.unrecognized &&
+      !innerParsed.action.blocked &&
+      !innerParsed.action.transparent &&
+      innerParsed.action.code
+    ) {
+      if (innerParsed.action.mods) {
+        collectedMods.push(...innerParsed.action.mods);
+      }
+      const mods = sortStandardModifiers(collectedMods);
+      const baseLabel = innerParsed.action.label ?? innerParsed.action.code;
+      return {
+        action: {
+          code: innerParsed.action.code,
+          mods,
+          label: formatComboActionLabel(mods, baseLabel),
+          rawToken: originalToken,
+        },
+        isFirmwareFallback: false,
+      };
+    }
+    return {
+      action: {
+        code: sanitizeFirmwareCode(originalToken),
+        label: formatFallbackLabel(originalToken, customKeycodes),
+        unrecognized: true,
+        rawToken: originalToken,
+      },
+      isFirmwareFallback: true,
+    };
+  }
+
   // LT(layer, KC_xxx)
-  const ltMatch = token.match(/^LT\s*\(\s*(\d{1,2})\s*,\s*([^)]+)\)$/i);
+  const ltMatch = token.match(/^LT\s*\(\s*(\d{1,2})\s*,\s*(.+)\)$/i);
   if (ltMatch) {
     const targetLayer = Number.parseInt(ltMatch[1]!, 10);
-    const tapParsed = parseFirmwareKeycodeToAction(ltMatch[2]!);
+    const tapParsed = parseFirmwareKeycodeToAction(ltMatch[2]!, customKeycodes);
     const tapCode = tapParsed.action.code ?? `LT${targetLayer}`;
     const tapLabel = tapParsed.action.label ?? `LT(${targetLayer})`;
     return {
       action: {
         code: tapCode,
+        ...(tapParsed.action.mods && tapParsed.action.mods.length > 0
+          ? { mods: tapParsed.action.mods }
+          : {}),
         label: tapLabel,
         layerSwitch: { kind: "lt", targetLayer },
+        rawToken: originalToken,
       },
       modifier: tapParsed.modifier,
       isFirmwareFallback: tapParsed.isFirmwareFallback,
@@ -512,6 +793,7 @@ export function parseFirmwareKeycodeToAction(
         code: `${prefix}${targetLayer}`,
         label: `${prefix}(${targetLayer})`,
         layerSwitch: { kind, targetLayer },
+        rawToken: originalToken,
       },
       isFirmwareFallback: false,
     };
@@ -539,14 +821,42 @@ export function parseFirmwareKeycodeToAction(
     }
   }
 
-  // 非标准固件/灯效/宏键优雅降级（内部 FW_*，展示短可读 label）
+  // 非标准固件/灯效/宏/未知 QK_* 键：标记为未识别并保留 rawToken，绝不强行降级成某个普通键
   return {
     action: {
-      code: sanitizeFirmwareCode(token),
-      label: formatFallbackLabel(token, customKeycodes),
+      code: sanitizeFirmwareCode(originalToken),
+      label: formatFallbackLabel(originalToken, customKeycodes),
+      unrecognized: true,
+      rawToken: originalToken,
     },
     isFirmwareFallback: true,
   };
+}
+
+/**
+ * 检测旧版本导入的配列中是否存在历史 `FW_*` 占位键（例如旧版未能解析的 MEH / LCTL / 十六进制组合键）。
+ * 用于在界面提示用户重新导入 VIA 备份以升级为完整组合键识别。
+ */
+export function countLegacyFirmwarePlaceholderKeys(
+  layout: KeyboardLayout | undefined,
+): number {
+  if (!layout?.layers || layout.layers.length === 0) return 0;
+  let count = 0;
+  for (const layer of layout.layers) {
+    for (const action of Object.values(layer.keys)) {
+      if (
+        action &&
+        !action.blocked &&
+        !action.transparent &&
+        !action.unrecognized &&
+        typeof action.code === "string" &&
+        action.code.startsWith("FW_")
+      ) {
+        count += 1;
+      }
+    }
+  }
+  return count;
 }
 
 function parseViaLayoutOptions(rawLabels: unknown): ViaLayoutOptionDef[] {
@@ -978,7 +1288,13 @@ export function applyViaBackupToLayout(
     if (!Array.isArray(layer)) {
       throw new ViaQmkParseError("INVALID_FORMAT", `VIA 备份第 ${idx} 层不是数组`);
     }
-    return layer.map((cell) => (typeof cell === "string" ? cell : "KC_NO"));
+    return layer.map((cell) =>
+      typeof cell === "string"
+        ? cell
+        : typeof cell === "number" && Number.isFinite(cell)
+          ? String(cell)
+          : "KC_NO",
+    );
   });
 
   const slotCount = layers[0]!.length;
@@ -1279,7 +1595,13 @@ export function applyQmkKeymapJsonToLayout(
     if (!Array.isArray(layer)) {
       throw new ViaQmkParseError("INVALID_FORMAT", `QMK keymap.json 第 ${idx} 层不是数组`);
     }
-    return layer.map((cell) => (typeof cell === "string" ? cell : "KC_NO"));
+    return layer.map((cell) =>
+      typeof cell === "string"
+        ? cell
+        : typeof cell === "number" && Number.isFinite(cell)
+          ? String(cell)
+          : "KC_NO",
+    );
   });
 
   const keymapKeyCount = layers[0]!.length;
