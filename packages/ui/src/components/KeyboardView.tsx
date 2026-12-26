@@ -92,7 +92,7 @@ export interface KeyboardViewProps {
   searchMatches: readonly SearchMatch[];
   /** 是否处于搜索筛选模式（开启后仅高亮当前层命中键，其余含未绑定键一律暗淡） */
   searchActive?: boolean;
-  onSelectKey: (code: string) => void;
+  onSelectKey: (code: string, keyId?: string) => void;
   /** 可选：点击带输出修饰键或未识别的配列层按键时回调，优先于 onSelectKey */
   onSelectProjectedKey?: (selection: ProjectedKeySelection) => void;
   onKeyContextMenu?: (code: string, event: ReactMouseEvent, keyId?: string) => void;
@@ -605,7 +605,7 @@ export const KeyboardView = memo(function KeyboardView({
                 }
                 onMouseLeave={() => setHoverTip(null)}
                 onBlur={() => setHoverTip(null)}
-                onClick={() => onSelectKey(keyDef.code)}
+                onClick={() => onSelectKey(keyDef.code, keyDef.id)}
                 onContextMenu={
                   onKeyContextMenu
                     ? (event) => {
@@ -928,7 +928,7 @@ export const KeyboardView = memo(function KeyboardView({
                           });
                           return;
                         }
-                        onSelectKey(keyDef.code);
+                        onSelectKey(keyDef.code, keyDef.id);
                       }}
                       onContextMenu={
                         onKeyContextMenu && !isLayerTrigger && !isBlockedKey

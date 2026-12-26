@@ -167,6 +167,7 @@ const KEYCAPS_KEYS: readonly (keyof DeviceSettings)[] = [
   "showLayerCounts",
   "fourCharMode",
   "showMouseIcons",
+  "showTransparentBindings",
 ];
 
 const EXPORT_KEYS: readonly (keyof DeviceSettings)[] = [
@@ -1593,6 +1594,21 @@ export function SettingsView({
                             "Use visual mouse icons for clicks, wheel, and side buttons; turn off for text labels",
                           ),
                           "fonts.showMouseIcons",
+                        )}
+                      </QuietSection>
+
+                      {/* 配列层 */}
+                      <QuietSection
+                        title={t("配列层", "Layout Layers")}
+                      >
+                        {switchRow(
+                          "showTransparentBindings",
+                          t("显示穿透键的快捷键", "Show shortcuts on transparent keys"),
+                          t(
+                            "在非基础配列层中，是否在透明穿透键上标注基础层快捷键（默认关闭，仅淡显）",
+                            "In non-base layout layers, show base-layer shortcuts on transparent keys (off by default, dimmed only)",
+                          ),
+                          "keycaps.showTransparentBindings",
                         )}
                       </QuietSection>
 

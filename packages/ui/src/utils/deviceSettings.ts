@@ -7,6 +7,7 @@ import {
   DEFAULT_KEYCAP_RADIUS,
   DEFAULT_KEY_GAP,
   DEFAULT_LIST_COLUMNS,
+  DEFAULT_SEARCH_BINDING_SCOPES,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   normalizeKeycapGridConfig,
   type AppLocale,
@@ -16,6 +17,7 @@ import {
   type KeyboardScalePreset,
   type KeycapVisualStyle,
   type ListItemVisualStyle,
+  type SearchBindingScopes,
 } from "@mamekeynote/core";
 
 export type ExportImageScale = 1 | 2 | 3;
@@ -246,6 +248,8 @@ export interface DeviceSettings {
   readonly categoryBarCollapsed: boolean;
   /** 已选择“永久忽略”旧版固件占位键提示的自定义配列 ID 列表 */
   readonly dismissedLegacyNoticeLayoutIds: readonly string[];
+  /** 工作台顶栏搜索对象开关（描述 / 分类 / 键值，不互斥） */
+  readonly searchScopes: SearchBindingScopes;
   readonly exportScale: ExportImageScale;
   /** 默认导出背景：默认自动跟随当前深浅色主题，也可固定浅色/深色 */
   readonly exportTheme: ExportImageTheme;
@@ -308,6 +312,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   showMouseIcons: true,
   categoryBarCollapsed: false,
   dismissedLegacyNoticeLayoutIds: [],
+  searchScopes: DEFAULT_SEARCH_BINDING_SCOPES,
   exportScale: 2,
   exportTheme: "auto",
   keyLabelFont: { family: "", sizePx: 14 },
@@ -546,6 +551,23 @@ export function normalizeDeviceSettings(
           ),
         )
       : DEFAULT_DEVICE_SETTINGS.dismissedLegacyNoticeLayoutIds,
+    searchScopes:
+      parsed.searchScopes && typeof parsed.searchScopes === "object"
+        ? {
+            description:
+              typeof (parsed.searchScopes as Partial<SearchBindingScopes>).description === "boolean"
+                ? (parsed.searchScopes as Partial<SearchBindingScopes>).description!
+                : DEFAULT_SEARCH_BINDING_SCOPES.description,
+            category:
+              typeof (parsed.searchScopes as Partial<SearchBindingScopes>).category === "boolean"
+                ? (parsed.searchScopes as Partial<SearchBindingScopes>).category!
+                : DEFAULT_SEARCH_BINDING_SCOPES.category,
+            key:
+              typeof (parsed.searchScopes as Partial<SearchBindingScopes>).key === "boolean"
+                ? (parsed.searchScopes as Partial<SearchBindingScopes>).key!
+                : DEFAULT_SEARCH_BINDING_SCOPES.key,
+          }
+        : DEFAULT_SEARCH_BINDING_SCOPES,
     exportScale:
       parsed.exportScale === 1 ||
       parsed.exportScale === 2 ||

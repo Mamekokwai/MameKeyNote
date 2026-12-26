@@ -737,6 +737,121 @@
   color: var(--qp-text-secondary);
 }
 
+/* TopBar Search Scope Trigger & Popover */
+.qp-search-scope-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--qp-radius-button);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--qp-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--qp-motion-fast) var(--qp-motion-ease),
+    border-color var(--qp-motion-fast) var(--qp-motion-ease),
+    color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-search-scope-btn:hover:not(:disabled) {
+  background-color: var(--qp-bg-control-hover);
+  border-color: var(--qp-border-default);
+  color: var(--qp-text-primary);
+}
+
+.qp-search-scope-btn:focus-visible {
+  outline: 2px solid var(--qp-accent-default);
+  outline-offset: 1px;
+}
+
+.qp-search-scope-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.qp-search-scope-btn-filtered {
+  background-color: var(--qp-accent-muted);
+  border-color: var(--qp-accent-default);
+  color: var(--qp-accent-default);
+}
+
+.qp-search-scope-btn-filtered:hover:not(:disabled) {
+  background-color: var(--qp-accent-muted);
+  border-color: var(--qp-accent-default);
+  color: var(--qp-accent-default);
+}
+
+.qp-search-scope-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--qp-accent-default);
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--qp-bg-control);
+}
+
+.qp-search-scope-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 45;
+  width: 236px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-strong);
+  background-color: var(--qp-bg-panel);
+  box-shadow: var(--qp-shadow-overlay);
+}
+
+.qp-search-scope-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--qp-text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-search-scope-option:hover:not(:disabled),
+.qp-search-scope-option:focus-visible {
+  background-color: var(--qp-bg-control-hover);
+  outline: none;
+}
+
+.qp-search-scope-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid var(--qp-border-strong);
+  background-color: transparent;
+  color: var(--qp-text-on-accent);
+  flex-shrink: 0;
+}
+
+.qp-search-scope-check-active {
+  border-color: var(--qp-accent-default);
+  background-color: var(--qp-accent-default);
+}
+
 /* Quiet Pro Badges */
 .qp-badge {
   display: inline-flex;

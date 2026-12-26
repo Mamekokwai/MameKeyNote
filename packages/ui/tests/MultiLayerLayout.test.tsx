@@ -410,11 +410,24 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     expect(transparentDDark).toHaveAttribute("data-has-binding", "false");
     expect(transparentDDark.className).toContain("qp-keycap-layer-transparent");
 
-    // 2) 开启「显示穿透键的快捷键」开关后，KeyD 才显示基础层标注
-    const toggleBtn = screen.getByTestId("toggle-transparent-bindings-btn");
-    expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
-    await user.click(toggleBtn);
-    expect(toggleBtn).toHaveAttribute("aria-pressed", "true");
+    // 2) 舞台工具栏不再出现「显示穿透键的快捷键」按钮，该开关已移至「设置 → 键帽与布局 → 配列层」
+    expect(screen.queryByTestId("toggle-transparent-bindings-btn")).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^设置$|^Settings$/ }));
+    const keycapsTab = await screen.findByRole("button", {
+      name: /键帽与布局|Keycaps & Layout/,
+    });
+    await user.click(keycapsTab);
+    const transparentSwitch = await screen.findByRole("switch", {
+      name: /显示穿透键的快捷键|Show shortcuts on transparent keys/,
+    });
+    expect(transparentSwitch).toHaveAttribute("aria-checked", "false");
+    await user.click(transparentSwitch);
+    expect(transparentSwitch).toHaveAttribute("aria-checked", "true");
+
+    // 切回工作台并切到 L1 后，KeyD 才显示基础层标注
+    await user.click(screen.getByRole("button", { name: /^工作台$|^Workbench$/ }));
+    const switcher2 = await screen.findByTestId("workbench-layout-layer-switcher");
+    await user.click(within(switcher2).getByRole("tab", { name: /L1/ }));
     expect(
       document.querySelector('button[data-key-code="KeyD"]'),
     ).toHaveAttribute("data-has-binding", "true");

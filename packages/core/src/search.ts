@@ -13,17 +13,41 @@ import type {
   SearchMatchField,
 } from "./types.js";
 
+export interface SearchBindingScopes {
+  readonly description: boolean;
+  readonly category: boolean;
+  readonly key: boolean;
+}
+
+export const DEFAULT_SEARCH_BINDING_SCOPES: SearchBindingScopes = {
+  description: true,
+  category: true,
+  key: true,
+};
+
+export interface SearchBindingsOptions {
+  readonly scopes?: Partial<SearchBindingScopes>;
+}
+
 /**
  * 在当前软件的所有修饰键层中搜索匹配绑定。
- * 同时匹配基础字段与中英双语的 action / short / note / 分类译名，以及 code / 按键显示标签。
+ * 支持按描述（操作名/简称/说明）、分类、键值（键帽/键码/换层路径）独立组合筛选。
  */
 export function searchBindings(
   keymap: Keymap,
   query: string,
   layout?: KeyboardLayout,
+  options?: SearchBindingsOptions,
 ): SearchMatch[] {
   const needle = query.trim().toLocaleLowerCase();
   if (needle.length === 0) {
+    return [];
+  }
+
+  const matchDesc = options?.scopes?.description ?? true;
+  const matchCat = options?.scopes?.category ?? true;
+  const matchKey = options?.scopes?.key ?? true;
+  if (!matchDesc && !matchCat && !matchKey) {
     return [];
   }
 
@@ -53,25 +77,27 @@ export function searchBindings(
     const matchedFields: SearchMatchField[] = [];
     const texts = collectBindingSearchTexts(binding, keymap.categoryLabels);
 
-    if (texts.actions.some((t) => t.toLocaleLowerCase().includes(needle))) {
+    if (matchDesc && texts.actions.some((t) => t.toLocaleLowerCase().includes(needle))) {
       matchedFields.push("action");
     }
-    if (texts.notes.some((t) => t.toLocaleLowerCase().includes(needle))) {
+    if (matchDesc && texts.notes.some((t) => t.toLocaleLowerCase().includes(needle))) {
       matchedFields.push("note");
     }
-    if (texts.categories.some((t) => t.toLocaleLowerCase().includes(needle))) {
+    if (matchCat && texts.categories.some((t) => t.toLocaleLowerCase().includes(needle))) {
       matchedFields.push("category");
     }
-    if (binding.code.toLocaleLowerCase().includes(needle)) {
+    if (matchKey && binding.code.toLocaleLowerCase().includes(needle)) {
       matchedFields.push("code");
     }
     if (
-      keyLabel.toLocaleLowerCase().includes(needle) ||
-      (mouseDef && mouseDef.searchAliases.some((alias) => alias.includes(needle)))
+      matchKey &&
+      (keyLabel.toLocaleLowerCase().includes(needle) ||
+        (mouseDef && mouseDef.searchAliases.some((alias) => alias.includes(needle))))
     ) {
       matchedFields.push("label");
     }
     if (
+      matchKey &&
       accessPathLabel &&
       accessPathLabel.toLocaleLowerCase().includes(needle)
     ) {

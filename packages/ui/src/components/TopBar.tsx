@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState, type Ref, type SyntheticEvent } from "react";
 import {
-  ChevronDown,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type Ref,
+  type SyntheticEvent,
+} from "react";
+import {
+  Check,
   Copy,
   CopyPlus,
   Image as ImageIcon,
@@ -9,11 +16,16 @@ import {
   Plus,
   Redo2,
   Search,
+  SlidersHorizontal,
   Trash2,
   Undo2,
   X,
 } from "lucide-react";
-import type { SearchMatch } from "@mamekeynote/core";
+import {
+  DEFAULT_SEARCH_BINDING_SCOPES,
+  type SearchBindingScopes,
+  type SearchMatch,
+} from "@mamekeynote/core";
 import {
   QuietButton,
   QuietInput,
@@ -39,6 +51,8 @@ export interface TopBarProps {
   currentAppFile: string | null;
   searchQuery: string;
   searchMatches: readonly SearchMatch[];
+  searchScopes?: SearchBindingScopes;
+  onToggleSearchScope?: (scope: keyof SearchBindingScopes) => void;
   searchDisabled?: boolean;
   searchInputRef?: Ref<HTMLInputElement>;
   isCreating: boolean;
@@ -75,6 +89,8 @@ export function TopBar({
   currentAppFile,
   searchQuery,
   searchMatches,
+  searchScopes = DEFAULT_SEARCH_BINDING_SCOPES,
+  onToggleSearchScope,
   searchDisabled = false,
   searchInputRef,
   isCreating,
@@ -104,6 +120,10 @@ export function TopBar({
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const [copyMenuOpen, setCopyMenuOpen] = useState(false);
   const copyMenuRef = useRef<HTMLDivElement | null>(null);
+  const [scopeMenuOpen, setScopeMenuOpen] = useState(false);
+  const scopeMenuRef = useRef<HTMLDivElement | null>(null);
+  const scopeTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const scopeItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (!copyMenuOpen) return;
@@ -118,6 +138,123 @@ export function TopBar({
     window.addEventListener("mousedown", onPointerDown);
     return () => window.removeEventListener("mousedown", onPointerDown);
   }, [copyMenuOpen]);
+
+  useEffect(() => {
+    if (!scopeMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        scopeMenuRef.current &&
+        !scopeMenuRef.current.contains(e.target as Node)
+      ) {
+        setScopeMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setScopeMenuOpen(false);
+        scopeTriggerRef.current?.focus();
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [scopeMenuOpen]);
+
+  const searchScopeItems: ReadonlyArray<{
+    readonly key: keyof SearchBindingScopes;
+    readonly labelZh: string;
+    readonly labelEn: string;
+    readonly descZh: string;
+    readonly descEn: string;
+  }> = [
+    {
+      key: "description",
+      labelZh: "描述",
+      labelEn: "Descriptions",
+      descZh: "操作名、简称、说明",
+      descEn: "Action, short label, note",
+    },
+    {
+      key: "category",
+      labelZh: "分类",
+      labelEn: "Categories",
+      descZh: "分类名称与译名",
+      descEn: "Category names & labels",
+    },
+    {
+      key: "key",
+      labelZh: "键值",
+      labelEn: "Keys",
+      descZh: "键帽、键码、换层路径",
+      descEn: "Keycaps, codes, layer paths",
+    },
+  ];
+
+  const activeScopeCount = searchScopeItems.reduce(
+    (sum, item) => sum + (searchScopes[item.key] ? 1 : 0),
+    0,
+  );
+  const isScopeNarrowed = activeScopeCount < searchScopeItems.length;
+
+  const openScopeMenuAndFocus = (focusIndex = 0) => {
+    setScopeMenuOpen(true);
+    window.setTimeout(() => {
+      scopeItemRefs.current[focusIndex]?.focus();
+    }, 0);
+  };
+
+  const handleScopeTriggerKeyDown = (
+    e: ReactKeyboardEvent<HTMLButtonElement>,
+  ) => {
+    if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+      if (!scopeMenuOpen) {
+        e.preventDefault();
+        openScopeMenuAndFocus(0);
+      }
+    } else if (e.key === "ArrowUp" && !scopeMenuOpen) {
+      e.preventDefault();
+      openScopeMenuAndFocus(searchScopeItems.length - 1);
+    }
+  };
+
+  const handleScopeItemKeyDown = (
+    index: number,
+    e: ReactKeyboardEvent<HTMLButtonElement>,
+  ) => {
+    const total = searchScopeItems.length;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      scopeItemRefs.current[(index + 1) % total]?.focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      scopeItemRefs.current[(index - 1 + total) % total]?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      scopeItemRefs.current[0]?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      scopeItemRefs.current[total - 1]?.focus();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setScopeMenuOpen(false);
+      scopeTriggerRef.current?.focus();
+    }
+  };
+
+  const handleResetAllScopes = () => {
+    if (!onToggleSearchScope) return;
+    for (const item of searchScopeItems) {
+      if (!searchScopes[item.key]) {
+        onToggleSearchScope(item.key);
+      }
+    }
+  };
   const [newAppName, setNewAppName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -290,7 +427,10 @@ export function TopBar({
           />
         </QuietTooltip>
 
-        <div className="relative min-w-[140px] flex-1">
+        <div
+          ref={scopeMenuRef}
+          className="relative min-w-[200px] flex-1"
+        >
           <Search
             size={15}
             className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 opacity-55"
@@ -298,39 +438,156 @@ export function TopBar({
           />
           <input
             ref={searchInputRef}
-            type="search"
+            type="text"
+            role="searchbox"
             disabled={searchDisabled}
             value={searchQuery}
             onChange={(e) => onSearchQueryChange(e.target.value)}
             placeholder={t("搜索操作名、分类或按键...", "Search actions, categories, or keys...")}
             aria-label={t("搜索快捷键", "Search shortcuts")}
             className="qp-input qp-input-with-icon"
-            style={hasQuery ? { paddingRight: "86px" } : undefined}
+            style={{
+              paddingRight: hasQuery
+                ? onToggleSearchScope
+                  ? "116px"
+                  : "84px"
+                : onToggleSearchScope
+                  ? "42px"
+                  : undefined,
+            }}
           />
-          {hasQuery ? (
-            <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
-              <span
-                data-testid="search-match-count"
-                className="qp-caption qp-mono pointer-events-none select-none px-1 text-[11px]"
-                style={{
-                  color:
-                    searchMatches.length > 0
-                      ? "var(--qp-status-warning)"
-                      : "var(--qp-text-tertiary)",
-                }}
+          <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
+            {hasQuery ? (
+              <>
+                <span
+                  data-testid="search-match-count"
+                  className="qp-caption qp-mono pointer-events-none select-none whitespace-nowrap px-1 text-[11px]"
+                  style={{
+                    color:
+                      searchMatches.length > 0
+                        ? "var(--qp-status-warning)"
+                        : "var(--qp-text-tertiary)",
+                  }}
+                >
+                  {locale === "en"
+                    ? `${searchMatches.length}`
+                    : `${searchMatches.length} 项`}
+                </span>
+                <button
+                  type="button"
+                  aria-label={t("清空搜索", "Clear search")}
+                  onClick={() => onSearchQueryChange("")}
+                  className="qp-btn qp-btn-ghost h-6 w-6 shrink-0 p-0"
+                >
+                  <X size={13} />
+                </button>
+              </>
+            ) : null}
+            {onToggleSearchScope ? (
+              <QuietTooltip
+                label={
+                  isScopeNarrowed
+                    ? t(
+                        `搜索范围（已选 ${activeScopeCount}/${searchScopeItems.length} 项）`,
+                        `Search scope (${activeScopeCount}/${searchScopeItems.length} active)`,
+                      )
+                    : t("搜索范围（全部）", "Search scope (All)")
+                }
               >
-                {locale === "en"
-                  ? `${searchMatches.length}`
-                  : `${searchMatches.length} 项`}
-              </span>
-              <button
-                type="button"
-                aria-label={t("清空搜索", "Clear search")}
-                onClick={() => onSearchQueryChange("")}
-                className="qp-btn qp-btn-ghost h-6 w-6 p-0"
-              >
-                <X size={13} />
-              </button>
+                <button
+                  ref={scopeTriggerRef}
+                  type="button"
+                  disabled={searchDisabled}
+                  aria-label={t("搜索范围", "Search scope")}
+                  aria-haspopup="menu"
+                  aria-expanded={scopeMenuOpen}
+                  data-testid="search-scope-trigger"
+                  data-scope-narrowed={isScopeNarrowed ? "true" : "false"}
+                  onClick={() => {
+                    if (scopeMenuOpen) {
+                      setScopeMenuOpen(false);
+                    } else {
+                      openScopeMenuAndFocus(0);
+                    }
+                  }}
+                  onKeyDown={handleScopeTriggerKeyDown}
+                  className={`qp-search-scope-btn ${
+                    isScopeNarrowed ? "qp-search-scope-btn-filtered" : ""
+                  }`}
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  {isScopeNarrowed ? (
+                    <span
+                      data-testid="search-scope-dot"
+                      className="qp-search-scope-dot"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                </button>
+              </QuietTooltip>
+            ) : null}
+          </div>
+
+          {scopeMenuOpen && onToggleSearchScope ? (
+            <div
+              role="menu"
+              aria-label={t("搜索范围", "Search scope")}
+              data-testid="search-scope-popover"
+              className="qp-search-scope-popover"
+            >
+              <div className="mb-1 flex items-center justify-between gap-2 px-2 py-0.5">
+                <span className="qp-caption text-[11px] font-semibold">
+                  {t("搜索范围", "Search scope")}
+                </span>
+                {isScopeNarrowed ? (
+                  <button
+                    type="button"
+                    data-testid="search-scope-reset-all"
+                    onClick={handleResetAllScopes}
+                    className="qp-btn qp-btn-ghost h-5 whitespace-nowrap px-1.5 text-[11px]"
+                  >
+                    {t("全部", "All")}
+                  </button>
+                ) : null}
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {searchScopeItems.map((item, idx) => {
+                  const active = searchScopes[item.key];
+                  return (
+                    <button
+                      key={item.key}
+                      ref={(el) => {
+                        scopeItemRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={active}
+                      disabled={searchDisabled}
+                      data-testid={`search-scope-${item.key}`}
+                      onClick={() => onToggleSearchScope(item.key)}
+                      onKeyDown={(e) => handleScopeItemKeyDown(idx, e)}
+                      className="qp-search-scope-option"
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-xs font-medium">
+                          {t(item.labelZh, item.labelEn)}
+                        </span>
+                        <span className="qp-caption truncate text-[11px]">
+                          {t(item.descZh, item.descEn)}
+                        </span>
+                      </span>
+                      <span
+                        className={`qp-search-scope-check ${
+                          active ? "qp-search-scope-check-active" : ""
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {active ? <Check size={11} strokeWidth={2.6} /> : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : null}
         </div>
@@ -372,45 +629,60 @@ export function TopBar({
           </div>
         ) : null}
 
-        {canCopyCodeBlock && onQuickCopyImage ? (
-          <QuietTooltip
-            label={t(
-              "按默认参数复制图片键位图",
-              "Copy image to clipboard with default settings",
-            )}
-          >
-            <QuietButton
-              variant="secondary"
-              size="md"
-              icon={<Copy size={14} />}
-              aria-label={t(
-                "按默认参数复制键位图",
-                "Copy image to clipboard with default settings",
-              )}
-              disabled={searchDisabled}
-              onClick={onQuickCopyImage}
-              className="qp-btn-icon"
-            />
-          </QuietTooltip>
-        ) : null}
-
-        {canCopyCodeBlock && onCopyCodeBlock ? (
+        {canCopyCodeBlock && (onQuickCopyImage || onCopyCodeBlock) ? (
           <div ref={copyMenuRef} className="relative flex shrink-0 items-center">
-            <QuietButton
-              variant="secondary"
-              size="md"
-              icon={<Copy size={14} />}
-              aria-label={t("更多操作", "More actions")}
-              aria-expanded={copyMenuOpen}
-              aria-haspopup="menu"
-              disabled={searchDisabled}
-              onClick={() => setCopyMenuOpen((prev) => !prev)}
+            <QuietTooltip
+              label={
+                onQuickCopyImage && onCopyCodeBlock
+                  ? t(
+                      "左键复制图片键位图 · 右键更多复制与历史版本",
+                      "Click to copy image · Right-click for more copy options & history",
+                    )
+                  : onQuickCopyImage
+                    ? t(
+                        "按默认参数复制图片键位图",
+                        "Copy image to clipboard with default settings",
+                      )
+                    : t("更多复制与历史版本", "More copy options & history")
+              }
             >
-              {t("更多", "More")}
-              <ChevronDown size={13} aria-hidden="true" />
-            </QuietButton>
+              <QuietButton
+                variant="secondary"
+                size="md"
+                icon={<Copy size={14} />}
+                aria-label={
+                  onQuickCopyImage
+                    ? t(
+                        "复制键位图（右键更多选项）",
+                        "Copy image (right-click for more options)",
+                      )
+                    : t("更多操作", "More actions")
+                }
+                aria-expanded={onCopyCodeBlock ? copyMenuOpen : undefined}
+                aria-haspopup={onCopyCodeBlock ? "menu" : undefined}
+                disabled={searchDisabled}
+                onClick={() => {
+                  if (onQuickCopyImage) {
+                    setCopyMenuOpen(false);
+                    onQuickCopyImage();
+                  } else if (onCopyCodeBlock) {
+                    setCopyMenuOpen((prev) => !prev);
+                  }
+                }}
+                onContextMenu={
+                  onCopyCodeBlock
+                    ? (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setCopyMenuOpen((prev) => !prev);
+                      }
+                    : undefined
+                }
+                className="qp-btn-icon"
+              />
+            </QuietTooltip>
 
-            {copyMenuOpen ? (
+            {copyMenuOpen && onCopyCodeBlock ? (
               <QuietMenu
                 ariaLabel={t("更多操作", "More actions")}
                 className="qp-menu-popover top-full right-0 left-auto mt-1"
@@ -451,7 +723,7 @@ export function TopBar({
             icon={<ImageIcon size={14} />}
             disabled={searchDisabled}
             onClick={onOpenExportImage}
-            className="shrink-0"
+            className="shrink-0 whitespace-nowrap"
           >
             {t("导出图片", "Export Image")}
           </QuietButton>

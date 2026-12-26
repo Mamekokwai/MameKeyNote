@@ -292,6 +292,77 @@ describe("AppShell UI", () => {
     expect(screen.getByLabelText("操作名")).toHaveValue("命令面板");
   });
 
+  it("moves search scope toggles into an in-input filter popover with narrowed badge, keyboard navigation, and scope filtering", async () => {
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({
+      VSCode: VSCODE_KEYMAP,
+    });
+
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent(
+        "VSCode",
+      );
+    });
+
+    // 默认不渲染裸露的「描 / 类 / 键」小按钮，占位文字保持不变
+    expect(screen.queryByTestId("search-scope-toggles")).toBeNull();
+    const searchInput = screen.getByLabelText("搜索快捷键");
+    expect(searchInput).toHaveAttribute(
+      "placeholder",
+      "搜索操作名、分类或按键...",
+    );
+
+    // 默认全部范围选中，触发图标无收窄小圆点
+    const trigger = screen.getByTestId("search-scope-trigger");
+    expect(trigger).toHaveAttribute("data-scope-narrowed", "false");
+    expect(screen.queryByTestId("search-scope-dot")).toBeNull();
+
+    // 输入 "KeyP" 默认全部范围能命中 1 项
+    await user.type(searchInput, "KeyP");
+    expect(screen.getByTestId("search-match-count")).toHaveTextContent("1 项");
+
+    // 键盘打开弹出层（聚焦触发器后按 ArrowDown），方向键导航并用 Enter 取消「键值」
+    trigger.focus();
+    await user.keyboard("{ArrowDown}");
+    const popover = await screen.findByTestId("search-scope-popover");
+    const descItem = within(popover).getByTestId("search-scope-description");
+    const catItem = within(popover).getByTestId("search-scope-category");
+    const keyItem = within(popover).getByTestId("search-scope-key");
+
+    await waitFor(() => {
+      expect(descItem).toHaveFocus();
+    });
+    expect(descItem).toHaveAttribute("aria-checked", "true");
+    expect(catItem).toHaveAttribute("aria-checked", "true");
+    expect(keyItem).toHaveAttribute("aria-checked", "true");
+
+    await user.keyboard("{ArrowDown}");
+    expect(catItem).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(keyItem).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    // 取消「键值」后：图标右上角显示小圆点，搜索 KeyP 变为 0 项
+    expect(keyItem).toHaveAttribute("aria-checked", "false");
+    expect(trigger).toHaveAttribute("data-scope-narrowed", "true");
+    expect(screen.getByTestId("search-scope-dot")).toBeInTheDocument();
+    expect(screen.getByTestId("search-match-count")).toHaveTextContent("0 项");
+
+    // 按 Esc 关闭弹出层并将焦点交回触发器
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("search-scope-popover")).toBeNull();
+    expect(trigger).toHaveFocus();
+
+    // 重新打开并点击「全部」恢复全部范围，小圆点消失且 KeyP 再次命中 1 项
+    await user.click(trigger);
+    const popover2 = await screen.findByTestId("search-scope-popover");
+    await user.click(within(popover2).getByTestId("search-scope-reset-all"));
+    expect(trigger).toHaveAttribute("data-scope-narrowed", "false");
+    expect(screen.queryByTestId("search-scope-dot")).toBeNull();
+    expect(screen.getByTestId("search-match-count")).toHaveTextContent("1 项");
+  });
+
   it("flushes pending debounced save before switching apps via QuietSelect or data directory", async () => {
     const user = userEvent.setup();
     const { storage, saveSpy } = createMemoryStorage({
@@ -674,7 +745,9 @@ describe("AppShell UI", () => {
     await user.click(keyF!);
     await user.type(screen.getByLabelText("操作名"), "Pro");
 
-    await user.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.contextMenu(
+      screen.getByRole("button", { name: /复制键位图（右键更多选项）|更多操作/ }),
+    );
     await user.click(
       screen.getByRole("menuitem", { name: "复制内嵌（全部层）" }),
     );

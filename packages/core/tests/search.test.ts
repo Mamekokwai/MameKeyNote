@@ -52,4 +52,49 @@ describe("searchBindings", () => {
     expect(byCategory).toHaveLength(1);
     expect(byCategory[0]?.binding.action).toBe("保存文件");
   });
+
+  it("filters search targets independently by description, category, and key scopes", () => {
+    // Only key scope: "KeyS" matches 2, "保存" matches 0, "导航" matches 0
+    expect(
+      searchBindings(SAMPLE_KEYMAP, "KeyS", undefined, {
+        scopes: { description: false, category: false, key: true },
+      }),
+    ).toHaveLength(2);
+    expect(
+      searchBindings(SAMPLE_KEYMAP, "保存", undefined, {
+        scopes: { description: false, category: false, key: true },
+      }),
+    ).toHaveLength(0);
+
+    // Only category scope: "导航" matches 1, "KeyP" matches 0
+    expect(
+      searchBindings(SAMPLE_KEYMAP, "导航", undefined, {
+        scopes: { description: false, category: true, key: false },
+      }),
+    ).toHaveLength(1);
+    expect(
+      searchBindings(SAMPLE_KEYMAP, "KeyP", undefined, {
+        scopes: { description: false, category: true, key: false },
+      }),
+    ).toHaveLength(0);
+
+    // Only description scope: "palette" matches 1, "常用" matches 0
+    expect(
+      searchBindings(SAMPLE_KEYMAP, "palette", undefined, {
+        scopes: { description: true, category: false, key: false },
+      }),
+    ).toHaveLength(1);
+    expect(
+      searchBindings(SAMPLE_KEYMAP, "常用", undefined, {
+        scopes: { description: true, category: false, key: false },
+      }),
+    ).toHaveLength(0);
+
+    // All off returns empty
+    expect(
+      searchBindings(SAMPLE_KEYMAP, "KeyS", undefined, {
+        scopes: { description: false, category: false, key: false },
+      }),
+    ).toEqual([]);
+  });
 });

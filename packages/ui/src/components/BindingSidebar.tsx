@@ -177,6 +177,7 @@ export function BindingSidebar({
   const statusView = getSaveStatusView(saveStatus, locale);
   const [otherOpen, setOtherOpen] = useState(false);
   const [keyOutputHelpOpen, setKeyOutputHelpOpen] = useState(false);
+  const [keyOutputModHelpOpen, setKeyOutputModHelpOpen] = useState(false);
   const keyOutputCodeInputId = useId();
   const keyOutputLabelInputId = useId();
 
@@ -205,6 +206,7 @@ export function BindingSidebar({
   const effectiveSelectedCode = selectedKey?.code ?? selectedCode ?? null;
   useEffect(() => {
     setKeyOutputHelpOpen(false);
+    setKeyOutputModHelpOpen(false);
   }, [keyOutputOpen, effectiveSelectedCode]);
   const isMouseAction = Boolean(
     effectiveSelectedCode && isMouseActionCode(effectiveSelectedCode),
@@ -213,6 +215,16 @@ export function BindingSidebar({
     if (selectedKeyId) return selectedKeyId;
     if (selectedKey?.id) return selectedKey.id;
     if (!layout || !effectiveSelectedCode || isMouseAction) return null;
+    if (activeLayoutLayer > 0) {
+      const layerObj = layout.layers?.find((l) => l.index === activeLayoutLayer);
+      if (layerObj) {
+        for (const [id, action] of Object.entries(layerObj.keys)) {
+          if (action && !action.blocked && !action.transparent && action.code === effectiveSelectedCode) {
+            return id;
+          }
+        }
+      }
+    }
     const index = buildLayoutKeyIdIndex(layout);
     for (const id of index.orderedIds) {
       const kd = index.byId.get(id);
@@ -221,7 +233,7 @@ export function BindingSidebar({
       }
     }
     return null;
-  }, [effectiveSelectedCode, isMouseAction, layout, selectedKey?.id, selectedKeyId]);
+  }, [activeLayoutLayer, effectiveSelectedCode, isMouseAction, layout, selectedKey?.id, selectedKeyId]);
 
   const canEditLayoutKeyOutput = Boolean(
     onAssignLayerKeyOutput &&
@@ -240,11 +252,11 @@ export function BindingSidebar({
   const initKeyOutputDraft = () => {
     if (!effectiveSelectedCode) return;
     setKeyOutputCode(effectiveSelectedCode);
-    setKeyOutputLabel(selectedKey?.label ?? "");
     const existingAction =
       layout?.layers?.find((l) => l.index === activeLayoutLayer)?.keys[
         resolvedPhysicalKeyId ?? ""
       ];
+    setKeyOutputLabel(existingAction?.label ?? selectedKey?.label ?? "");
     setKeyOutputMods(existingAction?.mods ? [...existingAction.mods] : []);
     setRecordingKeyOutput(false);
   };
@@ -569,7 +581,8 @@ export function BindingSidebar({
                         aria-expanded={keyOutputHelpOpen}
                         data-testid="layout-key-output-help-btn"
                         onClick={() => setKeyOutputHelpOpen((prev) => !prev)}
-                        className="qp-icon-hit-btn h-4 w-4 shrink-0 opacity-70 hover:opacity-100"
+                        className="inline-flex h-3 w-3 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 leading-none opacity-70"
+                        style={{ color: "var(--qp-text-secondary)" }}
                       >
                         <HelpCircle size={12} aria-hidden="true" />
                       </button>
@@ -639,9 +652,44 @@ export function BindingSidebar({
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <span className="qp-field-label m-0">
-                    {t("附带输出修饰键", "Output modifiers")}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className="qp-field-label m-0 leading-none">
+                      {t("附带输出修饰键", "Output modifiers")}
+                    </span>
+                    <QuietTooltip
+                      label={t(
+                        "当固件把该物理键设成带修饰键的组合输出（如 VIA 的 MEH(KC_P) = Ctrl+Shift+Alt+P）时勾选此处；点击该键将直接编辑对应的组合快捷键。",
+                        "Select modifiers if firmware outputs a combo key (e.g. VIA MEH(KC_P) = Ctrl+Shift+Alt+P); clicking this key will edit that combo shortcut directly.",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        aria-label={t("查看附带输出修饰键说明", "Explain output modifiers")}
+                        aria-expanded={keyOutputModHelpOpen}
+                        data-testid="layout-key-output-mod-help-btn"
+                        onClick={() => setKeyOutputModHelpOpen((prev) => !prev)}
+                        className="inline-flex h-3 w-3 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 leading-none opacity-70"
+                        style={{ color: "var(--qp-text-secondary)" }}
+                      >
+                        <HelpCircle size={12} aria-hidden="true" />
+                      </button>
+                    </QuietTooltip>
+                  </div>
+                  {keyOutputModHelpOpen ? (
+                    <p
+                      className="qp-caption m-0 rounded-md border px-2 py-1.5 text-[11px] leading-relaxed"
+                      style={{
+                        borderColor: "var(--qp-border-subtle)",
+                        backgroundColor: "var(--qp-bg-subtle)",
+                      }}
+                      data-testid="layout-key-output-mod-help-detail"
+                    >
+                      {t(
+                        "当固件把该物理键设成带修饰键的组合输出（如 VIA 的 MEH(KC_P) = Ctrl+Shift+Alt+P）时勾选此处；点击该键将直接编辑对应的组合快捷键。",
+                        "Select modifiers if firmware outputs a combo key (e.g. VIA MEH(KC_P) = Ctrl+Shift+Alt+P); clicking this key will edit that combo shortcut directly.",
+                      )}
+                    </p>
+                  ) : null}
                   <div
                     className="flex flex-wrap gap-1.5"
                     role="group"

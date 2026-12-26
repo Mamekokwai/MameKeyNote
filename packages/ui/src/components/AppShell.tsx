@@ -1815,8 +1815,13 @@ export function AppShell({
   );
 
   const searchMatches = useMemo(
-    () => (keymap ? searchBindings(keymap, searchQuery, layout) : []),
-    [keymap, layout, searchQuery],
+    () =>
+      keymap
+        ? searchBindings(keymap, searchQuery, layout, {
+            scopes: deviceSettings.searchScopes,
+          })
+        : [],
+    [deviceSettings.searchScopes, keymap, layout, searchQuery],
   );
   const activeLayerKeyStr = useMemo(() => getLayerKey(activeMods), [activeMods]);
 
@@ -2470,31 +2475,6 @@ export function AppShell({
           </div>
         ) : null}
 
-        {activeLayoutLayer > 0 && !practice.active ? (
-          <QuietTooltip
-            label={pickText(
-              resolvedLocale,
-              "在非基础配列层中是否同时显示穿透键的基础层快捷键（默认关闭，仅淡显）",
-              "Show base-layer shortcuts on transparent keys in non-base layout layers (off by default)",
-            )}
-          >
-            <QuietButton
-              size="sm"
-              variant={deviceSettings.showTransparentBindings ? "primary" : "ghost"}
-              disabled={isInteractionDisabled}
-              aria-pressed={deviceSettings.showTransparentBindings}
-              data-testid="toggle-transparent-bindings-btn"
-              onClick={() =>
-                handleUpdateDeviceSettings({
-                  showTransparentBindings: !deviceSettings.showTransparentBindings,
-                })
-              }
-            >
-              {pickText(resolvedLocale, "显示穿透键的快捷键", "Show transparent shortcuts")}
-            </QuietButton>
-          </QuietTooltip>
-        ) : null}
-
         <QuietTooltip
           label={pickText(
             resolvedLocale,
@@ -2982,6 +2962,15 @@ export function AppShell({
                 currentAppFile={currentAppFile}
                 searchQuery={searchQuery}
                 searchMatches={searchMatches}
+                searchScopes={deviceSettings.searchScopes}
+                onToggleSearchScope={(scope) =>
+                  handleUpdateDeviceSettings({
+                    searchScopes: {
+                      ...deviceSettings.searchScopes,
+                      [scope]: !deviceSettings.searchScopes[scope],
+                    },
+                  })
+                }
                 searchDisabled={isInteractionDisabled}
                 searchInputRef={searchInputRef}
                 isCreating={isCreatingApp}

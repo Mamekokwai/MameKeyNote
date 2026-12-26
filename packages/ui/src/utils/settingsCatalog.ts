@@ -217,6 +217,16 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     keywords: ["mouse", "icon", "鼠标", "图标", "图案", "右键", "滚轮"],
   },
   {
+    id: "keycaps.showTransparentBindings",
+    group: "settings",
+    section: "keycaps",
+    title: "显示穿透键的快捷键",
+    titleEn: "Show shortcuts on transparent keys",
+    description: "在非基础配列层中，是否在透明穿透键上标注基础层快捷键（默认关闭）",
+    descriptionEn: "Show base-layer shortcuts on transparent keys in non-base layout layers (off by default)",
+    keywords: ["transparent", "layer", "穿透", "透明", "配列层", "基础层", "快捷键"],
+  },
+  {
     id: "fonts.compactMode",
     group: "settings",
     section: "keycaps",
