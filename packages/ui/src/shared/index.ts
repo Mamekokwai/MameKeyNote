@@ -14,6 +14,11 @@ export { QuietSwitch, type QuietSwitchProps } from "./QuietSwitch.js";
 export { QuietSettingRow, type QuietSettingRowProps } from "./QuietSettingRow.js";
 export { QuietSection, type QuietSectionProps } from "./QuietSection.js";
 export { QuietMenu, type QuietMenuProps, type QuietMenuItem } from "./QuietMenu.js";
+export {
+  QuietContextMenu,
+  type QuietContextMenuProps,
+  type QuietContextMenuItem,
+} from "./QuietContextMenu.js";
 export { QuietKbd, type QuietKbdProps } from "./QuietKbd.js";
 export { GitHubIcon, type GitHubIconProps } from "./GitHubIcon.js";
 export { QuietErrorBoundary, type QuietErrorBoundaryProps } from "./QuietErrorBoundary.js";

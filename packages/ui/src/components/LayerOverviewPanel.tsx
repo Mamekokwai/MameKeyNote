@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { memo, useEffect, useMemo, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import {
   clampListColumns,
   DEFAULT_LIST_COLUMNS,
@@ -7,7 +7,9 @@ import {
   formatLayerLabel,
   formatLayerShortcut,
   formatLayerSwitchMode,
+  formatMouseActionLabel,
   formatShortcut,
+  isMouseActionCode,
   resolveBindingDisplayAction,
   resolveBindingFullAction,
   resolveBindingInLayout,
@@ -48,6 +50,7 @@ export interface LayerOverviewPanelProps {
   selectedCategories?: readonly string[];
   scrollToCategoryRequest?: { readonly key: string; readonly seq: number } | null;
   onSelectKey: (code: string, targetLayoutLayer?: number) => void;
+  onKeyContextMenu?: (code: string, event: ReactMouseEvent) => void;
 }
 
 const ORPHAN_GROUP_KEY = "__orphan_warning__";
@@ -75,6 +78,7 @@ interface OverviewBindingButtonProps {
   readonly isMatched: boolean;
   readonly missingBadgeText: string;
   readonly onSelectKey: (code: string, targetLayoutLayer?: number) => void;
+  readonly onKeyContextMenu?: (code: string, event: ReactMouseEvent) => void;
 }
 
 const OverviewBindingButton = memo(function OverviewBindingButton({
@@ -85,12 +89,18 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
   isMatched,
   missingBadgeText,
   onSelectKey,
+  onKeyContextMenu,
 }: OverviewBindingButtonProps) {
   if (compactList) {
     return (
       <button
         type="button"
         onClick={() => onSelectKey(item.code, item.targetLayer)}
+        onContextMenu={
+          onKeyContextMenu
+            ? (event) => onKeyContextMenu(item.code, event)
+            : undefined
+        }
         title={item.hoverTitle}
         className={`qp-overview-bubble ${
           item.isMissing ? "qp-overview-bubble-orphan" : ""
@@ -140,6 +150,11 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
     <button
       type="button"
       onClick={() => onSelectKey(item.code, item.targetLayer)}
+      onContextMenu={
+        onKeyContextMenu
+          ? (event) => onKeyContextMenu(item.code, event)
+          : undefined
+      }
       title={item.hoverTitle}
       className={`qp-overview-row min-w-0 ${
         item.isMissing ? "qp-overview-row-orphan" : ""
@@ -212,6 +227,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   selectedCategories = [],
   scrollToCategoryRequest = null,
   onSelectKey,
+  onKeyContextMenu,
 }: LayerOverviewPanelProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -254,14 +270,17 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
     const categorizedGroups = new Map<string, PreparedOverviewItem[]>();
 
     for (const binding of layerBindings) {
-      const resolution = resolveBindingInLayout(
-        layout,
-        binding.code,
-        binding.mods,
-      );
-      const isMissing = resolution.status === "missing";
-      const isModUnavailable = resolution.status === "modifier-unavailable";
-      const isLayered = resolution.status === "layered";
+      const isMouse = isMouseActionCode(binding.code);
+      const resolution = isMouse
+        ? ({ status: "direct" } as const)
+        : resolveBindingInLayout(
+            layout,
+            binding.code,
+            binding.mods,
+          );
+      const isMissing = !isMouse && resolution.status === "missing";
+      const isModUnavailable = !isMouse && resolution.status === "modifier-unavailable";
+      const isLayered = !isMouse && resolution.status === "layered";
       const pathLabel = isLayered
         ? formatAccessPathLabel(resolution.primary)
         : null;
@@ -271,8 +290,10 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
             `${resolution.unavailableModifiers.join("+")} unavailable on path`,
           )
         : null;
-      const keyDef = findKeyDef(layout, binding.code);
-      const keyLabel = keyDef?.label ?? binding.code;
+      const keyDef = isMouse ? undefined : findKeyDef(layout, binding.code);
+      const keyLabel = isMouse
+        ? formatMouseActionLabel(binding.code, locale)
+        : (keyDef?.label ?? binding.code);
       const fullShortcutText = formatShortcut(binding.mods, keyLabel, layout);
       const badgeShortcutText = formatLayerShortcut(
         binding.mods,
@@ -527,6 +548,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                         }
                         missingBadgeText={missingBadgeText}
                         onSelectKey={onSelectKey}
+                        onKeyContextMenu={onKeyContextMenu}
                       />
                     ))}
                   </div>

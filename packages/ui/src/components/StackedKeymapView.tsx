@@ -40,10 +40,12 @@ import {
   formatLayerSwitchMode,
   formatLayerSwitchState,
   formatModifierLabel,
+  formatMouseActionLabel,
   formatShortcut,
   getBindingsForLayer,
   getLayerKey,
   isKeyHeldAsModifier,
+  isMouseActionCode,
   isValidHexColor,
   normalizeModifiers,
   projectLayoutForLayer,
@@ -1996,16 +1998,19 @@ export function StackedKeymapView({
                         aria-label={`${layerLabel}快捷键列表`}
                       >
                         {layerBindings.map((binding) => {
-                          const keyDef = findKeyDef(layout, binding.code);
-                          const bindingRes = resolveBindingInLayout(
-                            layout,
-                            binding.code,
-                            binding.mods,
-                          );
-                          const isMissing = bindingRes.status === "missing";
+                          const isMouse = isMouseActionCode(binding.code);
+                          const keyDef = isMouse ? undefined : findKeyDef(layout, binding.code);
+                          const bindingRes = isMouse
+                            ? ({ status: "direct" } as const)
+                            : resolveBindingInLayout(
+                                layout,
+                                binding.code,
+                                binding.mods,
+                              );
+                          const isMissing = !isMouse && bindingRes.status === "missing";
                           const isModUnavailable =
-                            bindingRes.status === "modifier-unavailable";
-                          const isLayered = bindingRes.status === "layered";
+                            !isMouse && bindingRes.status === "modifier-unavailable";
+                          const isLayered = !isMouse && bindingRes.status === "layered";
                           const pathLabel = isLayered
                             ? formatAccessPathLabel(bindingRes.primary)
                             : null;
@@ -2015,7 +2020,9 @@ export function StackedKeymapView({
                                 `${bindingRes.unavailableModifiers.join("+")} unavailable on path`,
                               )
                             : null;
-                          const keyLabel = keyDef?.label ?? binding.code;
+                          const keyLabel = isMouse
+                            ? formatMouseActionLabel(binding.code, locale)
+                            : (keyDef?.label ?? binding.code);
                           const fullShortcutText = formatShortcut(
                             layer,
                             keyLabel,

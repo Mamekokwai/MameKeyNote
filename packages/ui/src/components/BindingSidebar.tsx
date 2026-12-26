@@ -11,8 +11,10 @@ import {
   formatAccessPathLabel,
   formatLayerLabel,
   formatLayerSwitchMode,
+  formatMouseActionLabel,
   formatShortcut,
   getOtherLocale,
+  isMouseActionCode,
   resolveBaseFieldLocale,
   resolveBindingInLayout,
   resolveBindingNote,
@@ -150,17 +152,21 @@ export function BindingSidebar({
   const [manualBusy, setManualBusy] = useState(false);
 
   const effectiveSelectedCode = selectedKey?.code ?? selectedCode ?? null;
-  const effectiveSelectedLabel =
-    selectedKey?.label ?? binding?.code ?? selectedCode ?? "";
+  const isMouseAction = Boolean(
+    effectiveSelectedCode && isMouseActionCode(effectiveSelectedCode),
+  );
+  const effectiveSelectedLabel = isMouseAction && effectiveSelectedCode
+    ? formatMouseActionLabel(effectiveSelectedCode, locale)
+    : (selectedKey?.label ?? binding?.code ?? selectedCode ?? "");
 
   useEffect(() => {
     setManualOpen(false);
   }, [effectiveSelectedCode]);
 
   const bindingResolution = useMemo(() => {
-    if (!layout || !effectiveSelectedCode) return null;
+    if (!layout || !effectiveSelectedCode || isMouseAction) return null;
     return resolveBindingInLayout(layout, effectiveSelectedCode, activeMods);
-  }, [activeMods, effectiveSelectedCode, layout]);
+  }, [activeMods, effectiveSelectedCode, isMouseAction, layout]);
 
   const layoutKeyOptions = useMemo(() => {
     if (!layout) return [];

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { ArrowRight, Plus, Trash2, X } from "lucide-react";
 import {
   CUSTOM_MODIFIER_PRESETS,
   formatLayerLabel,
@@ -14,7 +14,12 @@ import {
   type Modifier,
   type StandardModifier,
 } from "@mamekeynote/core";
-import { QuietButton, QuietTooltip } from "../shared/index.js";
+import {
+  QuietButton,
+  QuietContextMenu,
+  QuietTooltip,
+  type QuietContextMenuItem,
+} from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
 import type { AppShortcutActionId } from "../utils/shortcutStore.js";
 
@@ -53,6 +58,19 @@ const STANDARD_KEY_CODES = new Set([
   "MetaRight",
 ]);
 
+interface PendingDeleteLayer {
+  readonly mods: Modifier[];
+  readonly label: string;
+  readonly count: number;
+}
+
+interface LayerContextMenuState {
+  readonly x: number;
+  readonly y: number;
+  readonly items: readonly QuietContextMenuItem[];
+  readonly ariaLabel: string;
+}
+
 export function ModifierBar({
   activeMods,
   allBindings,
@@ -68,35 +86,40 @@ export function ModifierBar({
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const countTitle = (count: number) =>
-    t(`${count} 条绑定`, `${count} ${count === 1 ? "binding" : "bindings"}`);
+    t(`${count} 条绑定（右键管理）`, `${count} ${count === 1 ? "binding" : "bindings"} (right-click for actions)`);
   const activeLayerKey = getLayerKey(activeMods);
 
   const [addModOpen, setAddModOpen] = useState(false);
   const [comboDraft, setComboDraft] = useState<Modifier[]>([]);
-  const [confirmDeleteComboKey, setConfirmDeleteComboKey] = useState<string | null>(null);
+  const [pendingDeleteLayer, setPendingDeleteLayer] = useState<PendingDeleteLayer | null>(null);
+  const [contextMenu, setContextMenu] = useState<LayerContextMenuState | null>(null);
   const [recordingMod, setRecordingMod] = useState(false);
   const addModRef = useRef<HTMLDivElement | null>(null);
-  const comboDeleteRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!addModOpen && !confirmDeleteComboKey) return;
+    if (!addModOpen) return;
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (addModOpen && addModRef.current && !addModRef.current.contains(target)) {
+      if (addModRef.current && !addModRef.current.contains(target)) {
         setAddModOpen(false);
         setRecordingMod(false);
-      }
-      if (
-        confirmDeleteComboKey &&
-        comboDeleteRef.current &&
-        !comboDeleteRef.current.contains(target)
-      ) {
-        setConfirmDeleteComboKey(null);
       }
     };
     window.addEventListener("mousedown", onMouseDown);
     return () => window.removeEventListener("mousedown", onMouseDown);
-  }, [addModOpen, confirmDeleteComboKey]);
+  }, [addModOpen]);
+
+  useEffect(() => {
+    if (!pendingDeleteLayer) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setPendingDeleteLayer(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [pendingDeleteLayer]);
 
   useEffect(() => {
     if (!recordingMod || !onAddCustomModifier) return;
@@ -171,6 +194,92 @@ export function ModifierBar({
     );
   };
 
+  const openLayerContextMenu = (
+    event: ReactMouseEvent,
+    options: {
+      mods: Modifier[];
+      label: string;
+      count: number;
+      isCurrent: boolean;
+      customModCode?: string;
+      isEmptyCombo?: boolean;
+    },
+  ) => {
+    if (disabled) return;
+    event.preventDefault();
+    event.stopPropagation();
+
+    const items: QuietContextMenuItem[] = [];
+    if (!options.isCurrent) {
+      items.push({
+        id: "switch",
+        label: t(`切换到「${options.label}」层`, `Switch to "${options.label}"`),
+        icon: <ArrowRight size={13} />,
+        onSelect: () => {
+          if (options.mods.length === 0) {
+            onClearMods();
+          } else {
+            onSelectLayer(options.mods);
+          }
+        },
+      });
+    }
+
+    if (options.isEmptyCombo) {
+      items.push({
+        id: "close-empty",
+        label: t("关闭空组合层", "Close empty combo layer"),
+        icon: <X size={13} />,
+        separatorBefore: items.length > 0,
+        onSelect: () => onClearMods(),
+      });
+    }
+
+    if (
+      options.customModCode &&
+      onRemoveCustomModifier &&
+      !usedCustomModSet.has(options.customModCode)
+    ) {
+      const code = options.customModCode;
+      items.push({
+        id: "remove-custom-mod",
+        label: t(`移除自定义修饰键「${options.label}」`, `Remove custom modifier "${options.label}"`),
+        icon: <Trash2 size={13} />,
+        danger: true,
+        separatorBefore: items.length > 0,
+        onSelect: () => onRemoveCustomModifier(code),
+      });
+    }
+
+    if (options.count > 0 && onDeleteLayer) {
+      items.push({
+        id: "delete-layer",
+        label: t(
+          `清空该层快捷键（${options.count} 条）…`,
+          `Clear ${options.count} shortcuts in this layer…`,
+        ),
+        icon: <Trash2 size={13} />,
+        danger: true,
+        separatorBefore: items.length > 0,
+        onSelect: () =>
+          setPendingDeleteLayer({
+            mods: options.mods,
+            label: options.label,
+            count: options.count,
+          }),
+      });
+    }
+
+    if (items.length === 0) return;
+
+    setContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      items,
+      ariaLabel: t(`${options.label} 层操作菜单`, `${options.label} layer menu`),
+    });
+  };
+
   return (
     <div
       className="flex shrink-0 flex-wrap items-center gap-2"
@@ -181,12 +290,20 @@ export function ModifierBar({
         className="flex flex-wrap items-center gap-1.5"
         data-modifier-items="true"
       >
-        <QuietTooltip label={t("切回默认层", "Switch to Base layer")} actionId="app.clearLayer">
+        <QuietTooltip label={t("切回默认层（右键管理）", "Switch to Base layer (right-click for actions)")} actionId="app.clearLayer">
           <QuietButton
             size="sm"
             variant={activeMods.length === 0 ? "primary" : "secondary"}
             disabled={disabled}
             onClick={onClearMods}
+            onContextMenu={(e) =>
+              openLayerContextMenu(e, {
+                mods: [],
+                label: t("默认", "Base"),
+                count: baseCount,
+                isCurrent: activeMods.length === 0,
+              })
+            }
             aria-pressed={activeMods.length === 0}
           >
             <span>{t("默认", "Base")}</span>
@@ -205,7 +322,7 @@ export function ModifierBar({
           return (
             <QuietTooltip
               key={mod}
-              label={t(`切换到 ${mod} 层`, `Switch to ${mod} layer`)}
+              label={t(`切换到 ${mod} 层（右键管理）`, `Switch to ${mod} layer (right-click for actions)`)}
               actionId={MOD_ACTION_IDS[mod]}
             >
               <QuietButton
@@ -213,6 +330,14 @@ export function ModifierBar({
                 variant={isActive ? "primary" : "secondary"}
                 disabled={disabled}
                 onClick={() => onSelectLayer(isActive ? [] : [mod])}
+                onContextMenu={(e) =>
+                  openLayerContextMenu(e, {
+                    mods: [mod],
+                    label: mod,
+                    count,
+                    isCurrent: isActive,
+                  })
+                }
                 aria-pressed={isActive}
               >
                 <span>{mod}</span>
@@ -231,17 +356,26 @@ export function ModifierBar({
           const isActive = activeMods.length === 1 && activeMods[0] === modCode;
           const count = layerCounts.get(modCode) ?? 0;
           const label = formatModifierLabel(modCode, layout);
-          const canRemove =
-            Boolean(onRemoveCustomModifier) && !usedCustomModSet.has(modCode);
           return (
-            <div key={modCode} className="inline-flex items-center">
+            <QuietTooltip
+              key={modCode}
+              label={t(`切换到 ${label} 层（右键管理或移除）`, `Switch to ${label} layer (right-click to manage)`)}
+            >
               <QuietButton
                 size="sm"
                 variant={isActive ? "primary" : "secondary"}
                 disabled={disabled}
                 onClick={() => onSelectLayer(isActive ? [] : [modCode])}
+                onContextMenu={(e) =>
+                  openLayerContextMenu(e, {
+                    mods: [modCode],
+                    label,
+                    count,
+                    isCurrent: isActive,
+                    customModCode: modCode,
+                  })
+                }
                 aria-pressed={isActive}
-                className={canRemove ? "rounded-r-none border-r-0" : undefined}
               >
                 <span>{label}</span>
                 <span
@@ -251,110 +385,64 @@ export function ModifierBar({
                   {count}
                 </span>
               </QuietButton>
-              {canRemove ? (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  aria-label={t(`移除自定义修饰键 ${label}`, `Remove custom modifier ${label}`)}
-                  title={t("移除未使用的自定义修饰键", "Remove unused custom modifier")}
-                  onClick={() => onRemoveCustomModifier?.(modCode)}
-                  className="qp-btn qp-btn-secondary qp-btn-sm rounded-l-none px-1"
-                >
-                  <X size={11} aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
+            </QuietTooltip>
           );
         })}
 
         {displayedCombos.map((combo) => {
           const isCurrent = activeLayerKey === combo.key;
-          const canDeleteCombo = combo.count === 0 || Boolean(onDeleteLayer);
-          const isConfirming = confirmDeleteComboKey === combo.key;
+          const isEmptyCombo = combo.count === 0;
           return (
             <div
               key={combo.key}
-              ref={isConfirming ? comboDeleteRef : undefined}
               className="relative inline-flex items-center"
             >
-              <QuietButton
-                size="sm"
-                variant={isCurrent ? "primary" : "secondary"}
-                disabled={disabled}
-                onClick={() => onSelectLayer(combo.mods)}
-                aria-pressed={isCurrent}
-                className={canDeleteCombo ? "rounded-r-none border-r-0" : undefined}
+              <QuietTooltip
+                label={
+                  isEmptyCombo
+                    ? t("空组合层（点击右侧 × 可关闭）", "Empty combo layer (click × to close)")
+                    : t("右键可清空该组合层快捷键", "Right-click to clear this combo layer")
+                }
               >
-                <span>{combo.label}</span>
-                <span
-                  className="qp-mono opacity-80"
-                  title={countTitle(combo.count)}
+                <QuietButton
+                  size="sm"
+                  variant={isCurrent ? "primary" : "secondary"}
+                  disabled={disabled}
+                  onClick={() => onSelectLayer(combo.mods)}
+                  onContextMenu={(e) =>
+                    openLayerContextMenu(e, {
+                      mods: combo.mods,
+                      label: combo.label,
+                      count: combo.count,
+                      isCurrent,
+                      isEmptyCombo,
+                    })
+                  }
+                  aria-pressed={isCurrent}
+                  className={isEmptyCombo ? "rounded-r-none border-r-0" : undefined}
                 >
-                  {combo.count}
-                </span>
-              </QuietButton>
-              {canDeleteCombo ? (
+                  <span>{combo.label}</span>
+                  <span
+                    className="qp-mono opacity-80"
+                    title={countTitle(combo.count)}
+                  >
+                    {combo.count}
+                  </span>
+                </QuietButton>
+              </QuietTooltip>
+              {isEmptyCombo ? (
                 <button
                   type="button"
                   disabled={disabled}
-                  aria-label={t(`删除组合层 ${combo.label}`, `Delete combo layer ${combo.label}`)}
-                  title={
-                    combo.count === 0
-                      ? t("关闭空组合层", "Close empty combo layer")
-                      : t(
-                          `清空 ${combo.label} 层的 ${combo.count} 条绑定`,
-                          `Delete ${combo.count} bindings in ${combo.label}`,
-                        )
-                  }
-                  onClick={() => {
-                    if (combo.count === 0) {
-                      setConfirmDeleteComboKey(null);
-                      onClearMods();
-                    } else {
-                      setConfirmDeleteComboKey((prev) =>
-                        prev === combo.key ? null : combo.key,
-                      );
-                    }
-                  }}
+                  aria-label={t(`关闭空组合层 ${combo.label}`, `Close empty combo layer ${combo.label}`)}
+                  title={t("关闭空组合层", "Close empty combo layer")}
+                  onClick={onClearMods}
                   className={`qp-btn qp-btn-sm rounded-l-none px-1 ${
                     isCurrent ? "qp-btn-primary" : "qp-btn-secondary"
                   }`}
                 >
                   <X size={11} aria-hidden="true" />
                 </button>
-              ) : null}
-              {isConfirming ? (
-                <div
-                  role="dialog"
-                  aria-label={t("确认删除组合层", "Confirm delete combo layer")}
-                  className="qp-select-menu top-full left-0 z-30 mt-1 flex w-56 flex-col gap-2 p-2.5"
-                >
-                  <div className="text-xs leading-snug">
-                    {t(
-                      `确定清空「${combo.label}」层的 ${combo.count} 条快捷键？`,
-                      `Delete all ${combo.count} shortcuts in "${combo.label}"?`,
-                    )}
-                  </div>
-                  <div className="flex items-center justify-end gap-1.5">
-                    <QuietButton
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setConfirmDeleteComboKey(null)}
-                    >
-                      {t("取消", "Cancel")}
-                    </QuietButton>
-                    <QuietButton
-                      size="sm"
-                      variant="danger"
-                      onClick={() => {
-                        setConfirmDeleteComboKey(null);
-                        onDeleteLayer?.(combo.mods);
-                      }}
-                    >
-                      {t("删除", "Delete")}
-                    </QuietButton>
-                  </div>
-                </div>
               ) : null}
             </div>
           );
@@ -475,6 +563,67 @@ export function ModifierBar({
           ) : null}
         </div>
       </div>
+
+      {contextMenu ? (
+        <QuietContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenu.items}
+          ariaLabel={contextMenu.ariaLabel}
+          onClose={() => setContextMenu(null)}
+        />
+      ) : null}
+
+      {pendingDeleteLayer ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "var(--qp-backdrop)" }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setPendingDeleteLayer(null);
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={t("确认清空修饰键层", "Confirm clear modifier layer")}
+            className="qp-panel flex w-full max-w-sm flex-col gap-3 p-5"
+            style={{ boxShadow: "var(--qp-shadow-overlay)" }}
+          >
+            <div className="text-sm font-semibold">
+              {t(
+                `确定清空「${pendingDeleteLayer.label}」层？`,
+                `Clear all shortcuts in "${pendingDeleteLayer.label}"?`,
+              )}
+            </div>
+            <p className="qp-caption text-xs leading-relaxed">
+              {t(
+                `该层共包含 ${pendingDeleteLayer.count} 条快捷键绑定，清空后将从当前软件中移除（可通过 Ctrl+Z 撤销恢复）。`,
+                `This will remove all ${pendingDeleteLayer.count} shortcuts in this layer (you can restore them anytime with Undo / Ctrl+Z).`,
+              )}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <QuietButton
+                size="sm"
+                variant="secondary"
+                onClick={() => setPendingDeleteLayer(null)}
+              >
+                {t("取消", "Cancel")}
+              </QuietButton>
+              <QuietButton
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  const targetMods = pendingDeleteLayer.mods;
+                  setPendingDeleteLayer(null);
+                  onDeleteLayer?.(targetMods);
+                }}
+              >
+                {t("确认清空", "Clear layer")}
+              </QuietButton>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <span className="sr-only" data-testid="active-layer-label">
         {formatLayerLabel(activeMods, locale, layout)}

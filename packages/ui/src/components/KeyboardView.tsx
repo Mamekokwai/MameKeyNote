@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -77,6 +78,7 @@ export interface KeyboardViewProps {
   selectedCode: string | null;
   searchMatches: readonly SearchMatch[];
   onSelectKey: (code: string) => void;
+  onKeyContextMenu?: (code: string, event: ReactMouseEvent) => void;
   disabled?: boolean;
   fourCharMode?: boolean;
   defaultLocale?: ResolvedLocale;
@@ -127,6 +129,7 @@ export const KeyboardView = memo(function KeyboardView({
   selectedCode,
   searchMatches,
   onSelectKey,
+  onKeyContextMenu,
   disabled = false,
   fourCharMode = false,
   defaultLocale,
@@ -543,6 +546,14 @@ export const KeyboardView = memo(function KeyboardView({
                 onMouseLeave={() => setHoverTip(null)}
                 onBlur={() => setHoverTip(null)}
                 onClick={() => onSelectKey(keyDef.code)}
+                onContextMenu={
+                  onKeyContextMenu
+                    ? (event) => {
+                        setHoverTip(null);
+                        onKeyContextMenu(keyDef.code, event);
+                      }
+                    : undefined
+                }
                 className={stateClasses.join(" ")}
                 style={computeBoundKeyStyle(binding)}
               >
@@ -792,6 +803,14 @@ export const KeyboardView = memo(function KeyboardView({
                         if (isLayerTrigger || isBlockedKey) return;
                         onSelectKey(keyDef.code);
                       }}
+                      onContextMenu={
+                        onKeyContextMenu && !isLayerTrigger && !isBlockedKey
+                          ? (event) => {
+                              setHoverTip(null);
+                              onKeyContextMenu(keyDef.code, event);
+                            }
+                          : undefined
+                      }
                       className={stateClasses.join(" ")}
                       style={keyStyle}
                     >

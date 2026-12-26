@@ -7,14 +7,18 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import {
+  Copy,
   Info,
   Keyboard,
   Moon,
+  Mouse,
   PanelLeft,
   Pencil,
+  Plus,
   Radio,
   Search,
   Settings,
@@ -44,14 +48,18 @@ import {
   findBinding,
   findKeyDef,
   formatLayerLabel,
+  formatMouseActionLabel,
+  formatShortcut,
   generateInlineCodeBlock,
   getBindingsForLayer,
   getLayerKey,
+  isMouseActionCode,
   listLayouts,
   normalizeModifiers,
   removeBinding,
   removeCustomModifier,
   resolveBaseFieldLocale,
+  resolveBindingFullAction,
   resolveBindingInLayout,
   resolveKeymapLayout,
   resolveUniqueFileName,
@@ -77,6 +85,7 @@ import {
 import { KeyboardView } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
 import { ModifierBar } from "./ModifierBar.js";
+import { MouseActionStrip } from "./MouseActionStrip.js";
 import { PracticeSessionBar } from "./PracticeSessionBar.js";
 import { TopBar, type CopyCodeBlockMode } from "./TopBar.js";
 
@@ -106,8 +115,10 @@ const LazyGlobalSearchModal = /*#__PURE__*/ lazy(() =>
 );
 import {
   QuietButton,
+  QuietContextMenu,
   QuietSelect,
   QuietSwitch,
+  type QuietContextMenuItem,
   QuietTooltip,
 } from "../shared/index.js";
 import {
@@ -1723,6 +1734,130 @@ export function AppShell({
       onCloseModal: handleCloseExportImageModal,
     });
 
+  const [mouseStripOpen, setMouseStripOpen] = useState(false);
+  const [keyContextMenu, setKeyContextMenu] = useState<{
+    readonly x: number;
+    readonly y: number;
+    readonly code: string;
+  } | null>(null);
+
+  const layerMouseBindingCount = useMemo(
+    () => layerBindings.filter((b) => isMouseActionCode(b.code)).length,
+    [layerBindings],
+  );
+
+  const showMouseStrip =
+    !practice.active &&
+    (mouseStripOpen ||
+      layerMouseBindingCount > 0 ||
+      Boolean(selectedCode && isMouseActionCode(selectedCode)));
+
+  const handleKeyContextMenu = useCallback(
+    (code: string, event: ReactMouseEvent) => {
+      if (isInteractionDisabled || practice.active) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setKeyContextMenu({
+        x: event.clientX,
+        y: event.clientY,
+        code,
+      });
+    },
+    [isInteractionDisabled, practice.active],
+  );
+
+  const keyContextMenuItems = useMemo<QuietContextMenuItem[]>(() => {
+    if (!keyContextMenu || !keymap) return [];
+    const { code } = keyContextMenu;
+    const existing = findBinding(keymap, activeMods, code);
+    const keyLabel = isMouseActionCode(code)
+      ? formatMouseActionLabel(code, resolvedLocale)
+      : (findKeyDef(layout, code)?.label ?? code);
+    const shortcutText = formatShortcut(activeMods, keyLabel, layout);
+
+    if (!existing) {
+      return [
+        {
+          id: "add-binding",
+          label: pickText(
+            resolvedLocale,
+            `添加快捷键（${shortcutText}）`,
+            `Add shortcut (${shortcutText})`,
+          ),
+          icon: <Plus size={13} />,
+          onSelect: () => {
+            setSelectedCode(code);
+            if (!inspectorOpen) setInspectorOpen(true);
+          },
+        },
+      ];
+    }
+
+    const actionText = resolveBindingFullAction(existing, resolvedLocale);
+
+    return [
+      {
+        id: "edit-binding",
+        label: pickText(resolvedLocale, "编辑快捷键", "Edit shortcut"),
+        icon: <Pencil size={13} />,
+        onSelect: () => {
+          setSelectedCode(code);
+          if (!inspectorOpen) setInspectorOpen(true);
+        },
+      },
+      {
+        id: "copy-binding",
+        label: pickText(resolvedLocale, "复制快捷键文本", "Copy shortcut text"),
+        icon: <Copy size={13} />,
+        onSelect: () => {
+          const text = actionText ? `${shortcutText}：${actionText}` : shortcutText;
+          void navigator.clipboard?.writeText(text).then(
+            () => {
+              setCopyNotice({
+                tone: "ready",
+                message: pickText(
+                  resolvedLocale,
+                  `已复制：${text}`,
+                  `Copied: ${text}`,
+                ),
+              });
+            },
+            () => {
+              // ignore clipboard permission errors
+            },
+          );
+        },
+      },
+      {
+        id: "delete-binding",
+        label: pickText(resolvedLocale, "删除此绑定", "Delete binding"),
+        icon: <Trash2 size={13} />,
+        danger: true,
+        separatorBefore: true,
+        onSelect: () => {
+          if (!currentAppFile || isCorruptedRef.current) return;
+          const nextKeymap = removeBinding(keymap, activeMods, code);
+          if (nextKeymap === keymap) return;
+          commitKeymapMutation(nextKeymap);
+          if (selectedCode === code) {
+            setSelectedCode(null);
+          }
+        },
+      },
+    ];
+  }, [
+    activeMods,
+    commitKeymapMutation,
+    currentAppFile,
+    inspectorOpen,
+    isCorruptedRef,
+    keyContextMenu,
+    keymap,
+    layout,
+    resolvedLocale,
+    selectedCode,
+  ]);
+
   const keyboardStageToolbar = useMemo(
     () => (
       <div className="flex flex-wrap items-center gap-2">
@@ -1820,6 +1955,33 @@ export function AppShell({
           </QuietButton>
         </QuietTooltip>
 
+        {!practice.active ? (
+          <QuietTooltip
+            label={pickText(
+              resolvedLocale,
+              "展开/收起鼠标按键区，支持绑定左键、右键、中键、滚轮与侧键（如 Shift + 鼠标右键）",
+              "Toggle mouse action keys (Left/Right/Middle click, Wheel, Side buttons)",
+            )}
+          >
+            <QuietButton
+              size="sm"
+              variant={showMouseStrip ? "primary" : "ghost"}
+              disabled={isInteractionDisabled}
+              aria-pressed={showMouseStrip}
+              data-testid="toggle-mouse-strip-btn"
+              icon={<Mouse size={13} aria-hidden="true" />}
+              onClick={() => setMouseStripOpen((prev) => !prev)}
+            >
+              <span>{pickText(resolvedLocale, "鼠标", "Mouse")}</span>
+              {layerMouseBindingCount > 0 ? (
+                <span className="qp-mono opacity-80">
+                  {layerMouseBindingCount}
+                </span>
+              ) : null}
+            </QuietButton>
+          </QuietTooltip>
+        ) : null}
+
         <QuietTooltip
           label={pickText(
             resolvedLocale,
@@ -1850,6 +2012,8 @@ export function AppShell({
       radarActive,
       practice,
       keymap?.bindings.length,
+      layerMouseBindingCount,
+      showMouseStrip,
       deviceSettings.compactMode,
       isInteractionDisabled,
       handleUpdateDeviceSettings,
@@ -2554,6 +2718,7 @@ export function AppShell({
                         ? (code) => practice.submitCombo(activeMods, code)
                         : handleToggleSelectKey
                     }
+                    onKeyContextMenu={handleKeyContextMenu}
                     disabled={isInteractionDisabled}
                     fourCharMode={deviceSettings.fourCharMode}
                     defaultLocale={keymap.defaultLocale}
@@ -2602,6 +2767,25 @@ export function AppShell({
                     stageToolbar={keyboardStageToolbar}
                   />
 
+                  {showMouseStrip ? (
+                    <MouseActionStrip
+                      layout={layout}
+                      activeMods={activeMods}
+                      layerBindings={layerBindings}
+                      selectedCode={selectedCode}
+                      onSelectKey={handleToggleSelectKey}
+                      onKeyContextMenu={handleKeyContextMenu}
+                      disabled={isInteractionDisabled}
+                      fourCharMode={deviceSettings.fourCharMode}
+                      defaultLocale={keymap.defaultLocale}
+                      showCategoryColors
+                      categoryColors={keymap.categoryColors}
+                      categorySlots={categorySlotMap}
+                      themeVariant={resolvedThemeVariant}
+                      selectedCategories={selectedCategories}
+                    />
+                  ) : null}
+
                   {!practice.active ? (
                     <LayerOverviewPanel
                       layout={layout}
@@ -2624,6 +2808,7 @@ export function AppShell({
                       selectedCategories={selectedCategories}
                       scrollToCategoryRequest={scrollToCategoryRequest}
                       onSelectKey={handleSelectOverviewKey}
+                      onKeyContextMenu={handleKeyContextMenu}
                     />
                   ) : null}
                 </>
@@ -2944,6 +3129,16 @@ export function AppShell({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {keyContextMenu && keyContextMenuItems.length > 0 ? (
+        <QuietContextMenu
+          x={keyContextMenu.x}
+          y={keyContextMenu.y}
+          items={keyContextMenuItems}
+          ariaLabel={t("键位操作菜单", "Key action menu")}
+          onClose={() => setKeyContextMenu(null)}
+        />
       ) : null}
 
     </div>
