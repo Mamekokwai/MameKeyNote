@@ -11,6 +11,7 @@ import {
   inferModifierFromCode,
   parseKleJson,
   parseQmkInfoJson,
+  parseRelaxedJson,
   parseViaDefinitionJson,
   projectLayoutForLayer,
   sanitizeAppFileName,
@@ -39,21 +40,58 @@ export interface KleImportModalProps {
 
 type ImportMode = "kle" | "via-qmk";
 
+function decodeFileBytes(bytes: Uint8Array): string {
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(bytes.subarray(2));
+  }
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder("utf-16be").decode(bytes.subarray(2));
+  }
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xef &&
+    bytes[1] === 0xbb &&
+    bytes[2] === 0xbf
+  ) {
+    return new TextDecoder("utf-8").decode(bytes.subarray(3));
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    try {
+      return new TextDecoder("gb18030").decode(bytes);
+    } catch {
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+  }
+}
+
 async function readTextFromFile(file: File): Promise<string> {
+  if (typeof file.arrayBuffer === "function") {
+    const buf = await file.arrayBuffer();
+    return decodeFileBytes(new Uint8Array(buf));
+  }
   if (typeof file.text === "function") {
     return file.text();
   }
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onload = () => {
+      const res = reader.result;
+      if (res instanceof ArrayBuffer) {
+        resolve(decodeFileBytes(new Uint8Array(res)));
+      } else {
+        resolve(typeof res === "string" ? res : "");
+      }
+    };
     reader.onerror = () => reject(new Error("读取文件失败"));
-    reader.readAsText(file, "utf-8");
+    reader.readAsArrayBuffer(file);
   });
 }
 
 function detectDefinitionKind(raw: string): "via" | "qmk" | null {
   try {
-    const parsed = JSON.parse(raw.replace(/^\uFEFF/, "").trim()) as unknown;
+    const parsed = parseRelaxedJson(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return null;
     }
@@ -81,22 +119,33 @@ function detectDefinitionKind(raw: string): "via" | "qmk" | null {
   }
 }
 
-function detectBackupKind(raw: string): "via" | "qmk" {
+function detectExplicitBackupKind(raw: string): "via" | "qmk" | null {
   try {
-    const parsed = JSON.parse(raw.replace(/^\uFEFF/, "").trim()) as unknown;
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      const rec = parsed as Record<string, unknown>;
-      if (
-        typeof rec["layout"] === "string" &&
-        rec["vendorProductId"] === undefined
-      ) {
-        return "qmk";
-      }
+    const parsed = parseRelaxedJson(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
     }
+    const rec = parsed as Record<string, unknown>;
+    if (!Array.isArray(rec["layers"]) || rec["layers"].length === 0) {
+      return null;
+    }
+    if (typeof rec["layout"] === "string" && rec["vendorProductId"] === undefined) {
+      return "qmk";
+    }
+    if (rec["vendorProductId"] !== undefined || Array.isArray(rec["macros"]) || Array.isArray(rec["encoders"])) {
+      return "via";
+    }
+    if (Array.isArray(rec["layers"][0])) {
+      return "via";
+    }
+    return null;
   } catch {
-    // 交给后续正式解析报错
+    return null;
   }
-  return "via";
+}
+
+function detectBackupKind(raw: string): "via" | "qmk" {
+  return detectExplicitBackupKind(raw) ?? "via";
 }
 
 function formatPreviewKeySubtext(k: KeyDef, decalLabel: string, unmatchedLabel: string): string {
@@ -186,7 +235,7 @@ export function KleImportModal({
     setDraft(rebuilt);
   };
 
-  const handleParse = (jsonText: string, fileHint?: string) => {
+  const handleParse = (jsonText: string, fileHint?: string, fileName?: string) => {
     setRawJson(jsonText);
     setParseError(null);
     if (!jsonText.trim()) {
@@ -194,6 +243,32 @@ export function KleImportModal({
       setRawEntries([]);
       setSelectedIndex(null);
       return;
+    }
+    // 新建模式下智能分流：若用户在「KLE 配列」页直接导入了 VIA/QMK 定义或备份 JSON，自动切换至 VIA/QMK 标签页并填入对应槽位
+    if (!isEditing) {
+      const defKind = detectDefinitionKind(jsonText);
+      if (defKind) {
+        setImportMode("via-qmk");
+        setViaDefFileName(fileName ?? null);
+        setViaLayoutChoices({});
+        setQmkLayoutChoice("");
+        setViaName("");
+        setViaDefRaw(jsonText);
+        setRawJson("");
+        setDraft(null);
+        setRawEntries([]);
+        return;
+      }
+      const backupKind = detectExplicitBackupKind(jsonText);
+      if (backupKind) {
+        setImportMode("via-qmk");
+        setViaBackupFileName(fileName ?? null);
+        setViaBackupRaw(jsonText);
+        setRawJson("");
+        setDraft(null);
+        setRawEntries([]);
+        return;
+      }
     }
     try {
       const parsed = parseKleJson(jsonText, fileHint || layoutName || undefined);
@@ -245,14 +320,17 @@ export function KleImportModal({
   };
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
-    const stem = file.name.replace(/\.json$/i, "");
+    const stem = file.name.replace(/\.(?:json|txt|kle)$/i, "");
     try {
       const text = await readTextFromFile(file);
-      handleParse(text, stem);
+      handleParse(text, stem, file.name);
     } catch (err) {
       setParseError(err instanceof Error ? err.message : String(err));
+    } finally {
+      input.value = "";
     }
   };
 
@@ -658,17 +736,27 @@ export function KleImportModal({
                 </span>
                 <input
                   type="file"
-                  accept=".json,application/json"
+                  accept=".json,.txt,.kle,application/json,text/plain"
                   className="hidden"
                   data-testid="viaqmk-def-file-input"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
+                  onChange={(e) => {
+                    const input = e.currentTarget;
+                    const file = input.files?.[0];
                     if (!file) return;
                     setViaDefFileName(file.name);
                     setViaLayoutChoices({});
                     setQmkLayoutChoice("");
                     setViaName("");
-                    setViaDefRaw(await readTextFromFile(file));
+                    void readTextFromFile(file)
+                      .then((text) => setViaDefRaw(text))
+                      .catch((err: unknown) => {
+                        setParseError(
+                          err instanceof Error ? err.message : String(err),
+                        );
+                      })
+                      .finally(() => {
+                        input.value = "";
+                      });
                   }}
                 />
               </label>
@@ -682,14 +770,24 @@ export function KleImportModal({
                 </span>
                 <input
                   type="file"
-                  accept=".json,application/json"
+                  accept=".json,.txt,application/json,text/plain"
                   className="hidden"
                   data-testid="viaqmk-backup-file-input"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
+                  onChange={(e) => {
+                    const input = e.currentTarget;
+                    const file = input.files?.[0];
                     if (!file) return;
                     setViaBackupFileName(file.name);
-                    setViaBackupRaw(await readTextFromFile(file));
+                    void readTextFromFile(file)
+                      .then((text) => setViaBackupRaw(text))
+                      .catch((err: unknown) => {
+                        setParseError(
+                          err instanceof Error ? err.message : String(err),
+                        );
+                      })
+                      .finally(() => {
+                        input.value = "";
+                      });
                   }}
                 />
               </label>
@@ -1025,11 +1123,12 @@ export function KleImportModal({
                         </span>
                         <input
                           type="file"
-                          accept=".json,application/json"
+                          accept=".json,.txt,.kle,application/json,text/plain"
                           className="hidden"
                           data-testid="edit-kle-source-file-input"
                           onChange={(e) => {
-                            const file = e.target.files?.[0];
+                            const input = e.currentTarget;
+                            const file = input.files?.[0];
                             if (!file) return;
                             void readTextFromFile(file)
                               .then((text) => handleReplaceKleSource(text))
@@ -1037,6 +1136,9 @@ export function KleImportModal({
                                 setParseError(
                                   err instanceof Error ? err.message : String(err),
                                 );
+                              })
+                              .finally(() => {
+                                input.value = "";
                               });
                           }}
                         />
@@ -1090,16 +1192,27 @@ export function KleImportModal({
                         </span>
                         <input
                           type="file"
-                          accept=".json,application/json"
+                          accept=".json,.txt,application/json,text/plain"
                           className="hidden"
                           data-testid="reimport-backup-file-input"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
+                          onChange={(e) => {
+                            const input = e.currentTarget;
+                            const file = input.files?.[0];
                             if (!file) return;
                             setReimportFileName(file.name);
-                            const text = await readTextFromFile(file);
-                            setReimportRaw(text);
-                            evaluateReimportBackup(text, false);
+                            void readTextFromFile(file)
+                              .then((text) => {
+                                setReimportRaw(text);
+                                evaluateReimportBackup(text, false);
+                              })
+                              .catch((err: unknown) => {
+                                setReimportError(
+                                  err instanceof Error ? err.message : String(err),
+                                );
+                              })
+                              .finally(() => {
+                                input.value = "";
+                              });
                           }}
                         />
                       </label>
@@ -1213,9 +1326,11 @@ export function KleImportModal({
                   <span>{t("选择 KLE JSON 文件", "Choose KLE JSON file")}</span>
                   <input
                     type="file"
-                    accept=".json,application/json"
+                    accept=".json,.txt,.kle,application/json,text/plain"
                     className="hidden"
-                    onChange={handleFileChange}
+                    onChange={(e) => {
+                      void handleFileChange(e);
+                    }}
                   />
                 </label>
               ) : null}

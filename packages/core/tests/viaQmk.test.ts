@@ -357,7 +357,7 @@ describe("viaQmk: VIA definition + backup & QMK info.json + keymap.json import (
     );
   });
 
-  it("rejects VIA definitions containing duplicate matrix coordinates with INVALID_FORMAT", () => {
+  it("tolerates duplicate matrix coordinates in VIA definitions by deriving unique stable key ids (e.g. AEK ISO 60 wired parallel keys)", () => {
     const dupDef = JSON.stringify({
       name: "Dup Matrix Board",
       vendorId: "0x1234",
@@ -373,17 +373,15 @@ describe("viaQmk: VIA definition + backup & QMK info.json + keymap.json import (
       layers: [["KC_A", "KC_B"]],
     });
 
-    try {
-      parseViaDefinitionJson(dupDef);
-      expect.unreachable("expected parseViaDefinitionJson to throw");
-    } catch (error) {
-      expect(error).toBeInstanceOf(ViaQmkParseError);
-      expect((error as ViaQmkParseError).code).toBe("INVALID_FORMAT");
-      expect((error as ViaQmkParseError).message).toContain("(0,0)");
-    }
+    const parsed = parseViaDefinitionJson(dupDef);
+    expect(parsed.layout.keys.map((k) => k.id)).toEqual(["0,0", "0,0#2"]);
+    expect(parsed.layout.keys[0]?.matrix).toEqual([0, 0]);
+    expect(parsed.layout.keys[1]?.matrix).toEqual([0, 0]);
 
-    expect(() => importViaLayoutPair(dupDef, backup)).toThrowError(
-      ViaQmkParseError,
-    );
+    const applied = importViaLayoutPair(dupDef, backup);
+    expect(applied.status).toBe("applied");
+    expect(applied.layout.keys).toHaveLength(2);
+    expect(applied.layout.keys[0]?.code).toBe("KeyA");
+    expect(applied.layout.keys[1]?.code).toBe("KeyA");
   });
 });

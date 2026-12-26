@@ -309,4 +309,38 @@ describe("KleImportModal VIA / QMK multi-layer import & re-import (stage 1b-2)",
     expect(saved.keys.map((k) => k.code)).toContain("NumpadMultiply");
     expect(saved.keys.map((k) => k.code)).toContain("Digit7");
   });
+
+  it("auto-routes VIA definition JSON pasted or uploaded on the KLE tab into VIA/QMK tab (including UTF-16LE encoded file)", async () => {
+    const onSave = vi.fn();
+    render(<KleImportModal onSaveLayout={onSave} onClose={vi.fn()} />);
+
+    // 1) 在默认 KLE 标签页上传 UTF-16LE BOM 编码的 VIA 定义文件
+    const defText = JSON.stringify(NY43_DEF);
+    const utf16Bytes = new Uint8Array(2 + defText.length * 2);
+    utf16Bytes[0] = 0xff;
+    utf16Bytes[1] = 0xfe;
+    for (let i = 0; i < defText.length; i += 1) {
+      const code = defText.charCodeAt(i);
+      utf16Bytes[2 + i * 2] = code & 0xff;
+      utf16Bytes[2 + i * 2 + 1] = (code >>> 8) & 0xff;
+    }
+    const file = new File([utf16Bytes], "ny43-utf16.json", {
+      type: "application/json",
+    });
+    Object.defineProperty(file, "arrayBuffer", {
+      value: async () => utf16Bytes.buffer,
+    });
+
+    const kleFileInput = document.querySelector(
+      'input[type="file"]',
+    ) as HTMLInputElement;
+    expect(kleFileInput).not.toBeNull();
+    fireEvent.change(kleFileInput, { target: { files: [file] } });
+
+    // 自动切换至 VIA / QMK 多层标签页并识别定义文件，提示补齐键位备份
+    expect(await screen.findByTestId("viaqmk-import-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("viaqmk-pair-hint")).toHaveTextContent(
+      "已识别键盘定义",
+    );
+  });
 });

@@ -34,11 +34,17 @@ export interface ViaLayoutOptionDef {
   readonly choices: readonly string[];
 }
 
+export interface ViaCustomKeycodeDef {
+  readonly name?: string;
+  readonly shortName?: string;
+}
+
 export interface ParsedViaDefinition {
   readonly layout: KeyboardLayout;
   readonly matrix: { readonly rows: number; readonly cols: number };
   readonly viaMeta: ViaLayoutMeta;
   readonly layoutOptions: readonly ViaLayoutOptionDef[];
+  readonly customKeycodes?: readonly ViaCustomKeycodeDef[];
 }
 
 export interface AlignmentPreviewItem {
@@ -301,6 +307,67 @@ export interface ParsedFirmwareAction {
   readonly isFirmwareFallback: boolean;
 }
 
+/**
+ * 安全剥离字符串外部的 `//` 行注释、`/* *\/` 块注释与对象/数组末尾尾逗号，
+ * 兼容国产键盘厂商手改的 VIA/QMK JSON 文件。
+ */
+function stripJsonCommentsAndTrailingCommas(text: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i]!;
+    const next = text[i + 1];
+    if (inString) {
+      out += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      i += 2;
+      while (i < text.length && text[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i + 1 < text.length && !(text[i] === "*" && text[i + 1] === "/")) {
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out.replace(/,\s*([}\]])/g, "$1");
+}
+
+/**
+ * 宽松 JSON 解析（自动去除 UTF-8 BOM、注释与尾逗号），供核心解析器与 UI 格式探测共用。
+ */
+export function parseRelaxedJson(raw: string): unknown {
+  const trimmed = raw.replace(/^\uFEFF/, "").trim();
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return JSON.parse(stripJsonCommentsAndTrailingCommas(trimmed));
+  }
+}
+
 function parseJsonInput(raw: string | unknown, label: string): unknown {
   if (typeof raw !== "string") return raw;
   const trimmed = raw.replace(/^\uFEFF/, "").trim();
@@ -308,7 +375,7 @@ function parseJsonInput(raw: string | unknown, label: string): unknown {
     throw new ViaQmkParseError("INVALID_JSON", `${label} 内容为空`);
   }
   try {
-    return JSON.parse(trimmed);
+    return parseRelaxedJson(trimmed);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     throw new ViaQmkParseError("INVALID_JSON", `${label} JSON 解析失败：${detail}`);
@@ -350,7 +417,10 @@ function sanitizeFirmwareCode(raw: string): string {
   return `FW_${cleaned || "UNKNOWN"}`;
 }
 
-function formatFallbackLabel(raw: string): string {
+function formatFallbackLabel(
+  raw: string,
+  customKeycodes?: readonly ViaCustomKeycodeDef[],
+): string {
   const upper = raw.trim().toUpperCase();
   const known = FIRMWARE_FRIENDLY_LABELS[upper];
   if (known) return known;
@@ -362,11 +432,17 @@ function formatFallbackLabel(raw: string): string {
     return `M${macroMatch[1]}`;
   }
 
-  // CUSTOM(n) / USER(n) / QK_KB_n
+  // CUSTOM(n) / USER(n) / QK_KB_n：若 VIA 定义提供了 customKeycodes，优先取其 name / shortName
   const customMatch =
     upper.match(/^(?:CUSTOM|USER)\s*\(\s*(\d+)\s*\)$/) ??
     upper.match(/^QK_(?:KB|USER)_(\d+)$/);
   if (customMatch) {
+    const idx = Number.parseInt(customMatch[1]!, 10);
+    const customDef = customKeycodes?.[idx];
+    const friendly = customDef?.name?.trim() || customDef?.shortName?.trim();
+    if (friendly) {
+      return friendly.length > 10 ? friendly.slice(0, 10).trim() : friendly;
+    }
     return `K${customMatch[1]}`;
   }
 
@@ -384,7 +460,10 @@ function formatFallbackLabel(raw: string): string {
  * - 标准键（含 KC_F13-KC_F24、左右修饰键、媒体/小键盘） -> KeyboardEvent.code
  * - 灯效/宏/固件魔术键（RM_*、RESET、MAGIC_TOGGLE_NKRO、MACRO(n) 等） -> 内部 FW_* + 简短可读 label
  */
-export function parseFirmwareKeycodeToAction(rawToken: string): ParsedFirmwareAction {
+export function parseFirmwareKeycodeToAction(
+  rawToken: string,
+  customKeycodes?: readonly ViaCustomKeycodeDef[],
+): ParsedFirmwareAction {
   const token = rawToken.trim();
   const upper = token.toUpperCase();
 
@@ -464,7 +543,7 @@ export function parseFirmwareKeycodeToAction(rawToken: string): ParsedFirmwareAc
   return {
     action: {
       code: sanitizeFirmwareCode(token),
-      label: formatFallbackLabel(token),
+      label: formatFallbackLabel(token, customKeycodes),
     },
     isFirmwareFallback: true,
   };
@@ -572,7 +651,7 @@ export function parseViaDefinitionJson(
   let rotationY = 0;
   let currentY = 0;
   const keys: KeyDef[] = [];
-  const seenMatrixIds = new Set<string>();
+  const seenMatrixCounts = new Map<string, number>();
 
   for (let rIdx = 0; rIdx < keymapRows.length; rIdx += 1) {
     const row = keymapRows[rIdx];
@@ -665,14 +744,11 @@ export function parseViaDefinitionJson(
                 `VIA 定义中存在越界矩阵坐标 (${mRow},${mCol})，超出 ${rows}×${cols}`,
               );
             }
-            const id = `${mRow},${mCol}`;
-            if (seenMatrixIds.has(id)) {
-              throw new ViaQmkParseError(
-                "INVALID_FORMAT",
-                `VIA 定义中存在重复矩阵坐标 (${mRow},${mCol})`,
-              );
-            }
-            seenMatrixIds.add(id);
+            const baseId = `${mRow},${mCol}`;
+            const count = (seenMatrixCounts.get(baseId) ?? 0) + 1;
+            seenMatrixCounts.set(baseId, count);
+            // 兼容真实键盘中共享同一矩阵坐标的物理并联键（如 AEK ISO 60 底部选项）：保留 matrix，自动派生唯一 id
+            const id = count === 1 ? baseId : `${baseId}#${count}`;
             keys.push({
               id,
               matrix: [mRow, mCol],
@@ -733,11 +809,31 @@ export function parseViaDefinitionJson(
     viaMeta,
   });
 
+  const customKeycodes: ViaCustomKeycodeDef[] | undefined = Array.isArray(
+    rec["customKeycodes"],
+  )
+    ? (rec["customKeycodes"] as unknown[]).map((entry) => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+          return {};
+        }
+        const eRec = entry as Record<string, unknown>;
+        return {
+          ...(typeof eRec["name"] === "string" && eRec["name"].trim()
+            ? { name: eRec["name"].trim() }
+            : {}),
+          ...(typeof eRec["shortName"] === "string" && eRec["shortName"].trim()
+            ? { shortName: eRec["shortName"].trim() }
+            : {}),
+        };
+      })
+    : undefined;
+
   return {
     layout,
     matrix: { rows, cols },
     viaMeta,
     layoutOptions,
+    ...(customKeycodes && customKeycodes.length > 0 ? { customKeycodes } : {}),
   };
 }
 
@@ -753,6 +849,7 @@ function buildUpdatedLayoutWithTokens(
   alignmentMode: ApplyBackupResult["alignmentMode"],
   skippedEmptySlots: number,
   confirmed: boolean,
+  customKeycodes?: readonly ViaCustomKeycodeDef[],
 ): ApplyBackupResult {
   const normalizedBase = ensureLayoutKeyIds(baseLayout);
   const index = buildLayoutKeyIdIndex(normalizedBase);
@@ -782,7 +879,7 @@ function buildUpdatedLayoutWithTokens(
     let layer0Parsed: ParsedFirmwareAction | undefined;
     for (let lIdx = 0; lIdx < rawLayers.length; lIdx += 1) {
       const rawToken = rawLayers[lIdx]?.[slotIdx] ?? "KC_NO";
-      const parsed = parseFirmwareKeycodeToAction(rawToken);
+      const parsed = parseFirmwareKeycodeToAction(rawToken, customKeycodes);
       if (parsed.isFirmwareFallback) {
         firmwareFallbackCount += 1;
       }
@@ -864,6 +961,7 @@ export function applyViaBackupToLayout(
   options: {
     readonly allowUnmatchedVidPid?: boolean;
     readonly confirmedAlignment?: boolean;
+    readonly customKeycodes?: readonly ViaCustomKeycodeDef[];
   } = {},
 ): ApplyBackupResult {
   const obj = parseJsonInput(rawBackup, "VIA 键位备份");
@@ -940,6 +1038,7 @@ export function applyViaBackupToLayout(
       "matrix",
       skippedEmptySlots,
       true,
+      options.customKeycodes,
     );
   }
 
@@ -972,6 +1071,7 @@ export function applyViaBackupToLayout(
     "sequential-fallback",
     skippedEmptySlots,
     options.confirmedAlignment === true,
+    options.customKeycodes,
   );
 }
 
@@ -1012,6 +1112,7 @@ export function importViaLayoutPair(
   });
   return applyViaBackupToLayout(parsedDef.layout, rawBackup, {
     allowUnmatchedVidPid: options.allowUnmatchedVidPid,
+    customKeycodes: parsedDef.customKeycodes,
   });
 }
 
