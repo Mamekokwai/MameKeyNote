@@ -1,7 +1,7 @@
 {
   "id": "mamekeynote",
   "name": "MameKeyNote",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "minAppVersion": "1.8.7",
   "description": "Visualize, edit, and export keyboard shortcut maps with modifier layers, KLE custom layouts, and PNG output.",
   "author": "Mamekokwai",
