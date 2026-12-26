@@ -1564,22 +1564,28 @@ export function AppShell({
 
   const [unrecognizedKeySelection, setUnrecognizedKeySelection] =
     useState<UnrecognizedLayerKeySelection | null>(null);
+  const [selectedPhysicalKeyId, setSelectedPhysicalKeyId] = useState<string | null>(null);
+  const [openKeyOutputEditorSeq, setOpenKeyOutputEditorSeq] = useState(0);
 
   const legacyPlaceholderCount = useMemo(
     () => countLegacyFirmwarePlaceholderKeys(layout),
     [layout],
   );
+  const [dismissedLegacyNoticeLayouts, setDismissedLegacyNoticeLayouts] =
+    useState<Record<string, true>>({});
 
   // 防止配列层状态卡死：切换软件或配列后重置回基础层 0
   useEffect(() => {
     setActiveLayoutLayer(0);
     setUnrecognizedKeySelection(null);
+    setSelectedPhysicalKeyId(null);
   }, [currentAppFile, layout.id]);
 
   const handleSelectProjectedKey = useCallback(
     (selection: ProjectedKeySelection) => {
       if (selection.unrecognized && selection.keyId) {
         setSelectedCode(null);
+        setSelectedPhysicalKeyId(selection.keyId);
         setUnrecognizedKeySelection({
           layerIndex: activeLayoutLayer,
           keyId: selection.keyId,
@@ -1592,6 +1598,7 @@ export function AppShell({
         return;
       }
       setUnrecognizedKeySelection(null);
+      setSelectedPhysicalKeyId(selection.keyId ?? null);
       if (selection.mods && selection.mods.length > 0) {
         setActiveMods(normalizeModifiers(selection.mods));
       }
@@ -1609,43 +1616,83 @@ export function AppShell({
       readonly keyId: string;
       readonly code: string;
       readonly mods: readonly StandardModifier[];
+      readonly label?: string;
     }) => {
       if (layout.id === "ansi-87") return;
       const baseLayout = ensureLayoutKeyIds(customLayouts[layout.id] ?? layout);
       const prevLayers = baseLayout.layers ?? [];
+      const fallbackShort = payload.code.replace(/^Key/, "").replace(/^Digit/, "");
+      const customLabel = payload.label?.trim();
       const nextLabel =
-        payload.mods.length > 0
-          ? `${payload.mods.join("+")}+${payload.code.replace(/^Key/, "")}`
-          : payload.code.replace(/^Key/, "");
+        customLabel ||
+        (payload.mods.length > 0
+          ? `${payload.mods.join("+")}+${fallbackShort}`
+          : fallbackShort);
       const updatedAction = {
         code: payload.code,
         ...(payload.mods.length > 0 ? { mods: payload.mods } : {}),
         label: nextLabel,
       };
+
+      const inferStdModifier = (code: string): StandardModifier | undefined => {
+        if (code === "ControlLeft" || code === "ControlRight") return "Ctrl";
+        if (code === "ShiftLeft" || code === "ShiftRight") return "Shift";
+        if (code === "AltLeft" || code === "AltRight") return "Alt";
+        if (code === "MetaLeft" || code === "MetaRight") return "Meta";
+        return undefined;
+      };
+
+      const nextKeys =
+        payload.layerIndex === 0
+          ? baseLayout.keys.map((k) => {
+              if (k.id !== payload.keyId) return k;
+              const mod =
+                payload.mods.length === 0 ? inferStdModifier(payload.code) : undefined;
+              const updatedKey = {
+                ...k,
+                code: payload.code,
+                label: nextLabel,
+              };
+              if (mod) {
+                updatedKey.isModifier = true;
+                updatedKey.modifier = mod;
+              } else {
+                delete updatedKey.isModifier;
+                delete updatedKey.modifier;
+              }
+              return updatedKey;
+            })
+          : baseLayout.keys;
+
+      const shouldWriteLayer =
+        payload.layerIndex > 0 || prevLayers.length > 0 || payload.mods.length > 0;
       const hasLayer = prevLayers.some((l) => l.index === payload.layerIndex);
-      const nextLayers = hasLayer
-        ? prevLayers.map((l) =>
-            l.index === payload.layerIndex
-              ? {
-                  ...l,
-                  keys: {
-                    ...l.keys,
-                    [payload.keyId]: updatedAction,
-                  },
-                }
-              : l,
-          )
-        : [
-            ...prevLayers,
-            {
-              index: payload.layerIndex,
-              name: payload.layerIndex === 0 ? "Base" : `L${payload.layerIndex}`,
-              keys: { [payload.keyId]: updatedAction },
-            },
-          ];
+      const nextLayers = shouldWriteLayer
+        ? hasLayer
+          ? prevLayers.map((l) =>
+              l.index === payload.layerIndex
+                ? {
+                    ...l,
+                    keys: {
+                      ...l.keys,
+                      [payload.keyId]: updatedAction,
+                    },
+                  }
+                : l,
+            )
+          : [
+              ...prevLayers,
+              {
+                index: payload.layerIndex,
+                name: payload.layerIndex === 0 ? "Base" : `L${payload.layerIndex}`,
+                keys: { [payload.keyId]: updatedAction },
+              },
+            ]
+        : undefined;
       const updatedLayout: KeyboardLayout = {
         ...baseLayout,
-        layers: nextLayers,
+        keys: nextKeys,
+        ...(nextLayers ? { layers: nextLayers } : {}),
       };
       if (saveCustomLayout) {
         await saveCustomLayout(updatedLayout);
@@ -1655,6 +1702,7 @@ export function AppShell({
         [updatedLayout.id]: updatedLayout,
       }));
       setUnrecognizedKeySelection(null);
+      setSelectedPhysicalKeyId(payload.keyId);
       if (payload.mods.length > 0) {
         setActiveMods(normalizeModifiers(payload.mods));
       }
@@ -1663,8 +1711,8 @@ export function AppShell({
         tone: "ready",
         message: pickText(
           resolvedLocale,
-          `已将 L${payload.layerIndex} 按键输出指定为「${nextLabel}」（写入配列）`,
-          `Assigned L${payload.layerIndex} key output to "${nextLabel}" in layout`,
+          `已将 ${payload.layerIndex === 0 ? "基础层" : `L${payload.layerIndex}`} 按键输出修改为「${nextLabel}」（仅写入当前配列）`,
+          `Updated ${payload.layerIndex === 0 ? "Base" : `L${payload.layerIndex}`} key output to "${nextLabel}" (layout only)`,
         ),
       });
     },
@@ -2046,6 +2094,7 @@ export function AppShell({
     readonly x: number;
     readonly y: number;
     readonly code: string;
+    readonly keyId?: string;
   } | null>(null);
 
   const layerMouseBindingCount = useMemo(
@@ -2060,7 +2109,7 @@ export function AppShell({
       Boolean(selectedCode && isMouseActionCode(selectedCode)));
 
   const handleKeyContextMenu = useCallback(
-    (code: string, event: ReactMouseEvent) => {
+    (code: string, event: ReactMouseEvent, keyId?: string) => {
       if (isInteractionDisabled || practice.active) return;
       event.preventDefault();
       event.stopPropagation();
@@ -2068,6 +2117,7 @@ export function AppShell({
         x: event.clientX,
         y: event.clientY,
         code,
+        keyId,
       });
     },
     [isInteractionDisabled, practice.active],
@@ -2075,12 +2125,32 @@ export function AppShell({
 
   const keyContextMenuItems = useMemo<QuietContextMenuItem[]>(() => {
     if (!keyContextMenu || !keymap) return [];
-    const { code } = keyContextMenu;
+    const { code, keyId } = keyContextMenu;
     const existing = findBinding(keymap, activeMods, code);
     const keyLabel = isMouseActionCode(code)
       ? formatMouseActionLabel(code, resolvedLocale)
       : (findKeyDef(layout, code)?.label ?? code);
     const shortcutText = formatShortcut(activeMods, keyLabel, layout);
+    const editLayoutKeyItem: QuietContextMenuItem | null =
+      !isMouseActionCode(code) && layout.id !== "ansi-87"
+        ? {
+            id: "edit-layout-key-output",
+            label: pickText(
+              resolvedLocale,
+              "修改此键输出（仅当前配列）…",
+              "Edit key output (layout only)…",
+            ),
+            icon: <Pencil size={13} />,
+            separatorBefore: true,
+            onSelect: () => {
+              setUnrecognizedKeySelection(null);
+              setSelectedPhysicalKeyId(keyId ?? null);
+              setSelectedCode(code);
+              if (!inspectorOpen) setInspectorOpen(true);
+              setOpenKeyOutputEditorSeq((seq) => seq + 1);
+            },
+          }
+        : null;
 
     if (!existing) {
       return [
@@ -2093,10 +2163,12 @@ export function AppShell({
           ),
           icon: <Plus size={13} />,
           onSelect: () => {
+            setSelectedPhysicalKeyId(keyId ?? null);
             setSelectedCode(code);
             if (!inspectorOpen) setInspectorOpen(true);
           },
         },
+        ...(editLayoutKeyItem ? [editLayoutKeyItem] : []),
       ];
     }
 
@@ -2108,6 +2180,7 @@ export function AppShell({
         label: pickText(resolvedLocale, "编辑快捷键", "Edit shortcut"),
         icon: <Pencil size={13} />,
         onSelect: () => {
+          setSelectedPhysicalKeyId(keyId ?? null);
           setSelectedCode(code);
           if (!inspectorOpen) setInspectorOpen(true);
         },
@@ -2135,6 +2208,7 @@ export function AppShell({
           );
         },
       },
+      ...(editLayoutKeyItem ? [editLayoutKeyItem] : []),
       {
         id: "delete-binding",
         label: pickText(resolvedLocale, "删除此绑定", "Delete binding"),
@@ -2948,19 +3022,29 @@ export function AppShell({
                 </div>
               ) : null}
 
-              {legacyPlaceholderCount > 0 && layout.id !== "ansi-87" ? (
+              {legacyPlaceholderCount > 0 &&
+              layout.id !== "ansi-87" &&
+              !dismissedLegacyNoticeLayouts[layout.id] ? (
                 <div
                   role="status"
                   data-testid="legacy-fw-placeholder-notice"
                   className="qp-alert qp-alert-warning"
                 >
-                  <span className="min-w-0 flex-1">
-                    {t(
-                      `此配列里有 ${legacyPlaceholderCount} 个旧版固件占位键，需要重新导入 VIA 备份以识别组合键`,
-                      `This layout contains ${legacyPlaceholderCount} legacy firmware placeholder keys. Re-import your VIA backup to recognize combo outputs.`,
-                    )}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span>
+                      {t(
+                        `此配列含 ${legacyPlaceholderCount} 个旧版占位键，重新导入 VIA 备份（.layout.json）可自动识别组合键。`,
+                        `This layout has ${legacyPlaceholderCount} legacy placeholder keys. Re-import your VIA backup (.layout.json) to recognize combo outputs.`,
+                      )}
+                    </span>
+                    <span className="text-[11px] opacity-85">
+                      {t(
+                        "获取方式：连上键盘后打开 VIA 网页（usevia.app）→ 左侧「SAVE + LOAD」→「Save Current Layout」导出 .layout.json；若仅为灯效/固件键可忽略。",
+                        "How to get it: connect your keyboard on usevia.app → SAVE + LOAD → Save Current Layout to export .layout.json (ignore if these are only RGB/firmware keys).",
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <QuietButton
                       size="sm"
                       variant="secondary"
@@ -2973,6 +3057,18 @@ export function AppShell({
                       }}
                     >
                       {t("重新导入 VIA", "Re-import VIA")}
+                    </QuietButton>
+                    <QuietButton
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setDismissedLegacyNoticeLayouts((prev) => ({
+                          ...prev,
+                          [layout.id]: true,
+                        }))
+                      }
+                    >
+                      {t("忽略", "Dismiss")}
                     </QuietButton>
                   </div>
                 </div>
@@ -3186,6 +3282,7 @@ export function AppShell({
                         ? (code) => practice.submitCombo(activeMods, code)
                         : (code) => {
                             setUnrecognizedKeySelection(null);
+                            setSelectedPhysicalKeyId(null);
                             handleToggleSelectKey(code);
                           }
                     }
@@ -3311,6 +3408,9 @@ export function AppShell({
               <BindingSidebar
                 selectedKey={selectedKey}
                 selectedCode={selectedCode}
+                selectedKeyId={selectedPhysicalKeyId}
+                activeLayoutLayer={activeLayoutLayer}
+                openKeyOutputEditorSeq={openKeyOutputEditorSeq}
                 unrecognizedKeySelection={unrecognizedKeySelection}
                 layout={layout}
                 activeMods={activeMods}

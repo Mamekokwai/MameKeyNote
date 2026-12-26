@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   ANSI_87_LAYOUT,
@@ -432,5 +432,98 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     expect(actionInput).toHaveValue("");
     await user.type(actionInput, "全局搜索面板");
     expect(actionInput).toHaveValue("全局搜索面板");
+  });
+
+  it("allows editing individual physical key output on custom layouts via right-click or sidebar pencil without altering saved shortcuts, and hides the entry on built-in ANSI-87", async () => {
+    const user = userEvent.setup();
+    const customBoard: KeyboardLayout = {
+      id: "wave-mini",
+      name: "Wave Mini",
+      width: 3,
+      height: 1,
+      source: "kle",
+      keys: [
+        { id: "0,0", code: "Delete", label: "Del", x: 0, y: 0, w: 1, h: 1 },
+        { id: "0,1", code: "KeyA", label: "A", x: 1, y: 0, w: 1, h: 1 },
+      ],
+    };
+    const km: Keymap = {
+      version: 1,
+      app: "3dsMax",
+      layout: "wave-mini",
+      defaultLocale: "zh",
+      bindings: [
+        { mods: [], code: "Delete", action: "删除对象", note: "", category: "编辑" },
+      ],
+    };
+    const { storage } = createMemoryStorage({ "3dsMax": km });
+    const saveLayoutSpy = vi.fn(async (_layout: KeyboardLayout) => {});
+
+    const first = render(
+      <AppShell
+        storage={storage}
+        loadCustomLayouts={async () => ({
+          layouts: { "wave-mini": customBoard },
+          errors: {},
+        })}
+        saveCustomLayout={saveLayoutSpy}
+        autoSaveDelayMs={20}
+      />,
+    );
+
+    const delKey = await waitFor(() => {
+      const btn = document.querySelector(
+        'button[data-key-code="Delete"]',
+      ) as HTMLButtonElement | null;
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
+
+    // 1) 右键键帽 -> 点击「修改此键输出（仅当前配列）…」展开编辑面板
+    fireEvent.contextMenu(delKey);
+    const menu = await screen.findByRole("menu");
+    await user.click(
+      within(menu).getByRole("menuitem", {
+        name: /修改此键输出（仅当前配列）/,
+      }),
+    );
+    const editor = await screen.findByTestId("layout-key-output-editor");
+    expect(editor).toBeInTheDocument();
+
+    // 2) 使用实体键录制将物理键改为 End，并保存到当前配列
+    await user.click(within(editor).getByTestId("record-layout-key-output-btn"));
+    fireEvent.keyDown(window, { code: "End", key: "End" });
+    await user.click(within(editor).getByTestId("save-layout-key-output-btn"));
+
+    await waitFor(() => {
+      expect(saveLayoutSpy).toHaveBeenCalledTimes(1);
+    });
+    const savedLayout = saveLayoutSpy.mock.calls[0]?.[0];
+    expect(savedLayout?.keys.find((k) => k.id === "0,0")).toMatchObject({
+      code: "End",
+      label: "End",
+    });
+
+    // 原绑定在 Delete 上的软件快捷键完整保留，未被篡改或删除
+    expect((await storage.load("3dsMax")).bindings).toEqual(km.bindings);
+    // 面板关闭，且画布上的物理键已更新为 End
+    expect(screen.queryByTestId("layout-key-output-editor")).toBeNull();
+    expect(document.querySelector('button[data-key-code="End"]')).not.toBeNull();
+
+    // 3) 内置 ANSI-87 配列不暴露「修改此键输出」入口
+    first.unmount();
+    const { storage: ansiStorage } = createMemoryStorage({
+      BuiltinApp: { ...km, app: "BuiltinApp", layout: "ansi-87" },
+    });
+    render(<AppShell storage={ansiStorage} autoSaveDelayMs={20} />);
+    const ansiDelKey = await waitFor(() => {
+      const btn = document.querySelector(
+        'button[data-key-code="Delete"]',
+      ) as HTMLButtonElement | null;
+      expect(btn).not.toBeNull();
+      return btn!;
+    });
+    await user.click(ansiDelKey);
+    expect(screen.queryByTestId("edit-layout-key-output-btn")).toBeNull();
   });
 });

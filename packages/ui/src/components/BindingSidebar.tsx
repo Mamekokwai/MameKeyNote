@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   PanelRight,
+  Pencil,
   Trash2,
 } from "lucide-react";
 import {
@@ -59,6 +60,12 @@ export interface BindingSidebarProps {
   selectedKey: KeyDef | null;
   /** 当选中了当前配列基础层不存在的绑定（如换层键或缺失键）时的逻辑键码 */
   selectedCode?: string | null;
+  /** 可选：当前选中的物理键稳定 id（用于自定义配列精准修改该键输出） */
+  selectedKeyId?: string | null;
+  /** 可选：当前预览的配列层号（0 为基础层） */
+  activeLayoutLayer?: number;
+  /** 可选：外部触发打开「修改此键输出」面板的递增序号（如右键菜单点击） */
+  openKeyOutputEditorSeq?: number;
   /** 可选：选中了配列层中的未识别固件键码时，允许在配列里手动指定输出（不写快捷键文件） */
   unrecognizedKeySelection?: UnrecognizedLayerKeySelection | null;
   layout?: KeyboardLayout;
@@ -79,12 +86,13 @@ export interface BindingSidebarProps {
   onAddManualMapping?: (mapping: ManualKeyMapping) => Promise<void> | void;
   /** 可选：仅可编辑工作台传入，移除当前自定义配列中指定逻辑键的手动换层映射 */
   onRemoveManualMapping?: (code: string) => Promise<void> | void;
-  /** 可选：为当前自定义配列指定层的未识别物理键手动指定逻辑输出（写入配列，不写快捷键文件） */
+  /** 可选：为当前自定义配列指定层的物理键手动指定逻辑输出（写入配列，不写快捷键文件） */
   onAssignLayerKeyOutput?: (payload: {
     readonly layerIndex: number;
     readonly keyId: string;
     readonly code: string;
     readonly mods: readonly StandardModifier[];
+    readonly label?: string;
   }) => Promise<void> | void;
   onCollapseInspector?: () => void;
 }
@@ -139,6 +147,9 @@ function getSaveStatusView(
 export function BindingSidebar({
   selectedKey,
   selectedCode = null,
+  selectedKeyId = null,
+  activeLayoutLayer = 0,
+  openKeyOutputEditorSeq = 0,
   unrecognizedKeySelection = null,
   layout,
   activeMods,
@@ -174,6 +185,13 @@ export function BindingSidebar({
   const [assignMods, setAssignMods] = useState<StandardModifier[]>([]);
   const [assignBusy, setAssignBusy] = useState(false);
 
+  const [keyOutputOpen, setKeyOutputOpen] = useState(false);
+  const [keyOutputCode, setKeyOutputCode] = useState("");
+  const [keyOutputLabel, setKeyOutputLabel] = useState("");
+  const [keyOutputMods, setKeyOutputMods] = useState<StandardModifier[]>([]);
+  const [recordingKeyOutput, setRecordingKeyOutput] = useState(false);
+  const [keyOutputBusy, setKeyOutputBusy] = useState(false);
+
   useEffect(() => {
     setAssignCode("");
     setAssignMods([]);
@@ -183,6 +201,75 @@ export function BindingSidebar({
   const isMouseAction = Boolean(
     effectiveSelectedCode && isMouseActionCode(effectiveSelectedCode),
   );
+  const resolvedPhysicalKeyId = useMemo(() => {
+    if (selectedKeyId) return selectedKeyId;
+    if (selectedKey?.id) return selectedKey.id;
+    if (!layout || !effectiveSelectedCode || isMouseAction) return null;
+    const index = buildLayoutKeyIdIndex(layout);
+    for (const id of index.orderedIds) {
+      const kd = index.byId.get(id);
+      if (kd && kd.d !== true && kd.code === effectiveSelectedCode) {
+        return id;
+      }
+    }
+    return null;
+  }, [effectiveSelectedCode, isMouseAction, layout, selectedKey?.id, selectedKeyId]);
+
+  const canEditLayoutKeyOutput = Boolean(
+    onAssignLayerKeyOutput &&
+      layout &&
+      layout.id !== "ansi-87" &&
+      !isMouseAction &&
+      resolvedPhysicalKeyId,
+  );
+
+  // 切换选中键或配列层时关闭行内键值编辑面板
+  useEffect(() => {
+    setKeyOutputOpen(false);
+    setRecordingKeyOutput(false);
+  }, [effectiveSelectedCode, resolvedPhysicalKeyId, activeLayoutLayer]);
+
+  const initKeyOutputDraft = () => {
+    if (!effectiveSelectedCode) return;
+    setKeyOutputCode(effectiveSelectedCode);
+    setKeyOutputLabel(selectedKey?.label ?? "");
+    const existingAction =
+      layout?.layers?.find((l) => l.index === activeLayoutLayer)?.keys[
+        resolvedPhysicalKeyId ?? ""
+      ];
+    setKeyOutputMods(existingAction?.mods ? [...existingAction.mods] : []);
+    setRecordingKeyOutput(false);
+  };
+
+  // 右键菜单触发外部打开面板
+  useEffect(() => {
+    if (openKeyOutputEditorSeq <= 0 || !canEditLayoutKeyOutput) return;
+    initKeyOutputDraft();
+    setKeyOutputOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅响应外部触发序号递增
+  }, [openKeyOutputEditorSeq]);
+
+  // 录制实体键输出（按 Esc 取消录制）
+  useEffect(() => {
+    if (!recordingKeyOutput) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === "Escape") {
+        setRecordingKeyOutput(false);
+        return;
+      }
+      if (!e.code) return;
+      setKeyOutputCode(e.code);
+      const shortFromCode = e.code
+        .replace(/^Key/, "")
+        .replace(/^Digit/, "");
+      setKeyOutputLabel(shortFromCode);
+      setRecordingKeyOutput(false);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [recordingKeyOutput]);
   const effectiveSelectedLabel = isMouseAction && effectiveSelectedCode
     ? formatMouseActionLabel(effectiveSelectedCode, locale)
     : (selectedKey?.label ?? binding?.code ?? selectedCode ?? "");
@@ -392,10 +479,167 @@ export function BindingSidebar({
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <span className="qp-kbd">{effectiveSelectedCode}</span>
+              {canEditLayoutKeyOutput ? (
+                <QuietTooltip
+                  label={t(
+                    "修改此键输出（仅当前配列）",
+                    "Edit key output (layout only)",
+                  )}
+                >
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    data-testid="edit-layout-key-output-btn"
+                    aria-label={t(
+                      "修改此键输出（仅当前配列）",
+                      "Edit key output (layout only)",
+                    )}
+                    aria-expanded={keyOutputOpen}
+                    onClick={() => {
+                      if (keyOutputOpen) {
+                        setKeyOutputOpen(false);
+                        setRecordingKeyOutput(false);
+                      } else {
+                        initKeyOutputDraft();
+                        setKeyOutputOpen(true);
+                      }
+                    }}
+                    className="qp-icon-hit-btn h-5 w-5"
+                  >
+                    <Pencil size={11} aria-hidden="true" />
+                  </button>
+                </QuietTooltip>
+              ) : null}
               <span className="qp-caption">
                 {formatLayerLabel(activeMods, locale)}
               </span>
             </div>
+
+            {keyOutputOpen && canEditLayoutKeyOutput && resolvedPhysicalKeyId ? (
+              <div
+                className="qp-subpanel-inset mt-2 flex flex-col gap-2.5 p-3"
+                data-testid="layout-key-output-editor"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">
+                    {t(
+                      `修改物理键输出（${activeLayoutLayer === 0 ? "基础层" : `L${activeLayoutLayer}`}）`,
+                      `Edit physical key output (${activeLayoutLayer === 0 ? "Base" : `L${activeLayoutLayer}`})`,
+                    )}
+                  </span>
+                  <span className="qp-caption qp-mono text-[10px]">
+                    {resolvedPhysicalKeyId}
+                  </span>
+                </div>
+
+                <QuietButton
+                  size="sm"
+                  variant={recordingKeyOutput ? "primary" : "secondary"}
+                  disabled={disabled || keyOutputBusy}
+                  data-testid="record-layout-key-output-btn"
+                  onClick={() => setRecordingKeyOutput((prev) => !prev)}
+                  className="w-full"
+                >
+                  {recordingKeyOutput
+                    ? t("请按下实体键（Esc 取消）…", "Press physical key (Esc to cancel)…")
+                    : t("按实体键录入键值", "Record physical key")}
+                </QuietButton>
+
+                <QuietInput
+                  label={t("输出逻辑键码（如 End、KeyP、F1）", "Output key code (e.g. End, KeyP, F1)")}
+                  disabled={disabled || keyOutputBusy}
+                  value={keyOutputCode}
+                  placeholder="End"
+                  onChange={(e) => setKeyOutputCode(e.target.value)}
+                />
+
+                <QuietInput
+                  label={t("键帽显示名（可选，留空自动推导）", "Keycap label (optional)")}
+                  disabled={disabled || keyOutputBusy}
+                  value={keyOutputLabel}
+                  placeholder={t("例如：End、RCtrl", "e.g. End, RCtrl")}
+                  onChange={(e) => setKeyOutputLabel(e.target.value)}
+                />
+
+                <div className="flex flex-col gap-1">
+                  <span className="qp-field-label m-0">
+                    {t("附带输出修饰键（可选）", "Output modifiers (optional)")}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MODIFIER_ORDER.map((mod) => {
+                      const active = keyOutputMods.includes(mod);
+                      return (
+                        <QuietButton
+                          key={mod}
+                          size="sm"
+                          variant={active ? "primary" : "secondary"}
+                          disabled={disabled || keyOutputBusy}
+                          aria-pressed={active}
+                          onClick={() =>
+                            setKeyOutputMods((prev) =>
+                              prev.includes(mod)
+                                ? prev.filter((m) => m !== mod)
+                                : MODIFIER_ORDER.filter(
+                                    (m) => prev.includes(m) || m === mod,
+                                  ),
+                            )
+                          }
+                        >
+                          {mod}
+                        </QuietButton>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <p className="qp-caption m-0 text-[11px] leading-snug">
+                  {t(
+                    "仅修改本软件中的配列显示，不会写入键盘硬件，也不影响任何已保存的软件快捷键；后续若重新导入 VIA 备份，将以新备份为准。",
+                    "Updates layout display in this app only. Does not flash hardware or alter saved shortcuts; re-importing a VIA backup will overwrite layout keys.",
+                  )}
+                </p>
+
+                <div className="flex items-center justify-end gap-1.5">
+                  <QuietButton
+                    size="sm"
+                    variant="ghost"
+                    disabled={keyOutputBusy}
+                    onClick={() => {
+                      setKeyOutputOpen(false);
+                      setRecordingKeyOutput(false);
+                    }}
+                  >
+                    {t("取消", "Cancel")}
+                  </QuietButton>
+                  <QuietButton
+                    size="sm"
+                    variant="primary"
+                    disabled={disabled || keyOutputBusy || !keyOutputCode.trim()}
+                    data-testid="save-layout-key-output-btn"
+                    onClick={async () => {
+                      const trimmedCode = keyOutputCode.trim();
+                      if (!trimmedCode || !onAssignLayerKeyOutput) return;
+                      setKeyOutputBusy(true);
+                      try {
+                        await onAssignLayerKeyOutput({
+                          layerIndex: activeLayoutLayer,
+                          keyId: resolvedPhysicalKeyId,
+                          code: trimmedCode,
+                          mods: keyOutputMods,
+                          label: keyOutputLabel.trim() || undefined,
+                        });
+                        setKeyOutputOpen(false);
+                        setRecordingKeyOutput(false);
+                      } finally {
+                        setKeyOutputBusy(false);
+                      }
+                    }}
+                  >
+                    {t("保存到当前配列", "Save to layout")}
+                  </QuietButton>
+                </div>
+              </div>
+            ) : null}
             {bindingResolution?.status === "layered" ? (
               <div
                 className="qp-caption mt-1.5 flex flex-wrap items-center gap-1.5"

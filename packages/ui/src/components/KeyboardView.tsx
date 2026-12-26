@@ -93,7 +93,7 @@ export interface KeyboardViewProps {
   onSelectKey: (code: string) => void;
   /** 可选：点击带输出修饰键或未识别的配列层按键时回调，优先于 onSelectKey */
   onSelectProjectedKey?: (selection: ProjectedKeySelection) => void;
-  onKeyContextMenu?: (code: string, event: ReactMouseEvent) => void;
+  onKeyContextMenu?: (code: string, event: ReactMouseEvent, keyId?: string) => void;
   disabled?: boolean;
   fourCharMode?: boolean;
   defaultLocale?: ResolvedLocale;
@@ -925,7 +925,7 @@ export const KeyboardView = memo(function KeyboardView({
                         onKeyContextMenu && !isLayerTrigger && !isBlockedKey
                           ? (event) => {
                               setHoverTip(null);
-                              onKeyContextMenu(keyDef.code, event);
+                              onKeyContextMenu(keyDef.code, event, keyDef.id);
                             }
                           : undefined
                       }
