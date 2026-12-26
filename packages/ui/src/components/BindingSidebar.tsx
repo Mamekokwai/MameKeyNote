@@ -64,8 +64,8 @@ export interface BindingSidebarProps {
   selectedKeyId?: string | null;
   /** 可选：当前预览的配列层号（0 为基础层） */
   activeLayoutLayer?: number;
-  /** 可选：外部触发打开「修改此键输出」面板的递增序号（如右键菜单点击） */
-  openKeyOutputEditorSeq?: number;
+  /** 可选：外部触发打开/关闭「编辑属性（修改此键输出）」面板的信号 */
+  keyOutputEditorSignal?: { readonly open: boolean; readonly seq: number };
   /** 可选：选中了配列层中的未识别固件键码时，允许在配列里手动指定输出（不写快捷键文件） */
   unrecognizedKeySelection?: UnrecognizedLayerKeySelection | null;
   layout?: KeyboardLayout;
@@ -149,7 +149,7 @@ export function BindingSidebar({
   selectedCode = null,
   selectedKeyId = null,
   activeLayoutLayer = 0,
-  openKeyOutputEditorSeq = 0,
+  keyOutputEditorSignal,
   unrecognizedKeySelection = null,
   layout,
   activeMods,
@@ -241,13 +241,18 @@ export function BindingSidebar({
     setRecordingKeyOutput(false);
   };
 
-  // 右键菜单触发外部打开面板
+  // 右键菜单触发外部打开/关闭面板
   useEffect(() => {
-    if (openKeyOutputEditorSeq <= 0 || !canEditLayoutKeyOutput) return;
-    initKeyOutputDraft();
-    setKeyOutputOpen(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅响应外部触发序号递增
-  }, [openKeyOutputEditorSeq]);
+    if (!keyOutputEditorSignal || keyOutputEditorSignal.seq <= 0) return;
+    if (keyOutputEditorSignal.open && canEditLayoutKeyOutput) {
+      initKeyOutputDraft();
+      setKeyOutputOpen(true);
+    } else {
+      setKeyOutputOpen(false);
+      setRecordingKeyOutput(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅响应外部触发信号递增
+  }, [keyOutputEditorSignal?.seq]);
 
   // 录制实体键输出（按 Esc 取消录制）
   useEffect(() => {
@@ -640,7 +645,7 @@ export function BindingSidebar({
                 </div>
               </div>
             ) : null}
-            {bindingResolution?.status === "layered" ? (
+            {!keyOutputOpen && bindingResolution?.status === "layered" ? (
               <div
                 className="qp-caption mt-1.5 flex flex-wrap items-center gap-1.5"
                 data-testid="sidebar-layer-path-info"
@@ -685,7 +690,7 @@ export function BindingSidebar({
                 ) : null}
               </div>
             ) : null}
-            {bindingResolution?.status === "modifier-unavailable" ? (
+            {!keyOutputOpen && bindingResolution?.status === "modifier-unavailable" ? (
               <div
                 className="qp-alert qp-alert-warning mt-2 text-xs"
                 data-testid="sidebar-mod-unavailable-info"
@@ -696,7 +701,8 @@ export function BindingSidebar({
                 )}
               </div>
             ) : null}
-            {bindingResolution?.status === "missing" &&
+            {!keyOutputOpen &&
+            bindingResolution?.status === "missing" &&
             onAddManualMapping &&
             layout &&
             layout.id !== "ansi-87" ? (
@@ -837,6 +843,8 @@ export function BindingSidebar({
             ) : null}
           </div>
 
+          {!keyOutputOpen ? (
+            <>
           <div className="flex flex-col gap-1">
             <QuietInput
               label={t("操作名", "Action")}
@@ -1053,6 +1061,8 @@ export function BindingSidebar({
               </div>
             ) : null}
           </div>
+            </>
+          ) : null}
         </div>
       )}
 
@@ -1080,7 +1090,7 @@ export function BindingSidebar({
           <span>{statusView.text}</span>
         </div>
 
-        {effectiveSelectedCode && binding ? (
+        {effectiveSelectedCode && binding && !keyOutputOpen ? (
           <QuietTooltip label={t("删除此绑定", "Delete binding")}>
             <QuietButton
               size="sm"

@@ -22,6 +22,7 @@ import {
   Radio,
   Search,
   Settings,
+  SlidersHorizontal,
   Store,
   Sun,
   Target,
@@ -125,6 +126,7 @@ const LazyGlobalSearchModal = /*#__PURE__*/ lazy(() =>
 import {
   QuietButton,
   QuietContextMenu,
+  QuietMenu,
   QuietSelect,
   QuietSwitch,
   type QuietContextMenuItem,
@@ -1565,7 +1567,10 @@ export function AppShell({
   const [unrecognizedKeySelection, setUnrecognizedKeySelection] =
     useState<UnrecognizedLayerKeySelection | null>(null);
   const [selectedPhysicalKeyId, setSelectedPhysicalKeyId] = useState<string | null>(null);
-  const [openKeyOutputEditorSeq, setOpenKeyOutputEditorSeq] = useState(0);
+  const [keyOutputEditorSignal, setKeyOutputEditorSignal] = useState<{
+    readonly open: boolean;
+    readonly seq: number;
+  }>({ open: false, seq: 0 });
 
   const legacyPlaceholderCount = useMemo(
     () => countLegacyFirmwarePlaceholderKeys(layout),
@@ -1573,6 +1578,31 @@ export function AppShell({
   );
   const [dismissedLegacyNoticeLayouts, setDismissedLegacyNoticeLayouts] =
     useState<Record<string, true>>({});
+  const [legacyDismissMenuOpen, setLegacyDismissMenuOpen] = useState(false);
+  const legacyDismissMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!legacyDismissMenuOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        legacyDismissMenuRef.current &&
+        !legacyDismissMenuRef.current.contains(e.target as Node)
+      ) {
+        setLegacyDismissMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setLegacyDismissMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [legacyDismissMenuOpen]);
 
   // 防止配列层状态卡死：切换软件或配列后重置回基础层 0
   useEffect(() => {
@@ -2135,19 +2165,23 @@ export function AppShell({
       !isMouseActionCode(code) && layout.id !== "ansi-87"
         ? {
             id: "edit-layout-key-output",
-            label: pickText(
+            label: pickText(resolvedLocale, "编辑属性", "Edit properties"),
+            title: pickText(
               resolvedLocale,
-              "修改此键输出（仅当前配列）…",
-              "Edit key output (layout only)…",
+              "修改此键输出（仅当前配列）",
+              "Edit key output (layout only)",
             ),
-            icon: <Pencil size={13} />,
+            icon: <SlidersHorizontal size={13} />,
             separatorBefore: true,
             onSelect: () => {
               setUnrecognizedKeySelection(null);
               setSelectedPhysicalKeyId(keyId ?? null);
               setSelectedCode(code);
               if (!inspectorOpen) setInspectorOpen(true);
-              setOpenKeyOutputEditorSeq((seq) => seq + 1);
+              setKeyOutputEditorSignal((prev) => ({
+                open: true,
+                seq: prev.seq + 1,
+              }));
             },
           }
         : null;
@@ -2156,7 +2190,8 @@ export function AppShell({
       return [
         {
           id: "add-binding",
-          label: pickText(
+          label: pickText(resolvedLocale, "编辑快捷键", "Edit shortcut"),
+          title: pickText(
             resolvedLocale,
             `添加快捷键（${shortcutText}）`,
             `Add shortcut (${shortcutText})`,
@@ -2166,6 +2201,10 @@ export function AppShell({
             setSelectedPhysicalKeyId(keyId ?? null);
             setSelectedCode(code);
             if (!inspectorOpen) setInspectorOpen(true);
+            setKeyOutputEditorSignal((prev) => ({
+              open: false,
+              seq: prev.seq + 1,
+            }));
           },
         },
         ...(editLayoutKeyItem ? [editLayoutKeyItem] : []),
@@ -2178,11 +2217,15 @@ export function AppShell({
       {
         id: "edit-binding",
         label: pickText(resolvedLocale, "编辑快捷键", "Edit shortcut"),
-        icon: <Pencil size={13} />,
+        icon: <Plus size={13} />,
         onSelect: () => {
           setSelectedPhysicalKeyId(keyId ?? null);
           setSelectedCode(code);
           if (!inspectorOpen) setInspectorOpen(true);
+          setKeyOutputEditorSignal((prev) => ({
+            open: false,
+            seq: prev.seq + 1,
+          }));
         },
       },
       {
@@ -3024,7 +3067,8 @@ export function AppShell({
 
               {legacyPlaceholderCount > 0 &&
               layout.id !== "ansi-87" &&
-              !dismissedLegacyNoticeLayouts[layout.id] ? (
+              !dismissedLegacyNoticeLayouts[layout.id] &&
+              !deviceSettings.dismissedLegacyNoticeLayoutIds.includes(layout.id) ? (
                 <div
                   role="status"
                   data-testid="legacy-fw-placeholder-notice"
@@ -3039,8 +3083,8 @@ export function AppShell({
                     </span>
                     <span className="text-[11px] opacity-85">
                       {t(
-                        "获取方式：连上键盘后打开 VIA 网页（usevia.app）→ 左侧「SAVE + LOAD」→「Save Current Layout」导出 .layout.json；若仅为灯效/固件键可忽略。",
-                        "How to get it: connect your keyboard on usevia.app → SAVE + LOAD → Save Current Layout to export .layout.json (ignore if these are only RGB/firmware keys).",
+                        "获取方式：连上键盘后打开 VIA 网页（usevia.app）→ 左侧「SAVE + LOAD」→「Save Current Layout」导出 .layout.json。",
+                        "How to get it: connect your keyboard on usevia.app → SAVE + LOAD → Save Current Layout to export .layout.json.",
                       )}
                     </span>
                   </div>
@@ -3049,6 +3093,7 @@ export function AppShell({
                       size="sm"
                       variant="secondary"
                       onClick={() => {
+                        setLegacyDismissMenuOpen(false);
                         const target = customLayouts[layout.id];
                         if (target) {
                           setEditingCustomLayout(target);
@@ -3058,18 +3103,51 @@ export function AppShell({
                     >
                       {t("重新导入 VIA", "Re-import VIA")}
                     </QuietButton>
-                    <QuietButton
-                      size="sm"
-                      variant="ghost"
-                      onClick={() =>
-                        setDismissedLegacyNoticeLayouts((prev) => ({
-                          ...prev,
-                          [layout.id]: true,
-                        }))
-                      }
-                    >
-                      {t("忽略", "Dismiss")}
-                    </QuietButton>
+                    <div ref={legacyDismissMenuRef} className="relative inline-flex">
+                      <QuietButton
+                        size="sm"
+                        variant="ghost"
+                        aria-expanded={legacyDismissMenuOpen}
+                        aria-haspopup="menu"
+                        onClick={() => setLegacyDismissMenuOpen((prev) => !prev)}
+                      >
+                        {t("忽略", "Dismiss")}
+                      </QuietButton>
+                      {legacyDismissMenuOpen ? (
+                        <QuietMenu
+                          ariaLabel={t("忽略提示选项", "Dismiss notice options")}
+                          onClose={() => setLegacyDismissMenuOpen(false)}
+                          className="qp-menu-popover top-full right-0 mt-1 w-max min-w-[120px]"
+                          items={[
+                            {
+                              key: "temp",
+                              label: t("暂时忽略", "Dismiss for now"),
+                              onSelect: () => {
+                                setDismissedLegacyNoticeLayouts((prev) => ({
+                                  ...prev,
+                                  [layout.id]: true,
+                                }));
+                              },
+                            },
+                            {
+                              key: "permanent",
+                              label: t("永久忽略", "Ignore permanently"),
+                              onSelect: () => {
+                                const nextIds = Array.from(
+                                  new Set([
+                                    ...deviceSettings.dismissedLegacyNoticeLayoutIds,
+                                    layout.id,
+                                  ]),
+                                );
+                                handleUpdateDeviceSettings({
+                                  dismissedLegacyNoticeLayoutIds: nextIds,
+                                });
+                              },
+                            },
+                          ]}
+                        />
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               ) : null}
@@ -3410,7 +3488,7 @@ export function AppShell({
                 selectedCode={selectedCode}
                 selectedKeyId={selectedPhysicalKeyId}
                 activeLayoutLayer={activeLayoutLayer}
-                openKeyOutputEditorSeq={openKeyOutputEditorSeq}
+                keyOutputEditorSignal={keyOutputEditorSignal}
                 unrecognizedKeySelection={unrecognizedKeySelection}
                 layout={layout}
                 activeMods={activeMods}

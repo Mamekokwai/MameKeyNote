@@ -479,16 +479,20 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
       return btn!;
     });
 
-    // 1) 右键键帽 -> 点击「修改此键输出（仅当前配列）…」展开编辑面板
+    // 1) 右键键帽 -> 点击「编辑属性」展开编辑面板，且不与「操作名」等快捷键基础字段同时出现
     fireEvent.contextMenu(delKey);
     const menu = await screen.findByRole("menu");
+    expect(
+      within(menu).getByRole("menuitem", { name: /编辑快捷键|Edit shortcut/ }),
+    ).toBeInTheDocument();
     await user.click(
       within(menu).getByRole("menuitem", {
-        name: /修改此键输出（仅当前配列）/,
+        name: /编辑属性|Edit properties/,
       }),
     );
     const editor = await screen.findByTestId("layout-key-output-editor");
     expect(editor).toBeInTheDocument();
+    expect(screen.queryByLabelText("操作名")).toBeNull();
 
     // 2) 使用实体键录制将物理键改为 End，并保存到当前配列
     await user.click(within(editor).getByTestId("record-layout-key-output-btn"));

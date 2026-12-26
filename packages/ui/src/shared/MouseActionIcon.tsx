@@ -16,6 +16,7 @@ export function MouseActionIcon({
 }: MouseActionIconProps) {
   const width = Math.round((size * 14) / 16);
   const isSideButton = code === "MouseBack" || code === "MouseForward";
+  const isWheelScroll = code === "MouseWheelUp" || code === "MouseWheelDown";
   return (
     <svg
       width={width}
@@ -49,6 +50,36 @@ export function MouseActionIcon({
             x1="5"
             y1="6.8"
             x2="13.2"
+            y2="6.8"
+            stroke="currentColor"
+            strokeWidth="1"
+            opacity="0.5"
+          />
+        </>
+      ) : isWheelScroll ? (
+        <>
+          <rect
+            x="0.8"
+            y="1"
+            width="8.2"
+            height="14"
+            rx="4.1"
+            stroke="currentColor"
+            strokeWidth="1.25"
+          />
+          <line
+            x1="4.9"
+            y1="1"
+            x2="4.9"
+            y2="6.8"
+            stroke="currentColor"
+            strokeWidth="1"
+            opacity="0.55"
+          />
+          <line
+            x1="0.8"
+            y1="6.8"
+            x2="9"
             y2="6.8"
             stroke="currentColor"
             strokeWidth="1"
@@ -103,14 +134,32 @@ export function MouseActionIcon({
       ) : null}
       {code === "MouseWheelUp" ? (
         <>
-          <rect x="6.1" y="3.3" width="1.8" height="3.2" rx="0.9" fill="currentColor" />
-          <path d="M7 0.2 L5.1 2.4 H8.9 Z" fill="currentColor" />
+          <rect x="4" y="2.7" width="1.8" height="3.4" rx="0.9" fill="currentColor" />
+          <line
+            x1="11.7"
+            y1="4.6"
+            x2="11.7"
+            y2="13.4"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+          <path d="M11.7 1.8 L9.5 5.6 H13.9 Z" fill="currentColor" />
         </>
       ) : null}
       {code === "MouseWheelDown" ? (
         <>
-          <rect x="6.1" y="2.2" width="1.8" height="3.2" rx="0.9" fill="currentColor" />
-          <path d="M7 8.4 L5.1 6.2 H8.9 Z" fill="currentColor" />
+          <rect x="4" y="2.7" width="1.8" height="3.4" rx="0.9" fill="currentColor" />
+          <line
+            x1="11.7"
+            y1="2.6"
+            x2="11.7"
+            y2="11.4"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+          <path d="M11.7 14.2 L9.5 10.4 H13.9 Z" fill="currentColor" />
         </>
       ) : null}
       {code === "MouseForward" ? (

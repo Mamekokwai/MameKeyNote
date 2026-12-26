@@ -119,6 +119,7 @@ export function renderMouseActionIconSvg(
   if (!isMouseActionCode(code)) return "";
   const scale = size / 16;
   const isSideButton = code === "MouseBack" || code === "MouseForward";
+  const isWheelScroll = code === "MouseWheelUp" || code === "MouseWheelDown";
   const parts: string[] = isSideButton
     ? [
         // 侧键专用构图：机身右移留出左侧呼吸间距，同时渲染双侧键参照位，高亮目标侧键
@@ -126,12 +127,19 @@ export function renderMouseActionIconSvg(
         `<line x1="9.1" y1="1" x2="9.1" y2="6.8" stroke="${color}" stroke-width="1" opacity="0.6" />`,
         `<line x1="5" y1="6.8" x2="13.2" y2="6.8" stroke="${color}" stroke-width="1" opacity="0.5" />`,
       ]
-    : [
-        // 鼠标机身外轮廓 + 左右键中线与横分隔线
-        `<rect x="2.5" y="1" width="9" height="14" rx="4.5" fill="none" stroke="${color}" stroke-width="1.25" />`,
-        `<line x1="7" y1="1" x2="7" y2="7" stroke="${color}" stroke-width="1" opacity="0.65" />`,
-        `<line x1="2.5" y1="7" x2="11.5" y2="7" stroke="${color}" stroke-width="1" opacity="0.55" />`,
-      ];
+    : isWheelScroll
+      ? [
+          // 滚轮滚动专用构图：机身左移，右侧独立放置粗体 ↑ / ↓ 箭头，零重叠
+          `<rect x="0.8" y="1" width="8.2" height="14" rx="4.1" fill="none" stroke="${color}" stroke-width="1.25" />`,
+          `<line x1="4.9" y1="1" x2="4.9" y2="6.8" stroke="${color}" stroke-width="1" opacity="0.55" />`,
+          `<line x1="0.8" y1="6.8" x2="9" y2="6.8" stroke="${color}" stroke-width="1" opacity="0.5" />`,
+        ]
+      : [
+          // 鼠标机身外轮廓 + 左右键中线与横分隔线
+          `<rect x="2.5" y="1" width="9" height="14" rx="4.5" fill="none" stroke="${color}" stroke-width="1.25" />`,
+          `<line x1="7" y1="1" x2="7" y2="7" stroke="${color}" stroke-width="1" opacity="0.65" />`,
+          `<line x1="2.5" y1="7" x2="11.5" y2="7" stroke="${color}" stroke-width="1" opacity="0.55" />`,
+        ];
 
   switch (code) {
     case "MouseLeft":
@@ -151,14 +159,16 @@ export function renderMouseActionIconSvg(
       break;
     case "MouseWheelUp":
       parts.push(
-        `<rect x="6.1" y="3.3" width="1.8" height="3.2" rx="0.9" fill="${color}" />`,
-        `<path d="M7 0.2 L5.1 2.4 H8.9 Z" fill="${color}" />`,
+        `<rect x="4" y="2.7" width="1.8" height="3.4" rx="0.9" fill="${color}" />`,
+        `<line x1="11.7" y1="4.6" x2="11.7" y2="13.4" stroke="${color}" stroke-width="1.6" stroke-linecap="round" />`,
+        `<path d="M11.7 1.8 L9.5 5.6 H13.9 Z" fill="${color}" />`,
       );
       break;
     case "MouseWheelDown":
       parts.push(
-        `<rect x="6.1" y="2.2" width="1.8" height="3.2" rx="0.9" fill="${color}" />`,
-        `<path d="M7 8.4 L5.1 6.2 H8.9 Z" fill="${color}" />`,
+        `<rect x="4" y="2.7" width="1.8" height="3.4" rx="0.9" fill="${color}" />`,
+        `<line x1="11.7" y1="2.6" x2="11.7" y2="11.4" stroke="${color}" stroke-width="1.6" stroke-linecap="round" />`,
+        `<path d="M11.7 14.2 L9.5 10.4 H13.9 Z" fill="${color}" />`,
       );
       break;
     case "MouseForward":
