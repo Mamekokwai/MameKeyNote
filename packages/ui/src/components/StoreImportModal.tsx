@@ -20,6 +20,14 @@ import {
 } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
 
+export interface StoreImportSourceMeta {
+  readonly storeId: string;
+  readonly appId: string;
+  readonly appVersion: string;
+  readonly revision: number;
+  readonly updatedAt: string;
+}
+
 export interface StoreImportConfirmPayload {
   readonly fileName: string;
   readonly keymap: Keymap;
@@ -27,6 +35,7 @@ export interface StoreImportConfirmPayload {
   readonly addedCount: number;
   readonly overwrittenCount: number;
   readonly keptLocalCount: number;
+  readonly storeMeta?: StoreImportSourceMeta;
 }
 
 export interface StoreImportModalProps {
@@ -230,6 +239,7 @@ export function StoreImportModal({
           addedCount: cleanKeymap.bindings.length,
           overwrittenCount: 0,
           keptLocalCount: 0,
+          storeMeta: { storeId: meta.id, appId: meta.appId, appVersion: meta.appVersion, revision: meta.revision, updatedAt: meta.updatedAt },
         });
         if (err) {
           setSubmitError(err);
@@ -246,6 +256,7 @@ export function StoreImportModal({
           overwrittenCount: mergePreview.overwrittenCount,
           keptLocalCount:
             mergePreview.conflicts.length - mergePreview.overwrittenCount,
+          storeMeta: { storeId: meta.id, appId: meta.appId, appVersion: meta.appVersion, revision: meta.revision, updatedAt: meta.updatedAt },
         });
         if (err) {
           setSubmitError(err);

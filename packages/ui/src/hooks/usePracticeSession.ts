@@ -19,6 +19,13 @@ import {
   type PracticeScope,
 } from "../utils/practiceEngine.js";
 
+export interface PracticeAnswerEvent {
+  readonly item: PracticeItem;
+  readonly correct: boolean;
+  readonly reason: "match" | "wrong" | "hint" | "skip";
+  readonly elapsedMs: number;
+}
+
 export interface UsePracticeSessionOptions {
   readonly keymap: Keymap | null;
   readonly layout: KeyboardLayout;
@@ -29,6 +36,7 @@ export interface UsePracticeSessionOptions {
   readonly onRevealLayer?: (mods: readonly Modifier[]) => void;
   /** 当显示提示涉及多层配列时，可选通知宿主切换到对应配列层（0 为基础层） */
   readonly onRevealLayoutLayer?: (layerIndex: number) => void;
+  readonly onAnswer?: (event: PracticeAnswerEvent) => void;
 }
 
 export interface PracticeSessionState {
@@ -48,7 +56,7 @@ export interface PracticeSessionState {
   readonly feedback: PracticeFeedback | null;
   readonly wrongKey: { readonly layerKey: string; readonly code: string } | null;
   readonly hintKey: { readonly layerKey: string; readonly code: string } | null;
-  readonly start: (scopeOverride?: PracticeScope) => void;
+  readonly start: (scopeOverride?: PracticeScope, customDeck?: readonly PracticeItem[]) => void;
   readonly stop: () => void;
   readonly setScope: (next: PracticeScope) => void;
   readonly submitCombo: (mods: readonly Modifier[], code: string) => void;
@@ -68,6 +76,7 @@ export function usePracticeSession({
   defaultScope = "all",
   onRevealLayer,
   onRevealLayoutLayer,
+  onAnswer,
 }: UsePracticeSessionOptions): PracticeSessionState {
   const [active, setActive] = useState(false);
   const [scope, setScopeState] = useState<PracticeScope>(defaultScope);
@@ -119,11 +128,11 @@ export function usePracticeSession({
   );
 
   const start = useCallback(
-    (scopeOverride?: PracticeScope) => {
+    (scopeOverride?: PracticeScope, customDeck?: readonly PracticeItem[]) => {
       if (!keymap) return;
       const targetScope = scopeOverride ?? scope;
       setScopeState(targetScope);
-      const nextDeck = buildPracticeDeck(keymap, layout, {
+      const nextDeck = customDeck ? [...customDeck] : buildPracticeDeck(keymap, layout, {
         scope: targetScope,
         activeMods,
         locale,
@@ -207,6 +216,7 @@ export function usePracticeSession({
             `Correct! ${currentItem.shortcutText}${pathTag} (${elapsed}ms)`,
           ),
         });
+        onAnswer?.({ item: currentItem, correct: true, reason: "match", elapsedMs: elapsed });
         onRevealLayoutLayer?.(0);
         advance(currentIndex + 1);
       } else {
@@ -222,6 +232,7 @@ export function usePracticeSession({
           next.add(currentItem.id);
           return next;
         });
+        onAnswer?.({ item: currentItem, correct: false, reason: "wrong", elapsedMs: Math.max(0, Date.now() - itemStartAtRef.current) });
         setWrongKey({ layerKey: pressedLayerKey, code });
         setFeedback({
           tone: "wrong",
@@ -248,6 +259,7 @@ export function usePracticeSession({
       currentItem,
       layout,
       locale,
+      onAnswer,
       onRevealLayoutLayer,
     ],
   );
@@ -260,9 +272,10 @@ export function usePracticeSession({
       next.add(currentItem.id);
       return next;
     });
+    onAnswer?.({ item: currentItem, correct: false, reason: "hint", elapsedMs: Math.max(0, Date.now() - itemStartAtRef.current) });
     onRevealLayer?.(currentItem.binding.mods);
     onRevealLayoutLayer?.(currentItem.accessLayerIndex ?? 0);
-  }, [currentItem, onRevealLayer, onRevealLayoutLayer]);
+  }, [currentItem, onAnswer, onRevealLayer, onRevealLayoutLayer]);
 
   const skipCurrent = useCallback(() => {
     if (!currentItem) return;
@@ -283,9 +296,10 @@ export function usePracticeSession({
         `Skipped. Answer: ${currentItem.shortcutText}${pathTag}`,
       ),
     });
+    onAnswer?.({ item: currentItem, correct: false, reason: "skip", elapsedMs: Math.max(0, Date.now() - itemStartAtRef.current) });
     onRevealLayoutLayer?.(0);
     advance(currentIndex + 1);
-  }, [advance, currentIndex, currentItem, locale, onRevealLayoutLayer]);
+  }, [advance, currentIndex, currentItem, locale, onAnswer, onRevealLayoutLayer]);
 
   const restart = useCallback(() => {
     start(scope);

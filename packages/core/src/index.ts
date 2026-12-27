@@ -29,3 +29,6 @@ export * from "./storeClient.js";
 export * from "./storeCatalog.js";
 export * from "./processMatch.js";
 export * from "./generated/appMeta.js";
+export * from "./activityStats.js";
+export * from "./activityDiffAndSync.js";
+export * from "./activityQueries.js";

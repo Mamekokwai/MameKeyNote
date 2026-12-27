@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MameKeyNote · 活动历史页重设计静态示意 (v2)</title>
+<link rel="stylesheet" href="./历史页示意-tokens.css" />
+<link rel="stylesheet" href="./历史页示意.css" />
+</head>
+<body>
+<div class="preview-bar">
+  <div class="row-start">
+    <strong data-zh="MameKeyNote · 活动历史页静态示意 v2" data-en="MameKeyNote · Activity History Mockup v2">MameKeyNote · 活动历史页静态示意 v2</strong>
+    <span class="qp-badge qp-badge-neutral" data-zh="真实 tokens.css" data-en="Real tokens.css">真实 tokens.css</span>
+  </div>
+  <div class="row-start">
+    <div class="qp-layer-seg" role="group" aria-label="示意状态">
+      <button type="button" class="qp-layer-seg-btn" id="btn-view-empty" data-zh="空状态" data-en="Empty">空状态</button>
+      <button type="button" class="qp-layer-seg-btn qp-layer-seg-btn-active" id="btn-view-data" data-zh="有数据" data-en="Populated">有数据</button>
+    </div>
+    <button type="button" class="qp-btn qp-btn-secondary" id="btn-theme" data-zh="切至深色" data-en="Dark mode">切至深色</button>
+    <button type="button" class="qp-btn qp-btn-secondary" id="btn-width" data-zh="窄屏 480px" data-en="Narrow 480px">窄屏 480px</button>
+    <button type="button" class="qp-btn qp-btn-secondary" id="btn-lang">English</button>
+    <button type="button" class="qp-btn qp-btn-ghost" id="btn-web" aria-pressed="false" data-zh="模拟网页版" data-en="Web mode">模拟网页版</button>
+    <button type="button" class="qp-btn qp-btn-ghost" id="btn-shard" aria-pressed="false" data-zh="同步分片提示" data-en="Shard notice">同步分片提示</button>
+  </div>
+</div>
+
+<main class="shell stack" id="shell">
+  <header class="qp-panel row" style="padding:12px 16px;">
+    <div class="row-start">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+      <h1 class="qp-page-title" data-zh="活动历史" data-en="Activity History">活动历史</h1>
+    </div>
+    <nav class="qp-layer-seg" role="tablist" aria-label="活动历史页签" id="main-tabs">
+      <button type="button" role="tab" class="qp-layer-seg-btn qp-layer-seg-btn-active" data-tab="activity" aria-selected="true" data-zh="动态" data-en="Activity">动态</button>
+      <button type="button" role="tab" class="qp-layer-seg-btn" data-tab="learning" aria-selected="false" data-zh="学习" data-en="Learning">学习</button>
+      <button type="button" role="tab" class="qp-layer-seg-btn" data-tab="versions" aria-selected="false" data-zh="版本" data-en="Versions">版本</button>
+    </nav>
+    <div class="row-start">
+      <button type="button" class="qp-btn qp-btn-secondary" id="btn-export" data-zh="导出 JSON 文件" data-en="Export JSON file">导出 JSON 文件</button>
+      <button type="button" class="qp-btn qp-btn-ghost" id="btn-clear" data-zh="清除" data-en="Clear">清除</button>
+    </div>
+  </header>
+
+  <div class="qp-alert-warning" id="shard-banner" style="display:none;" role="status">
+    <span data-zh="检测到数据目录位于同步软件目录或存在冲突副本（如 activity-stats (1).json），已自动切换为按设备分片保存（activity-stats.&lt;deviceId&gt;.json），避免多端互相覆盖。" data-en="Sync folder or conflict copy detected. Automatically switched to per-device shard storage (activity-stats.&lt;deviceId&gt;.json) to prevent overwrites.">检测到数据目录位于同步软件目录或存在冲突副本（如 activity-stats (1).json），已自动切换为按设备分片保存（activity-stats.&lt;deviceId&gt;.json），避免多端互相覆盖。</span>
+    <span class="qp-badge qp-badge-warning" data-zh="旧文件已备份 .bak" data-en="Legacy backed up (.bak)">旧文件已备份 .bak</span>
+  </div>
+
+  <section class="tab-pane" id="pane-empty" aria-label="空状态">
+    <div class="qp-panel empty-box">
+      <div class="empty-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      </div>
+      <h2 class="qp-section-title" data-zh="这里还很安静" data-en="It's quiet here">这里还很安静</h2>
+      <p class="qp-caption" style="max-width:500px;" data-zh="完成一次练习、导入快捷键包或调整快捷键后，你的动态、掌握趋势和历史版本会自动汇总在这里。" data-en="After you finish a practice session, import a keymap pack, or edit shortcuts, your timeline, mastery trend, and version history appear here.">完成一次练习、导入快捷键包或调整快捷键后，你的动态、掌握趋势和历史版本会自动汇总在这里。</p>
+      <div class="row-start" style="justify-content:center; margin-top:4px;">
+        <button type="button" class="qp-btn qp-btn-primary" data-toast-zh="示意：跳转工作台并开启练习" data-toast-en="Mockup: Open workbench practice" data-zh="开始一次练习" data-en="Start a Practice">开始一次练习</button>
+        <button type="button" class="qp-btn qp-btn-secondary" data-toast-zh="示意：跳转快捷键商店" data-toast-en="Mockup: Open Keymap Store" data-zh="从商店导入软件" data-en="Import from Store">从商店导入软件</button>
+      </div>
+      <p class="qp-tertiary" style="display:inline-flex; align-items:center; gap:5px; margin-top:8px;">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span data-zh="所有记录仅保存在本机数据目录，不联网、不记录键入内容与软件使用时长。" data-en="Stored locally only. No network sync, no keystroke text logging, no app usage time tracking.">所有记录仅保存在本机数据目录，不联网、不记录键入内容与软件使用时长。</span>
+      </p>
+    </div>
+  </section>
+
+  <section class="tab-pane active" id="pane-activity" aria-label="动态">
+    <div class="qp-panel act-toolbar">
+      <div class="row-start" style="flex-wrap:nowrap; gap:4px;">
+        <button type="button" class="qp-btn qp-btn-ghost" style="min-height:26px; padding:0 7px;" aria-label="上一天">‹</button>
+        <span class="qp-mono" style="font-size:var(--qp-font-size-caption); font-weight:var(--qp-font-weight-emphasis);">2026-12-27</span>
+        <button type="button" class="qp-btn qp-btn-ghost" style="min-height:26px; padding:0 7px;" aria-label="下一天" disabled>›</button>
+        <button type="button" class="qp-btn qp-btn-secondary" style="min-height:26px; padding:0 8px; margin-left:2px;" data-zh="今天" data-en="Today">今天</button>
+      </div>
+      <span class="act-summary" data-zh="今天 · 2 次编辑 · 1 次练习 · 1 次快照" data-en="Today · 2 edits · 1 practice · 1 snapshot">今天 · 2 次编辑 · 1 次练习 · 1 次快照</span>
+      <label class="row-start" style="gap:6px; flex-wrap:nowrap;">
+        <span class="qp-caption" data-zh="筛选" data-en="Filter">筛选</span>
+        <select class="qp-select" id="act-filter" aria-label="事件类型筛选">
+          <option value="all" data-zh="全部动态" data-en="All activity">全部动态</option>
+          <option value="keymap_edit" data-zh="键位变更" data-en="Keymap edits">键位变更</option>
+          <option value="practice" data-zh="练习记录" data-en="Practice sessions">练习记录</option>
+          <option value="store_import" data-zh="商店导入" data-en="Store imports">商店导入</option>
+          <option value="layout_snap" data-zh="快照与配列" data-en="Snapshots &amp; layouts">快照与配列</option>
+        </select>
+      </label>
+    </div>
+    <div id="activity-groups" class="stack"></div>
+  </section>
+
+  <section class="tab-pane" id="pane-learning" aria-label="学习">
+    <div class="row">
+      <div class="row-start">
+        <span class="qp-badge qp-badge-neutral" data-zh="从 12 月 27 日起统计" data-en="Tracking since Dec 27">从 12 月 27 日起统计</span>
+        <span class="qp-tertiary" data-zh="单按键统计自上线日起积累，不反推旧记录" data-en="Per-key stats start on rollout; no backfilled guesses">单按键统计自上线日起积累，不反推旧记录</span>
+      </div>
+      <div class="qp-layer-seg" role="group" aria-label="时间范围" id="learn-range">
+        <button type="button" class="qp-layer-seg-btn" data-range="7" data-zh="近 7 天" data-en="7 days">近 7 天</button>
+        <button type="button" class="qp-layer-seg-btn qp-layer-seg-btn-active" data-range="30" data-zh="近 30 天" data-en="30 days">近 30 天</button>
+        <button type="button" class="qp-layer-seg-btn" data-range="365" data-zh="近 1 年" data-en="1 year">近 1 年</button>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="qp-panel stat-card">
+        <span class="qp-caption" id="stat-acc-label" data-zh="近 30 天正确率" data-en="30-day accuracy">近 30 天正确率</span>
+        <span class="stat-val qp-mono" id="stat-acc-val">86%</span>
+        <span class="qp-tertiary" id="stat-acc-sub" data-zh="已完成 12 轮 · 214 题" data-en="12 sessions · 214 prompts">已完成 12 轮 · 214 题</span>
+      </div>
+      <div class="qp-panel stat-card">
+        <span class="qp-caption" data-zh="当前连续练习" data-en="Current streak">当前连续练习</span>
+        <span class="stat-val qp-mono">6<span class="stat-val-unit" data-zh="天" data-en="days">天</span></span>
+        <span class="qp-tertiary" data-zh="最长连续 14 天" data-en="Best streak: 14 days">最长连续 14 天</span>
+      </div>
+      <div class="qp-panel stat-card">
+        <span class="qp-caption" data-zh="待巩固易错按键" data-en="Keys to review">待巩固易错按键</span>
+        <span class="stat-val qp-mono">4</span>
+        <span class="qp-tertiary" data-zh="答错后尚未连对 2 次" data-en="Not yet passed twice in a row">答错后尚未连对 2 次</span>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="qp-panel stack" style="padding:14px 16px; gap:8px;">
+        <div class="row">
+          <h2 class="qp-group-title" data-zh="练习正确率趋势" data-en="Accuracy trend">练习正确率趋势</h2>
+          <span class="qp-tertiary" data-zh="无练习日虚线跨越，不画 0%" data-en="Gaps dashed (no fake 0%)">无练习日虚线跨越，不画 0%</span>
+        </div>
+        <svg class="line-chart" id="trend-svg" viewBox="0 0 480 142" role="img" aria-label="练习正确率趋势折线图"></svg>
+      </div>
+      <div class="qp-panel suggest-card stack" style="padding:14px 16px; gap:10px; justify-content:space-between;">
+        <div class="stack" style="gap:8px;">
+          <div class="row">
+            <h2 class="qp-group-title" data-zh="今日建议练习 · 12 题" data-en="Suggested today · 12 keys">今日建议练习 · 12 题</h2>
+            <button type="button" class="qp-btn qp-btn-ghost" id="btn-rule" style="min-height:24px; padding:0 6px;" aria-expanded="false" data-zh="? 规则说明" data-en="? Rules">? 规则说明</button>
+          </div>
+          <div class="row-start" style="gap:6px;">
+            <span class="qp-badge qp-badge-danger" data-zh="近期答错 4" data-en="Recent misses 4">近期答错 4</span>
+            <span class="qp-badge qp-badge-warning" data-zh="到期未练 6" data-en="Due review 6">到期未练 6</span>
+            <span class="qp-badge qp-badge-neutral" data-zh="新按键 2（≤1/3）" data-en="New 2 (≤1/3)">新按键 2（≤1/3）</span>
+          </div>
+          <div class="rule-box" id="rule-box" style="display:none;" data-zh="① 7 天内答错且未连对 2 次 → ② 到期未练（连对 0/1/2/3/≥4 次对应 1/3/7/14/30 天）→ ③ 从未练过的键最多占 1/3（15 题上限最多 5 题）→ ④ 当日已答对降权。新软件首次练习（0 条已练）不受 1/3 限制，抽最多 15 题。" data-en="1) Missed in 7d without 2-streak → 2) Overdue (1/3/7/14/30d by streak) → 3) Never-practiced capped at 1/3 (max 5 of 15) → 4) Passed today demoted. First session on a new app ignores the 1/3 cap (up to 15 keys).">① 7 天内答错且未连对 2 次 → ② 到期未练（连对 0/1/2/3/≥4 次对应 1/3/7/14/30 天）→ ③ 从未练过的键最多占 1/3（15 题上限最多 5 题）→ ④ 当日已答对降权。新软件首次练习（0 条已练）不受 1/3 限制，抽最多 15 题。</div>
+        </div>
+        <div class="row">
+          <span class="qp-tertiary" data-zh="约 2 分钟完成" data-en="~2 min session">约 2 分钟完成</span>
+          <button type="button" class="qp-btn qp-btn-primary" data-toast-zh="示意：按间隔重复队列启动 12 题练习" data-toast-en="Mockup: Start 12-key suggested session" data-zh="开始今日建议" data-en="Start suggested">开始今日建议</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="qp-panel stack" style="padding:14px 16px; gap:10px;">
+      <div class="row">
+        <div class="row-start">
+          <h2 class="qp-group-title" data-zh="练习活跃度" data-en="Practice activity">练习活跃度</h2>
+          <span class="qp-tertiary" id="heat-scope-label" data-zh="宽屏近 1 年（窄屏自动切为近 12 周）" data-en="1 year wide (12 weeks narrow)">宽屏近 1 年（窄屏自动切为近 12 周）</span>
+        </div>
+        <div class="row-start" style="gap:6px;">
+          <span class="qp-tertiary" data-zh="少" data-en="Less">少</span>
+          <span class="heat-legend" aria-hidden="true"><span class="heat-cell h0"></span><span class="heat-cell h1"></span><span class="heat-cell h2"></span><span class="heat-cell h3"></span><span class="heat-cell h4"></span></span>
+          <span class="qp-tertiary" data-zh="多" data-en="More">多</span>
+        </div>
+      </div>
+      <div class="heat-wrap"><div class="heat-grid" id="heat-grid" role="img" aria-label="单色练习热力图"></div></div>
+    </div>
+    <div class="grid-2">
+      <div class="qp-panel stack" style="padding:14px 16px; gap:12px;">
+        <h2 class="qp-group-title" data-zh="按软件的掌握程度" data-en="Mastery by app">按软件的掌握程度</h2>
+        <div id="mastery-list" class="stack" style="gap:10px;"></div>
+      </div>
+      <div class="qp-panel stack" style="padding:14px 16px; gap:10px;">
+        <div class="row">
+          <h2 class="qp-group-title" data-zh="易错按键榜 Top 10" data-en="Most missed Top 10">易错按键榜 Top 10</h2>
+          <span class="qp-tertiary" data-zh="点击即可定向练习" data-en="Click to practice">点击即可定向练习</span>
+        </div>
+        <div id="missed-list" class="stack" style="gap:6px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tab-pane" id="pane-versions" aria-label="版本">
+    <div class="row">
+      <label class="row-start" style="gap:6px;">
+        <span class="qp-caption" data-zh="软件" data-en="App">软件</span>
+        <select class="qp-select" id="ver-app-filter" aria-label="选择软件">
+          <option value="blender" data-zh="Blender（商店 rev 2）" data-en="Blender (Store rev 2)">Blender（商店 rev 2）</option>
+          <option value="figma" data-zh="Figma（本地自建）" data-en="Figma (Local)">Figma（本地自建）</option>
+          <option value="obsidian" data-zh="Obsidian（商店 rev 3）" data-en="Obsidian (Store rev 3)">Obsidian（商店 rev 3）</option>
+        </select>
+      </label>
+      <span class="qp-tertiary" data-zh="恢复仅影响所选软件，恢复前自动备份" data-en="Restore affects selected app only; safety snapshot first">恢复仅影响所选软件，恢复前自动备份</span>
+    </div>
+    <div class="grid-3">
+      <div class="qp-panel stat-card">
+        <span class="qp-caption" data-zh="本地快照总数" data-en="Local snapshots">本地快照总数</span>
+        <span class="stat-val qp-mono" id="ver-snap-count">14</span>
+        <span class="qp-tertiary" data-zh="保存在 .mamekeynote-history" data-en="Stored in .mamekeynote-history">保存在 .mamekeynote-history</span>
+      </div>
+      <div class="qp-panel stat-card">
+        <span class="qp-caption" data-zh="已覆盖软件" data-en="Apps with snapshots">已覆盖软件</span>
+        <span class="stat-val qp-mono">3</span>
+        <span class="qp-tertiary" data-zh="仅桌面端支持自动快照" data-en="Auto-snapshots on desktop only">仅桌面端支持自动快照</span>
+      </div>
+      <div class="qp-panel stat-card">
+        <span class="qp-caption" data-zh="可更新商店键位" data-en="Store updates available">可更新商店键位</span>
+        <span class="stat-val qp-mono">1</span>
+        <span class="qp-tertiary" data-zh="仅对比本地缓存索引，不自动联网" data-en="Cached index only; no auto-fetch">仅对比本地缓存索引，不自动联网</span>
+      </div>
+    </div>
+    <div class="qp-alert-warning" id="ver-update-banner" role="status">
+      <span data-zh="Blender 当前为商店 rev 2（v4.2），本地缓存索引发现新版本 rev 3（v4.3）。本地有 3 处自定义改动，不会自动覆盖。" data-en="Blender is on Store rev 2 (v4.2); cached index shows rev 3 (v4.3). Your 3 local edits will not be overwritten.">Blender 当前为商店 rev 2（v4.2），本地缓存索引发现新版本 rev 3（v4.3）。本地有 3 处自定义改动，不会自动覆盖。</span>
+      <button type="button" class="qp-btn qp-btn-secondary" data-toast-zh="示意：打开商店并进入差异对比" data-toast-en="Mockup: Open Store diff view" data-zh="查看并对比" data-en="Compare">查看并对比</button>
+    </div>
+    <div class="qp-subpanel-inset" id="ver-web-notice" style="display:none;">
+      <p class="qp-caption" data-zh="当前环境不支持本地历史快照，仅展示商店导入版本记录；可在桌面端使用完整版本回溯与恢复。" data-en="Local snapshots are unavailable in Web mode. Showing Store import records only; use Desktop for full version restore.">当前环境不支持本地历史快照，仅展示商店导入版本记录；可在桌面端使用完整版本回溯与恢复。</p>
+    </div>
+    <div class="tl-wrap" id="ver-timeline"></div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="./历史页示意.data.js"></script>
+<script src="./历史页示意.render.js"></script>
+<script src="./历史页示意.app.js"></script>
+</body>
+</html>

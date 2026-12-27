@@ -12,6 +12,7 @@ export default defineConfig([
     "apps/obsidian/styles.css",
     "apps/obsidian/esbuild.config.mjs",
     "scripts/**",
+    "docs/**",
     "**/tests/**",
     "vitest.config.ts",
     "**/vite.config.ts",

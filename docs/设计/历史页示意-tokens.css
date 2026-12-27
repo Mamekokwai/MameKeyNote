@@ -1,0 +1,147 @@
+/*
+ * Quiet Pro 默认浅色 / 深色语义 Token 基线。
+ * 仅声明在 :root 上，避免子容器 .mkn-root 遮蔽 themeController 写入 document.documentElement 的 11 套主题变量。
+ */
+:root {
+  --qp-font-sans: "IBM Plex Sans", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --qp-font-mono: "IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  --qp-font-weight-regular: 400;
+  --qp-font-weight-medium: 500;
+  --qp-font-weight-emphasis: 600;
+  --qp-font-size-page-title: 1.125rem;
+  --qp-line-height-page-title: 1.5rem;
+  --qp-font-size-section-title: 1rem;
+  --qp-line-height-section-title: 1.375rem;
+  --qp-font-size-group-title: 0.9375rem;
+  --qp-line-height-group-title: 1.25rem;
+  --qp-font-size-body: 0.875rem;
+  --qp-line-height-body: 1.25rem;
+  --qp-font-size-caption: 0.75rem;
+  --qp-line-height-caption: 1.125rem;
+  --qp-font-size-compact: 0.625rem;
+  --qp-line-height-compact: 0.875rem;
+
+  --qp-radius-panel: 14px;
+  --qp-radius-control: 10px;
+  --qp-radius-button: 8px;
+  --qp-radius-chip: 8px;
+  --qp-titlebar-height: 36px;
+  --qp-motion-fast: 120ms;
+  --qp-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  --qp-bg-app: #f3f4f6;
+  --qp-bg-canvas: #ffffff;
+  --qp-bg-panel: #ffffff;
+  --qp-bg-subpanel: #f4f5f7;
+  --qp-bg-elevated: #f9fafb;
+  --qp-bg-control: #ffffff;
+  --qp-bg-control-hover: #f3f4f6;
+  --qp-stage-bg: #dfe3e9;
+  --qp-border-subtle: #e3e5ea;
+  --qp-border-default: #cbd2dc;
+  --qp-border-strong: #b9c1cd;
+  --qp-text-primary: #1c2330;
+  --qp-text-secondary: #4b5563;
+  --qp-text-tertiary: #7b8494;
+  --qp-text-disabled: #a5adb9;
+  --qp-text-on-accent: #ffffff;
+  --qp-accent-default: #2f5fa7;
+  --qp-accent-muted: #e4ecf8;
+  --qp-button-primary-bg: #2f5fa7;
+  --qp-status-ready: #2e6b3f;
+  --qp-status-ready-bg: #e3f0e7;
+  --qp-status-busy: #2f5fa7;
+  --qp-status-busy-bg: #e4ecf8;
+  --qp-status-warning: #8a4b08;
+  --qp-status-warning-bg: #fdebd3;
+  --qp-status-danger: #9b1c1c;
+  --qp-status-danger-bg: #fae6e6;
+  --qp-badge-subtle: #efefef;
+  --qp-shadow-overlay: 0 10px 24px rgba(17, 24, 39, 0.08);
+  --qp-backdrop: rgba(17, 24, 39, 0.38);
+  /* category-palette-light:start */
+  --qp-cat-0-bg: #dbe8fb;
+  --qp-cat-0-fg: #1d4f91;
+  --qp-cat-1-bg: #ffedd5;
+  --qp-cat-1-fg: #9a3412;
+  --qp-cat-2-bg: #ede9fe;
+  --qp-cat-2-fg: #5b21b6;
+  --qp-cat-3-bg: #dcfce7;
+  --qp-cat-3-fg: #15803d;
+  --qp-cat-4-bg: #ffe4e6;
+  --qp-cat-4-fg: #be123c;
+  --qp-cat-5-bg: #ccfbf1;
+  --qp-cat-5-fg: #0f766e;
+  --qp-cat-6-bg: #fef9c3;
+  --qp-cat-6-fg: #a16207;
+  --qp-cat-7-bg: #e2e8f0;
+  --qp-cat-7-fg: #334155;
+  --qp-cat-8-bg: #e0f2fe;
+  --qp-cat-8-fg: #0369a1;
+  --qp-cat-9-bg: #edf2e1;
+  --qp-cat-9-fg: #4d5d2b;
+  --qp-cat-10-bg: #fae8ff;
+  --qp-cat-10-fg: #86198f;
+  --qp-cat-11-bg: #fee2e2;
+  --qp-cat-11-fg: #b91c1c;
+  /* category-palette-light:end */
+}
+
+:root[data-theme="dark"] {
+  --qp-bg-app: #202020;
+  --qp-bg-canvas: #262626;
+  --qp-bg-panel: #2d2d2d;
+  --qp-bg-subpanel: #272727;
+  --qp-bg-elevated: #282828;
+  --qp-bg-control: #383838;
+  --qp-bg-control-hover: #424242;
+  --qp-stage-bg: #171717;
+  --qp-border-subtle: #404040;
+  --qp-border-default: #555555;
+  --qp-border-strong: #6f6f6f;
+  --qp-text-primary: #d1d5dc;
+  --qp-text-secondary: #adb0b6;
+  --qp-text-tertiary: #86888c;
+  --qp-text-disabled: #606265;
+  --qp-text-on-accent: #ffffff;
+  --qp-accent-default: #8ba1c0;
+  --qp-accent-muted: #383e46;
+  --qp-button-primary-bg: #4f6789;
+  --qp-status-ready: #82ad8b;
+  --qp-status-ready-bg: #363f38;
+  --qp-status-busy: #8ba1c0;
+  --qp-status-busy-bg: #383e46;
+  --qp-status-warning: #c19b5c;
+  --qp-status-warning-bg: #443d30;
+  --qp-status-danger: #c98383;
+  --qp-status-danger-bg: #463838;
+  --qp-badge-subtle: #3d3e3f;
+  --qp-shadow-overlay: 0 10px 24px rgba(0, 0, 0, 0.30);
+  --qp-backdrop: rgba(0, 0, 0, 0.55);
+  /* category-palette-dark:start */
+  --qp-cat-0-bg: #162840;
+  --qp-cat-0-fg: #7aa7e8;
+  --qp-cat-1-bg: #331d0c;
+  --qp-cat-1-fg: #f59e0b;
+  --qp-cat-2-bg: #24153d;
+  --qp-cat-2-fg: #a78bfa;
+  --qp-cat-3-bg: #112e1d;
+  --qp-cat-3-fg: #4ade80;
+  --qp-cat-4-bg: #38121e;
+  --qp-cat-4-fg: #fb7185;
+  --qp-cat-5-bg: #0e2e2c;
+  --qp-cat-5-fg: #2dd4bf;
+  --qp-cat-6-bg: #2e260c;
+  --qp-cat-6-fg: #facc15;
+  --qp-cat-7-bg: #1c2430;
+  --qp-cat-7-fg: #94a3b8;
+  --qp-cat-8-bg: #0e293b;
+  --qp-cat-8-fg: #38bdf8;
+  --qp-cat-9-bg: #212915;
+  --qp-cat-9-fg: #a3b86c;
+  --qp-cat-10-bg: #311235;
+  --qp-cat-10-fg: #e879f9;
+  --qp-cat-11-bg: #361313;
+  --qp-cat-11-fg: #f87171;
+  /* category-palette-dark:end */
+}
