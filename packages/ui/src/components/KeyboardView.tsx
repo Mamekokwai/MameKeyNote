@@ -902,7 +902,7 @@ export const KeyboardView = memo(function KeyboardView({
                                       `Unrecognized firmware key (${keyRawToken ?? keyDef.label}) · Click to assign output in layout`,
                                     )
                                   : isTransparentKey && !binding
-                                    ? t("透明穿透（沿用基础层）", "Transparent (base layer)")
+                                    ? t("透明穿透（沿用默认层）", "Transparent (default layer)")
                                     : !binding && !hideBindingActions
                                       ? isActiveModKey
                                         ? t("当前层修饰键", "Active layer modifier")

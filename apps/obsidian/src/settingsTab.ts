@@ -291,7 +291,7 @@ export function renderDeviceSettingsPanel(
 
   new Setting(containerEl)
     .setName(t("显示穿透键的快捷键", "Show shortcuts on transparent keys"))
-    .setDesc(t("在非基础配列层中，是否在透明穿透键上标注基础层快捷键（默认关闭，仅淡显）。", "In non-base layout layers, show base-layer shortcuts on transparent keys (off by default)."))
+    .setDesc(t("在非默认配列层中，是否在透明穿透键上标注默认层快捷键（默认关闭，仅淡显）。", "In non-base layout layers, show base-layer shortcuts on transparent keys (off by default)."))
     .addToggle((toggle) => {
       toggle.setValue(settings.showTransparentBindings).onChange((checked) => {
         updateObsidianDeviceSettings(app, { showTransparentBindings: checked });

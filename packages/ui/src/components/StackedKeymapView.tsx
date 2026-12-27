@@ -1361,7 +1361,7 @@ export function StackedKeymapView({
                         }))
                       }
                     >
-                      {t("基础层", "Base")}
+                      {t("默认层", "Default layer")}
                     </button>
                     {reachableLayoutLayers.map((rl) => (
                       <button

@@ -150,7 +150,7 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     expect(document.querySelector('button[data-key-code="F1"]')).not.toBeNull();
     expect(document.querySelector('button[data-key-code="KeyQ"]')).toBeNull();
 
-    await user.click(screen.getByRole("switch", { name: "全配列" }));
+    await user.click(screen.getByRole("switch", { name: "完整键盘" }));
     const f1KeyBtn = document.querySelector('button[data-key-code="F1"]') as HTMLButtonElement | null;
     expect(f1KeyBtn).not.toBeNull();
     const tt1KeyBtn = document.querySelector('button[data-layer-switch-active="true"]') as HTMLButtonElement | null;
@@ -297,7 +297,7 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
 
     // 即使 0 条快捷键绑定，工作台依然展示 基础层 | L1 | L2 切换器（打破先有鸡先有蛋死锁）
     const switcher = await screen.findByTestId("workbench-layout-layer-switcher");
-    expect(within(switcher).getByRole("tab", { name: "基础层" })).toBeInTheDocument();
+    expect(within(switcher).getByRole("tab", { name: "默认层" })).toBeInTheDocument();
     const l1Tab = within(switcher).getByRole("tab", { name: "L1" });
     const l2Tab = within(switcher).getByRole("tab", { name: "L2" });
     expect(l1Tab).toBeInTheDocument();

@@ -94,7 +94,7 @@ export const APP_SHORTCUT_ACTIONS: readonly AppShortcutActionMeta[] = [
   {
     id: "app.clearLayer",
     label: "切回默认层（清空修饰键）",
-    labelEn: "Return to Base layer",
+    labelEn: "Return to Default layer",
     group: "修饰键层",
     defaultCombo: "Alt+0",
   },

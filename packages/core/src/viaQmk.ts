@@ -1371,7 +1371,7 @@ export function applyViaBackupToLayout(
   if (activeSlotIndices.length !== physicalKeys.length) {
     throw new ViaQmkParseError(
       "KEY_COUNT_MISMATCH",
-      `有效键值槽位数（${activeSlotIndices.length}）与当前配列物理键数（${physicalKeys.length}）不一致，请先导入 VIA 定义文件或 QMK info.json`,
+      `有效按键槽位数（${activeSlotIndices.length}）与当前配列物理键数（${physicalKeys.length}）不一致，请先导入 VIA 定义文件或 QMK info.json`,
     );
   }
 

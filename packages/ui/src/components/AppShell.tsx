@@ -1520,7 +1520,7 @@ export function AppShell({
     if (!currentAppFile || !keymap || !exportKeymapToFile) return;
     try {
       const savedPath = await exportKeymapToFile(currentAppFile, keymap);
-      if (savedPath) setCopyNotice({ tone: "ready", message: pickText(resolvedLocale, `已导出 JSON 档案：${savedPath}`, `Exported JSON archive: ${savedPath}`) });
+      if (savedPath) setCopyNotice({ tone: "ready", message: pickText(resolvedLocale, `已导出 JSON 文件：${savedPath}`, `Exported JSON file: ${savedPath}`) });
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       setCopyNotice({ tone: "danger", message: pickText(resolvedLocale, `导出 JSON 失败：${detail}`, `Export JSON failed: ${detail}`) });
@@ -1853,7 +1853,7 @@ export function AppShell({
         tone: "ready",
         message: pickText(
           resolvedLocale,
-          `已将 ${payload.layerIndex === 0 ? "基础层" : `L${payload.layerIndex}`} 按键输出修改为「${nextLabel}」（仅写入当前配列）`,
+          `已将 ${payload.layerIndex === 0 ? "默认层" : `L${payload.layerIndex}`} 按键输出修改为「${nextLabel}」（仅写入当前配列）`,
           `Updated ${payload.layerIndex === 0 ? "Base" : `L${payload.layerIndex}`} key output to "${nextLabel}" (layout only)`,
         ),
       });
@@ -2556,7 +2556,7 @@ export function AppShell({
               }`}
               onClick={() => setActiveLayoutLayer(0)}
             >
-              {pickText(resolvedLocale, "基础层", "Base")}
+              {pickText(resolvedLocale, "默认层", "Default layer")}
             </button>
             {workbenchLayoutLayers.map((item) => {
               const hasSearchHit =
@@ -2684,12 +2684,12 @@ export function AppShell({
         >
           <span className="flex items-center gap-1.5">
             <span className="qp-keyboard-toolbar-label">
-              {pickText(resolvedLocale, "全配列", "Full layout")}
+              {pickText(resolvedLocale, "完整键盘", "Full keyboard")}
             </span>
             <QuietSwitch
               checked={!deviceSettings.compactMode}
               disabled={isInteractionDisabled}
-              label={pickText(resolvedLocale, "全配列", "Full layout")}
+              label={pickText(resolvedLocale, "完整键盘", "Full keyboard")}
               onChange={(next) =>
                 handleUpdateDeviceSettings({ compactMode: !next })
               }

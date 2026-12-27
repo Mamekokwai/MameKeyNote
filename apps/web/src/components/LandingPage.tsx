@@ -480,7 +480,7 @@ export function LandingPage({
               <span>
                 {demoApp === "ny43"
                   ? t(
-                      "NY43 40% 多层示例：点击卡片右上角的「基础层 | L1 | L2」体验换层键高亮、⟨TT(1)+T⟩ 路径标签，以及 Alt 层的琥珀色修饰键不可用提示。",
+                      "NY43 40% 多层示例：点击卡片右上角的「默认层 | L1 | L2」体验换层键高亮、⟨TT(1)+T⟩ 路径标签，以及 Alt 层的琥珀色修饰键不可用提示。",
                       "NY43 40% Multi-Layer Demo: switch Base | L1 | L2 on card headers to inspect highlighted layer triggers, ⟨TT(1)+T⟩ path badges, and amber modifier-unavailable warnings.",
                     )
                   : t(

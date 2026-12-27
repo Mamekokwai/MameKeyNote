@@ -202,7 +202,7 @@ export function TopBar({
     },
     {
       key: "key",
-      labelZh: "键值",
+      labelZh: "按键",
       labelEn: "Keys",
       descZh: "键帽、键码、换层路径",
       descEn: "Keycaps, codes, layer paths",
@@ -726,7 +726,7 @@ export function TopBar({
                     ? [
                         {
                           key: "export-json",
-                          label: t("导出 JSON 档案…", "Export JSON Archive…"),
+                          label: t("导出 JSON 文件…", "Export JSON file…"),
                           onSelect: () => onExportKeymapJson(),
                         },
                       ]
@@ -735,7 +735,7 @@ export function TopBar({
                     ? [
                         {
                           key: "import-json",
-                          label: t("导入 JSON 档案…", "Import JSON Archive…"),
+                          label: t("导入 JSON 文件…", "Import JSON file…"),
                           onSelect: () => onImportKeymapJson(),
                         },
                       ]

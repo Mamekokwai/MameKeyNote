@@ -451,7 +451,7 @@ export function KleImportModal({
         result: null,
         error: null,
         missingHint: t(
-          "请同时提供「键盘定义文件」和「键位备份文件」以生成带完整键值的多层配列。",
+          "请同时提供「键盘定义文件」和「键位备份文件」以生成带完整按键的多层配列。",
           "Provide both a keyboard definition file and a keymap backup file to create a multi-layer layout.",
         ),
       };
@@ -474,7 +474,7 @@ export function KleImportModal({
         result: null,
         error: null,
         missingHint: t(
-          "已识别键盘定义，请继续提供「键位备份文件」（VIA .layout.json 或 QMK keymap.json）以填充键值。",
+          "已识别键盘定义，请继续提供「键位备份文件」（VIA .layout.json 或 QMK keymap.json）以填充按键。",
           "Definition loaded. Now provide a keymap backup file (VIA .layout.json or QMK keymap.json) to populate keycodes.",
         ),
       };
@@ -963,7 +963,7 @@ export function KleImportModal({
                           onClick={() => setViaPreviewLayer(layer.index)}
                         >
                           {layer.index === 0
-                            ? t("基础层", "Base")
+                            ? t("默认层", "Default layer")
                             : layer.name ?? `L${layer.index}`}
                         </button>
                       ))}
@@ -1298,7 +1298,7 @@ export function KleImportModal({
                       >
                         <div className="qp-alert qp-alert-warning text-xs">
                           {t(
-                            `当前配列不含硬件矩阵坐标，已剔除 ${reimportResult.skippedEmptySlots} 个空槽并按顺序生成对齐预览（共 ${reimportResult.layerCount} 层）。请核对下方高亮键帽的第 0 层键值，确认无误后再导入：`,
+                            `当前配列不含硬件矩阵坐标，已剔除 ${reimportResult.skippedEmptySlots} 个空槽并按顺序生成对齐预览（共 ${reimportResult.layerCount} 层）。请核对下方高亮键帽的第 0 层按键，确认无误后再导入：`,
                             `This layout has no matrix coordinates. Skipped ${reimportResult.skippedEmptySlots} empty slots (${reimportResult.layerCount} layers). Verify the highlighted Layer 0 labels below before confirming:`,
                           )}
                         </div>
@@ -1550,7 +1550,7 @@ export function KleImportModal({
                       </label>
                       <QuietInput
                         value={selectedKey.keyDef.code}
-                        placeholder={t("如 KeyA / Fn / MO1 / TT2", "e.g. KeyA / Fn / MO1 / TT2")}
+                        placeholder={t("如 KeyA / Fn / MO(1) / TT(2)", "e.g. KeyA / Fn / MO(1) / TT(2)")}
                         disabled={Boolean(selectedKey.keyDef.d)}
                         onChange={(e) =>
                           updateKeyAt(selectedKey.index, { code: e.target.value })

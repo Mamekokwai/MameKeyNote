@@ -1475,7 +1475,7 @@ export function SettingsView({
                         <QuietSection
                           title={t("键帽网格与基准尺寸", "Keycap Grid & Base Size")}
                           description={t(
-                            "选择小/中/大固定 1u 键帽尺寸，并在等分网格内排布键值、符号与描述的字体、字重与位置",
+                            "选择小/中/大固定 1u 键帽尺寸，并在等分网格内排布按键、符号与描述的字体、字重与位置",
                             "Pick S/M/L fixed 1u keycap size and arrange Key Label, Symbol, and Action boxes",
                           )}
                         >
@@ -1612,7 +1612,7 @@ export function SettingsView({
                           "showTransparentBindings",
                           t("显示穿透键的快捷键", "Show shortcuts on transparent keys"),
                           t(
-                            "在非基础配列层中，是否在透明穿透键上标注基础层快捷键（默认关闭，仅淡显）",
+                            "在非默认配列层中，是否在透明穿透键上标注默认层快捷键（默认关闭，仅淡显）",
                             "In non-base layout layers, show base-layer shortcuts on transparent keys (off by default, dimmed only)",
                           ),
                           "keycaps.showTransparentBindings",
@@ -1939,7 +1939,7 @@ export function SettingsView({
               <QuietSection
                 title={t("快捷键数据存储目录", "Keymap Data Directory")}
                 description={t(
-                  "可指向 Obsidian 仓库内的文件夹，实现快捷键 JSON 档案与笔记库同步管理。",
+                  "可指向 Obsidian 仓库内的文件夹，实现快捷键 JSON 文件与笔记库同步管理。",
                   "Point to a folder inside your Obsidian vault to share keymap JSON files.",
                 )}
               >

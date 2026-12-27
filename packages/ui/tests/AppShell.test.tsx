@@ -883,7 +883,7 @@ describe("AppShell UI", () => {
     ).toBeInTheDocument();
     expect(layoutTrigger).toHaveAttribute("aria-expanded", "false");
 
-    const fullLayoutSwitch = screen.getByRole("switch", { name: "全配列" });
+    const fullLayoutSwitch = screen.getByRole("switch", { name: "完整键盘" });
     expect(fullLayoutSwitch).toHaveAttribute("aria-checked", "false");
     await user.click(fullLayoutSwitch);
     expect(fullLayoutSwitch).toHaveAttribute("aria-checked", "true");
@@ -1483,8 +1483,8 @@ describe("AppShell UI", () => {
     await user.click(
       screen.getByRole("button", { name: /更多选项|More options/ }),
     );
-    const exportItem = screen.getByRole("menuitem", { name: "导出 JSON 档案…" });
-    expect(screen.getByRole("menuitem", { name: "导入 JSON 档案…" })).toBeInTheDocument();
+    const exportItem = screen.getByRole("menuitem", { name: "导出 JSON 文件…" });
+    expect(screen.getByRole("menuitem", { name: "导入 JSON 文件…" })).toBeInTheDocument();
 
     // 1) 点击导出 JSON 档案 -> 调用 exportKeymapToFile
     await user.click(exportItem);

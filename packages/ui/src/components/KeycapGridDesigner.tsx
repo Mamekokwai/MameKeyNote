@@ -300,7 +300,7 @@ export function KeycapGridDesigner({
 
   function elementLabel(kind: KeycapElementKind): string {
     return kind === "label"
-      ? t("键值", "Label")
+      ? t("按键", "Key")
       : kind === "symbol"
         ? t("符号", "Symbol")
         : t("描述", "Action");
@@ -662,7 +662,7 @@ export function KeycapGridDesigner({
   const deleteTooltipLabel = canDelete.allowed
     ? t("删除该方框", "Delete this box")
     : canDelete.reason === "last-label"
-      ? t("无法删除最后一个键值元素", "Cannot delete the last label element")
+      ? t("无法删除最后一个按键元素", "Cannot delete the last key element")
       : canDelete.reason === "last-action"
         ? t("无法删除最后一个描述元素", "Cannot delete the last action element")
         : t("无法删除该方框", "Cannot delete this box");

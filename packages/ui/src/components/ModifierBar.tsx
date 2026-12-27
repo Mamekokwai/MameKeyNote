@@ -387,7 +387,7 @@ export function ModifierBar({
         className="flex flex-wrap items-center gap-1.5"
         data-modifier-items="true"
       >
-        <QuietTooltip label={t("切回默认层（右键管理）", "Switch to Base layer (right-click for actions)")} actionId="app.clearLayer">
+        <QuietTooltip label={t("切回默认层（右键管理）", "Switch to Default layer (right-click for actions)")} actionId="app.clearLayer">
           <QuietButton
             size="sm"
             variant={activeMods.length === 0 ? "primary" : "secondary"}
