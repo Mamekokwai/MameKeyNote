@@ -30,6 +30,10 @@ import {
 } from "./layerDisplay.js";
 import { collectSortedLayers } from "./layers.js";
 import {
+  organizeLayerBindings,
+  type LayerListViewOptions,
+} from "./layerListSort.js";
+import {
   formatAccessPathLabel,
   formatLayerSwitchState,
   projectLayoutForLayer,
@@ -170,6 +174,8 @@ export interface ExportSvgOptions {
   readonly keyboardScale?: KeyboardScalePreset;
   /** 键帽 N×N 等分网格排版配置，可选 */
   readonly keycapGrid?: KeycapGridConfig;
+  /** 导出列表的分组与排序设置（可选，默认跟随界面设置） */
+  readonly listViewOptions?: LayerListViewOptions;
 }
 
 export interface ExportSvgResult {
@@ -449,6 +455,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
     keyboardScale,
     keycapGrid,
     activeLayoutLayer = 0,
+    listViewOptions,
   } = options;
   const resolvedListColumns = clampListColumns(listColumns);
   const resolvedKeycapRadius = clampKeycapRadius(keycapRadius);
@@ -1286,8 +1293,17 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       cursorY += (mRow + 1) * (mKeyH + mGap) + 6;
     }
 
-    // 可选本层快捷键列表（跟随视图模式与紧凑/列对齐/列表样式设置）
+    // 可选本层快捷键列表（跟随视图模式与紧凑/列对齐/列表样式/分组排序设置）
     if (includeList && layerBindings.length > 0) {
+      const orderedListBindings = listViewOptions
+        ? organizeLayerBindings({
+            bindings: layerBindings,
+            layout: rawLayout,
+            activeMods: mods,
+            options: listViewOptions,
+            locale,
+          }).orderedAllBindings
+        : layerBindings;
       const badgeFontSize = Math.max(10, listFontSize - 1);
       const calcWidth = (s: string, size: number, family: string) =>
         measureTextWidth ? measureTextWidth(s, size, family) : estimateTextWidth(s, size);
@@ -1346,7 +1362,7 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
         let curX = PADDING_X;
         let rowIdx = 0;
 
-        for (const b of layerBindings) {
+        for (const b of orderedListBindings) {
           const isMouse = isMouseActionCode(b.code);
           const keyDef = isMouse ? undefined : findKeyDef(rawLayout, b.code);
           const shortcutStr = formatLayerShortcut(
@@ -1415,11 +1431,11 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
       } else {
         const cols = resolvedListColumns;
         const colWidth = (INNER_WIDTH - LIST_COL_GAP * (cols - 1)) / cols;
-        const rows = Math.ceil(layerBindings.length / cols);
+        const rows = Math.ceil(orderedListBindings.length / cols);
         const maxBadgeW = Math.min(144, Math.max(38, Math.floor(colWidth * 0.45)));
 
-        for (let idx = 0; idx < layerBindings.length; idx += 1) {
-          const b = layerBindings[idx]!;
+        for (let idx = 0; idx < orderedListBindings.length; idx += 1) {
+          const b = orderedListBindings[idx]!;
           const col = idx % cols;
           const row = Math.floor(idx / cols);
           const itemX = PADDING_X + col * (colWidth + LIST_COL_GAP);
