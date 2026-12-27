@@ -2,6 +2,8 @@ export {
   AppShell,
   type AppShellProps,
   type AppViewTab,
+  type MigratePortableResult,
+  type PortableStatus,
   type ResolveObsidianPathResult,
   type SaveToVaultOptions,
   type SaveToVaultResult,

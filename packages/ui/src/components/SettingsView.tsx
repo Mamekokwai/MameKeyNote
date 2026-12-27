@@ -37,11 +37,13 @@ import {
   type ThemePreferences,
 } from "../theme/themeController.js";
 import {
+  QuietBadge,
   QuietButton,
   QuietInput,
   QuietKbd,
   QuietSection,
   QuietSegmented,
+  QuietTextarea,
   QuietSettingRow,
   QuietSwitch,
 } from "../shared/index.js";
@@ -111,6 +113,7 @@ export interface SettingsViewProps {
   onChangeVariant: (variant: ThemeVariantPreference) => void;
   onChangeScheme: (scheme: ColorScheme) => void;
   dataDir: string | null;
+  isPortable?: boolean;
   canChooseDataDir: boolean;
   canResetDataDir: boolean;
   onChooseDataDir: () => void;
@@ -192,6 +195,7 @@ export function SettingsView({
   onChangeVariant,
   onChangeScheme,
   dataDir,
+  isPortable = false,
   canChooseDataDir,
   canResetDataDir,
   onChooseDataDir,
@@ -748,7 +752,7 @@ export function SettingsView({
       ) : null}
 
       <div className="qp-settings-body">
-        {/* 响应式设置分类导航：>=1024px 轻量 168px 侧栏；<1024px 顶部单行横向分页签 */}
+        {/* 响应式设置分类导航：>=1024px 按语言自适应紧凑侧栏（112–168px）；<1024px 顶部单行横向分页签 */}
         <nav
           aria-label={t("设置分类", "Settings sections")}
           className="qp-settings-nav"
@@ -1788,16 +1792,17 @@ export function SettingsView({
                           </div>
                           {importBoxOpen ? (
                             <div className="flex flex-col gap-2 pt-1">
-                              <textarea
+                              <QuietTextarea
                                 aria-label={t(
                                   "粘贴个性化配置 JSON",
                                   "Paste personalization JSON",
                                 )}
+                                mono
                                 rows={5}
+                                minHeight={96}
                                 value={importDraft}
                                 onChange={(e) => setImportDraft(e.target.value)}
                                 placeholder='{"schema":"mamekeynote.personalization.v1","settings":{...}}'
-                                className="qp-input qp-mono h-auto py-2 text-xs"
                               />
                               <div className="flex items-center justify-end gap-2">
                                 <QuietButton
@@ -1936,6 +1941,19 @@ export function SettingsView({
                 )}
               >
                 <div data-setting-id="data.dir" className="flex flex-col gap-3 py-1">
+                  {isPortable ? (
+                    <div className="flex flex-wrap items-center gap-2" data-testid="portable-mode-badge">
+                      <QuietBadge tone="ready">
+                        {t("便携模式", "Portable Mode")}
+                      </QuietBadge>
+                      <span className="qp-caption text-xs">
+                        {t(
+                          "所有快捷键、设置与界面状态均保存在程序同级 Data 文件夹内。",
+                          "All keymaps, settings, and UI state are stored in the Data folder next to the executable.",
+                        )}
+                      </span>
+                    </div>
+                  ) : null}
                   <div
                     data-testid="data-dir-path"
                     className="qp-subpanel-inset qp-mono break-all text-xs"

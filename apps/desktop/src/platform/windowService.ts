@@ -1,5 +1,16 @@
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauriRuntime } from "./tauriStorage.js";
+
+/** 使用系统默认浏览器安全打开 https:// 外部链接（避免 Tauri WebView2 拦截 target="_blank"）。 */
+export async function openExternalUrlDesktop(url: string): Promise<void> {
+  if (!url.startsWith("https://")) return;
+  if (!isTauriRuntime()) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  await invoke<void>("open_external_url", { url });
+}
 
 /**
  * 统一封装桌面端窗口控制与关闭前落盘钩子（收口所有 @tauri-apps/api/window 调用）。

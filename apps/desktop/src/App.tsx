@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Keymap } from "@mamekeynote/core";
-import { AppShell } from "@mamekeynote/ui";
+import { AppShell, type PortableStatus } from "@mamekeynote/ui";
 import { TitleBar } from "./app/TitleBar.js";
 import { BrowserFallbackStorage } from "./platform/browserFallbackStorage.js";
 import {
@@ -16,9 +16,17 @@ import {
   resolveObsidianPathDesktop,
   saveToPickedVaultDirDesktop,
 } from "./platform/obsidianPathService.js";
+import {
+  dismissPortableMigrationDesktop,
+  getPortableStatusDesktop,
+  migrateSystemDataToPortableDesktop,
+} from "./platform/portableService.js";
 import { isTauriRuntime, TauriStorage } from "./platform/tauriStorage.js";
 import { desktopUpdateInstaller } from "./platform/updateService.js";
-import { registerCloseGuard } from "./platform/windowService.js";
+import {
+  openExternalUrlDesktop,
+  registerCloseGuard,
+} from "./platform/windowService.js";
 
 export function App() {
   const autoMergeHandlerRef = useRef<
@@ -61,6 +69,57 @@ export function App() {
     [],
   );
 
+  const [portableStatus, setPortableStatus] = useState<PortableStatus | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let active = true;
+    void getPortableStatusDesktop().then((status) => {
+      if (active && status) {
+        setPortableStatus(status);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleMigratePortableData = useCallback(async () => {
+    const res = await migrateSystemDataToPortableDesktop();
+    setPortableStatus((prev) =>
+      prev ? { ...prev, canMigrateFromSystem: false } : prev,
+    );
+    return res;
+  }, []);
+
+  const handleDismissPortableMigration = useCallback(async () => {
+    await dismissPortableMigrationDesktop();
+    setPortableStatus((prev) =>
+      prev ? { ...prev, canMigrateFromSystem: false } : prev,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    const handleExternalLinkClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      if (anchor.target !== "_blank") return;
+      const href = anchor.href;
+      if (!href.startsWith("https://")) return;
+      event.preventDefault();
+      void openExternalUrlDesktop(href);
+    };
+    document.addEventListener("click", handleExternalLinkClick);
+    return () => {
+      document.removeEventListener("click", handleExternalLinkClick);
+    };
+  }, []);
+
   const handleTitleBarClose = useCallback(async () => {
     if (!flushRef.current) return true;
     return flushRef.current();
@@ -80,6 +139,10 @@ export function App() {
       deleteCustomLayout={deleteCustomLayoutDesktop}
       listSystemFonts={listSystemFontsDesktop}
       installer={desktopUpdateInstaller}
+      portableStatus={portableStatus}
+      onMigratePortableData={handleMigratePortableData}
+      onDismissPortableMigration={handleDismissPortableMigration}
+      onOpenExternalUrl={openExternalUrlDesktop}
       onRegisterBeforeClose={handleRegisterBeforeClose}
       onRegisterAutoMerged={handleRegisterAutoMerged}
     />

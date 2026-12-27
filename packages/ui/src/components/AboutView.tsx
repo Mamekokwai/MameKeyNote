@@ -20,6 +20,7 @@ import {
 import { pickText, useLocale } from "../i18n/index.js";
 import {
   KOFI_SUPPORT_URL,
+  OFFICIAL_DOWNLOAD_BASE_URL,
   PROJECT_ISSUES_URL,
   PROJECT_REPOSITORY_URL,
 } from "@mamekeynote/core";
@@ -48,9 +49,25 @@ export interface AboutViewProps {
   ) => Promise<UpdateCheckResult>;
   /** 桌面端注入的应用内安装器；Web / Obsidian 不传则只显示下载链接。 */
   readonly installer?: UpdateInstaller;
+  /** 是否运行在 exe 同级 Data 便携模式下（便携模式禁止自动运行 NSIS 安装包，改为下载便携压缩包）。 */
+  readonly isPortable?: boolean;
+  /** 可选外部链接打开器（桌面端通过系统浏览器打开 https:// 链接）。 */
+  readonly onOpenExternalUrl?: (url: string) => Promise<void> | void;
 }
 
-export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
+export function AboutView({
+  onCheckUpdate,
+  installer,
+  isPortable = false,
+  onOpenExternalUrl,
+}: AboutViewProps) {
+  const openExternal = (url: string) => {
+    if (onOpenExternalUrl) {
+      void onOpenExternalUrl(url);
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const [config, setConfig] = useState<UpdateChannelConfig>(() =>
@@ -315,7 +332,27 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
 
                   {result.downloadUrl ? (
                     <div className="flex flex-col gap-2">
-                      {installer ? (
+                      {isPortable && result.status === "available" ? (
+                        <div className="flex flex-col gap-1.5" data-testid="portable-update-guide">
+                          <p className="qp-caption m-0 text-xs">
+                            {t(
+                              "当前为便携模式：请下载新版绿色压缩包覆盖 exe（保留 Data 文件夹即可保留全部配置）。",
+                              "Portable mode active: download the new portable ZIP and replace the exe (keep your Data folder).",
+                            )}
+                          </p>
+                          <QuietButton
+                            size="sm"
+                            variant="primary"
+                            icon={<Download size={12} />}
+                            onClick={() => {
+                              const portableUrl = `${OFFICIAL_DOWNLOAD_BASE_URL}/MameKeyNote_${result.latestVersion}_x64-portable.zip`;
+                              openExternal(portableUrl);
+                            }}
+                          >
+                            {t("下载新版便携压缩包 (.zip)", "Download Portable ZIP")}
+                          </QuietButton>
+                        </div>
+                      ) : installer ? (
                         <div className="flex flex-col gap-1.5">
                           <QuietButton
                             size="sm"
@@ -376,7 +413,9 @@ export function AboutView({ onCheckUpdate, installer }: AboutViewProps) {
                           disabled={result.status !== "available"}
                           icon={<Download size={12} />}
                           onClick={() => {
-                            window.open(result.downloadUrl, "_blank", "noopener,noreferrer");
+                            if (result.downloadUrl) {
+                              openExternal(result.downloadUrl);
+                            }
                           }}
                         >
                           {result.status === "available"
