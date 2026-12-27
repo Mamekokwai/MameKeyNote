@@ -22,3 +22,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+# Local AI tools & review reports
+.workbuddy/
+docs/审查/
