@@ -152,7 +152,7 @@ export function ReleaseNotesModal({
           `What's New in ${APP_BRAND_NAME} ${CURRENT_RELEASE_NOTES.version}`,
         )}
         data-testid="release-notes-modal"
-        className="qp-panel flex max-h-[82vh] w-full max-w-2xl flex-col overflow-hidden"
+        className="qp-panel flex max-h-[82vh] w-full max-w-2xl cursor-default select-none flex-col overflow-hidden"
         style={{ boxShadow: "var(--qp-shadow-overlay)" }}
       >
         {/* Header */}
@@ -229,21 +229,47 @@ export function ReleaseNotesModal({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {group.items.map((item) => (
-                  <article
-                    key={item.titleEn}
-                    className="qp-subpanel-inset flex min-w-0 flex-col gap-1.5 p-3"
-                  >
-                    <h3 className="m-0 text-xs font-semibold leading-snug">
-                      {t(item.titleZh, item.titleEn)}
-                    </h3>
-                    <p className="qp-caption m-0 leading-relaxed">
-                      {t(item.detailZh, item.detailEn)}
-                    </p>
-                  </article>
-                ))}
-              </div>
+              {group.tone === "ready" ? (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {group.items.map((item) => (
+                    <article
+                      key={item.titleEn}
+                      data-tone={group.tone}
+                      className="qp-release-card flex min-w-0 flex-col gap-1.5 p-3"
+                    >
+                      <h3 className="qp-release-card-title m-0 text-xs font-semibold leading-snug">
+                        {t(item.titleZh, item.titleEn)}
+                      </h3>
+                      <p className="qp-caption m-0 leading-relaxed">
+                        {t(item.detailZh, item.detailEn)}
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                  {group.items.map((item) => (
+                    <li
+                      key={item.titleEn}
+                      className="qp-release-bullet-row flex items-start gap-2 text-xs leading-relaxed"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: "var(--qp-accent-default)" }}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <strong className="qp-release-card-title font-semibold">
+                          {t(item.titleZh, item.titleEn)}
+                        </strong>{" "}
+                        <span className="qp-caption">
+                          {t(item.detailZh, item.detailEn)}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           ))}
         </div>

@@ -19,6 +19,41 @@
   line-height: var(--qp-line-height-body);
   color: var(--qp-text-primary);
   background-color: var(--qp-bg-app);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/* 仅实际可编辑文本输入框、多行域与显式可复制文本保留 I 型文本光标与选中能力 */
+.mkn-root :is(
+  input:not(:disabled):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]),
+  textarea:not(:disabled),
+  [contenteditable="true"]
+) {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.mkn-root :is(input, textarea, select):disabled {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  opacity: 0.58;
+  background-color: var(--qp-bg-panel);
+  color: var(--qp-text-tertiary);
+}
+
+.mkn-root .select-text {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.mkn-root .select-all {
+  user-select: all;
+  -webkit-user-select: all;
+  cursor: text;
 }
 
 :where(.mkn-root) :where(button, input, select, textarea) {
@@ -2222,6 +2257,115 @@
 .qp-titlebar-btn-close:hover {
   background-color: var(--qp-status-danger);
   color: var(--qp-text-on-accent);
+}
+
+.qp-titlebar-version-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-control);
+  color: var(--qp-text-secondary);
+  font-family: var(--qp-font-mono);
+  font-size: 11px;
+  line-height: 1;
+  cursor: default;
+  transition:
+    background-color var(--qp-motion-fast) var(--qp-motion-ease),
+    border-color var(--qp-motion-fast) var(--qp-motion-ease),
+    color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-titlebar-version-pill:hover {
+  border-color: var(--qp-border-strong);
+  background-color: var(--qp-bg-control-hover);
+  color: var(--qp-text-primary);
+}
+
+/* 更新内容弹窗：新功能卡片与优化列表项悬停指示高亮 */
+.qp-release-card {
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-control);
+  transition:
+    border-color var(--qp-motion-fast) var(--qp-motion-ease),
+    background-color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-release-card-title {
+  color: var(--qp-text-primary);
+  transition: color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-release-card[data-tone="ready"]:hover {
+  border-color: color-mix(in srgb, var(--qp-status-ready) 55%, var(--qp-border-default));
+  background-color: color-mix(in srgb, var(--qp-status-ready) 10%, var(--qp-bg-control));
+}
+
+.qp-release-card[data-tone="ready"]:hover .qp-release-card-title {
+  color: var(--qp-status-ready);
+}
+
+.qp-release-card[data-tone="accent"]:hover {
+  border-color: color-mix(in srgb, var(--qp-accent-default) 55%, var(--qp-border-default));
+  background-color: color-mix(in srgb, var(--qp-accent-default) 10%, var(--qp-bg-control));
+}
+
+.qp-release-card[data-tone="accent"]:hover .qp-release-card-title {
+  color: var(--qp-accent-default);
+}
+
+.qp-release-bullet-row {
+  border-radius: var(--qp-radius-control);
+  border: 1px solid transparent;
+  padding: 6px 10px;
+  transition:
+    background-color var(--qp-motion-fast) var(--qp-motion-ease),
+    border-color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-release-bullet-row:hover {
+  border-color: var(--qp-border-subtle);
+  background-color: var(--qp-bg-control-hover);
+}
+
+.qp-release-bullet-row:hover .qp-release-card-title {
+  color: var(--qp-accent-default);
+}
+
+/* 关于页卡片与要点卡鼠标悬停指示高亮（仅边框与柔和底色变化，无光斑/强阴影） */
+.qp-about-section {
+  transition: border-color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-about-section:hover {
+  border-color: var(--qp-border-strong);
+}
+
+.qp-feature-card {
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-control);
+  transition:
+    border-color var(--qp-motion-fast) var(--qp-motion-ease),
+    background-color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-feature-card-title {
+  color: var(--qp-text-primary);
+  transition: color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-feature-card:hover {
+  border-color: var(--qp-border-strong);
+  background-color: var(--qp-bg-control-hover);
+}
+
+.qp-feature-card:hover .qp-feature-card-title {
+  color: var(--qp-accent-default);
 }
 
 .qp-nav-rail {

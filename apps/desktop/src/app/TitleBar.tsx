@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Copy, Minus, Pin, Square, X } from "lucide-react";
 import { APP_BRAND_NAME, APP_SUBTITLE, APP_VERSION } from "@mamekeynote/core";
-import { pickText, useLocale } from "@mamekeynote/ui";
+import { pickText, QuietTooltip, useLocale } from "@mamekeynote/ui";
 import { isTauriRuntime } from "../platform/tauriStorage.js";
 import {
   isWindowAlwaysOnTop,
@@ -23,9 +23,16 @@ export function TitleBar({
 }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
+  const [copiedVersion, setCopiedVersion] = useState(false);
   const inTauri = isTauriRuntime();
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
+
+  useEffect(() => {
+    if (!copiedVersion) return;
+    const timer = window.setTimeout(() => setCopiedVersion(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copiedVersion]);
 
   useEffect(() => {
     if (!inTauri) return;
@@ -60,23 +67,39 @@ export function TitleBar({
           {APP_BRAND_NAME}
         </span>
         {onOpenReleaseNotes ? (
-          <button
-            type="button"
-            onClick={onOpenReleaseNotes}
-            title={t("查看当前版本更新内容", "View release notes")}
-            aria-label={t(
-              `版本 v${APP_VERSION}，点击查看更新内容`,
-              `Version v${APP_VERSION}, click for release notes`,
-            )}
-            className="qp-mono shrink-0 cursor-pointer rounded border px-1.5 py-0.5 text-[10px] leading-none transition-colors"
-            style={{
-              borderColor: "var(--qp-border-default)",
-              backgroundColor: "var(--qp-bg-control)",
-              color: "var(--qp-text-secondary)",
-            }}
+          <QuietTooltip
+            placement="bottom"
+            label={
+              copiedVersion
+                ? t(`已复制版本号 v${APP_VERSION}`, `Copied v${APP_VERSION}`)
+                : t(
+                    `${APP_BRAND_NAME} ${APP_VERSION} · 稳定版 — 单击查看本版本的更新内容，右键复制版本号`,
+                    `${APP_BRAND_NAME} ${APP_VERSION} · Stable — Click for release notes, right-click to copy version`,
+                  )
+            }
           >
-            v{APP_VERSION}
-          </button>
+            <button
+              type="button"
+              onClick={onOpenReleaseNotes}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (navigator.clipboard?.writeText) {
+                  void navigator.clipboard
+                    .writeText(`v${APP_VERSION}`)
+                    .then(() => setCopiedVersion(true))
+                    .catch(() => {});
+                }
+              }}
+              aria-label={t(
+                `版本 v${APP_VERSION}，单击查看更新内容，右键复制版本号`,
+                `Version v${APP_VERSION}, click for release notes, right-click to copy`,
+              )}
+              className="qp-titlebar-version-pill"
+            >
+              {copiedVersion ? t("已复制", "Copied") : `v${APP_VERSION}`}
+            </button>
+          </QuietTooltip>
         ) : null}
         <span
           className="qp-caption hidden truncate sm:inline"

@@ -248,7 +248,7 @@ export function AboutView({
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 pb-6">
       {/* 1. 顶部概览卡片：软件名、版本号、一句话简介 + 右侧「检查更新」主按钮 + 3 条要点 */}
-      <section className="qp-panel flex flex-col gap-4 p-5">
+      <section className="qp-panel qp-about-section flex flex-col gap-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <img
@@ -265,9 +265,9 @@ export function AboutView({
                   type="button"
                   onClick={() => setReleaseNotesOpen(true)}
                   title={t("查看当前版本更新内容", "View release notes")}
-                  className="cursor-pointer border-0 bg-transparent p-0"
+                  className="qp-titlebar-version-pill"
                 >
-                  <QuietBadge tone="ready">v{APP_VERSION}</QuietBadge>
+                  v{APP_VERSION}
                 </button>
               </div>
               <p className="qp-caption m-0 truncate">
@@ -294,8 +294,8 @@ export function AboutView({
           className="m-0 grid list-none grid-cols-1 gap-2 p-0 pt-3 text-xs sm:grid-cols-3"
           style={{ borderTop: "1px solid var(--qp-border-subtle)" }}
         >
-          <li className="qp-subpanel-inset flex min-w-0 flex-col gap-1 p-3">
-            <span className="font-semibold">
+          <li className="qp-feature-card flex min-w-0 flex-col gap-1 p-3">
+            <span className="qp-feature-card-title font-semibold">
               {t("可视化记录", "Visual Recording")}
             </span>
             <span className="qp-caption leading-relaxed">
@@ -305,8 +305,8 @@ export function AboutView({
               )}
             </span>
           </li>
-          <li className="qp-subpanel-inset flex min-w-0 flex-col gap-1 p-3">
-            <span className="font-semibold">
+          <li className="qp-feature-card flex min-w-0 flex-col gap-1 p-3">
+            <span className="qp-feature-card-title font-semibold">
               {t("分层搜索与导出", "Layers, Search & Export")}
             </span>
             <span className="qp-caption leading-relaxed">
@@ -316,8 +316,8 @@ export function AboutView({
               )}
             </span>
           </li>
-          <li className="qp-subpanel-inset flex min-w-0 flex-col gap-1 p-3">
-            <span className="font-semibold">
+          <li className="qp-feature-card flex min-w-0 flex-col gap-1 p-3">
+            <span className="qp-feature-card-title font-semibold">
               {t("本地存储与 Obsidian", "Local JSON & Obsidian")}
             </span>
             <span className="qp-caption leading-relaxed">
@@ -331,7 +331,10 @@ export function AboutView({
       </section>
 
       {/* 2. 更新卡片：版本通道 + 更新结果/进度 + 折叠「高级」更新源 */}
-      <QuietSubpanel title={t("软件更新", "Software Updates")}>
+      <QuietSubpanel
+        title={t("软件更新", "Software Updates")}
+        className="qp-about-section"
+      >
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-0.5">
@@ -595,7 +598,10 @@ export function AboutView({
       </QuietSubpanel>
 
       {/* 3. 诊断、目录、更新内容与外链 / 许可证 */}
-      <QuietSubpanel title={t("诊断与资源", "Diagnostics & Resources")}>
+      <QuietSubpanel
+        title={t("诊断与资源", "Diagnostics & Resources")}
+        className="qp-about-section"
+      >
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <QuietButton
