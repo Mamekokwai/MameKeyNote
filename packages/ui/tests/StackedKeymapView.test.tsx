@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ANSI_87_LAYOUT, type Keymap } from "@mamekeynote/core";
+import { DEFAULT_KEYCAP_GRID_CONFIG, type KeyboardLayout, ANSI_87_LAYOUT, type Keymap } from "@mamekeynote/core";
 import { KeyBindingPopover, StackedKeymapView } from "../src/index.js";
 
 afterEach(() => {
@@ -432,5 +432,40 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
     expect(
       screen.getByRole("button", { name: "按默认参数一键复制键位图" }),
     ).toBeInTheDocument();
+  });
+  it("uses keyLabelFont/keyActionFont only when keycapGrid is omitted, and never falls back to stale keyLabelFont when keycapGrid is explicitly set to 12px", () => {
+    const { container, rerender } = render(
+      <StackedKeymapView keymap={MULTI_LAYER_KEYMAP} mode="inline" defaultCompactMode={false} keyLabelFont={{ family: "Fira Code", sizePx: 16 }} keyActionFont={{ family: "Noto Sans SC", sizePx: 13 }} />
+    );
+    const keyS1 = container.querySelector('button[data-key-code="KeyS"][data-has-binding="true"]') as HTMLButtonElement;
+    expect((keyS1.querySelector(".mkn-embed-key-label") as HTMLElement).style.fontSize).toBe("16px");
+    expect((keyS1.querySelector(".mkn-embed-key-label") as HTMLElement).style.fontFamily).toContain("Fira Code");
+    expect((keyS1.querySelector(".mkn-embed-key-action") as HTMLElement).style.fontSize).toBe("13px");
+    expect((keyS1.querySelector(".mkn-embed-key-action") as HTMLElement).style.fontFamily).toContain("Noto Sans SC");
+
+    // 用户显式将 keycapGrid 字号设为默认值 12px，同时存在旧的 keyLabelFont=16px 时，必须以 keycapGrid(12px) 为准，不得误回退
+    rerender(
+      <StackedKeymapView keymap={MULTI_LAYER_KEYMAP} mode="inline" defaultCompactMode={false} keycapGrid={DEFAULT_KEYCAP_GRID_CONFIG} keyLabelFont={{ family: "Fira Code", sizePx: 16 }} keyActionFont={{ family: "Noto Sans SC", sizePx: 13 }} />
+    );
+    const keyS2 = container.querySelector('button[data-key-code="KeyS"][data-has-binding="true"]') as HTMLButtonElement;
+    expect((keyS2.querySelector(".mkn-embed-key-label") as HTMLElement).style.fontSize).toBe("12px");
+    expect((keyS2.querySelector(".mkn-embed-key-label") as HTMLElement).style.fontFamily).not.toContain("Fira Code");
+    expect((keyS2.querySelector(".mkn-embed-key-action") as HTMLElement).style.fontSize).toBe("11px");
+  });
+  it("supports showTransparentBindings and showMouseIcons in StackedKeymapView", async () => {
+    const user = userEvent.setup();
+    const ly: KeyboardLayout = {
+      id: "mini-l1", name: "Mini L1", width: 3, height: 1, source: "kle",
+      keys: [{ id: "0,0", code: "KeyD", label: "D", x: 0, y: 0, w: 1, h: 1 }, { id: "0,1", code: "KeyF", label: "F", x: 1, y: 0, w: 1, h: 1 }, { id: "0,2", code: "MO1", label: "Fn", x: 2, y: 0, w: 1, h: 1 }],
+      layers: [{ index: 0, name: "Base", keys: { "0,0": { code: "KeyD", label: "D" }, "0,1": { code: "KeyF", label: "F" }, "0,2": { code: "MO1", label: "Fn", layerSwitch: { kind: "mo", targetLayer: 1 } } } }, { index: 1, name: "L1", keys: { "0,0": { transparent: true }, "0,1": { code: "F1", label: "F1" }, "0,2": { transparent: true } } }],
+    };
+    const km: Keymap = { version: 1, app: "Demo", layout: "mini-l1", bindings: [{ mods: [], code: "KeyD", action: "基础删除", note: "", category: "编辑" }, { mods: [], code: "F1", action: "打开帮助", note: "", category: "帮助" }, { mods: [], code: "MouseRight", action: "旋转视角", note: "", category: "视图" }] };
+    const { container, rerender } = render(<StackedKeymapView keymap={km} customLayouts={{ "mini-l1": ly }} mode="inline" defaultCompactMode={false} showTransparentBindings={true} showMouseIcons={true} />);
+    expect(container.querySelector('[data-testid="embed-mouse-icon-MouseRight"] svg')).not.toBeNull();
+    await user.click(within(screen.getByTestId("embed-layout-layer-switcher-default")).getByRole("tab", { name: /L1/ }));
+    expect(container.querySelector('button[data-key-code="KeyD"]')).toHaveAttribute("data-has-binding", "true");
+    rerender(<StackedKeymapView keymap={km} customLayouts={{ "mini-l1": ly }} mode="inline" defaultCompactMode={false} showTransparentBindings={false} showMouseIcons={false} />);
+    expect(container.querySelector('[data-testid="embed-mouse-icon-MouseRight"]')).toBeNull();
+    expect(container.querySelector('button[data-key-code="KeyD"]')).toHaveAttribute("data-has-binding", "false");
   });
 });

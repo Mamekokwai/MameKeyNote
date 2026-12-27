@@ -287,6 +287,8 @@ export function ReferenceBlockView({
         keyboardScale={deviceSettings.keyboardScale}
         keycapGrid={deviceSettings.keycapGrid}
         showSubLabels={deviceSettings.showSubLabels}
+        showTransparentBindings={deviceSettings.showTransparentBindings}
+        showMouseIcons={deviceSettings.showMouseIcons}
         omitModifierPrefix={deviceSettings.omitModifierPrefix}
         keycapStyle={deviceSettings.keycapStyle}
         boundKeyStyle={deviceSettings.boundKeyStyle}
@@ -548,6 +550,8 @@ function InlineBlockView({
       keyboardScale={deviceSettings.keyboardScale}
       keycapGrid={deviceSettings.keycapGrid}
       showSubLabels={deviceSettings.showSubLabels}
+      showTransparentBindings={deviceSettings.showTransparentBindings}
+      showMouseIcons={deviceSettings.showMouseIcons}
       omitModifierPrefix={deviceSettings.omitModifierPrefix}
       keycapStyle={deviceSettings.keycapStyle}
       boundKeyStyle={deviceSettings.boundKeyStyle}

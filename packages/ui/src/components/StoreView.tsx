@@ -627,6 +627,8 @@ export function StoreView({
                     keyboardScale={deviceSettings?.keyboardScale}
                     keycapGrid={deviceSettings?.keycapGrid}
                     showSubLabels={deviceSettings?.showSubLabels}
+                    showTransparentBindings={deviceSettings?.showTransparentBindings}
+                    showMouseIcons={deviceSettings?.showMouseIcons}
                   />
                 </div>
               </>

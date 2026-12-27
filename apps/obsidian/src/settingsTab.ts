@@ -270,6 +270,46 @@ export function renderDeviceSettingsPanel(
     });
 
   new Setting(containerEl)
+    .setName(t("键帽简化描述断行", "Keycap short-label wrapping"))
+    .setDesc(t("开启时键帽按简化描述自动两行排布；关闭则单行显示完整操作名。", "Wrap short labels onto two lines on keycaps; turn off for single-line full actions."))
+    .addToggle((toggle) => {
+      toggle.setValue(settings.fourCharMode).onChange((checked) => {
+        updateObsidianDeviceSettings(app, { fourCharMode: checked });
+        options.onRerender();
+      });
+    });
+
+  new Setting(containerEl)
+    .setName(t("显示副符号", "Show sub-labels"))
+    .setDesc(t("键帽按网格布局显示 ! @ # 等副符号。", "Show secondary symbols such as ! @ # on keycaps."))
+    .addToggle((toggle) => {
+      toggle.setValue(settings.showSubLabels).onChange((checked) => {
+        updateObsidianDeviceSettings(app, { showSubLabels: checked });
+        options.onRerender();
+      });
+    });
+
+  new Setting(containerEl)
+    .setName(t("显示穿透键的快捷键", "Show shortcuts on transparent keys"))
+    .setDesc(t("在非基础配列层中，是否在透明穿透键上标注基础层快捷键（默认关闭，仅淡显）。", "In non-base layout layers, show base-layer shortcuts on transparent keys (off by default)."))
+    .addToggle((toggle) => {
+      toggle.setValue(settings.showTransparentBindings).onChange((checked) => {
+        updateObsidianDeviceSettings(app, { showTransparentBindings: checked });
+        options.onRerender();
+      });
+    });
+
+  new Setting(containerEl)
+    .setName(t("鼠标按键显示图标", "Show mouse button icons"))
+    .setDesc(t("默认使用鼠标图案标识左/右/中键、滚轮与侧键；关闭则显示文字名称。", "Use visual mouse icons for clicks, wheel, and side buttons; turn off for text labels."))
+    .addToggle((toggle) => {
+      toggle.setValue(settings.showMouseIcons).onChange((checked) => {
+        updateObsidianDeviceSettings(app, { showMouseIcons: checked });
+        options.onRerender();
+      });
+    });
+
+  new Setting(containerEl)
     .setName(t("紧凑列表", "Compact list"))
     .setDesc(
       t(
@@ -591,6 +631,26 @@ export function renderDeviceSettingsPanel(
     maxSize: number,
   ) => {
     const currentFont: FontSetting = settings[key];
+    const applyFontPatch = (patch: Partial<FontSetting>) => {
+      const latestSettings = getObsidianDeviceSettings(app);
+      const nextFont = { ...latestSettings[key], ...patch };
+      if (key === "keyLabelFont" || key === "keyActionFont") {
+        const elKey = key === "keyLabelFont" ? "label" : "action";
+        const prevGrid = latestSettings.keycapGrid;
+        updateObsidianDeviceSettings(app, {
+          [key]: nextFont,
+          keycapGrid: {
+            ...prevGrid,
+            elements: {
+              ...prevGrid.elements,
+              [elKey]: { ...prevGrid.elements[elKey], family: nextFont.family, sizePx: nextFont.sizePx },
+            },
+          },
+        });
+      } else {
+        updateObsidianDeviceSettings(app, { [key]: nextFont });
+      }
+    };
     const setting = new Setting(containerEl).setName(title).setDesc(desc);
 
     let inputEl: HTMLInputElement | null = null;
@@ -616,10 +676,7 @@ export function renderDeviceSettingsPanel(
       defaultItem.addEventListener("mousedown", (e) => {
         e.preventDefault();
         if (inputEl) inputEl.value = "";
-        const latest = getObsidianDeviceSettings(app)[key];
-        updateObsidianDeviceSettings(app, {
-          [key]: { ...latest, family: "" },
-        });
+        applyFontPatch({ family: "" });
         closeMenu();
       });
 
@@ -650,10 +707,7 @@ export function renderDeviceSettingsPanel(
         item.addEventListener("mousedown", (e) => {
           e.preventDefault();
           if (inputEl) inputEl.value = font;
-          const latest = getObsidianDeviceSettings(app)[key];
-          updateObsidianDeviceSettings(app, {
-            [key]: { ...latest, family: font },
-          });
+          applyFontPatch({ family: font });
           closeMenu();
         });
       }
@@ -668,10 +722,7 @@ export function renderDeviceSettingsPanel(
         )
         .setValue(currentFont.family)
         .onChange((val) => {
-          const latest = getObsidianDeviceSettings(app)[key];
-          updateObsidianDeviceSettings(app, {
-            [key]: { ...latest, family: val.trim() },
-          });
+          applyFontPatch({ family: val.trim() });
           if (menuEl && !menuEl.hasClass("mkn-font-picker-menu-hidden")) {
             renderOptions();
           }
@@ -704,10 +755,7 @@ export function renderDeviceSettingsPanel(
         .onChange((val) => {
           const n = Number(val);
           if (Number.isFinite(n) && n >= minSize && n <= maxSize) {
-            const latest = getObsidianDeviceSettings(app)[key];
-            updateObsidianDeviceSettings(app, {
-              [key]: { ...latest, sizePx: Math.round(n) },
-            });
+            applyFontPatch({ sizePx: Math.round(n) });
           }
         });
       sizeInput.inputEl.type = "number";

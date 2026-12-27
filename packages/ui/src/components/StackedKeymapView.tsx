@@ -1,3 +1,4 @@
+import { MouseActionIcon } from "../shared/index.js";
 import {
   useCallback,
   useEffect,
@@ -163,6 +164,8 @@ export interface StackedKeymapViewProps {
   readonly fourCharMode?: boolean;
   /** 是否显示键帽副符号（如 ! @ #），默认隐藏。 */
   readonly showSubLabels?: boolean;
+  readonly showTransparentBindings?: boolean;
+  readonly showMouseIcons?: boolean;
   /** 可选显示语言（默认继承上下文，Obsidian 端随设备设置） */
   readonly locale?: ResolvedLocale;
   /** 可选默认最多展开层数（未传时默认全部展开，不影响插件默认行为） */
@@ -227,6 +230,8 @@ export function StackedKeymapView({
   showNotes = true,
   fourCharMode = true,
   showSubLabels = false,
+  showTransparentBindings = false,
+  showMouseIcons = true,
   locale: localeProp,
   defaultMaxExpandedLayers,
   statusAutoHideMs,
@@ -366,10 +371,7 @@ export function StackedKeymapView({
     if (keyLabelFont?.sizePx) label.sizePx = keyLabelFont.sizePx;
     if (keyActionFont?.family) action.family = keyActionFont.family;
     if (keyActionFont?.sizePx) action.sizePx = keyActionFont.sizePx;
-    return {
-      ...base,
-      elements: { ...base.elements, label, action },
-    };
+    return { ...base, elements: { ...base.elements, label, action } };
   }, [keycapGrid, keyLabelFont, keyActionFont]);
 
   const resolvedLayout = useMemo(
@@ -601,6 +603,8 @@ export function StackedKeymapView({
         showNotes,
         fourCharMode,
         showSubLabels,
+        showTransparentBindings,
+        showMouseIcons,
         locale,
         theme: resolvedSvgTheme,
         omitModifierPrefix,
@@ -1621,7 +1625,8 @@ export function StackedKeymapView({
                           );
                           const suppressTransparentBinding =
                             projectedView.activeLayerIndex > 0 &&
-                            isTransparentKey;
+                            isTransparentKey &&
+                            !showTransparentBindings;
                           const binding =
                             isHeldMod ||
                             isLayerTrigger ||
@@ -2158,7 +2163,12 @@ export function StackedKeymapView({
                                 />
                               ) : null}
                               <kbd className="mkn-embed-list-key">
-                                {shortcutText}
+                                {showMouseIcons && isMouse && isMouseActionCode(binding.code) ? (
+                                  <span className="inline-flex items-center gap-1" data-testid={`embed-mouse-icon-${binding.code}`}>
+                                    {layer.length > 0 ? (<span>{omitModifierPrefix ? "+" : `${formatLayerLabel(layer, locale, layout)} +`}</span>) : null}
+                                    <MouseActionIcon code={binding.code} size={13} />
+                                  </span>
+                                ) : shortcutText}
                               </kbd>
                               <span className="mkn-embed-list-action">
                                 {listActionText}

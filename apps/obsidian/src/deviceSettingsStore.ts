@@ -46,9 +46,31 @@ export function updateObsidianDeviceSettings(
   patch: Partial<DeviceSettings>,
 ): DeviceSettings {
   const current = getObsidianDeviceSettings(app);
+  let syncedPatch: Partial<DeviceSettings> = patch;
+  if (
+    patch.keycapGrid === undefined &&
+    (patch.keyLabelFont !== undefined || patch.keyActionFont !== undefined)
+  ) {
+    const prevGrid = current.keycapGrid;
+    syncedPatch = {
+      ...patch,
+      keycapGrid: {
+        ...prevGrid,
+        elements: {
+          ...prevGrid.elements,
+          ...(patch.keyLabelFont
+            ? { label: { ...prevGrid.elements.label, family: patch.keyLabelFont.family, sizePx: patch.keyLabelFont.sizePx } }
+            : {}),
+          ...(patch.keyActionFont
+            ? { action: { ...prevGrid.elements.action, family: patch.keyActionFont.family, sizePx: patch.keyActionFont.sizePx } }
+            : {}),
+        },
+      },
+    };
+  }
   const next: DeviceSettings = normalizeDeviceSettings({
     ...current,
-    ...patch,
+    ...syncedPatch,
   });
   app.saveLocalStorage(OBSIDIAN_LOCAL_STORAGE_KEY, next);
   notifyDeviceSettingsChanged();
