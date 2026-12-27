@@ -1061,10 +1061,11 @@
   max-width: min(420px, calc(100vw - 96px));
 }
 
-/* 工作台配列下拉：与修饰键工具条同高，避免撑高工具行；下拉菜单右对齐向左自适应展开 */
+/* 工作台配列下拉：与修饰键工具条同高、按当前配列名自适应宽度；下拉菜单右对齐向左自适应展开 */
 .qp-layout-select .qp-select-trigger {
-  width: 180px;
-  min-width: 0;
+  width: auto;
+  min-width: 84px;
+  max-width: 220px;
   height: 28px;
   padding: 0 8px;
   font-size: var(--qp-font-size-caption);
@@ -3294,6 +3295,18 @@
 }
 
 /* 单选分类下拉按钮与已选胶囊 */
+.qp-store-search-input {
+  height: 34px;
+}
+
+.qp-store-filter-select .qp-select-trigger {
+  height: 34px;
+  min-width: 0;
+  padding: 0 10px;
+  font-size: var(--qp-font-size-body);
+  font-weight: 500;
+}
+
 .qp-store-cat-trigger {
   display: inline-flex;
   align-items: center;

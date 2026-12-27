@@ -1023,7 +1023,7 @@ export function StoreView({
       <input
         type="text"
         aria-label={t("搜索软件、别名、分类或标签", "Search apps, aliases, categories, or tags")}
-        className="qp-input qp-input-with-icon w-full pr-7"
+        className="qp-input qp-input-with-icon qp-store-search-input w-full pr-7"
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
         placeholder={
@@ -1061,7 +1061,7 @@ export function StoreView({
           onChange={setSelectedCategory}
         />
         <QuietSelect
-          className="w-full min-w-0"
+          className="qp-store-filter-select w-full min-w-0"
           ariaLabel={t("按导入状态筛选", "Filter by import status")}
           value={importFilter}
           options={importFilterOptions}
@@ -1085,7 +1085,7 @@ export function StoreView({
           />
         ) : null}
         <QuietSelect
-          className="w-[126px] shrink-0"
+          className="qp-store-filter-select w-[132px] shrink-0"
           ariaLabel={t("按导入状态筛选", "Filter by import status")}
           value={importFilter}
           options={importFilterOptions}

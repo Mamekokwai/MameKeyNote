@@ -932,7 +932,7 @@ export const KeyboardView = memo(function KeyboardView({
                         onSelectKey(keyDef.code, keyDef.id);
                       }}
                       onContextMenu={
-                        onKeyContextMenu && !isLayerTrigger && !isBlockedKey
+                        onKeyContextMenu && !isBlockedKey
                           ? (event) => {
                               setHoverTip(null);
                               onKeyContextMenu(keyDef.code, event, keyDef.id);
