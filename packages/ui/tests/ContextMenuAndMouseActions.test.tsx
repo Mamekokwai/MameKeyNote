@@ -243,13 +243,13 @@ describe("Context menus and mouse action keys", () => {
     await screen.findByRole("button", { name: /(?:默认|Base)\s*0/ });
     expect(screen.queryByRole("button", { name: /Ctrl\+Shift/ })).toBeNull();
 
-    fireEvent.contextMenu(
+    fireEvent.click(
       screen.getByRole("button", {
-        name: /复制键位图（右键更多选项）|Copy image \(right-click for more options\)|更多操作|More actions/,
+        name: /更多选项|More options/,
       }),
     );
     const moreMenu = await screen.findByRole("menu", {
-      name: /更多操作|More actions/,
+      name: /更多选项|More options/,
     });
     fireEvent.click(
       within(moreMenu).getByRole("menuitem", {

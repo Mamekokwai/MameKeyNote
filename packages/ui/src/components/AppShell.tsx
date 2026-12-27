@@ -181,6 +181,7 @@ import type {
   UpdateCheckResult,
   UpdateInstaller,
 } from "../utils/updateService.js";
+import type { AboutDiagnosticsContext } from "./AboutView.js";
 
 import type { StoreImportConfirmPayload } from "./StoreImportModal.js";
 
@@ -202,6 +203,20 @@ export type SaveToVaultResult =
       readonly reason: string;
       readonly conflictDir?: string;
     };
+
+export interface PortableStatus {
+  readonly isPortable: boolean;
+  readonly dataRoot: string | null;
+  readonly readOnlyFallback: boolean;
+  readonly canMigrateFromSystem: boolean;
+  readonly legacyKeymapCount: number;
+  readonly legacySourceDir: string | null;
+}
+
+export interface MigratePortableResult {
+  readonly copiedKeymaps: number;
+  readonly copiedLayouts: number;
+}
 
 export interface AppShellProps {
   storage: Storage;
@@ -246,6 +261,18 @@ export interface AppShellProps {
   onCheckUpdate?: (config: UpdateChannelConfig) => Promise<UpdateCheckResult>;
   /** 桌面端注入的应用内安装器；未注入时只显示下载链接 */
   installer?: UpdateInstaller;
+  /** 桌面端便携模式状态（检测到 exe 同级 Data 文件夹时生效） */
+  portableStatus?: PortableStatus | null;
+  /** 将本机系统目录旧数据安全复制（绝不剪切）到便携目录 */
+  onMigratePortableData?: () => Promise<MigratePortableResult>;
+  /** 跳过便携模式旧数据迁移提示（从空白开始） */
+  onDismissPortableMigration?: () => Promise<void>;
+  /** 可选注入的外部链接打开器（桌面端使用系统浏览器打开 https:// 链接） */
+  onOpenExternalUrl?: (url: string) => Promise<void> | void;
+  /** 桌面端专有能力：在系统文件管理器中打开数据目录 */
+  onOpenDataDir?: () => Promise<void> | void;
+  /** 可选宿主运行时诊断上下文（系统版本、WebView2 版本等） */
+  diagnosticsContext?: AboutDiagnosticsContext;
   /** 可选注入的快捷键商店客户端（默认使用三源 HTTPS 官方源） */
   storeClient?: StoreClient;
   /**
@@ -278,6 +305,12 @@ export function AppShell({
   listSystemFonts,
   onCheckUpdate,
   installer,
+  portableStatus = null,
+  onMigratePortableData,
+  onDismissPortableMigration,
+  onOpenExternalUrl,
+  onOpenDataDir,
+  diagnosticsContext,
   storeClient,
   onRegisterBeforeClose,
   onRegisterAutoMerged,
@@ -296,6 +329,11 @@ export function AppShell({
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreatingApp, setIsCreatingApp] = useState(false);
+  const [portableMigrationBusy, setPortableMigrationBusy] = useState(false);
+  const [portableMigrationDismissedLocal, setPortableMigrationDismissedLocal] =
+    useState(false);
+  const [portableReadOnlyDismissed, setPortableReadOnlyDismissed] =
+    useState(false);
   const [radarActive, setRadarActive] = useState(false);
   const [radarHighlightCode, setRadarHighlightCode] = useState<string | null>(
     null,
@@ -1865,9 +1903,10 @@ export function AppShell({
       keymap
         ? searchBindings(keymap, searchQuery, layout, {
             scopes: deviceSettings.searchScopes,
+            locale: resolvedLocale,
           })
         : [],
-    [deviceSettings.searchScopes, keymap, layout, searchQuery],
+    [deviceSettings.searchScopes, keymap, layout, resolvedLocale, searchQuery],
   );
   const activeLayerKeyStr = useMemo(() => getLayerKey(activeMods), [activeMods]);
 
@@ -3697,6 +3736,7 @@ export function AppShell({
                 onChangeVariant={handleChangeVariant}
                 onChangeScheme={handleChangeScheme}
                 dataDir={dataDir}
+                isPortable={Boolean(portableStatus?.isPortable)}
                 canChooseDataDir={typeof storage.chooseDataDir === "function"}
                 canResetDataDir={typeof storage.resetDataDir === "function"}
                 onChooseDataDir={() => void handleChooseDataDir()}
@@ -3714,7 +3754,23 @@ export function AppShell({
         ) : (
           <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5">
             <Suspense fallback={null}>
-              <LazyAboutView onCheckUpdate={onCheckUpdate} installer={installer} />
+              <LazyAboutView
+                onCheckUpdate={onCheckUpdate}
+                installer={installer}
+                isPortable={Boolean(portableStatus?.isPortable)}
+                dataDir={dataDir || null}
+                isCustomDataDir={Boolean(
+                  dataDir &&
+                    !portableStatus?.isPortable &&
+                    !/AppData[\\/]Roaming[\\/]MameKeyNote|Application Support[\\/]MameKeyNote|\.config[\\/]mamekeynote/i.test(
+                      dataDir,
+                    ),
+                )}
+                deviceSettings={deviceSettings}
+                diagnosticsContext={diagnosticsContext}
+                onOpenDataDir={onOpenDataDir}
+                onOpenExternalUrl={onOpenExternalUrl}
+              />
             </Suspense>
           </div>
         )}
@@ -3962,6 +4018,111 @@ export function AppShell({
           ariaLabel={t("键位操作菜单", "Key action menu")}
           onClose={() => setKeyContextMenu(null)}
         />
+      ) : null}
+
+      {portableStatus?.readOnlyFallback && !portableReadOnlyDismissed ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "var(--qp-backdrop)" }}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("便携目录不可写提示", "Portable directory read-only notice")}
+        >
+          <div className="qp-panel flex w-full max-w-md flex-col gap-3 p-5">
+            <h2 className="qp-section-title m-0">
+              {t("便携目录无写入权限，已回退系统目录", "Portable Data folder is read-only")}
+            </h2>
+            <p className="qp-caption m-0 leading-relaxed">
+              {t(
+                `检测到程序旁存在 Data 目录（${portableStatus.dataRoot ?? ""}），但当前位置不可写入（例如安装在 Program Files）。为避免丢失保存内容，本次已自动回退到系统默认数据目录。`,
+                `Found a Data folder next to the app (${portableStatus.dataRoot ?? ""}), but it is not writable (e.g. inside Program Files). Falling back to the default system data directory to keep your saves safe.`,
+              )}
+            </p>
+            <div className="flex justify-end pt-1">
+              <QuietButton
+                size="sm"
+                variant="primary"
+                onClick={() => setPortableReadOnlyDismissed(true)}
+              >
+                {t("我知道了", "Got it")}
+              </QuietButton>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {portableStatus?.isPortable &&
+      portableStatus.canMigrateFromSystem &&
+      !portableMigrationDismissedLocal &&
+      onMigratePortableData ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "var(--qp-backdrop)" }}
+          role="dialog"
+          aria-modal="true"
+          data-testid="portable-migration-dialog"
+          aria-label={t("便携模式旧数据复制提示", "Copy existing data to portable folder")}
+        >
+          <div className="qp-panel flex w-full max-w-md flex-col gap-3 p-5">
+            <h2 className="qp-section-title m-0">
+              {t("已启用便携模式（Data）", "Portable Mode Enabled (Data)")}
+            </h2>
+            <p className="qp-caption m-0 leading-relaxed">
+              {t(
+                `检测到本机系统目录已有 ${portableStatus.legacyKeymapCount} 个快捷键档案，是否复制到当前便携目录？仅执行安全复制，原系统目录数据将完整保留作为备份。`,
+                `Found ${portableStatus.legacyKeymapCount} existing keymap file(s) in the system folder. Copy them into this portable Data folder? Original files will remain untouched as a backup.`,
+              )}
+            </p>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <QuietButton
+                size="sm"
+                variant="ghost"
+                disabled={portableMigrationBusy}
+                onClick={() => {
+                  setPortableMigrationDismissedLocal(true);
+                  void onDismissPortableMigration?.();
+                }}
+              >
+                {t("从空白开始", "Start Fresh")}
+              </QuietButton>
+              <QuietButton
+                size="sm"
+                variant="primary"
+                loading={portableMigrationBusy}
+                disabled={portableMigrationBusy}
+                onClick={async () => {
+                  setPortableMigrationBusy(true);
+                  try {
+                    const res = await onMigratePortableData();
+                    setPortableMigrationDismissedLocal(true);
+                    await refreshDirectoryAndApps();
+                    setCopyNotice({
+                      tone: "ready",
+                      message: t(
+                        `已安全复制 ${res.copiedKeymaps} 个软件档案${res.copiedLayouts > 0 ? `与 ${res.copiedLayouts} 个自定义配列` : ""}到便携目录`,
+                        `Copied ${res.copiedKeymaps} keymap(s)${res.copiedLayouts > 0 ? ` and ${res.copiedLayouts} custom layout(s)` : ""} to portable Data folder`,
+                      ),
+                    });
+                  } catch (error) {
+                    const detail =
+                      error instanceof Error ? error.message : String(error);
+                    setCopyNotice({
+                      tone: "danger",
+                      message: t(
+                        `复制旧数据失败：${detail}`,
+                        `Failed to copy existing data: ${detail}`,
+                      ),
+                    });
+                  } finally {
+                    setPortableMigrationBusy(false);
+                  }
+                }}
+              >
+                {t("复制旧数据过来", "Copy Existing Data")}
+              </QuietButton>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       <HistorySnapshotModal

@@ -97,4 +97,86 @@ describe("searchBindings", () => {
       }),
     ).toEqual([]);
   });
+
+  it("isolates active locale text (excludes English descriptions in zh mode) and supports Chinese pinyin prefix/full/initial matching", () => {
+    const bilingualKeymap: Keymap = {
+      version: 1,
+      app: "Premiere Pro",
+      layout: "ansi-87",
+      defaultLocale: "zh",
+      categoryLabels: {
+        工具: { zh: "工具", en: "Tools" },
+      },
+      bindings: [
+        {
+          mods: [],
+          code: "KeyR",
+          action: "比率拉伸",
+          note: "按比例调整片段速度",
+          category: "工具",
+          i18n: {
+            zh: { short: "比率拉伸" },
+            en: { action: "Rate Stretch", short: "Stretch", note: "Adjust clip speed" },
+          },
+        },
+        {
+          mods: [],
+          code: "KeyC",
+          action: "剃刀工具",
+          note: "",
+          category: "工具",
+          i18n: {
+            zh: { short: "剃刀" },
+            en: { action: "Razor Tool", short: "Razor" },
+          },
+        },
+      ],
+    };
+
+    // 中文模式下，搜英文 "Stretch" / "Razor" / "Tools" 必须被剔除，不产生误命中
+    expect(
+      searchBindings(bilingualKeymap, "Stretch", undefined, {
+        locale: "zh",
+        scopes: { description: true, category: true, key: false },
+      }),
+    ).toHaveLength(0);
+    expect(
+      searchBindings(bilingualKeymap, "Tools", undefined, {
+        locale: "zh",
+        scopes: { description: true, category: true, key: false },
+      }),
+    ).toHaveLength(0);
+
+    // 中文模式下，支持拼音首字母、全拼与混合前缀：
+    // 「比率」支持 b / bl / bi / bil / bilv / bilu / blls，「比例」支持 bili
+    for (const q of ["b", "bl", "bi", "bil", "bilv", "bilu", "bili", "blls", "lashen", "ls"]) {
+      const hits = searchBindings(bilingualKeymap, q, undefined, {
+        locale: "zh",
+        scopes: { description: true, category: false, key: false },
+      });
+      expect(hits.map((h) => h.binding.code), `query "${q}" should match KeyR`).toContain("KeyR");
+    }
+
+    // 分类拼音搜索：gj / gongju 命中「工具」
+    expect(
+      searchBindings(bilingualKeymap, "gongju", undefined, {
+        locale: "zh",
+        scopes: { description: false, category: true, key: false },
+      }),
+    ).toHaveLength(2);
+
+    // 英文模式下，搜英文 "Stretch" 命中，搜中文拼音 "blls" 不命中
+    expect(
+      searchBindings(bilingualKeymap, "Stretch", undefined, {
+        locale: "en",
+        scopes: { description: true, category: false, key: false },
+      }),
+    ).toHaveLength(1);
+    expect(
+      searchBindings(bilingualKeymap, "blls", undefined, {
+        locale: "en",
+        scopes: { description: true, category: false, key: false },
+      }),
+    ).toHaveLength(0);
+  });
 });

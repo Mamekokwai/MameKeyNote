@@ -1,4 +1,5 @@
 mod generated_meta;
+mod portable;
 mod updater;
 
 use serde::{Deserialize, Serialize};
@@ -41,6 +42,10 @@ struct RawLayoutEntry {
 }
 
 fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Some(portable_root) = portable::portable_data_root() {
+        fs::create_dir_all(portable_root).map_err(|e| format!("无法访问便携配置目录：{e}"))?;
+        return Ok(portable_root.join("settings.json"));
+    }
     let config_dir = app
         .path()
         .app_config_dir()
@@ -49,12 +54,19 @@ fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(config_dir.join("settings.json"))
 }
 
-fn default_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+fn system_default_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let base = app
         .path()
         .app_data_dir()
         .map_err(|e| format!("无法获取应用数据目录：{e}"))?;
     Ok(base.join("keymaps"))
+}
+
+fn default_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    if let Some(portable_root) = portable::portable_data_root() {
+        return Ok(portable_root.join("keymaps"));
+    }
+    system_default_data_dir(app)
 }
 
 fn read_settings(app: &AppHandle) -> AppSettings {
@@ -1168,11 +1180,188 @@ async fn list_system_fonts(refresh: Option<bool>) -> Vec<String> {
     names
 }
 
+#[tauri::command]
+fn get_portable_status(app: AppHandle) -> portable::PortableStatusPayload {
+    let state = portable::get_portable_runtime_state();
+    match &state.detection {
+        portable::PortableDetection::Active(root) => {
+            let mut can_migrate = false;
+            let mut legacy_count = 0usize;
+            let mut legacy_dir_str: Option<String> = None;
+
+            if state.keymaps_empty_at_boot && !portable::is_migration_handled(root) {
+                if let Ok(sys_dir) = system_default_data_dir(&app) {
+                    if sys_dir != root.join("keymaps") {
+                        let count = portable::count_keymap_files_in(&sys_dir);
+                        if count > 0 {
+                            can_migrate = true;
+                            legacy_count = count;
+                            legacy_dir_str = Some(sys_dir.to_string_lossy().to_string());
+                        }
+                    }
+                }
+            }
+
+            portable::PortableStatusPayload {
+                is_portable: true,
+                data_root: Some(root.to_string_lossy().to_string()),
+                read_only_fallback: false,
+                can_migrate_from_system: can_migrate,
+                legacy_keymap_count: legacy_count,
+                legacy_source_dir: legacy_dir_str,
+            }
+        }
+        portable::PortableDetection::ReadOnlyFallback(root) => portable::PortableStatusPayload {
+            is_portable: false,
+            data_root: Some(root.to_string_lossy().to_string()),
+            read_only_fallback: true,
+            can_migrate_from_system: false,
+            legacy_keymap_count: 0,
+            legacy_source_dir: None,
+        },
+        portable::PortableDetection::Inactive => portable::PortableStatusPayload {
+            is_portable: false,
+            data_root: None,
+            read_only_fallback: false,
+            can_migrate_from_system: false,
+            legacy_keymap_count: 0,
+            legacy_source_dir: None,
+        },
+    }
+}
+
+#[tauri::command]
+fn migrate_system_data_to_portable(app: AppHandle) -> Result<portable::MigratePortableResult, String> {
+    let Some(root) = portable::portable_data_root() else {
+        return Err("当前未处于便携模式".to_string());
+    };
+    let sys_dir = system_default_data_dir(&app)?;
+    let dst_dir = root.join("keymaps");
+    let result = portable::copy_system_keymaps_to_portable(&sys_dir, &dst_dir)?;
+    portable::mark_migration_handled(root)?;
+    Ok(result)
+}
+
+#[tauri::command]
+fn dismiss_portable_migration() -> Result<(), String> {
+    if let Some(root) = portable::portable_data_root() {
+        portable::mark_migration_handled(root)?;
+    }
+    Ok(())
+}
+
+fn validate_external_https_url(url: &str) -> Result<String, String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("https://") {
+        return Err("仅允许打开 https:// 协议的外部链接".to_string());
+    }
+    if trimmed.len() <= "https://".len() || trimmed.len() > 2048 {
+        return Err("外部链接长度无效".to_string());
+    }
+    if trimmed
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | '`'))
+    {
+        return Err("外部链接包含非法字符".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeDiagnosticsPayload {
+    os_info: String,
+    runtime_info: String,
+}
+
+#[tauri::command]
+fn get_runtime_diagnostics() -> RuntimeDiagnosticsPayload {
+    let os_info = format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH);
+    let runtime_info = match tauri::webview_version() {
+        Ok(ver) if !ver.trim().is_empty() => format!("WebView2 {ver}"),
+        _ => "Tauri WebView".to_string(),
+    };
+    RuntimeDiagnosticsPayload {
+        os_info,
+        runtime_info,
+    }
+}
+
+#[tauri::command]
+fn open_data_dir(app: AppHandle) -> Result<(), String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    if !dir.exists() {
+        fs::create_dir_all(&dir)
+            .map_err(|e| format!("无法创建数据目录 {}：{e}", dir.display()))?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("无法打开数据目录：{e}"))?;
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("无法打开数据目录：{e}"))?;
+        return Ok(());
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("无法打开数据目录：{e}"))?;
+        return Ok(());
+    }
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    let validated = validate_external_https_url(&url)?;
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", &validated])
+            .spawn()
+            .map_err(|e| format!("无法打开外部浏览器：{e}"))?;
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&validated)
+            .spawn()
+            .map_err(|e| format!("无法打开外部浏览器：{e}"))?;
+        return Ok(());
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&validated)
+            .spawn()
+            .map_err(|e| format!("无法打开外部浏览器：{e}"))?;
+        return Ok(());
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    portable::init_portable_mode();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            get_portable_status,
+            migrate_system_data_to_portable,
+            dismiss_portable_migration,
+            get_runtime_diagnostics,
+            open_data_dir,
+            open_external_url,
             get_data_dir,
             set_data_dir,
             reset_data_dir,
@@ -1390,5 +1579,22 @@ mod tests {
             names.contains("TestFamily Light"),
             "expected nameID 1 sub-family name, got: {names:?}"
         );
+    }
+
+    #[test]
+    fn validate_external_https_url_accepts_https_and_rejects_unsafe_schemes() {
+        assert_eq!(
+            validate_external_https_url("https://github.com/mamekokwai/MameKeyNote-Keymaps")
+                .unwrap(),
+            "https://github.com/mamekokwai/MameKeyNote-Keymaps"
+        );
+        assert!(
+            validate_external_https_url("https://example.com/path?a=1&b=2#sec").is_ok()
+        );
+        assert!(validate_external_https_url("http://example.com").is_err());
+        assert!(validate_external_https_url("file:///C:/Windows/win.ini").is_err());
+        assert!(validate_external_https_url("javascript:alert(1)").is_err());
+        assert!(validate_external_https_url("https://example.com/a b").is_err());
+        assert!(validate_external_https_url("https://example.com/\"bad").is_err());
     }
 }

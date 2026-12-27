@@ -591,7 +591,7 @@ describe("AppShell UI", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "关于" }));
-    await user.click(await screen.findByRole("button", { name: /高级：更新源设置/ }));
+    await user.click(await screen.findByRole("button", { name: /高级.*更新源设置/ }));
     const repoInput = screen.getByLabelText("公开分发仓库（格式 owner/repo）");
     await user.clear(repoInput);
     await user.type(repoInput, "demo/mamekeynote-releases");
@@ -599,6 +599,12 @@ describe("AppShell UI", () => {
 
     const statusBox = await screen.findByRole("status");
     expect(statusBox).toHaveTextContent("发现新版本 v9.9.0");
+
+    // Verify What's New modal opens and closes cleanly
+    await user.click(screen.getByRole("button", { name: "更新内容" }));
+    const releaseModal = await screen.findByTestId("release-notes-modal");
+    expect(releaseModal).toHaveTextContent("在 GitHub 上查看");
+    await user.click(within(releaseModal).getByRole("button", { name: "关闭" }));
 
     // Verify sponsor dialog opens and shows WeChat + Ko-fi
     await user.click(screen.getByRole("button", { name: "赞助项目" }));
@@ -765,8 +771,8 @@ describe("AppShell UI", () => {
     await user.click(keyF!);
     await user.type(screen.getByLabelText("操作名"), "Pro");
 
-    fireEvent.contextMenu(
-      screen.getByRole("button", { name: /复制键位图（右键更多选项）|更多操作/ }),
+    await user.click(
+      screen.getByRole("button", { name: /更多选项|More options/ }),
     );
     await user.click(
       screen.getByRole("menuitem", { name: "复制内嵌（全部层）" }),
@@ -1474,8 +1480,8 @@ describe("AppShell UI", () => {
     await screen.findByRole("region", { name: "本层快捷键总览" });
 
     // 不新增一级按钮：打开顶栏右键「更多」二级菜单应包含导出与导入 JSON 档案
-    fireEvent.contextMenu(
-      screen.getByRole("button", { name: /复制键位图（右键更多选项）|更多操作/ }),
+    await user.click(
+      screen.getByRole("button", { name: /更多选项|More options/ }),
     );
     const exportItem = screen.getByRole("menuitem", { name: "导出 JSON 档案…" });
     expect(screen.getByRole("menuitem", { name: "导入 JSON 档案…" })).toBeInTheDocument();

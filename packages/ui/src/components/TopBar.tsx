@@ -11,6 +11,7 @@ import {
   Copy,
   CopyPlus,
   Image as ImageIcon,
+  MoreHorizontal,
   PanelRight,
   Pencil,
   Plus,
@@ -126,6 +127,7 @@ export function TopBar({
   const copyMenuRef = useRef<HTMLDivElement | null>(null);
   const [scopeMenuOpen, setScopeMenuOpen] = useState(false);
   const scopeMenuRef = useRef<HTMLDivElement | null>(null);
+  const scopePopoverRef = useRef<HTMLDivElement | null>(null);
   const scopeTriggerRef = useRef<HTMLButtonElement | null>(null);
   const scopeItemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -145,13 +147,16 @@ export function TopBar({
 
   useEffect(() => {
     if (!scopeMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: Event) => {
+      const target = e.target as Node | null;
+      if (!target) return;
       if (
-        scopeMenuRef.current &&
-        !scopeMenuRef.current.contains(e.target as Node)
+        scopeTriggerRef.current?.contains(target) ||
+        scopePopoverRef.current?.contains(target)
       ) {
-        setScopeMenuOpen(false);
+        return;
       }
+      setScopeMenuOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -161,11 +166,16 @@ export function TopBar({
         scopeTriggerRef.current?.focus();
       }
     };
-    window.addEventListener("mousedown", onPointerDown);
+    const onBlur = () => setScopeMenuOpen(false);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("mousedown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", onBlur);
     return () => {
-      window.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("mousedown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", onBlur);
     };
   }, [scopeMenuOpen]);
 
@@ -534,6 +544,7 @@ export function TopBar({
 
           {scopeMenuOpen && onToggleSearchScope ? (
             <div
+              ref={scopePopoverRef}
               role="menu"
               aria-label={t("搜索范围", "Search scope")}
               data-testid="search-scope-popover"
@@ -633,83 +644,101 @@ export function TopBar({
           </div>
         ) : null}
 
-        {canCopyCodeBlock && (onQuickCopyImage || onCopyCodeBlock) ? (
+        {canCopyCodeBlock && onQuickCopyImage ? (
+          <QuietTooltip
+            label={t(
+              "按默认参数复制图片键位图",
+              "Copy image to clipboard with default settings",
+            )}
+          >
+            <QuietButton
+              variant="secondary"
+              size="md"
+              icon={<Copy size={14} />}
+              aria-label={t("复制键位图", "Copy image")}
+              disabled={searchDisabled}
+              onClick={() => {
+                setCopyMenuOpen(false);
+                onQuickCopyImage();
+              }}
+              className="qp-btn-icon"
+            />
+          </QuietTooltip>
+        ) : null}
+
+        {canCopyCodeBlock && onOpenExportImage ? (
+          <QuietTooltip label={t("导出图片", "Export Image")}>
+            <QuietButton
+              variant="secondary"
+              size="md"
+              icon={<ImageIcon size={14} />}
+              aria-label={t("导出图片", "Export Image")}
+              disabled={searchDisabled}
+              onClick={onOpenExportImage}
+              className="qp-btn-icon"
+            />
+          </QuietTooltip>
+        ) : null}
+
+        {canCopyCodeBlock && (onCopyCodeBlock || onOpenHistorySnapshots || onExportKeymapJson || onImportKeymapJson) ? (
           <div ref={copyMenuRef} className="relative flex shrink-0 items-center">
-            <QuietTooltip
-              label={
-                onQuickCopyImage && onCopyCodeBlock
-                  ? t(
-                      "左键复制图片键位图 · 右键更多复制与历史版本",
-                      "Click to copy image · Right-click for more copy options & history",
-                    )
-                  : onQuickCopyImage
-                    ? t(
-                        "按默认参数复制图片键位图",
-                        "Copy image to clipboard with default settings",
-                      )
-                    : t("更多复制与历史版本", "More copy options & history")
-              }
-            >
+            <QuietTooltip label={t("更多选项", "More options")}>
               <QuietButton
                 variant="secondary"
                 size="md"
-                icon={<Copy size={14} />}
-                aria-label={
-                  onQuickCopyImage
-                    ? t(
-                        "复制键位图（右键更多选项）",
-                        "Copy image (right-click for more options)",
-                      )
-                    : t("更多操作", "More actions")
-                }
-                aria-expanded={onCopyCodeBlock ? copyMenuOpen : undefined}
-                aria-haspopup={onCopyCodeBlock ? "menu" : undefined}
+                icon={<MoreHorizontal size={15} />}
+                aria-label={t("更多选项", "More options")}
+                aria-expanded={copyMenuOpen}
+                aria-haspopup="menu"
                 disabled={searchDisabled}
-                onClick={() => {
-                  if (onQuickCopyImage) {
-                    setCopyMenuOpen(false);
-                    onQuickCopyImage();
-                  } else if (onCopyCodeBlock) {
-                    setCopyMenuOpen((prev) => !prev);
-                  }
-                }}
-                onContextMenu={
-                  onCopyCodeBlock
-                    ? (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setCopyMenuOpen((prev) => !prev);
-                      }
-                    : undefined
-                }
+                onClick={() => setCopyMenuOpen((prev) => !prev)}
                 className="qp-btn-icon"
               />
             </QuietTooltip>
 
-            {copyMenuOpen && onCopyCodeBlock ? (
+            {copyMenuOpen ? (
               <QuietMenu
-                ariaLabel={t("更多操作", "More actions")}
+                ariaLabel={t("更多选项", "More options")}
                 className="qp-menu-popover top-full right-0 left-auto mt-1"
                 onClose={() => setCopyMenuOpen(false)}
                 items={[
-                  {
-                    key: "all-layers",
-                    label: t("复制内嵌（全部层）", "Copy Inline (All layers)"),
-                    onSelect: () => void onCopyCodeBlock("inline", false),
-                  },
-                  {
-                    key: "current-layer",
-                    label: t(
-                      "复制内嵌（仅当前层）",
-                      "Copy Inline (Current layer)",
-                    ),
-                    onSelect: () => void onCopyCodeBlock("inline", true),
-                  },
+                  ...(onCopyCodeBlock
+                    ? [
+                        {
+                          key: "all-layers",
+                          label: t(
+                            "复制内嵌（全部层）",
+                            "Copy Inline (All layers)",
+                          ),
+                          onSelect: () => void onCopyCodeBlock("inline", false),
+                        },
+                        {
+                          key: "current-layer",
+                          label: t(
+                            "复制内嵌（仅当前层）",
+                            "Copy Inline (Current layer)",
+                          ),
+                          onSelect: () => void onCopyCodeBlock("inline", true),
+                        },
+                      ]
+                    : []),
                   ...(onExportKeymapJson
-                    ? [{ key: "export-json", label: t("导出 JSON 档案…", "Export JSON Archive…"), onSelect: () => onExportKeymapJson() }]
+                    ? [
+                        {
+                          key: "export-json",
+                          label: t("导出 JSON 档案…", "Export JSON Archive…"),
+                          onSelect: () => onExportKeymapJson(),
+                        },
+                      ]
                     : []),
                   ...(onImportKeymapJson
-                    ? [{ key: "import-json", label: t("导入 JSON 档案…", "Import JSON Archive…"), onSelect: () => onImportKeymapJson() }]
+                    ? [
+                        {
+                          key: "import-json",
+                          label: t("导入 JSON 档案…", "Import JSON Archive…"),
+                          onSelect: () => onImportKeymapJson(),
+                        },
+                      ]
                     : []),
                   ...(onOpenHistorySnapshots
                     ? [{ key: "history-snapshots", label: t("历史版本…", "Version History…"), onSelect: () => onOpenHistorySnapshots() }]
@@ -718,19 +747,6 @@ export function TopBar({
               />
             ) : null}
           </div>
-        ) : null}
-
-        {canCopyCodeBlock && onOpenExportImage ? (
-          <QuietButton
-            variant="secondary"
-            size="md"
-            icon={<ImageIcon size={14} />}
-            disabled={searchDisabled}
-            onClick={onOpenExportImage}
-            className="shrink-0 whitespace-nowrap"
-          >
-            {t("导出图片", "Export Image")}
-          </QuietButton>
         ) : null}
         </div>
 

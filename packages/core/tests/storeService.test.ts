@@ -688,4 +688,53 @@ describe("StoreClient verification, version-skew refresh, timeout, and cache pol
       explicitOverwrite.merged.bindings.find((b) => b.code === "KeyV")?.action,
     ).toBe("官方选择工具");
   });
+
+  it("hedges slow primary index source after hedgeDelayMs, aborts it, and remembers fastest source", async () => {
+    const validRaw = makeStoreFile({
+      id: "demo-pr",
+      app: "Demo PR",
+      name: "Demo PR 默认键位",
+      revision: 1,
+      action: "选择工具",
+    });
+    const entry = makeIndexEntry("demo-pr", "Demo PR", "Demo PR 默认键位", validRaw, 1);
+    const indexRaw = makeIndex([entry], "2026-12-27T00:00:00Z");
+
+    const requestedUrls: string[] = [];
+    let primaryAborted = false;
+
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      requestedUrls.push(url);
+      if (url === `${TEST_SOURCES[0]!.baseUrl}/index.json`) {
+        init?.signal?.addEventListener("abort", () => {
+          primaryAborted = true;
+        });
+        // 模拟主源慢于 hedgeDelayMs
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        return textResponse(indexRaw, 200);
+      }
+      if (url === `${TEST_SOURCES[1]!.baseUrl}/index.json`) {
+        return textResponse(indexRaw, 200);
+      }
+      return textResponse("not found", 404);
+    });
+
+    const client = createStoreClient({
+      sources: TEST_SOURCES,
+      fetcher,
+      cache: createMemoryStoreCache(),
+      hedgeDelayMs: 25,
+      timeoutMs: 2000,
+    });
+
+    const first = await client.fetchIndex();
+    expect(first.sourceId).toBe("source-b");
+    expect(primaryAborted).toBe(true);
+
+    // 下次强制刷新应直接优先请求记忆的最快源 source-b，且不触发慢源 source-a
+    requestedUrls.length = 0;
+    const second = await client.fetchIndex({ forceRefresh: true });
+    expect(second.sourceId).toBe("source-b");
+    expect(requestedUrls).toEqual([`${TEST_SOURCES[1]!.baseUrl}/index.json`]);
+  });
 });

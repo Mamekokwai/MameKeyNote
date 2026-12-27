@@ -103,6 +103,8 @@ export function ModifierBar({
     const hitCount = matchedLayerKeys?.get(layerKey) ?? 0;
     return hitCount > 0 ? "qp-search-hit" : "qp-search-dimmed";
   };
+  const getDisplayCount = (layerKey: string, totalCount: number): number =>
+    searchActive ? (matchedLayerKeys?.get(layerKey) ?? 0) : totalCount;
   const getSearchLayerMatchAttr = (layerKey: string): string | undefined => {
     if (!searchActive) return undefined;
     return (matchedLayerKeys?.get(layerKey) ?? 0) > 0 ? "hit" : "dim";
@@ -412,9 +414,9 @@ export function ModifierBar({
             <span>{t("默认", "Base")}</span>
             <span
               className="qp-mono opacity-80"
-              title={countTitle(baseCount)}
+              title={countTitle(getDisplayCount("", baseCount))}
             >
-              {baseCount}
+              {getDisplayCount("", baseCount)}
             </span>
           </QuietButton>
         </QuietTooltip>
@@ -454,9 +456,9 @@ export function ModifierBar({
                 <span>{mod}</span>
                 <span
                   className="qp-mono opacity-80"
-                  title={countTitle(count)}
+                  title={countTitle(getDisplayCount(mod, count))}
                 >
-                  {count}
+                  {getDisplayCount(mod, count)}
                 </span>
               </QuietButton>
             </QuietTooltip>
@@ -500,9 +502,9 @@ export function ModifierBar({
                 <span>{label}</span>
                 <span
                   className="qp-mono opacity-80"
-                  title={countTitle(count)}
+                  title={countTitle(getDisplayCount(modCode, count))}
                 >
-                  {count}
+                  {getDisplayCount(modCode, count)}
                 </span>
               </QuietButton>
             </QuietTooltip>
@@ -557,9 +559,9 @@ export function ModifierBar({
                   <span>{combo.label}</span>
                   <span
                     className="qp-mono opacity-80"
-                    title={countTitle(combo.count)}
+                    title={countTitle(getDisplayCount(combo.key, combo.count))}
                   >
-                    {combo.count}
+                    {getDisplayCount(combo.key, combo.count)}
                   </span>
                 </QuietButton>
               </QuietTooltip>

@@ -362,14 +362,16 @@
   display: flex;
   min-height: 0;
   flex: 1 1 0%;
-  gap: 14px;
+  gap: 12px;
 }
 
 .qp-settings-nav {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  width: 168px;
+  width: fit-content;
+  min-width: 112px;
+  max-width: 168px;
   flex-shrink: 0;
   padding: 4px 0;
 }
@@ -382,6 +384,8 @@
   .qp-settings-nav {
     flex-direction: row;
     width: 100%;
+    min-width: 0;
+    max-width: none;
     overflow-x: auto;
     padding: 2px 0;
     border-bottom: 1px solid var(--qp-border-subtle);
@@ -949,6 +953,14 @@
 
 .qp-input {
   height: 38px;
+}
+
+.qp-textarea {
+  max-width: 100%;
+  min-height: 84px;
+  max-height: 45vh;
+  resize: vertical;
+  line-height: 1.5;
 }
 
 .qp-input-with-icon {
@@ -2360,11 +2372,11 @@
 .qp-settings-nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
-  height: 38px;
-  padding: 0 10px 0 12px;
+  height: 36px;
+  padding: 0 12px 0 10px;
   border: 0;
   border-radius: var(--qp-radius-control);
   background-color: transparent;

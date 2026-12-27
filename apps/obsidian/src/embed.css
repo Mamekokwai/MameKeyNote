@@ -1227,6 +1227,14 @@ button.mkn-font-picker-item:hover {
   border-color: var(--mkn-accent);
 }
 
+.mkn-popover textarea.mkn-popover-textarea {
+  max-width: 100%;
+  min-height: 68px;
+  max-height: 30vh;
+  resize: vertical;
+  line-height: 1.5;
+}
+
 .mkn-popover-category-wrap {
   position: relative;
 }

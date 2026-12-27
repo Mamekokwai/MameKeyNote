@@ -68,10 +68,12 @@ export interface StoreClientOptions {
   readonly sources?: readonly StoreSource[];
   readonly fetcher?: StoreFetcher;
   readonly cache?: StoreCacheStorage;
-  /** 索引缓存有效期（毫秒），默认 5 分钟 */
+  /** 索引缓存有效期（毫秒），默认 30 分钟 */
   readonly indexTtlMs?: number;
-  /** 每个源单次请求超时（毫秒），默认 8 秒 */
+  /** 每个源单次请求超时（毫秒），默认 5 秒 */
   readonly timeoutMs?: number;
+  /** 阶梯竞速延迟（毫秒）：首选源超过该时间未返回时并发拉起其余源，默认 300ms；设 0 可立即全源并发 */
+  readonly hedgeDelayMs?: number;
   /** 可注入时钟用于单测 */
   readonly now?: () => number;
 }
@@ -136,8 +138,10 @@ export interface StoreKeymapFetchResult {
 
 const INDEX_CACHE_KEY = "mamekeynote.store.index.v1";
 const KEYMAP_CACHE_PREFIX = "mamekeynote.store.keymap.v1.";
-const DEFAULT_INDEX_TTL_MS = 5 * 60 * 1000;
-const DEFAULT_TIMEOUT_MS = 8000;
+const FASTEST_SOURCE_CACHE_KEY = "mamekeynote.store.fastestSource.v1";
+const DEFAULT_INDEX_TTL_MS = 30 * 60 * 1000;
+const DEFAULT_TIMEOUT_MS = 5000;
+const DEFAULT_HEDGE_DELAY_MS = 300;
 
 interface CachedIndexRecord {
   readonly index: StoreIndex;
@@ -237,6 +241,7 @@ async function fetchResponseBytes(
   fetcher: StoreFetcher,
   url: string,
   timeoutMs: number,
+  externalSignal?: AbortSignal,
 ): Promise<
   | { readonly ok: true; readonly bytes: Uint8Array; readonly status: number }
   | {
@@ -246,8 +251,20 @@ async function fetchResponseBytes(
       readonly detail: string;
     }
 > {
+  if (externalSignal?.aborted) {
+    return {
+      ok: false,
+      reason: "network-error",
+      detail: "请求已取消",
+    };
+  }
+
   const controller =
     typeof AbortController !== "undefined" ? new AbortController() : null;
+  const onExternalAbort = () => {
+    controller?.abort();
+  };
+  externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
   let timer: ReturnType<typeof setTimeout> | null = null;
   let timedOut = false;
 
@@ -324,6 +341,7 @@ async function fetchResponseBytes(
 
     return await Promise.race([doFetch(), timeoutPromise]);
   } finally {
+    externalSignal?.removeEventListener("abort", onExternalAbort);
     if (timer !== null) {
       clearTimeout(timer);
     }
@@ -371,11 +389,34 @@ export function createStoreClient(options: StoreClientOptions = {}): StoreClient
   const cache = options.cache ?? createBrowserStoreCache();
   const indexTtlMs = options.indexTtlMs ?? DEFAULT_INDEX_TTL_MS;
   const defaultTimeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const hedgeDelayMs = options.hedgeDelayMs ?? DEFAULT_HEDGE_DELAY_MS;
   const now = options.now ?? (() => Date.now());
+  let memoryIndex: {
+    readonly raw: string;
+    readonly record: CachedIndexRecord;
+  } | null = null;
+
+  function readFastestSourceId(): string | undefined {
+    const id = cache.getItem(FASTEST_SOURCE_CACHE_KEY);
+    if (!id) return undefined;
+    return sources.some((s) => s.id === id) ? id : undefined;
+  }
+
+  function writeFastestSourceId(sourceId: string): void {
+    if (sources.some((s) => s.id === sourceId)) {
+      cache.setItem(FASTEST_SOURCE_CACHE_KEY, sourceId);
+    }
+  }
 
   function readCachedIndex(): CachedIndexRecord | null {
     const raw = cache.getItem(INDEX_CACHE_KEY);
-    if (!raw) return null;
+    if (!raw) {
+      memoryIndex = null;
+      return null;
+    }
+    if (memoryIndex && memoryIndex.raw === raw) {
+      return memoryIndex.record;
+    }
     try {
       const parsed = JSON.parse(raw) as Partial<CachedIndexRecord>;
       if (
@@ -387,12 +428,14 @@ export function createStoreClient(options: StoreClientOptions = {}): StoreClient
         return null;
       }
       const validated = validateStoreIndex(parsed.index);
-      return {
+      const record: CachedIndexRecord = {
         index: validated,
         cachedAt: parsed.cachedAt,
         cachedAtMs: parsed.cachedAtMs,
         sourceId: parsed.sourceId,
       };
+      memoryIndex = { raw, record };
+      return record;
     } catch {
       return null;
     }
@@ -418,7 +461,9 @@ export function createStoreClient(options: StoreClientOptions = {}): StoreClient
       cachedAtMs: nowMs,
       sourceId,
     };
-    cache.setItem(INDEX_CACHE_KEY, JSON.stringify(record));
+    const serialized = JSON.stringify(record);
+    cache.setItem(INDEX_CACHE_KEY, serialized);
+    memoryIndex = { raw: serialized, record };
     return { written: true, cachedAt };
   }
 
@@ -495,9 +540,10 @@ export function createStoreClient(options: StoreClientOptions = {}): StoreClient
     timeoutMs: number,
     attempts: StoreFetchAttempt[],
     baselineIndex?: StoreIndex,
+    signal?: AbortSignal,
   ): Promise<StoreIndex | null> {
     const url = joinSourceUrl(source.baseUrl, "index.json");
-    const res = await fetchResponseBytes(fetcher, url, timeoutMs);
+    const res = await fetchResponseBytes(fetcher, url, timeoutMs, signal);
     if (!res.ok) {
       attempts.push({
         sourceId: source.id,
@@ -680,25 +726,100 @@ export function createStoreClient(options: StoreClientOptions = {}): StoreClient
     }
 
     const attempts: StoreFetchAttempt[] = [];
-    for (const source of sources) {
-      const index = await tryFetchIndexFromSource(
-        source,
-        "index",
-        timeoutMs,
-        attempts,
-        cached?.index,
-      );
-      if (index) {
-        const { cachedAt } = writeCachedIndexIfNotOlder(index, source.id);
-        return {
-          index,
-          sourceId: source.id,
-          fromCache: false,
-          isStaleCache: false,
-          cachedAt,
+    const orderedSources = orderSources(sources, readFastestSourceId());
+
+    const winner = await new Promise<{
+      readonly index: StoreIndex;
+      readonly sourceId: string;
+    } | null>((resolve) => {
+      const raceController =
+        typeof AbortController !== "undefined" ? new AbortController() : null;
+      let settled = false;
+      let backupsStarted = false;
+      let remaining = orderedSources.length;
+      let hedgeTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const finish = (
+        result: { readonly index: StoreIndex; readonly sourceId: string } | null,
+      ) => {
+        if (settled) return;
+        settled = true;
+        if (hedgeTimer !== null) {
+          clearTimeout(hedgeTimer);
+          hedgeTimer = null;
+        }
+        if (result) {
+          raceController?.abort();
+        }
+        resolve(result);
+      };
+
+      const launchSource = (source: StoreSource) => {
+        void tryFetchIndexFromSource(
+          source,
+          "index",
+          timeoutMs,
           attempts,
-        };
+          cached?.index,
+          raceController?.signal,
+        ).then((index) => {
+          if (settled) return;
+          if (index) {
+            finish({ index, sourceId: source.id });
+            return;
+          }
+          remaining -= 1;
+          if (!backupsStarted && orderedSources.length > 1) {
+            startBackups();
+          }
+          if (remaining <= 0) {
+            finish(null);
+          }
+        });
+      };
+
+      const startBackups = () => {
+        if (backupsStarted || settled) return;
+        backupsStarted = true;
+        if (hedgeTimer !== null) {
+          clearTimeout(hedgeTimer);
+          hedgeTimer = null;
+        }
+        for (let i = 1; i < orderedSources.length; i += 1) {
+          const src = orderedSources[i];
+          if (src) launchSource(src);
+        }
+      };
+
+      if (orderedSources.length === 0) {
+        finish(null);
+        return;
       }
+
+      launchSource(orderedSources[0]!);
+      if (orderedSources.length > 1) {
+        if (hedgeDelayMs <= 0) {
+          startBackups();
+        } else {
+          hedgeTimer = setTimeout(startBackups, hedgeDelayMs);
+        }
+      }
+    });
+
+    if (winner) {
+      writeFastestSourceId(winner.sourceId);
+      const { cachedAt } = writeCachedIndexIfNotOlder(
+        winner.index,
+        winner.sourceId,
+      );
+      return {
+        index: winner.index,
+        sourceId: winner.sourceId,
+        fromCache: false,
+        isStaleCache: false,
+        cachedAt,
+        attempts,
+      };
     }
 
     // 全部远程源失败或均落后于本地新缓存：回退并保留本地缓存，绝不用旧版本覆盖新缓存

@@ -32,20 +32,18 @@
 
 ## 4. AI 协作提交身份登记规范
 
-- **严禁冒用本机个人账号**：任何 AI Agent 执行 `git commit` 时，禁止沿用本机全局/仓库已配置的个人 Git 账号，也不得修改用户的全局 `git config`。
-- **单次提交显式声明 Harness 身份**：AI 提交时必须通过 `git -c` 同时覆盖该次提交的 `Author` 与 `Committer`：
+- **严禁修改本机全局配置**：任何 AI Agent 执行 `git commit` 时，不得修改用户的全局或仓库 `git config`，也不得直接沿用个人用户名冒充人类提交。
+- **单次提交显式声明模型身份与统一邮箱**：AI 提交时必须通过 `git -c` 同时覆盖该次提交的 `Author` 与 `Committer`——**`user.name` 填写当前执行任务的模型名称，`user.email` 统一填写 `nywerya@gmail.com`**（以便在 `git log` 中清晰区分不同模型的提交，同时在 GitHub 正确关联到仓库维护者账号）：
 
   ```text
-  git -c user.name="<Harness名称>" -c user.email="<harness-slug>@agent.local" commit -m "..."
+  git -c user.name="<模型名称>" -c user.email="nywerya@gmail.com" commit -m "..."
   ```
 
-- **标准命名规范**：
-  - Antigravity：`Antigravity <antigravity@agent.local>`
-  - Claude Code：`Claude Code <claude-code@agent.local>`
-  - Codex：`Codex <codex@agent.local>`
-  - Cursor：`Cursor <cursor@agent.local>`
-  - Gemini CLI：`Gemini CLI <gemini-cli@agent.local>`
-  - Hunyuan / WorkBuddy：`Hunyuan Hy <hunyuan-hy@agent.local>`（执行任务时须同时遵守根目录 [`HUNYUAN.md`](./HUNYUAN.md) 专属守则）
+- **命名示例**（按实际使用的模型填写，不要再使用 `@agent.local` 占位邮箱）：
+  - Gemini / Antigravity：`Gemini <nywerya@gmail.com>`（或具体模型名如 `Gemini 2.5 Pro <nywerya@gmail.com>` / `Antigravity <nywerya@gmail.com>`）
+  - Claude：`Claude <nywerya@gmail.com>`（如 `Claude Sonnet <nywerya@gmail.com>`）
+  - GPT / Codex：`GPT <nywerya@gmail.com>` / `Codex <nywerya@gmail.com>`
+  - Hunyuan / WorkBuddy：`Hunyuan Hy <nywerya@gmail.com>`（执行任务时须同时遵守根目录 [`HUNYUAN.md`](./HUNYUAN.md) 专属守则）
 - **人类提交不受影响**：用户本人在 IDE 或终端手动提交时继续使用个人 Git 配置。
 
 ---

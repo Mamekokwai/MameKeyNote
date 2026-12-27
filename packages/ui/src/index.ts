@@ -2,6 +2,8 @@ export {
   AppShell,
   type AppShellProps,
   type AppViewTab,
+  type MigratePortableResult,
+  type PortableStatus,
   type ResolveObsidianPathResult,
   type SaveToVaultOptions,
   type SaveToVaultResult,
@@ -56,7 +58,19 @@ export {
   GlobalSearchModal,
   type GlobalSearchModalProps,
 } from "./components/GlobalSearchModal.js";
-export { AboutView, type AboutViewProps } from "./components/AboutView.js";
+export {
+  AboutView,
+  type AboutViewProps,
+  type AboutDiagnosticsContext,
+} from "./components/AboutView.js";
+export {
+  ReleaseNotesModal,
+  CURRENT_RELEASE_NOTES,
+  type ReleaseNotesModalProps,
+  type CurrentReleaseNotes,
+  type ReleaseNoteGroup,
+  type ReleaseNoteItem,
+} from "./components/ReleaseNotesModal.js";
 export { StoreView, type StoreViewProps } from "./components/StoreView.js";
 export {
   StoreImportModal,
@@ -78,6 +92,7 @@ export * from "./utils/systemFonts.js";
 export * from "./i18n/index.js";
 export * from "./utils/shortcutStore.js";
 export * from "./utils/updateService.js";
+export * from "./utils/diagnostics.js";
 export * from "./utils/practiceEngine.js";
 export {
   PracticeSessionBar,

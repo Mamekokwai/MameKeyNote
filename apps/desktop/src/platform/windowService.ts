@@ -1,5 +1,50 @@
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauriRuntime } from "./tauriStorage.js";
+
+/** 使用系统默认浏览器安全打开 https:// 外部链接（避免 Tauri WebView2 拦截 target="_blank"）。 */
+export async function openExternalUrlDesktop(url: string): Promise<void> {
+  if (!url.startsWith("https://")) return;
+  if (!isTauriRuntime()) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  await invoke<void>("open_external_url", { url });
+}
+
+/** 在系统文件管理器中打开当前数据目录。 */
+export async function openDataDirDesktop(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke<void>("open_data_dir");
+}
+
+/** 读取桌面端系统与 WebView2 版本（来自 Rust 原生接口，不触碰 navigator）。 */
+export async function getRuntimeDiagnosticsDesktop(): Promise<{
+  readonly osInfo: string;
+  readonly runtimeInfo: string;
+} | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invoke<{ osInfo: string; runtimeInfo: string }>(
+      "get_runtime_diagnostics",
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** 切换桌面窗口置顶状态。 */
+export async function setWindowAlwaysOnTop(pinned: boolean): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  const win = getCurrentWindow();
+  await win.setAlwaysOnTop(pinned);
+  return win.isAlwaysOnTop();
+}
+
+export async function isWindowAlwaysOnTop(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return getCurrentWindow().isAlwaysOnTop();
+}
 
 /**
  * 统一封装桌面端窗口控制与关闭前落盘钩子（收口所有 @tauri-apps/api/window 调用）。
