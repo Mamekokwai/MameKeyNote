@@ -1456,4 +1456,53 @@ describe("AppShell UI", () => {
     await user.click(storeBtn);
     expect(await screen.findByTestId("store-view")).toBeInTheDocument();
   });
+
+  it("exports and imports JSON archive from TopBar More secondary menu without adding top-level controls", async () => {
+    const user = userEvent.setup();
+    const exportSpy = vi.fn(async (fileName: string, _km: Keymap) => `/tmp/${fileName}.json`);
+    const { storage, saveSpy } = createMemoryStorage({
+      SolidWorks: SOLIDWORKS_KEYMAP,
+    });
+
+    render(
+      <AppShell
+        storage={storage}
+        exportKeymapToFile={exportSpy}
+        autoSaveDelayMs={20}
+      />,
+    );
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    // 不新增一级按钮：打开顶栏右键「更多」二级菜单应包含导出与导入 JSON 档案
+    fireEvent.contextMenu(
+      screen.getByRole("button", { name: /复制键位图（右键更多选项）|更多操作/ }),
+    );
+    const exportItem = screen.getByRole("menuitem", { name: "导出 JSON 档案…" });
+    expect(screen.getByRole("menuitem", { name: "导入 JSON 档案…" })).toBeInTheDocument();
+
+    // 1) 点击导出 JSON 档案 -> 调用 exportKeymapToFile
+    await user.click(exportItem);
+    await waitFor(() => {
+      expect(exportSpy).toHaveBeenCalledWith("SolidWorks", expect.objectContaining({ app: "SolidWorks" }));
+    });
+
+    // 2) 通过隐藏文件输入导入合法 JSON 档案 -> 自动落盘并切换到新导入软件
+    const fileInput = screen.getByTestId("import-keymap-json-input") as HTMLInputElement;
+    const importedJson = JSON.stringify({
+      version: 1,
+      app: "BlenderImport",
+      layout: "ansi-87",
+      bindings: [{ mods: [], code: "KeyG", action: "移动物体", note: "", category: "变换" }],
+    });
+    const file = new File([importedJson], "BlenderImport.json", { type: "application/json" });
+    Object.defineProperty(file, "text", { value: async () => importedJson });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith("BlenderImport", expect.objectContaining({ app: "BlenderImport" }));
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent("BlenderImport");
+    });
+  });
 });

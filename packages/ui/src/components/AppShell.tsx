@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
@@ -64,7 +65,9 @@ import {
   resolveBindingFullAction,
   resolveBindingInLayout,
   resolveKeymapLayout,
+  parseKeymapJson,
   resolveUniqueFileName,
+  sanitizeAppFileName,
   searchBindings,
   setCategoryColor,
   setCategoryLabel,
@@ -748,6 +751,7 @@ export function AppShell({
   }, [refreshCustomLayouts, dataDir]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const importJsonInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const resolved = applyThemePreferences(themePrefs);
@@ -1473,6 +1477,41 @@ export function AppShell({
     }
     await navigator.clipboard.writeText(text);
   }, []);
+
+  const handleExportKeymapJson = useCallback(async () => {
+    if (!currentAppFile || !keymap || !exportKeymapToFile) return;
+    try {
+      const savedPath = await exportKeymapToFile(currentAppFile, keymap);
+      if (savedPath) setCopyNotice({ tone: "ready", message: pickText(resolvedLocale, `已导出 JSON 档案：${savedPath}`, `Exported JSON archive: ${savedPath}`) });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      setCopyNotice({ tone: "danger", message: pickText(resolvedLocale, `导出 JSON 失败：${detail}`, `Export JSON failed: ${detail}`) });
+    }
+  }, [currentAppFile, exportKeymapToFile, keymap, resolvedLocale]);
+
+  const handleImportKeymapJsonFile = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseKeymapJson(text);
+      const rawStem = file.name.replace(/\.(?:json|mamekey)$/i, "").trim() || parsed.app;
+      const sanitized = sanitizeAppFileName(rawStem) || "Imported";
+      const targetFileName = resolveUniqueFileName(sanitized, apps);
+      await flushPendingSave();
+      await storage.save(targetFileName, parsed);
+      globalSearchIndexRef.current?.invalidate();
+      const nextList = await storage.list();
+      setApps(nextList);
+      await loadAppFile(targetFileName);
+      setCopyNotice({ tone: "ready", message: pickText(resolvedLocale, `已导入「${targetFileName}.json」`, `Imported "${targetFileName}.json"`) });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      setCopyNotice({ tone: "danger", message: pickText(resolvedLocale, `导入 JSON 失败：${detail}`, `Import JSON failed: ${detail}`) });
+    }
+  }, [apps, flushPendingSave, loadAppFile, resolvedLocale, setApps, storage]);
 
   const handleCopyCodeBlock = useCallback(
     async (_mode: CopyCodeBlockMode, currentLayerOnly: boolean) => {
@@ -3015,6 +3054,12 @@ export function AppShell({
                     ? () => void handleOpenHistorySnapshots()
                     : undefined
                 }
+                onExportKeymapJson={
+                  exportKeymapToFile && currentAppFile && keymap
+                    ? () => void handleExportKeymapJson()
+                    : undefined
+                }
+                onImportKeymapJson={() => importJsonInputRef.current?.click()}
                 onOpenExportImage={() => setExportImageOpen(true)}
                 onQuickCopyImage={() =>
                   handleCopyPng({
@@ -3030,6 +3075,7 @@ export function AppShell({
                 onSearchQueryChange={setSearchQuery}
                 onSelectSearchMatch={handleSelectSearchMatch}
               />
+              <input ref={importJsonInputRef} type="file" accept=".json,.mamekey,application/json" className="hidden" data-testid="import-keymap-json-input" aria-hidden="true" tabIndex={-1} onChange={(e) => void handleImportKeymapJsonFile(e)} />
 
               {loadError ? (
                 <div role="alert" className="qp-alert qp-alert-danger">

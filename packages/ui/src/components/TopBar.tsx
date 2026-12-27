@@ -75,6 +75,8 @@ export interface TopBarProps {
     currentLayerOnly: boolean,
   ) => Promise<void>;
   onOpenHistorySnapshots?: () => void;
+  onExportKeymapJson?: () => void;
+  onImportKeymapJson?: () => void;
   onOpenExportImage?: () => void;
   onQuickCopyImage?: () => void;
   inspectorOpen?: boolean;
@@ -110,6 +112,8 @@ export function TopBar({
   onDeleteApp,
   onCopyCodeBlock,
   onOpenHistorySnapshots,
+  onExportKeymapJson,
+  onImportKeymapJson,
   onOpenExportImage,
   onQuickCopyImage,
   inspectorOpen = true,
@@ -701,14 +705,14 @@ export function TopBar({
                     ),
                     onSelect: () => void onCopyCodeBlock("inline", true),
                   },
+                  ...(onExportKeymapJson
+                    ? [{ key: "export-json", label: t("导出 JSON 档案…", "Export JSON Archive…"), onSelect: () => onExportKeymapJson() }]
+                    : []),
+                  ...(onImportKeymapJson
+                    ? [{ key: "import-json", label: t("导入 JSON 档案…", "Import JSON Archive…"), onSelect: () => onImportKeymapJson() }]
+                    : []),
                   ...(onOpenHistorySnapshots
-                    ? [
-                        {
-                          key: "history-snapshots",
-                          label: t("历史版本…", "Version History…"),
-                          onSelect: () => onOpenHistorySnapshots(),
-                        },
-                      ]
+                    ? [{ key: "history-snapshots", label: t("历史版本…", "Version History…"), onSelect: () => onOpenHistorySnapshots() }]
                     : []),
                 ]}
               />
