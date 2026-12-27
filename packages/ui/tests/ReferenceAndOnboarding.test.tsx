@@ -37,8 +37,11 @@ function createMockReferenceController() {
   const enterReferenceMode = vi.fn(async () => null);
   const exitReferenceMode = vi.fn(async () => ({ x: 100, y: 120, width: 520, height: 420 }));
   const setOpacity = vi.fn(async () => {});
+  const resizeWindow = vi.fn(async () => {});
+  const updateTrackingWhitelist = vi.fn(async () => {});
   const setClickThrough = vi.fn(async () => {});
   const setAutoSwitch = vi.fn(async () => {});
+  const requestFocus = vi.fn(async () => {});
   const releaseFocus = vi.fn(async () => {});
   const registerHotkey = vi.fn(async (combo: string) => ({
     ok: true,
@@ -51,8 +54,11 @@ function createMockReferenceController() {
     enterReferenceMode,
     exitReferenceMode,
     setOpacity,
+    resizeWindow,
+    updateTrackingWhitelist,
     setClickThrough,
     setAutoSwitch,
+    requestFocus,
     releaseFocus,
     registerHotkey,
     subscribeEvents: (nextHandlers) => {
@@ -69,13 +75,17 @@ function createMockReferenceController() {
       enterReferenceMode,
       exitReferenceMode,
       setOpacity,
+      resizeWindow,
+      updateTrackingWhitelist,
       setClickThrough,
       setAutoSwitch,
+      requestFocus,
       releaseFocus,
       registerHotkey,
     },
     emitForegroundProcess: (exe: string) => handlers.onForegroundProcess?.(exe),
     emitExitRequested: () => handlers.onExitRequested?.(),
+    emitLiveMods: (mods: string[]) => handlers.onLiveMods?.(mods),
   };
 }
 
@@ -181,20 +191,39 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
 
     // Lock current app prevents switching back to Blender
     fireEvent.click(screen.getByRole("button", { name: /锁定当前软件|Lock app/ }));
-    expect(screen.getByText(/已锁定|Locked/)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /取消锁定软件|Unlock app/ }).getAttribute("aria-pressed"),
+    ).toBe("true");
     mockRef.emitForegroundProcess("blender.exe");
     expect(screen.getByText("VS Code")).toBeTruthy();
 
-    // Pressing Esc in empty search calls releaseFocus
+    // Expand search via magnifying glass, then pressing Esc in empty search collapses & calls releaseFocus
+    fireEvent.click(screen.getByTestId("ref-search-trigger"));
     const searchInput = screen.getByRole("textbox", {
-      name: /查阅搜索快捷键|Search shortcuts in reference mode/,
+      name: /搜索快捷键|Search shortcuts/,
     });
+    expect(searchInput.getAttribute("placeholder")).toMatch(/^(搜索快捷键|Search shortcuts)$/);
     fireEvent.keyDown(searchInput, { key: "Escape" });
     expect(mockRef.spies.releaseFocus).toHaveBeenCalledTimes(1);
 
+    // Modifier indicator dot locks/unlocks Ctrl layer, and window scale cycles 100% -> 85% -> 70%
+    const ctrlDot = screen.getByTestId("ref-mod-ctrl");
+    expect(ctrlDot.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(ctrlDot);
+    expect(ctrlDot.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(ctrlDot);
+    expect(ctrlDot.getAttribute("aria-pressed")).toBe("false");
+
+    const scaleBtn = screen.getByTestId("ref-scale-btn");
+    expect(scaleBtn.textContent).toBe("100%");
+    fireEvent.click(scaleBtn);
+    expect(scaleBtn.textContent).toBe("85%");
+    fireEvent.click(scaleBtn);
+    expect(scaleBtn.textContent).toBe("70%");
+
     // Exit Reference Mode restores editor and original app (Blender)
     fireEvent.click(
-      screen.getByRole("button", { name: /返回编辑模式|Return to editor/ }),
+      screen.getByRole("button", { name: /返回编辑状态|Return to editor/ }),
     );
     await waitFor(() => {
       expect(screen.queryByTestId("reference-mode-view")).toBeNull();

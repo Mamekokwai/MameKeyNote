@@ -123,6 +123,12 @@ export interface SettingsViewProps {
   onResetDataDir: () => void;
   deviceSettings?: DeviceSettings;
   onChangeDeviceSettings?: (patch: Partial<DeviceSettings>) => void;
+  /** 查阅窗口整体缩放百分比（70–100，步长 5，默认 100） */
+  referenceWindowScale?: number;
+  onChangeReferenceWindowScale?: (nextScale: number) => void;
+  /** 查阅窗口闲置折叠胶囊（默认关闭） */
+  referenceIdleCollapse?: boolean;
+  onChangeReferenceIdleCollapse?: (next: boolean) => void;
   onResetDeviceSettings?: () => void;
   listSystemFonts?: () => Promise<string[]>;
   /** 受控分区，供全局搜索/页面跳转定位。 */
@@ -206,6 +212,10 @@ export function SettingsView({
   onResetDataDir,
   deviceSettings,
   onChangeDeviceSettings,
+  referenceWindowScale = 100,
+  onChangeReferenceWindowScale,
+  referenceIdleCollapse = false,
+  onChangeReferenceIdleCollapse,
   onResetDeviceSettings,
   listSystemFonts,
   activeSection,
@@ -1091,6 +1101,64 @@ export function SettingsView({
                       </div>
                     }
                   />
+                </QuietSection>
+              ) : null}
+
+              {onChangeReferenceWindowScale || onChangeReferenceIdleCollapse ? (
+                <QuietSection
+                  title={t("查阅状态（悬浮窗）", "Reference Mode (Floating Window)")}
+                  description={t(
+                    "仅作用于查阅模式的置顶悬浮键盘，不影响编辑工作台与键帽相对排版",
+                    "Applies only to the floating Reference Mode window; does not change editor layout",
+                  )}
+                >
+                  {onChangeReferenceWindowScale ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.windowScale"
+                      title={t("窗口缩放", "Window scale")}
+                      description={t(
+                        "整体等比缩放查阅窗口（70%–100%，步长 5%），不改变键帽相对尺寸与间距",
+                        "Uniformly scales the floating window (70%–100%, step 5%) without altering keycap proportions",
+                      )}
+                      control={
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="range"
+                            min={70}
+                            max={100}
+                            step={5}
+                            aria-label={t("查阅窗口缩放", "Reference window scale")}
+                            value={referenceWindowScale}
+                            onChange={(e) =>
+                              onChangeReferenceWindowScale(Number(e.target.value))
+                            }
+                            className="qp-range w-32"
+                          />
+                          <span className="qp-caption w-10 text-right font-mono">
+                            {referenceWindowScale}%
+                          </span>
+                        </div>
+                      }
+                    />
+                  ) : null}
+
+                  {onChangeReferenceIdleCollapse ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.idleCollapse"
+                      title={t("闲置折叠胶囊", "Idle collapsed pill")}
+                      description={t(
+                        "默认关闭；开启后闲置时折叠为约 140×28 胶囊（显示图标与软件名），按住修饰键或鼠标移入自动展开",
+                        "Off by default; collapses to a ~140×28 pill when idle and expands on modifier hold or hover",
+                      )}
+                      control={
+                        <QuietSwitch
+                          label={t("闲置折叠胶囊", "Idle collapsed pill")}
+                          checked={referenceIdleCollapse}
+                          onChange={onChangeReferenceIdleCollapse}
+                        />
+                      }
+                    />
+                  ) : null}
                 </QuietSection>
               ) : null}
             </div>

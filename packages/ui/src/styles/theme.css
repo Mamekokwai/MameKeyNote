@@ -3674,6 +3674,192 @@
   }
 }
 
+/* ===================================================================== *
+ * 查阅模式极简悬浮外壳（不改动键帽尺寸、间距、颜色、字体与紧凑规则）
+ * ===================================================================== */
+.qp-ref-shell {
+  border-radius: var(--qp-radius-control);
+  transition: border-color 120ms var(--qp-motion-ease);
+}
+
+.qp-ref-pill {
+  border-radius: 9999px;
+  transition:
+    opacity 140ms var(--qp-motion-ease),
+    transform 140ms var(--qp-motion-ease);
+}
+
+.qp-ref-header {
+  border-bottom: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-panel);
+}
+
+.qp-ref-app-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background-color: var(--qp-accent-muted);
+  color: var(--qp-accent-default);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.qp-ref-live-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--qp-status-ready);
+  flex-shrink: 0;
+}
+
+.qp-ref-mod-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--qp-text-tertiary);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 110ms var(--qp-motion-ease),
+    color 110ms var(--qp-motion-ease),
+    border-color 110ms var(--qp-motion-ease);
+}
+
+.qp-ref-mod-pill:hover {
+  color: var(--qp-text-primary);
+  background-color: var(--qp-bg-control-hover);
+}
+
+.qp-ref-mod-pill-active {
+  background-color: var(--qp-accent-default);
+  color: var(--qp-text-on-accent);
+  font-weight: 600;
+}
+
+.qp-ref-mod-pill-locked {
+  border-color: var(--qp-accent-default);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.qp-ref-mod-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background-color: currentColor;
+  opacity: 0.55;
+}
+
+.qp-ref-mod-pill-active .qp-ref-mod-dot {
+  opacity: 1;
+}
+
+.qp-ref-hover-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  max-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    opacity 130ms var(--qp-motion-ease),
+    max-width 140ms var(--qp-motion-ease);
+}
+
+.qp-ref-hover-tools-visible,
+.qp-ref-hover-tools:focus-within {
+  opacity: 1;
+  max-width: 260px;
+  pointer-events: auto;
+}
+
+.qp-ref-icon-btn,
+.qp-ref-text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--qp-text-secondary);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition:
+    background-color 110ms var(--qp-motion-ease),
+    color 110ms var(--qp-motion-ease),
+    border-color 110ms var(--qp-motion-ease);
+}
+
+.qp-ref-icon-btn {
+  width: 22px;
+  padding: 0;
+}
+
+.qp-ref-text-btn {
+  padding: 0 5px;
+  white-space: nowrap;
+}
+
+.qp-ref-icon-btn:hover,
+.qp-ref-text-btn:hover {
+  color: var(--qp-text-primary);
+  background-color: var(--qp-bg-control-hover);
+}
+
+.qp-ref-icon-btn-active {
+  color: var(--qp-accent-default);
+  background-color: var(--qp-accent-muted);
+  border-color: var(--qp-accent-default);
+}
+
+.qp-ref-exit-btn {
+  border-color: var(--qp-border-default);
+  background-color: var(--qp-bg-control);
+  color: var(--qp-text-primary);
+  font-weight: 500;
+}
+
+.qp-ref-body {
+  padding: 4px 6px 6px;
+}
+
+/* 去掉查阅模式下键盘外层的底板、边框与多余内边距（键帽本身零改动） */
+.qp-ref-bare-keyboard .qp-keyboard-stage,
+.qp-ref-bare-keyboard .qp-panel {
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qp-ref-shell,
+  .qp-ref-pill,
+  .qp-ref-mod-pill,
+  .qp-ref-hover-tools,
+  .qp-ref-icon-btn,
+  .qp-ref-text-btn {
+    transition: none;
+  }
+}
+
 
 /* 稀疏层紧凑显示（工作台）：统一高度、可比标准键宽、自动换行不截断 */
 .qp-sparse-strip {

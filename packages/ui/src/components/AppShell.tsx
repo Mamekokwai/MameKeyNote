@@ -43,6 +43,7 @@ import {
   type GlobalSearchAppResult,
   type GlobalSearchBindingResult,
   type KeymapHistoryState,
+  clampReferenceWindowScale,
   collectCustomModifiers,
   collectReachableLayoutLayers,
   countLegacyFirmwarePlaceholderKeys,
@@ -376,8 +377,27 @@ export function AppShell({
     }
   });
   const [referenceClickThrough, setReferenceClickThrough] = useState(false);
+  const [referenceLiveMods, setReferenceLiveMods] = useState<Modifier[]>([]);
   const [referenceLiveHitCode, setReferenceLiveHitCode] = useState<string | null>(null);
   const referenceLiveHitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [referenceWindowScale, setReferenceWindowScale] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem("mamekeynote.reference.scale.v1"));
+      if (Number.isFinite(saved) && saved >= 70 && saved <= 100) {
+        return clampReferenceWindowScale(saved);
+      }
+    } catch {
+      // ignore storage error
+    }
+    return 100;
+  });
+  const [referenceIdleCollapse, setReferenceIdleCollapse] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("mamekeynote.reference.idleCollapse.v1") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [referenceAutoSwitch, setReferenceAutoSwitch] = useState<boolean>(() => {
     try {
       return localStorage.getItem("mamekeynote.reference.autoSwitch.v1") !== "0";
@@ -3302,11 +3322,13 @@ export function AppShell({
       },
       onLiveMods: (mods) => {
         if (windowMode !== "reference") return;
-        setActiveMods(normalizeModifiers(mods as Modifier[]));
+        const normalized = normalizeModifiers(mods as Modifier[]);
+        setReferenceLiveMods(normalized);
       },
       onLiveKeyHit: (code, mods) => {
         if (windowMode !== "reference") return;
-        setActiveMods(normalizeModifiers(mods as Modifier[]));
+        const normalized = normalizeModifiers(mods as Modifier[]);
+        setReferenceLiveMods(normalized);
         setReferenceLiveHitCode(code);
         if (referenceLiveHitTimerRef.current) {
           clearTimeout(referenceLiveHitTimerRef.current);
@@ -3335,6 +3357,7 @@ export function AppShell({
   useEffect(() => {
     if (windowMode !== "reference") {
       setReferenceLiveHitCode(null);
+      setReferenceLiveMods([]);
       return;
     }
     const codes = keymap
@@ -3362,6 +3385,7 @@ export function AppShell({
             keymap={keymap}
             layout={layout}
             activeMods={activeMods}
+            liveMods={referenceLiveMods}
             onChangeMods={(mods) => setActiveMods(normalizeModifiers(mods))}
             themeVariant={resolvedThemeVariant}
             deviceSettings={deviceSettings}
@@ -3369,6 +3393,20 @@ export function AppShell({
             locked={referenceLocked}
             onToggleLock={() => setReferenceLocked((v) => !v)}
             opacity={referenceOpacity}
+            windowScale={referenceWindowScale}
+            onChangeWindowScale={(nextScale) => {
+              const clamped = clampReferenceWindowScale(nextScale);
+              setReferenceWindowScale(clamped);
+              try {
+                localStorage.setItem(
+                  "mamekeynote.reference.scale.v1",
+                  String(clamped),
+                );
+              } catch {
+                // ignore storage quota
+              }
+            }}
+            idleCollapse={referenceIdleCollapse}
             onChangeOpacity={(next) => {
               const clamped = Math.min(100, Math.max(25, Math.round(next)));
               setReferenceOpacity(clamped);
@@ -4469,6 +4507,31 @@ export function AppShell({
                 onChooseDataDir={() => void handleChooseDataDir()}
                 onResetDataDir={() => void handleResetDataDir()}
                 deviceSettings={deviceSettings}
+                referenceWindowScale={referenceWindowScale}
+                onChangeReferenceWindowScale={(nextScale) => {
+                  const clamped = clampReferenceWindowScale(nextScale);
+                  setReferenceWindowScale(clamped);
+                  try {
+                    localStorage.setItem(
+                      "mamekeynote.reference.scale.v1",
+                      String(clamped),
+                    );
+                  } catch {
+                    // ignore storage quota
+                  }
+                }}
+                referenceIdleCollapse={referenceIdleCollapse}
+                onChangeReferenceIdleCollapse={(next) => {
+                  setReferenceIdleCollapse(next);
+                  try {
+                    localStorage.setItem(
+                      "mamekeynote.reference.idleCollapse.v1",
+                      next ? "1" : "0",
+                    );
+                  } catch {
+                    // ignore storage quota
+                  }
+                }}
                 onChangeDeviceSettings={handleUpdateDeviceSettings}
                 onResetDeviceSettings={handleResetDeviceSettings}
                 listSystemFonts={listSystemFonts}

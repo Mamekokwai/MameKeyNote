@@ -895,8 +895,8 @@ pub fn enter_reference_mode(
 
     WINDOW_MODE.store(MODE_REFERENCE, Ordering::SeqCst);
     let _ = window.set_min_size(Some(PhysicalSize {
-        width: 360,
-        height: 200,
+        width: 120,
+        height: 26,
     }));
 
     let desired = bounds.unwrap_or(ReferenceBounds {
@@ -1052,8 +1052,8 @@ pub fn resize_reference_window(
         return Ok(());
     }
     let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
-    let phys_w = (width.clamp(380.0, 1400.0) * scale).round() as u32;
-    let phys_h = (height.clamp(200.0, 900.0) * scale).round() as u32;
+    let phys_w = (width.clamp(120.0, 1400.0) * scale).round() as u32;
+    let phys_h = (height.clamp(26.0, 900.0) * scale).round() as u32;
     let pos = window.outer_position().ok();
     let cur_x = pos.map(|p| p.x).unwrap_or(i32::MIN / 2);
     let cur_y = pos.map(|p| p.y).unwrap_or(i32::MIN / 2);
