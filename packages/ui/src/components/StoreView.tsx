@@ -1500,6 +1500,7 @@ export function StoreView({
           sparseLayerThreshold={deviceSettings?.sparseLayerThreshold}
           compactList={deviceSettings?.compactList}
           listColumns={deviceSettings?.listColumns}
+          listViewOptions={deviceSettings?.listViewOptions}
           omitModifierPrefix={deviceSettings?.omitModifierPrefix}
           keycapStyle={deviceSettings?.keycapStyle}
           boundKeyStyle={deviceSettings?.boundKeyStyle}

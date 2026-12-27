@@ -97,6 +97,7 @@ export function useImageExportActions({
         includeList: params.includeList,
         compactList: deviceSettings.compactList,
         listColumns: deviceSettings.listColumns,
+        listViewOptions: deviceSettings.listViewOptions,
         showNotes: deviceSettings.showNotes,
         fourCharMode: deviceSettings.fourCharMode,
         showSubLabels: deviceSettings.showSubLabels,
