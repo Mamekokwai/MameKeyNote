@@ -89,7 +89,7 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
               return;
             }
           }
-          var raw = localStorage.getItem("mkn_theme_prefs");
+          var raw = localStorage.getItem("mamekeynote.theme.v1");
           var variant = "auto";
           if (raw) {
             var parsed = JSON.parse(raw);
@@ -313,10 +313,11 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
           var next = current === "dark" ? "light" : "dark";
           document.documentElement.setAttribute("data-theme", next);
           try {
-            var raw = localStorage.getItem("mkn_theme_prefs");
-            var obj = raw ? JSON.parse(raw) : {};
+            var raw = localStorage.getItem("mamekeynote.theme.v1");
+            var obj = raw ? JSON.parse(raw) : { scheme: "default" };
             obj.variant = next;
-            localStorage.setItem("mkn_theme_prefs", JSON.stringify(obj));
+            if (!obj.scheme) obj.scheme = "default";
+            localStorage.setItem("mamekeynote.theme.v1", JSON.stringify(obj));
           } catch (e) {}
           window.dispatchEvent(new CustomEvent("mkn-theme-change", { detail: { variant: next } }));
         });
