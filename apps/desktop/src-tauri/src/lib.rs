@@ -853,6 +853,87 @@ fn load_keymap_snapshot(
     load_snapshot_in_dir(&dir, &name, &snapshot_id)
 }
 
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ActivityFilesPayload {
+    data_dir: String,
+    entries: Vec<String>,
+    has_sync_marker: bool,
+}
+
+fn validate_activity_file_name(name: &str) -> Result<String, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty()
+        || !trimmed.starts_with("activity-stats")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+    {
+        return Err(format!("非法的活动统计文件名：{name}"));
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.ends_with(".json") || lower.ends_with(".bak") || lower.ends_with(".corrupt")) {
+        return Err(format!("不支持的活动统计文件后缀：{name}"));
+    }
+    Ok(trimmed.to_string())
+}
+
+#[tauri::command]
+fn list_activity_stats_files(app: AppHandle) -> Result<ActivityFilesPayload, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let mut entries = Vec::new();
+    let mut has_sync_marker = false;
+    if let Ok(read_dir) = fs::read_dir(&dir) {
+        for entry in read_dir.filter_map(Result::ok) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if matches!(name.as_str(), ".stfolder" | ".obsidian" | ".dropbox" | ".SyncID") {
+                has_sync_marker = true;
+            }
+            if entry.path().is_file() && name.starts_with("activity-stats") {
+                entries.push(name);
+            }
+        }
+    }
+    entries.sort();
+    Ok(ActivityFilesPayload {
+        data_dir: dir.to_string_lossy().into_owned(),
+        entries,
+        has_sync_marker,
+    })
+}
+
+#[tauri::command]
+fn read_activity_stats_file(app: AppHandle, file_name: String) -> Result<Option<String>, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let safe = validate_activity_file_name(&file_name)?;
+    let path = dir.join(safe);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    fs::read_to_string(&path).map(Some).map_err(|e| format!("读取统计文件失败：{e}"))
+}
+
+#[tauri::command]
+fn write_activity_stats_file(app: AppHandle, file_name: String, content: String) -> Result<(), String> {
+    reference::ensure_writable_mode()?;
+    let (dir, _) = resolve_data_dir(&app)?;
+    let safe = validate_activity_file_name(&file_name)?;
+    atomic_write(&dir.join(safe), content.as_bytes())
+}
+
+#[tauri::command]
+fn rename_activity_stats_file(app: AppHandle, from_name: String, to_name: String) -> Result<(), String> {
+    reference::ensure_writable_mode()?;
+    let (dir, _) = resolve_data_dir(&app)?;
+    let from = dir.join(validate_activity_file_name(&from_name)?);
+    let to = dir.join(validate_activity_file_name(&to_name)?);
+    if !from.exists() {
+        return Ok(());
+    }
+    fs::rename(&from, &to).map_err(|e| format!("重命名统计文件失败：{e}"))
+}
+
 #[tauri::command]
 fn list_custom_layouts(app: AppHandle) -> Result<Vec<RawLayoutEntry>, String> {
     let (dir, _) = resolve_data_dir(&app)?;
@@ -1490,6 +1571,10 @@ pub fn run() {
             save_keymap_snapshot,
             list_keymap_snapshots,
             load_keymap_snapshot,
+            list_activity_stats_files,
+            read_activity_stats_file,
+            write_activity_stats_file,
+            rename_activity_stats_file,
             list_system_fonts,
             updater::download_and_install_update,
         ])
@@ -1706,5 +1791,16 @@ mod tests {
         assert!(validate_external_https_url("javascript:alert(1)").is_err());
         assert!(validate_external_https_url("https://example.com/a b").is_err());
         assert!(validate_external_https_url("https://example.com/\"bad").is_err());
+    }
+
+    #[test]
+    fn validate_activity_file_name_restricts_prefix_and_suffix() {
+        assert!(validate_activity_file_name("activity-stats.json").is_ok());
+        assert!(validate_activity_file_name("activity-stats.devA1.json").is_ok());
+        assert!(validate_activity_file_name("activity-stats.migrated-123.bak").is_ok());
+        assert!(validate_activity_file_name("activity-stats.json.corrupt").is_ok());
+        assert!(validate_activity_file_name("other.json").is_err());
+        assert!(validate_activity_file_name("../activity-stats.json").is_err());
+        assert!(validate_activity_file_name("activity-stats.exe").is_err());
     }
 }

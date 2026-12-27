@@ -15,6 +15,7 @@ export default defineConfig([
     "apps/web/astro.config.mjs",
     "apps/web/scripts/**",
     "scripts/**",
+    "docs/**",
     "**/tests/**",
     "vitest.config.ts",
     "**/vite.config.ts",

@@ -5,6 +5,8 @@
  *   滚动上限 500 条防止无限增长。
  */
 
+import type { ActivityUndoPatch } from "@mamekeynote/core";
+
 export type ActivityEventKind =
   | "keymap_edit"
   | "practice"
@@ -30,6 +32,12 @@ export interface ActivityEvent {
   readonly appFile?: string;
   readonly appName?: string;
   readonly practice?: PracticeActivityMeta;
+  readonly editSubtype?: "binding" | "clear-layer" | "cleanup-orphans" | "store-overwrite-merge" | "custom-mod" | "restore";
+  readonly layerKey?: string;
+  readonly code?: string;
+  readonly affectedKeys?: readonly string[];
+  readonly customModCode?: string;
+  readonly undoPatch?: ActivityUndoPatch;
 }
 
 export type NewActivityEvent = Omit<ActivityEvent, "id" | "timestamp"> & {
@@ -117,6 +125,12 @@ export function recordActivityEvent(input: NewActivityEvent): ActivityEvent {
     ...(input.appFile ? { appFile: input.appFile } : {}),
     ...(input.appName ? { appName: input.appName } : {}),
     ...(input.practice ? { practice: input.practice } : {}),
+    ...(input.editSubtype ? { editSubtype: input.editSubtype } : {}),
+    ...(input.layerKey !== undefined ? { layerKey: input.layerKey } : {}),
+    ...(input.code ? { code: input.code } : {}),
+    ...(input.affectedKeys ? { affectedKeys: input.affectedKeys } : {}),
+    ...(input.customModCode ? { customModCode: input.customModCode } : {}),
+    ...(input.undoPatch ? { undoPatch: input.undoPatch } : {}),
   };
   const next = [entry, ...loadActivityHistory()].slice(
     0,

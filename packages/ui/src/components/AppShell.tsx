@@ -184,8 +184,9 @@ import {
   useShortcuts,
 } from "../utils/shortcutStore.js";
 import { useAppShortcuts } from "../hooks/useAppShortcuts.js";
-import { usePracticeSession } from "../hooks/usePracticeSession.js";
+import { usePracticeSession, type PracticeAnswerEvent } from "../hooks/usePracticeSession.js";
 import {
+  buildPracticeDeck,
   extractActiveModifiers,
   extractPhysicalCombo,
   isEditableEventTarget,
@@ -203,8 +204,16 @@ import type {
 } from "../utils/updateService.js";
 import {
   buildAppMatchRulesFromLocalAndStore,
+  buildSuggestedPracticePlan,
+  canUndoActivityEvent,
+  markAppShortcutsOrphaned,
   matchForegroundApp,
   normalizeProcessExeName,
+  recordEditInStats,
+  recordPracticeAnswerInStats,
+  recordPracticeSessionCompletedInStats,
+  recordSnapshotCreatedInStats,
+  recordStoreImportInStats,
   type ProcessMatchCandidate,
 } from "@mamekeynote/core";
 import type { AboutDiagnosticsContext } from "./AboutView.js";
@@ -217,7 +226,8 @@ import {
   type ReferenceBounds,
   type ReferenceModeController,
 } from "./ReferenceModeView.js";
-import { recordActivityEvent } from "../utils/activityHistory.js";
+import { loadActivityHistory, recordActivityEvent, type ActivityEvent } from "../utils/activityHistory.js";
+import { initActivityStatsStore, updateActivityStats, getActivityStatsSnapshot, subscribeActivityStats } from "../utils/activityStatsStore.js";
 
 import type { StoreImportConfirmPayload } from "./StoreImportModal.js";
 
@@ -666,6 +676,7 @@ export function AppShell({
           if (snapshotContextRef.current.fileName === fileName) {
             hasUnsnapshottedChangesRef.current = false;
           }
+          updateActivityStats((prev) => recordSnapshotCreatedInStats(prev, meta.createdAt));
         }
         return meta;
       } catch {
@@ -729,6 +740,25 @@ export function AppShell({
     onRegisterAutoMerged,
     locale: resolvedLocale,
   });
+
+  const [activityStatsRev, setActivityStatsRev] = useState(0);
+  useEffect(() => {
+    const adapter =
+      typeof storage.listActivityFiles === "function" &&
+      typeof storage.readActivityFile === "function" &&
+      typeof storage.writeActivityFile === "function" &&
+      typeof storage.renameActivityFile === "function"
+        ? {
+            getDataDir: () => storage.getDataDir?.() ?? Promise.resolve(""),
+            listActivityFiles: () => storage.listActivityFiles!(),
+            readActivityFile: (fn: string) => storage.readActivityFile!(fn),
+            writeActivityFile: (fn: string, content: string) => storage.writeActivityFile!(fn, content),
+            renameActivityFile: (from: string, to: string) => storage.renameActivityFile!(from, to),
+          }
+        : null;
+    void initActivityStatsStore(adapter);
+    return subscribeActivityStats(() => setActivityStatsRev((n) => n + 1));
+  }, [dataDir, storage]);
 
   const [selfAppLayoutId, setSelfAppLayoutId] = useState<string>("ansi-87");
   const isViewingSelfApp = isBuiltinSelfApp(currentAppFile);
@@ -1086,7 +1116,19 @@ export function AppShell({
           ? (findKeyDef(currentLayout, selectedCode)?.label ?? selectedCode)
           : selectedCode);
     const shortcutText = formatShortcut(activeMods, keyLabel, currentLayout);
+    const deletedBinding = findBinding(keymap, activeMods, selectedCode) ?? null;
     commitKeymapMutation(nextKeymap);
+    if (!isViewingSelfApp && deletedBinding) {
+      const layerKey = getLayerKey(activeMods);
+      recordActivityEvent({
+        kind: "keymap_edit", editSubtype: "binding", layerKey, code: selectedCode,
+        title: `删除了 ${shortcutText}「${deletedBinding.action || selectedCode}」`,
+        titleEn: `Deleted ${shortcutText} (${deletedBinding.action || selectedCode})`,
+        appFile: currentAppFile, appName: keymap.app,
+        undoPatch: { layerKey, mods: [...activeMods], code: selectedCode, before: deletedBinding, after: null },
+      });
+      updateActivityStats((prev) => recordEditInStats(prev, { appId: currentAppFile, kind: "removed", mods: activeMods, code: selectedCode }));
+    }
     setCopyNotice({
       tone: "ready",
       message: pickText(
@@ -1134,6 +1176,12 @@ export function AppShell({
         bindings: nextBindings,
       };
       commitKeymapMutation(nextKeymap);
+      recordActivityEvent({
+        kind: "keymap_edit", editSubtype: "clear-layer", layerKey: targetKey,
+        title: `清空了「${formatLayerLabel(targetMods, resolvedLocale, layoutRef.current)}」层（${removedCount} 条）`,
+        titleEn: `Cleared layer "${formatLayerLabel(targetMods, resolvedLocale, layoutRef.current)}" (${removedCount} keys)`,
+        appFile: currentAppFile, appName: keymap.app,
+      });
       const layerLabel = formatLayerLabel(
         targetMods,
         resolvedLocale,
@@ -1297,7 +1345,24 @@ export function AppShell({
         detailEn: `${payload.keymap.bindings.length} shortcuts total`,
         appFile: payload.fileName,
         appName: payload.keymap.app,
+        ...(payload.mode === "merge" && payload.overwrittenCount > 0 ? { editSubtype: "store-overwrite-merge" as const } : {}),
       });
+      if (payload.storeMeta) {
+        const sm = payload.storeMeta;
+        updateActivityStats((prev) =>
+          recordStoreImportInStats(prev, {
+            appFile: payload.fileName,
+            appName: payload.keymap.app,
+            storeId: sm.storeId,
+            appId: sm.appId,
+            appVersion: sm.appVersion,
+            revision: sm.revision,
+            updatedAt: sm.updatedAt,
+            importedAt: new Date().toISOString(),
+            bindingCount: payload.keymap.bindings.length,
+          }),
+        );
+      }
 
       setApps((prev) => {
         if (prev.includes(payload.fileName)) return prev;
@@ -1559,6 +1624,7 @@ export function AppShell({
         return `删除失败：${detail}`;
       }
       globalSearchIndexRef.current?.removeApp(fileName);
+      updateActivityStats((prev) => markAppShortcutsOrphaned(prev, fileName, false));
 
       const nextApps = apps.filter((item) => item !== fileName);
       setApps(nextApps);
@@ -1680,6 +1746,24 @@ export function AppShell({
       }));
       setKeymap(nextKeymap);
       scheduleAutoSave(fileName, nextKeymap);
+      if (fileName && !isBuiltinSelfApp(fileName)) {
+        const layerKey = getLayerKey(mods);
+        const editKind = existing ? "updated" : "added";
+        const actionLabel = resolveBindingFullAction(nextBinding, patch.locale);
+        updateActivityStats((prev) =>
+          recordEditInStats(prev, { appId: fileName, kind: editKind, mods, code, actionLabel }),
+        );
+        if (existing?.action !== nextBinding.action) {
+          recordActivityEvent({
+            kind: "keymap_edit", editSubtype: "binding", layerKey, code,
+            title: `${editKind === "added" ? "新增了" : "修改了"} ${formatShortcut(mods, code)}「${actionLabel || code}」`,
+            titleEn: `${editKind === "added" ? "Added" : "Edited"} ${formatShortcut(mods, code)} (${actionLabel || code})`,
+            detail: existing ? `原操作名「${existing.action}」→「${nextBinding.action}」` : undefined,
+            appFile: fileName, appName: workingKeymap.app,
+            undoPatch: { layerKey, mods: [...mods], code, before: existing ?? null, after: nextBinding },
+          });
+        }
+      }
     },
     [scheduleAutoSave, setKeymap],
   );
@@ -1873,6 +1957,12 @@ export function AppShell({
       if (!keymap || !currentAppFile || isCorruptedRef.current || keymap.layout === nextLayoutId) return;
       setPendingLayoutSwitch(null);
       commitKeymapMutation({ ...keymap, layout: nextLayoutId });
+      recordActivityEvent({
+        kind: "layout_change",
+        title: `切换键盘配列为「${nextLayoutId}」`,
+        titleEn: `Switched layout to "${nextLayoutId}"`,
+        appFile: currentAppFile, appName: keymap.app,
+      });
     },
     [commitKeymapMutation, currentAppFile, isCorruptedRef, isViewingSelfApp, keymap],
   );
@@ -1929,6 +2019,13 @@ export function AppShell({
       if (removed <= 0) return;
       void saveSnapshotSafe(currentAppFile, keymap, "before-delete");
       commitKeymapMutation({ ...keymap, bindings: nextBindings });
+      recordActivityEvent({
+        kind: "keymap_edit", editSubtype: "cleanup-orphans", layerKey,
+        affectedKeys: orphanCodes.map((c) => `${layerKey}::${c}`),
+        title: `一键清理了 ${removed} 条当前配列不可用快捷键`,
+        titleEn: `Cleaned up ${removed} unavailable shortcuts`,
+        appFile: currentAppFile, appName: keymap.app,
+      });
       if (selectedCode && codeSet.has(selectedCode)) setSelectedCode(null);
       setCopyNotice({
         tone: "ready",
@@ -2387,14 +2484,33 @@ export function AppShell({
     setActiveMods(normalizeModifiers(mods));
   }, []);
 
+  const handlePracticeAnswer = useCallback(
+    (ev: PracticeAnswerEvent) => {
+      if (!keymap || !currentAppFile || isViewingSelfApp) return;
+      updateActivityStats((prev) =>
+        recordPracticeAnswerInStats(prev, {
+          appId: currentAppFile,
+          appName: keymap.app,
+          mods: ev.item.binding.mods,
+          code: ev.item.binding.code,
+          layoutLayerIndex: ev.item.accessLayerIndex,
+          actionLabel: ev.item.actionText,
+          correct: ev.correct,
+        }),
+      );
+    },
+    [currentAppFile, isViewingSelfApp, keymap],
+  );
+
   const practice = usePracticeSession({
     keymap: activeTab === "workbench" ? keymap : null,
     layout,
     activeMods,
     locale: resolvedLocale,
-    defaultScope: "all",
+    defaultScope: "current",
     onRevealLayer: revealPracticeLayer,
     onRevealLayoutLayer: setActiveLayoutLayer,
+    onAnswer: handlePracticeAnswer,
   });
 
   const prevPracticeCompletedRef = useRef(false);
@@ -2427,6 +2543,7 @@ export function AppShell({
           accuracyPct,
         },
       });
+      updateActivityStats((prev) => recordPracticeSessionCompletedInStats(prev, {}));
     }
     prevPracticeCompletedRef.current = isCompleted;
   }, [
@@ -2892,6 +3009,118 @@ export function AppShell({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyRestoringId, setHistoryRestoringId] = useState<string | null>(null);
+
+
+  const historySuggestedSummary = useMemo(() => {
+    void activityStatsRev;
+    if (!keymap || !currentAppFile || isViewingSelfApp) return null;
+    const plan = buildSuggestedPracticePlan(keymap, currentAppFile, getActivityStatsSnapshot().stats, { locale: resolvedLocale });
+    if (plan.items.length === 0) return null;
+    return {
+      appFile: currentAppFile,
+      appName: keymap.app,
+      totalCount: plan.items.length,
+      recentMissCount: plan.recentMissCount,
+      dueCount: plan.dueCount,
+      newCount: plan.newCount,
+      isFirstTimeApp: plan.isFirstTimeApp,
+    };
+  }, [activityStatsRev, currentAppFile, isViewingSelfApp, keymap, resolvedLocale]);
+
+  const handleRestoreSnapshotToApp = useCallback(
+    async (targetFile: string, snapshotId: string) => {
+      if (typeof storage.loadSnapshot !== "function") return;
+      await flushPendingSave();
+      const curTarget = targetFile === currentAppFile && keymap ? keymap : await storage.load(targetFile);
+      await saveSnapshotSafe(targetFile, curTarget, "before-restore", { bypassEnabled: true });
+      const restored = await storage.loadSnapshot(targetFile, snapshotId);
+      if (targetFile === currentAppFile) {
+        commitKeymapMutation(restored);
+      } else {
+        await storage.save(targetFile, restored);
+      }
+      recordActivityEvent({
+        kind: "system", editSubtype: "restore",
+        title: `恢复了历史版本（共 ${restored.bindings.length} 条快捷键）`,
+        titleEn: `Restored snapshot (${restored.bindings.length} shortcuts)`,
+        appFile: targetFile, appName: restored.app,
+      });
+    },
+    [commitKeymapMutation, currentAppFile, flushPendingSave, keymap, saveSnapshotSafe, storage],
+  );
+
+  const handleUndoActivityEvent = useCallback(
+    async (ev: ActivityEvent): Promise<boolean> => {
+      if (!ev.appFile || !ev.undoPatch) return false;
+      const check = canUndoActivityEvent(ev, loadActivityHistory(), { existingApps: apps });
+      if (!check.allowed) return false;
+      const targetKm = ev.appFile === currentAppFile && keymap ? keymap : await storage.load(ev.appFile);
+      await saveSnapshotSafe(ev.appFile, targetKm, "before-restore", { bypassEnabled: true });
+      const patch = ev.undoPatch;
+      const nextKm = patch.before ? upsertBinding(targetKm, patch.before) : removeBinding(targetKm, [...patch.mods], patch.code);
+      if (ev.appFile === currentAppFile) commitKeymapMutation(nextKm);
+      else await storage.save(ev.appFile, nextKm);
+      recordActivityEvent({
+        kind: "keymap_edit", editSubtype: "binding", layerKey: patch.layerKey, code: patch.code,
+        title: `撤销了之前的编辑：${formatShortcut([...patch.mods], patch.code)}`,
+        titleEn: `Undid earlier edit: ${formatShortcut([...patch.mods], patch.code)}`,
+        appFile: ev.appFile, appName: targetKm.app,
+      });
+      return true;
+    },
+    [apps, commitKeymapMutation, currentAppFile, keymap, saveSnapshotSafe, storage],
+  );
+
+  const handleStartSuggestedFromHistory = useCallback(
+    (fileName: string) => {
+      void (async () => {
+        if (fileName !== currentAppFile) {
+          await handleSelectApp(fileName);
+          setActiveTab("workbench");
+          return;
+        }
+        if (!keymap) return;
+        const plan = buildSuggestedPracticePlan(keymap, fileName, getActivityStatsSnapshot().stats, { locale: resolvedLocale });
+        const fullDeck = buildPracticeDeck(keymap, layout, { scope: "all", locale: resolvedLocale, shuffle: false });
+        const byKey = new Map(fullDeck.map((it) => [`${it.layerKey}::${it.binding.code}`, it]));
+        const deck = plan.items.map((it) => byKey.get(`${it.layerKey}::${it.binding.code}`)).filter((it): it is NonNullable<typeof it> => Boolean(it));
+        setActiveTab("workbench");
+        if (deck.length > 0) practice.start("all", deck);
+        else practice.start("current");
+      })();
+    },
+    [currentAppFile, handleSelectApp, keymap, layout, practice, resolvedLocale],
+  );
+
+  const handlePracticeMissedKeyFromHistory = useCallback(
+    (fileName: string, layerKey: string, code: string) => {
+      void (async () => {
+        if (fileName !== currentAppFile) {
+          await handleSelectApp(fileName);
+          setActiveTab("workbench");
+          return;
+        }
+        if (!keymap) return;
+        const fullDeck = buildPracticeDeck(keymap, layout, { scope: "all", locale: resolvedLocale, shuffle: false });
+        const target = fullDeck.find((it) => it.layerKey === layerKey && it.binding.code === code);
+        setActiveTab("workbench");
+        if (target) practice.start("all", [target]);
+        else practice.start("current");
+      })();
+    },
+    [currentAppFile, handleSelectApp, keymap, layout, practice, resolvedLocale],
+  );
+
+  const handleRetryPracticeFromHistory = useCallback(
+    (fileName: string) => {
+      void (async () => {
+        if (fileName !== currentAppFile) await handleSelectApp(fileName);
+        setActiveTab("workbench");
+        if (fileName === currentAppFile && keymap) practice.start("current");
+      })();
+    },
+    [currentAppFile, handleSelectApp, keymap, practice],
+  );
 
   const handleOpenHistorySnapshots = useCallback(async () => {
     if (!currentAppFile || typeof storage.listSnapshots !== "function") return;
@@ -4828,10 +5057,21 @@ export function AppShell({
             <Suspense fallback={null}>
               <LazyHistoryView
                 existingApps={apps}
-                onOpenApp={(fileName) => {
-                  setActiveTab("workbench");
-                  void handleSelectApp(fileName);
-                }}
+                corruptedApps={loadError && currentAppFile ? [currentAppFile] : []}
+                canUseSnapshots={typeof storage.listSnapshots === "function"}
+                suggestedSummary={historySuggestedSummary}
+                onOpenApp={(fileName) => { setActiveTab("workbench"); void handleSelectApp(fileName); }}
+                onStartPractice={() => { setActiveTab("workbench"); if (keymap) practice.start("current"); }}
+                onOpenStore={() => setActiveTab("store")}
+                onStartSuggested={handleStartSuggestedFromHistory}
+                onPracticeMissedKey={handlePracticeMissedKeyFromHistory}
+                onRetryPractice={handleRetryPracticeFromHistory}
+                onUndoEvent={handleUndoActivityEvent}
+                listSnapshots={storage.listSnapshots ? (f) => storage.listSnapshots!(f) : undefined}
+                loadSnapshot={storage.loadSnapshot ? (f, id) => storage.loadSnapshot!(f, id) : undefined}
+                loadCurrentApp={handleLoadAppForStore}
+                getLayoutForKeymap={(km) => resolveKeymapLayout(km.layout, customLayouts, corruptedLayoutErrors).layout}
+                onRestoreSnapshotToApp={handleRestoreSnapshotToApp}
               />
             </Suspense>
           </div>

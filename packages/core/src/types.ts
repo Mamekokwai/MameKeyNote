@@ -217,6 +217,14 @@ export interface Storage {
   ): Promise<KeymapSnapshotMeta | null>;
   listSnapshots?(name: string): Promise<KeymapSnapshotMeta[]>;
   loadSnapshot?(name: string, snapshotId: string): Promise<Keymap>;
+  listActivityFiles?(): Promise<{
+    readonly dataDir: string;
+    readonly entries: readonly string[];
+    readonly hasSyncMarker: boolean;
+  }>;
+  readActivityFile?(fileName: string): Promise<string | null>;
+  writeActivityFile?(fileName: string, content: string): Promise<void>;
+  renameActivityFile?(fromName: string, toName: string): Promise<void>;
 }
 
 export class KeymapValidationError extends Error {

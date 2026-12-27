@@ -85,7 +85,8 @@ export {
   markOnboardingCompleted,
   type OnboardingModalProps,
 } from "./components/OnboardingModal.js";
-export { HistoryView, type HistoryViewProps } from "./components/HistoryView.js";
+export { HistoryView, type HistoryViewProps, type HistoryViewTab } from "./components/HistoryView.js";
+export { initActivityStatsStore, updateActivityStats, getActivityStatsSnapshot, clearActivityStatsData } from "./utils/activityStatsStore.js";
 export {
   clearActivityHistory,
   computeActivityStats,

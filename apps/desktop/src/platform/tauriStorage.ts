@@ -135,6 +135,27 @@ export class TauriStorage implements Storage {
     return parseKeymapJson(raw);
   }
 
+
+  async listActivityFiles(): Promise<{
+    readonly dataDir: string;
+    readonly entries: readonly string[];
+    readonly hasSyncMarker: boolean;
+  }> {
+    return invoke("list_activity_stats_files");
+  }
+
+  async readActivityFile(fileName: string): Promise<string | null> {
+    return invoke<string | null>("read_activity_stats_file", { fileName });
+  }
+
+  async writeActivityFile(fileName: string, content: string): Promise<void> {
+    await invoke<void>("write_activity_stats_file", { fileName, content });
+  }
+
+  async renameActivityFile(fromName: string, toName: string): Promise<void> {
+    await invoke<void>("rename_activity_stats_file", { fromName, toName });
+  }
+
   private async writeInternal(
     name: string,
     data: Keymap,
