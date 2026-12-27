@@ -387,7 +387,7 @@ export function ModifierBar({
         className="flex flex-wrap items-center gap-1.5"
         data-modifier-items="true"
       >
-        <QuietTooltip label={t("切回默认层（右键管理）", "Switch to Default layer (right-click for actions)")} actionId="app.clearLayer">
+        <QuietTooltip label={baseCount > 0 || activeMods.length > 0 ? t("切回默认层（右键管理）", "Switch to Default layer (right-click for actions)") : t("当前为默认层", "Default layer")} actionId="app.clearLayer">
           <QuietButton
             size="sm"
             variant={activeMods.length === 0 ? "primary" : "secondary"}
@@ -421,13 +421,23 @@ export function ModifierBar({
           </QuietButton>
         </QuietTooltip>
 
-        {MODIFIER_ORDER.map((mod) => {
+        {MODIFIER_ORDER.filter((mod) => {
           const isActive = activeMods.length === 1 && activeMods[0] === mod;
           const count = layerCounts.get(mod) ?? 0;
+          const hasSearchHit = Boolean(searchActive && (matchedLayerKeys?.get(mod) ?? 0) > 0);
+          return count > 0 || isActive || hasSearchHit;
+        }).map((mod) => {
+          const isActive = activeMods.length === 1 && activeMods[0] === mod;
+          const count = layerCounts.get(mod) ?? 0;
+          const hasActions = count > 0 || !isActive;
           return (
             <QuietTooltip
               key={mod}
-              label={t(`切换到 ${mod} 层（右键管理）`, `Switch to ${mod} layer (right-click for actions)`)}
+              label={
+                hasActions
+                  ? t(`切换到 ${mod} 层（右键管理）`, `Switch to ${mod} layer (right-click for actions)`)
+                  : t(`${mod} 层`, `${mod} layer`)
+              }
               actionId={MOD_ACTION_IDS[mod]}
             >
               <QuietButton
@@ -614,7 +624,7 @@ export function ModifierBar({
             >
               <div className="flex flex-col gap-1.5">
                 <div className="qp-caption text-[11px] font-medium">
-                  {t("组合修饰层（多选后切换）", "Combo modifier layer")}
+                  {t("修饰层 / 组合层（单选或多选后切换）", "Modifier / combo layer")}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {[...MODIFIER_ORDER, ...customModifiers].map((mod) => {
@@ -635,7 +645,7 @@ export function ModifierBar({
                 <QuietButton
                   size="sm"
                   variant="primary"
-                  disabled={comboDraft.length < 2}
+                  disabled={comboDraft.length < 1}
                   className="w-full"
                   onClick={() => {
                     onSelectLayer(normalizeModifiers(comboDraft));
@@ -643,12 +653,12 @@ export function ModifierBar({
                     setRecordingMod(false);
                   }}
                 >
-                  {comboDraft.length >= 2
+                  {comboDraft.length >= 1
                     ? t(
                         `切换到 ${comboDraft.map((m) => formatModifierLabel(m, layout)).join("+")}`,
                         `Switch to ${comboDraft.map((m) => formatModifierLabel(m, layout)).join("+")}`,
                       )
-                    : t("请至少选择 2 个修饰键", "Select at least 2 modifiers")}
+                    : t("请选择修饰键", "Select modifier(s)")}
                 </QuietButton>
               </div>
 

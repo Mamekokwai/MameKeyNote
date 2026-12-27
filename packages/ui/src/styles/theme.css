@@ -3123,3 +3123,19 @@
   background-color: var(--qp-bg-control-hover);
   border-color: var(--qp-accent-default);
 }
+
+/* 线框模式浅色未绑定键边框加深，提升辨识度 */
+:root[data-theme="light"] :is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="outlined"] .qp-keycap:not(.qp-keycap-bound) {
+  border-color: color-mix(in srgb, var(--qp-text-secondary) 42%, var(--qp-border-default));
+}
+
+/* 商店与异步面板骨架屏占位 */
+@keyframes qp-skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+}
+
+.qp-skeleton {
+  background-color: var(--qp-bg-subpanel);
+  animation: qp-skeleton-pulse 1.4s ease-in-out infinite;
+}

@@ -19,6 +19,7 @@ import {
   type GlobalSearchTextItem,
   type KeyboardLayout,
 } from "@mamekeynote/core";
+import { X } from "lucide-react";
 import { QuietBadge, QuietButton, QuietKbd } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
 import { SETTINGS_CATALOG } from "../utils/settingsCatalog.js";
@@ -377,9 +378,14 @@ export function GlobalSearchModal({
             aria-controls="qp-global-search-listbox"
             className="qp-input qp-global-search-input"
           />
-          <QuietButton size="sm" variant="ghost" onClick={() => close(true)}>
-            {t("关闭", "Close")}
-          </QuietButton>
+          <button
+            type="button"
+            aria-label={t("关闭弹窗", "Close dialog")}
+            onClick={() => close(true)}
+            className="qp-btn qp-btn-ghost qp-btn-sm px-1.5"
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
         </div>
 
         {corruptedCount > 0 ? (
@@ -404,9 +410,11 @@ export function GlobalSearchModal({
         >
           {!query.trim() ? (
             <div className="qp-global-search-section">
-              <div className="qp-global-search-section-title">
-                {t("最近使用", "Recent")}
-              </div>
+              {recent.length > 0 ? (
+                <div className="qp-global-search-section-title">
+                  {t("最近使用", "Recent")}
+                </div>
+              ) : null}
               {recent.length === 0 ? (
                 <div className="qp-global-search-empty">
                   {t("输入关键词开始搜索", "Type a keyword to start searching")}

@@ -57,6 +57,7 @@ import {
   getBindingsForLayer,
   getLayerKey,
   isMouseActionCode,
+  formatLayoutName,
   listLayouts,
   normalizeModifiers,
   removeBinding,
@@ -64,6 +65,7 @@ import {
   resolveBaseFieldLocale,
   resolveBindingFullAction,
   resolveBindingInLayout,
+  renderKeymapSvg,
   resolveKeymapLayout,
   parseKeymapJson,
   resolveUniqueFileName,
@@ -3996,6 +3998,17 @@ export function AppShell({
             onCopyPng={handleCopyPng}
             onExportPng={handleExportPng}
             onExportSvg={handleExportSvg}
+            renderPreviewSvg={(params) => renderKeymapSvg({
+              keymap, layout, locale: resolvedLocale,
+              theme: params.theme === "auto" ? resolvedThemeVariant : params.theme,
+              layers: params.scope === "current-only" ? [activeMods] : undefined,
+              includeList: params.includeList, compactMode: params.compactMode,
+              fourCharMode: deviceSettings.fourCharMode, sparseLayerCompact: deviceSettings.sparseLayerCompact,
+              sparseLayerThreshold: deviceSettings.sparseLayerThreshold, keycapStyle: deviceSettings.keycapStyle,
+              boundKeyStyle: deviceSettings.boundKeyStyle, keycapRadius: deviceSettings.keycapRadius,
+              keyGap: deviceSettings.keyGap, keyboardScale: deviceSettings.keyboardScale,
+              keycapGrid: deviceSettings.keycapGrid, showSubLabels: deviceSettings.showSubLabels,
+            }).svg}
           />
         </Suspense>
       ) : null}

@@ -58,6 +58,8 @@ export interface PracticeSessionState {
   readonly retryMissed: () => void;
 }
 
+export const MAX_PRACTICE_DECK_SIZE = 20;
+
 export function usePracticeSession({
   keymap,
   layout,
@@ -126,7 +128,7 @@ export function usePracticeSession({
         activeMods,
         locale,
       });
-      initSessionWithDeck(nextDeck);
+      initSessionWithDeck(nextDeck.slice(0, MAX_PRACTICE_DECK_SIZE));
       setActive(true);
     },
     [activeMods, initSessionWithDeck, keymap, layout, locale, scope],
@@ -150,7 +152,7 @@ export function usePracticeSession({
         activeMods,
         locale,
       });
-      initSessionWithDeck(nextDeck);
+      initSessionWithDeck(nextDeck.slice(0, MAX_PRACTICE_DECK_SIZE));
     },
     [active, activeMods, initSessionWithDeck, keymap, layout, locale],
   );

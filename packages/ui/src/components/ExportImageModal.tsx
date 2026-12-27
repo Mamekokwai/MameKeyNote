@@ -1,4 +1,4 @@
-import { useState } from "react";
+import {useState, useMemo } from "react";
 import { Copy, Download, FileCode, X } from "lucide-react";
 import {
   QuietButton,
@@ -31,6 +31,7 @@ export interface ExportImageModalProps {
   readonly onCopyPng: (params: ExportImageParams) => void;
   readonly onExportPng: (params: ExportImageParams) => void;
   readonly onExportSvg: (params: ExportImageParams) => void;
+  readonly renderPreviewSvg?: (params: ExportImageParams) => string | null;
   readonly onClose: () => void;
 }
 
@@ -43,6 +44,7 @@ export function ExportImageModal({
   onCopyPng,
   onExportPng,
   onExportSvg,
+  renderPreviewSvg,
   onClose,
 }: ExportImageModalProps) {
   const locale = useLocale();
@@ -53,13 +55,14 @@ export function ExportImageModal({
   const [includeList, setIncludeList] = useState(true);
   const [compactMode, setCompactMode] = useState(true);
 
-  const params: ExportImageParams = {
-    scale,
-    theme,
-    scope,
-    includeList,
-    compactMode,
-  };
+  const params: ExportImageParams = useMemo(() => ({ scale, theme, scope, includeList, compactMode }), [compactMode, includeList, scale, scope, theme]);
+  const previewSrc = useMemo(() => {
+    if (!renderPreviewSvg) return null;
+    try {
+      const svg = renderPreviewSvg(params);
+      return svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : null;
+    } catch { return null; }
+  }, [params, renderPreviewSvg]);
 
   return (
     <div
@@ -75,7 +78,7 @@ export function ExportImageModal({
         role="dialog"
         aria-modal="true"
         aria-label={t("复制与导出图片", "Copy & export image")}
-        className="qp-panel flex w-full max-w-md flex-col gap-4 p-5"
+        className="qp-panel flex w-full max-w-xl flex-col gap-4 p-5"
         style={{ boxShadow: "var(--qp-shadow-overlay)" }}
       >
         <div className="flex items-start justify-between gap-3">
@@ -165,6 +168,12 @@ export function ExportImageModal({
             }
           />
         </div>
+
+        {previewSrc ? (
+          <div data-testid="export-image-live-preview" className="qp-subpanel-inset flex max-h-56 items-center justify-center overflow-auto p-2">
+            <img src={previewSrc} alt={t("导出图片实时预览", "Live export image preview")} className="block max-h-52 max-w-full rounded object-contain" />
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
           <QuietButton

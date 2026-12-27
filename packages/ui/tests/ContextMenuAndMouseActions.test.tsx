@@ -333,7 +333,11 @@ describe("Context menus and mouse action keys", () => {
     });
 
     // Switch to Shift layer and toggle MouseActionStrip
-    fireEvent.click(screen.getByRole("button", { name: /^Shift\s*0$/ }));
+    // 0 绑定标准修饰层已收纳进「组合 / 修饰键」，从弹出面板选择 Shift 切入
+    fireEvent.click(screen.getByRole("button", { name: /组合 \/ 修饰键|Combo \/ Mod/ }));
+    const comboDialog = screen.getByRole("dialog", { name: /组合层与自定义修饰键|Combo layer/ });
+    fireEvent.click(within(comboDialog).getByRole("button", { name: /^Shift$/ }));
+    fireEvent.click(within(comboDialog).getByRole("button", { name: /切换到 Shift|Switch to Shift/ }));
     fireEvent.click(screen.getByTestId("toggle-mouse-strip-btn"));
 
     const mouseStrip = await screen.findByTestId("mouse-action-strip");

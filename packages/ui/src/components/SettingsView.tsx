@@ -224,7 +224,9 @@ export function SettingsView({
   const contentRef = useRef<HTMLDivElement | null>(null);
   const narrowPreviewRef = useRef<HTMLDivElement | null>(null);
   const narrowSummaryBarRef = useRef<HTMLDivElement | null>(null);
-  const [narrowPreviewExpanded, setNarrowPreviewExpanded] = useState(false);
+  const [narrowPreviewExpanded, setNarrowPreviewExpanded] = useState(true);
+  const [advancedKeycapsOpen, setAdvancedKeycapsOpen] = useState(false);
+  const [advancedDataOpen, setAdvancedDataOpen] = useState(false);
   const [boxInspectorHost, setBoxInspectorHost] =
     useState<HTMLDivElement | null>(null);
   const [contentSize, setContentSize] = useState<{
@@ -286,6 +288,11 @@ export function SettingsView({
   }, [measuredSummaryHeight, stickyPlan.mode, section]);
 
   // 切到宽布局时重置窄布局展开态；展开期间点击下方设置项不自动收起，仅点击「收起预览」或切换页面时收起
+  useEffect(() => {
+    if (highlightedSettingId === "fonts.keycapGrid" || highlightedSettingId === "personalization.sparseLayerThreshold") setAdvancedKeycapsOpen(true);
+    if (highlightedSettingId === "data.autoSnapshot") setAdvancedDataOpen(true);
+  }, [highlightedSettingId]);
+
   useEffect(() => {
     if (stickyPlan.mode === "wide" && narrowPreviewExpanded) {
       setNarrowPreviewExpanded(false);
@@ -1470,16 +1477,13 @@ export function SettingsView({
                         />
                       </QuietSection>
 
-                      {/* 键帽网格与基准尺寸 */}
                       <div data-setting-id="fonts.keycapGrid">
                         <QuietSection
-                          title={t("键帽网格与基准尺寸", "Keycap Grid & Base Size")}
-                          description={t(
-                            "选择小/中/大固定 1u 键帽尺寸，并在等分网格内排布按键、符号与描述的字体、字重与位置",
-                            "Pick S/M/L fixed 1u keycap size and arrange Key Label, Symbol, and Action boxes",
-                          )}
+                          title={t("高级：键帽网格与字号微调", "Advanced: Keycap Grid & Typography")}
+                          description={t("默认折叠；展开后可调整 1u 键帽基准尺寸及 N×N 网格排布", "Collapsed by default; expand for 1u size and N×N grid layout")}
+                          action={<QuietButton size="sm" variant="ghost" data-testid="toggle-advanced-keycaps-btn" aria-expanded={advancedKeycapsOpen} onClick={() => setAdvancedKeycapsOpen((prev) => !prev)}>{advancedKeycapsOpen ? t("收起高级设置", "Hide Advanced") : t("展开高级设置", "Show Advanced")}</QuietButton>}
                         >
-                          <KeycapGridDesigner
+                          {advancedKeycapsOpen ? (<KeycapGridDesigner
                             value={deviceSettings.keycapGrid}
                             keyboardScale={deviceSettings.keyboardScale}
                             systemFonts={systemFonts}
@@ -1499,12 +1503,8 @@ export function SettingsView({
                             onChangeKeyboardScale={(keyboardScale) =>
                               onChangeDeviceSettings({ keyboardScale })
                             }
-                            boxInspectorHost={
-                              stickyPlan.boxInspectorPlacement === "wide-aside"
-                                ? boxInspectorHost
-                                : null
-                            }
-                          />
+                            boxInspectorHost={stickyPlan.boxInspectorPlacement === "wide-aside" ? boxInspectorHost : null}
+                          />) : null}
                         </QuietSection>
                       </div>
 
@@ -1530,7 +1530,7 @@ export function SettingsView({
                           ),
                           "personalization.sparseLayerCompact",
                         )}
-                        <QuietSettingRow
+                        {advancedKeycapsOpen ? (<QuietSettingRow
                           dataSettingId="personalization.sparseLayerThreshold"
                           className={
                             !deviceSettings.sparseLayerCompact
@@ -1568,13 +1568,11 @@ export function SettingsView({
                                 className="qp-range"
                               />
                               <span className="qp-mono w-10 text-right text-xs font-semibold">
-                                {clampSparseLayerThreshold(
-                                  deviceSettings.sparseLayerThreshold,
-                                )}
+                                {clampSparseLayerThreshold(deviceSettings.sparseLayerThreshold)}
                               </span>
                             </div>
                           }
-                        />
+                        />) : null}
                         {switchRow(
                           "showSubLabels",
                           t("显示副符号", "Show sub-labels"),
@@ -2009,7 +2007,8 @@ export function SettingsView({
                     ),
                     "data.autoSnapshot",
                   )}
-                  <QuietSettingRow
+                  <div className="pt-1"><QuietButton size="sm" variant="ghost" data-testid="toggle-advanced-data-btn" aria-expanded={advancedDataOpen} onClick={() => setAdvancedDataOpen((prev) => !prev)}>{advancedDataOpen ? t("收起高级参数", "Hide Advanced") : t("高级快照参数", "Advanced Snapshot Limits")}</QuietButton></div>
+                  {advancedDataOpen ? (<><QuietSettingRow
                     title={t("单软件最多保留份数", "Max snapshots per app")}
                     description={t(
                       "超出后按最旧优先自动清理（5–100 份，默认 20）",
@@ -2066,7 +2065,7 @@ export function SettingsView({
                         </span>
                       </div>
                     }
-                  />
+                  /></>) : null}
                 </QuietSection>
               ) : null}
             </div>

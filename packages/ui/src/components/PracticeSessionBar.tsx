@@ -88,7 +88,7 @@ export function PracticeSessionBar({
                 className={scope === "all" ? primaryBtnCls : btnCls}
                 onClick={() => onChangeScope("all")}
               >
-                {t("全软件", "All layers")}
+                {t("全部层", "All layers")}
               </button>
               <button
                 type="button"
@@ -136,7 +136,7 @@ export function PracticeSessionBar({
         <div className="qp-practice-body">
           <span className="qp-practice-sub">
             {t(
-              "当前范围暂无可练习的快捷键，请先录入快捷键或切换「全软件」练习。",
+              "当前范围暂无可练习的快捷键，请先录入快捷键或切换「全部层」练习。",
               "No shortcuts to practice in this scope. Add shortcuts or switch to All layers.",
             )}
           </span>

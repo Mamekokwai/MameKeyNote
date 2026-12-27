@@ -15,6 +15,7 @@ import {
   createStoreClient,
   filterStoreEntries,
   KEYMAPS_REPOSITORY_URL,
+  formatLayoutName,
   listLayouts,
   resolveStoreKeymapForPlatform,
   STORE_CATEGORIES,
@@ -159,9 +160,9 @@ export function StoreView({
     () =>
       availableLayouts.map((item) => ({
         value: item.id,
-        label: item.name,
+        label: formatLayoutName(item, locale),
       })),
-    [availableLayouts],
+    [availableLayouts, locale],
   );
   const [selectedLayoutId, setSelectedLayoutId] = useState<string | null>(
     () => defaultLayoutId ?? null,
@@ -522,8 +523,10 @@ export function StoreView({
   const catalogList = (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
       {indexLoading && !indexData ? (
-        <div className="qp-caption p-3">
-          {t("正在加载商店索引...", "Loading store index...")}
+        <div className="flex flex-col gap-1.5 p-1" data-testid="store-catalog-skeleton" aria-label={t("正在加载商店索引...", "Loading store index...")}>
+          {[0, 1, 2, 3, 4].map((n) => (
+            <div key={n} className="qp-skeleton h-12 w-full rounded" />
+          ))}
         </div>
       ) : filteredEntries.length === 0 ? (
         <div className="qp-caption p-3">
@@ -578,11 +581,11 @@ export function StoreView({
     : "";
 
   const previewContent = keymapLoading ? (
-    <div className="qp-caption flex flex-1 items-center justify-center p-8">
-      {t(
-        "正在下载并执行 SHA-256 校验...",
-        "Downloading and verifying SHA-256 checksum...",
-      )}
+    <div className="flex flex-1 flex-col gap-3 p-4" data-testid="store-preview-skeleton" aria-label={t("正在下载并执行 SHA-256 校验...", "Downloading and verifying SHA-256 checksum...")}>
+      <div className="qp-skeleton h-7 w-48 rounded" />
+      <div className="qp-skeleton h-4 w-72 rounded" />
+      <div className="qp-skeleton h-44 w-full rounded" />
+      <div className="qp-skeleton h-24 w-full rounded" />
     </div>
   ) : keymapError ? (
     <div
