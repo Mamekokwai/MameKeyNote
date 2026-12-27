@@ -16,6 +16,8 @@ import {
   History,
   Info,
   Keyboard,
+  Layers,
+  List,
   Moon,
   Mouse,
   PanelLeft,
@@ -105,6 +107,7 @@ import {
 import { HistorySnapshotModal } from "./HistorySnapshotModal.js";
 import { KeyboardView, type ProjectedKeySelection } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
+import { StackedKeymapView } from "./StackedKeymapView.js";
 import { ModifierBar } from "./ModifierBar.js";
 import { MouseActionStrip } from "./MouseActionStrip.js";
 import { PracticeSessionBar } from "./PracticeSessionBar.js";
@@ -491,6 +494,8 @@ export function AppShell({
     });
   }, []);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [showOverviewList, setShowOverviewList] = useState(true);
+  const [expandAllLayers, setExpandAllLayers] = useState(false);
   const [scrollToCategoryRequest, setScrollToCategoryRequest] = useState<{
     readonly key: string;
     readonly seq: number;
@@ -2940,7 +2945,8 @@ export function AppShell({
 
   const keyboardStageToolbar = useMemo(
     () => (
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex w-full flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
         {workbenchLayoutLayers.length > 0 && !practice.active ? (
           <div
             role="tablist"
@@ -3008,6 +3014,34 @@ export function AppShell({
               );
             })}
           </div>
+        ) : null}
+        </div>
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+        {!practice.active ? (
+          <QuietTooltip
+            label={pickText(
+              resolvedLocale,
+              showOverviewList
+                ? "隐藏下方本层快捷键列表"
+                : "显示下方本层快捷键列表",
+              showOverviewList
+                ? "Hide bottom shortcut list"
+                : "Show bottom shortcut list",
+            )}
+          >
+            <QuietButton
+              size="sm"
+              variant={showOverviewList ? "secondary" : "ghost"}
+              disabled={isInteractionDisabled}
+              aria-pressed={showOverviewList}
+              data-testid="toggle-overview-list-btn"
+              icon={<List size={13} aria-hidden="true" />}
+              onClick={() => setShowOverviewList((prev) => !prev)}
+            >
+              {pickText(resolvedLocale, "列表", "List")}
+            </QuietButton>
+          </QuietTooltip>
         ) : null}
 
         <QuietTooltip
@@ -3112,6 +3146,7 @@ export function AppShell({
             />
           </span>
         </QuietTooltip>
+        </div>
       </div>
     ),
     [
@@ -3125,6 +3160,7 @@ export function AppShell({
       keymap?.bindings.length,
       layerMouseBindingCount,
       showMouseStrip,
+      showOverviewList,
       deviceSettings.compactMode,
       isInteractionDisabled,
       handleUpdateDeviceSettings,
@@ -4249,11 +4285,18 @@ export function AppShell({
                             keymap ? collectCustomModifiers(keymap) : []
                           }
                           layout={layout}
-                          onToggleMod={handleToggleMod}
-                          onSelectLayer={(mods) =>
-                            setActiveMods(normalizeModifiers(mods))
-                          }
-                          onClearMods={() => setActiveMods([])}
+                          onToggleMod={(mod) => {
+                            setExpandAllLayers(false);
+                            handleToggleMod(mod);
+                          }}
+                          onSelectLayer={(mods) => {
+                            setExpandAllLayers(false);
+                            setActiveMods(normalizeModifiers(mods));
+                          }}
+                          onClearMods={() => {
+                            setExpandAllLayers(false);
+                            setActiveMods([]);
+                          }}
                           onAddCustomModifier={handleAddCustomModifier}
                           onRemoveCustomModifier={handleRemoveCustomModifier}
                           onDeleteLayer={handleDeleteLayer}
@@ -4269,6 +4312,38 @@ export function AppShell({
                             <div ref={categoryBarHostRef} className="shrink-0">
                               {categoryFilterNode}
                             </div>
+                          ) : null}
+                          {!practice.active &&
+                          collectSortedLayers(keymap).length > 1 ? (
+                            <QuietTooltip
+                              label={
+                                expandAllLayers
+                                  ? t(
+                                      "收起回单层编辑视图",
+                                      "Collapse back to single-layer editor",
+                                    )
+                                  : t(
+                                      "展开并排预览全部修饰层键盘（点击任意按键即可跳转编辑）",
+                                      "Expand all modifier layers vertically (click any key to edit)",
+                                    )
+                              }
+                            >
+                              <QuietButton
+                                size="sm"
+                                variant={expandAllLayers ? "primary" : "secondary"}
+                                disabled={isInteractionDisabled}
+                                aria-pressed={expandAllLayers}
+                                data-testid="toggle-expand-all-layers-btn"
+                                icon={<Layers size={13} aria-hidden="true" />}
+                                onClick={() =>
+                                  setExpandAllLayers((prev) => !prev)
+                                }
+                              >
+                                {expandAllLayers
+                                  ? t("收起单层", "Single layer")
+                                  : t("展开全部层", "Expand all layers")}
+                              </QuietButton>
+                            </QuietTooltip>
                           ) : null}
                           <div ref={layoutSelectWrapRef} className="shrink-0">
                             <QuietSelect
@@ -4385,6 +4460,45 @@ export function AppShell({
                     />
                   ) : null}
 
+                  {expandAllLayers && !practice.active ? (
+                    <div
+                      data-testid="workbench-expanded-layers"
+                      className="min-h-0 flex-1 overflow-y-auto pr-0.5"
+                    >
+                      <StackedKeymapView
+                        key={`wb-all-${currentAppFile}-${showOverviewList ? "list" : "kbd"}`}
+                        keymap={keymap}
+                        customLayouts={customLayouts}
+                        mode="reference"
+                        locale={resolvedLocale}
+                        fourCharMode={deviceSettings.fourCharMode}
+                        defaultCompactMode={deviceSettings.compactMode}
+                        sparseLayerCompact={deviceSettings.sparseLayerCompact}
+                        sparseLayerThreshold={deviceSettings.sparseLayerThreshold}
+                        compactList={deviceSettings.compactList}
+                        listColumns={deviceSettings.listColumns}
+                        listViewOptions={deviceSettings.listViewOptions}
+                        showSubLabels={deviceSettings.showSubLabels}
+                        showTransparentBindings={
+                          deviceSettings.showTransparentBindings
+                        }
+                        showMouseIcons={deviceSettings.showMouseIcons}
+                        defaultView={
+                          showOverviewList
+                            ? "keyboard-and-list"
+                            : "keyboard-only"
+                        }
+                        defaultMaxExpandedLayers={99}
+                        fitContainerWidth
+                        onKeyClick={(ctx) => {
+                          setActiveMods(normalizeModifiers(ctx.layer));
+                          setSelectedCode(ctx.keyDef.code);
+                          setExpandAllLayers(false);
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <>
                   <KeyboardView
                     layout={layout}
                     activeMods={activeMods}
@@ -4479,7 +4593,7 @@ export function AppShell({
                     />
                   ) : null}
 
-                  {!practice.active ? (
+                  {!practice.active && showOverviewList ? (
                     <LayerOverviewPanel
                       layout={layout}
                       activeMods={activeMods}
@@ -4517,6 +4631,8 @@ export function AppShell({
                       onCleanupOrphans={handleCleanupOrphanBindings}
                     />
                   ) : null}
+                    </>
+                  )}
                 </>
               ) : (
                 <div
