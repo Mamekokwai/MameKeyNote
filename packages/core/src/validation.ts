@@ -31,13 +31,21 @@ function isSafeKey(key: string): boolean {
   return !FORBIDDEN_KEYS.has(key);
 }
 
-function cloneUnknownValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map((item) => cloneUnknownValue(item));
+const MAX_UNKNOWN_CLONE_DEPTH = 64;
+
+function cloneUnknownValue(value: unknown, depth = 0): unknown {
+  if (depth > MAX_UNKNOWN_CLONE_DEPTH) {
+    throw new KeymapValidationError(
+      `文件嵌套层级过深（超过 ${MAX_UNKNOWN_CLONE_DEPTH} 层），已拒绝加载`,
+      [`文件嵌套层级过深（超过 ${MAX_UNKNOWN_CLONE_DEPTH} 层），已拒绝加载`],
+    );
+  }
+  if (Array.isArray(value)) return value.map((item) => cloneUnknownValue(item, depth + 1));
   if (isRecord(value)) {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
       if (!isSafeKey(k) || v === undefined) continue;
-      Object.defineProperty(out, k, { value: cloneUnknownValue(v), enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(out, k, { value: cloneUnknownValue(v, depth + 1), enumerable: true, writable: true, configurable: true });
     }
     return out;
   }
@@ -126,13 +134,18 @@ export function validateKeymap(input: unknown): Keymap {
       const normalizedColors: Record<string, string> = {};
       for (const [catKey, colorVal] of Object.entries(rawColors)) {
         const trimmedCat = catKey.trim();
-        if (!trimmedCat) continue;
+        if (!trimmedCat || !isSafeKey(trimmedCat)) continue;
         if (!isValidHexColor(colorVal)) {
           issues.push(
             `categoryColors["${trimmedCat}"] 必须为 6 位十六进制颜色（如 #2f5fa7）：${String(colorVal)}`,
           );
         } else {
-          normalizedColors[trimmedCat] = normalizeHexColor(colorVal);
+          Object.defineProperty(normalizedColors, trimmedCat, {
+            value: normalizeHexColor(colorVal),
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
         }
       }
       if (Object.keys(normalizedColors).length > 0) {
@@ -151,7 +164,7 @@ export function validateKeymap(input: unknown): Keymap {
       const normalizedLabels: CategoryLabelsMap = {};
       for (const [catKey, locObj] of Object.entries(rawLabels)) {
         const trimmedCat = catKey.trim();
-        if (!trimmedCat) continue;
+        if (!trimmedCat || !isSafeKey(trimmedCat)) continue;
         if (!isRecord(locObj)) {
           issues.push(`categoryLabels["${trimmedCat}"] 必须为语言映射对象`);
           continue;
@@ -170,7 +183,12 @@ export function validateKeymap(input: unknown): Keymap {
         }
         const extraLocals = extractUnknownFields(locObj, new Set(SUPPORTED_LOCALES));
         if (entry.zh || entry.en || extraLocals) {
-          normalizedLabels[trimmedCat] = { ...entry, ...(extraLocals as CategoryLocaleLabels | undefined) };
+          Object.defineProperty(normalizedLabels, trimmedCat, {
+            value: { ...entry, ...(extraLocals as CategoryLocaleLabels | undefined) },
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
         }
       }
       if (Object.keys(normalizedLabels).length > 0) {

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   KeymapValidationError,
   StorageConflictError,
+  parseKeymapJson,
   type Keymap,
   type Storage,
 } from "@mamekeynote/core";
@@ -413,6 +414,21 @@ describe("AppShell UI", () => {
         "D:\\ObsidianVault\\Keymaps",
       );
     });
+  });
+
+  it("shows a readable nesting-depth error instead of RangeError when opening a deeply nested keymap file", async () => {
+    const deepRaw = `{"version":1,"app":"DeepFile","layout":"ansi-87","__deep__":${"[".repeat(120)}1${"]".repeat(120)},"bindings":[]}`;
+    const storage: Storage = {
+      list: async () => ["DeepFile"],
+      load: async () => parseKeymapJson(deepRaw),
+      save: async () => {},
+      rename: async () => {},
+      remove: async () => {},
+    };
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("文件嵌套层级过深（超过 64 层），已拒绝加载");
+    expect(alert.textContent).not.toMatch(/RangeError|Maximum call stack/i);
   });
 
   it("locks corrupted files read-only and never overwrites them", async () => {

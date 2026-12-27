@@ -1757,16 +1757,23 @@ function parseOptionalViaMeta(raw: unknown): ViaLayoutMeta | undefined {
   };
 }
 
-function cloneLayoutUnknownValue(value: unknown): unknown {
+const MAX_LAYOUT_UNKNOWN_CLONE_DEPTH = 64;
+
+function cloneLayoutUnknownValue(value: unknown, depth = 0): unknown {
+  if (depth > MAX_LAYOUT_UNKNOWN_CLONE_DEPTH) {
+    throw new KleParseError(
+      `自定义配列文件嵌套层级过深（超过 ${MAX_LAYOUT_UNKNOWN_CLONE_DEPTH} 层），已拒绝加载`,
+    );
+  }
   if (Array.isArray(value)) {
-    return value.map((item) => cloneLayoutUnknownValue(item));
+    return value.map((item) => cloneLayoutUnknownValue(item, depth + 1));
   }
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (LAYOUT_FORBIDDEN_KEYS.has(k) || v === undefined) continue;
       Object.defineProperty(out, k, {
-        value: cloneLayoutUnknownValue(v),
+        value: cloneLayoutUnknownValue(v, depth + 1),
         enumerable: true,
         writable: true,
         configurable: true,
