@@ -164,7 +164,7 @@ export const KeyboardView = memo(function KeyboardView({
   compactMode = false,
   sparseLayerCompact = true,
   sparseLayerThreshold = DEFAULT_SPARSE_LAYER_THRESHOLD,
-  onEnableFullKeyboard,
+  onEnableFullKeyboard: _onEnableFullKeyboard,
   showSubLabels = false,
   stageToolbar,
   keycapStyle = "flat",
@@ -1057,24 +1057,6 @@ export const KeyboardView = memo(function KeyboardView({
       )}
 
       <KeycapHoverTooltip data={hoverTip} />
-
-      {plan.mode !== "full" && onEnableFullKeyboard && !hideBindingActions ? (
-        <div className="qp-sparse-hint-bar">
-          <span>
-            {t(
-              "如需给未显示的键添加快捷键，请开启「完整键盘」",
-              "Turn on Full Keyboard to bind keys not shown here",
-            )}
-          </span>
-          <button
-            type="button"
-            className="qp-sparse-hint-btn"
-            onClick={onEnableFullKeyboard}
-          >
-            {t("开启完整键盘", "Full Keyboard")}
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 });

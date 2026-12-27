@@ -92,11 +92,9 @@ describe("StackedKeymapView (Obsidian embed renderer)", () => {
       expect(sec).toHaveAttribute("data-display-mode", "sparse");
     }
 
-    // 底部提示栏提供一键开启完整键盘
-    const hintBtn = within(
-      document.querySelector(".mkn-embed-sparse-hint") as HTMLElement,
-    ).getByRole("button", { name: "完整键盘" });
-    await user.click(hintBtn);
+    // 不再渲染重复的底部提示栏，通过顶部工具条「完整键盘」按钮切换
+    expect(document.querySelector(".mkn-embed-sparse-hint")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "完整键盘" }));
     for (const sec of screen.getAllByRole("region", { name: /键盘$/ })) {
       expect(sec).toHaveAttribute("data-display-mode", "full");
     }

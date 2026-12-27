@@ -2216,27 +2216,6 @@ export function StackedKeymapView({
             </section>
               );
             })}
-
-            {mode === "reference" &&
-            hasTrimmedExpandedLayer &&
-            !practice.active &&
-            !radarActive ? (
-              <div className="mkn-embed-sparse-hint">
-                <span>
-                  {t(
-                    "如需给未显示的键添加快捷键，请开启「完整键盘」",
-                    "Turn on Full Keyboard to bind keys not shown here",
-                  )}
-                </span>
-                <button
-                  type="button"
-                  className="mkn-embed-btn"
-                  onClick={() => setCompactMode(false)}
-                >
-                  {t("完整键盘", "Full keyboard")}
-                </button>
-              </div>
-            ) : null}
           </div>
         );
       })()}

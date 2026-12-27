@@ -312,10 +312,9 @@ describe("KeyboardView", () => {
     expect(document.querySelector(".qp-sparse-mod-badge")).toHaveTextContent(
       "Ctrl",
     );
-    // 提示开启完整键盘按钮可点击
-    const fullBtn = screen.getByRole("button", { name: "开启完整键盘" });
-    fullBtn.click();
-    expect(onEnableFull).toHaveBeenCalledTimes(1);
+    // 不再渲染舞台底部重复的「开启完整键盘」提示条（由舞台工具条开关统一控制）
+    expect(document.querySelector(".qp-sparse-hint-bar")).toBeNull();
+    expect(screen.queryByRole("button", { name: "开启完整键盘" })).toBeNull();
   });
 
   it("显式传入 keycapGrid 时优先采用网格字号/字重且描述不串染键帽字体", () => {
