@@ -116,6 +116,8 @@ export interface SettingsViewProps {
   isPortable?: boolean;
   canChooseDataDir: boolean;
   canResetDataDir: boolean;
+  /** 宿主是否支持自动历史快照（网页版内存存储不支持时隐藏快照设置） */
+  canAutoSnapshot?: boolean;
   onChooseDataDir: () => void;
   onResetDataDir: () => void;
   deviceSettings?: DeviceSettings;
@@ -198,6 +200,7 @@ export function SettingsView({
   isPortable = false,
   canChooseDataDir,
   canResetDataDir,
+  canAutoSnapshot = true,
   onChooseDataDir,
   onResetDataDir,
   deviceSettings,
@@ -1989,7 +1992,7 @@ export function SettingsView({
                 </div>
               </QuietSection>
 
-              {deviceSettings && onChangeDeviceSettings ? (
+              {canAutoSnapshot && deviceSettings && onChangeDeviceSettings ? (
                 <QuietSection
                   title={t("自动历史快照", "Automatic History Snapshots")}
                   description={t(

@@ -3741,6 +3741,7 @@ export function AppShell({
                 isPortable={Boolean(portableStatus?.isPortable)}
                 canChooseDataDir={typeof storage.chooseDataDir === "function"}
                 canResetDataDir={typeof storage.resetDataDir === "function"}
+                canAutoSnapshot={typeof storage.saveSnapshot === "function"}
                 onChooseDataDir={() => void handleChooseDataDir()}
                 onResetDataDir={() => void handleResetDataDir()}
                 deviceSettings={deviceSettings}

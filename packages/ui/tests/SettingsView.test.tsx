@@ -279,4 +279,24 @@ describe("SettingsView redesign", () => {
     expect(wide.boxInspectorPlacement).toBe("wide-aside");
     expect(wide.showNarrowExpandedPopover).toBe(false);
   });
+
+  it("hides automatic history snapshot settings when canAutoSnapshot is false (e.g. Web edition)", () => {
+    render(
+      <SettingsView
+        themePrefs={{ variant: "light", scheme: "default" }}
+        onChangeVariant={vi.fn()}
+        onChangeScheme={vi.fn()}
+        dataDir={null}
+        canChooseDataDir={false}
+        canResetDataDir={false}
+        canAutoSnapshot={false}
+        onChooseDataDir={vi.fn()}
+        onResetDataDir={vi.fn()}
+        deviceSettings={DEFAULT_DEVICE_SETTINGS}
+        onChangeDeviceSettings={vi.fn()}
+        activeSection="data"
+      />,
+    );
+    expect(screen.queryByText(/自动历史快照|Automatic History Snapshots/)).toBeNull();
+  });
 });
