@@ -179,4 +179,72 @@ describe("searchBindings", () => {
       }),
     ).toHaveLength(0);
   });
+
+  it("keeps 1000-binding searchBindings fast for both hit and no-hit queries (including pinyin)", () => {
+    const modCombos: Array<readonly ("Ctrl" | "Shift" | "Alt")[]> = [
+      [],
+      ["Ctrl"],
+      ["Shift"],
+      ["Alt"],
+      ["Ctrl", "Shift"],
+      ["Ctrl", "Alt"],
+      ["Shift", "Alt"],
+      ["Ctrl", "Shift", "Alt"],
+    ];
+    const codes = [
+      "KeyA", "KeyB", "KeyC", "KeyD", "KeyE", "KeyF", "KeyG", "KeyH",
+      "KeyI", "KeyJ", "KeyK", "KeyL", "KeyM", "KeyN", "KeyO", "KeyP",
+      "KeyQ", "KeyR", "KeyS", "KeyT", "KeyU", "KeyV", "KeyW", "KeyX",
+      "KeyY", "KeyZ", "Digit0", "Digit1", "Digit2", "Digit3", "Digit4",
+      "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "F1", "F2", "F3",
+      "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Space", "Enter",
+    ];
+    const bindings: Keymap["bindings"][number][] = [];
+    for (let i = 0; i < 1000; i += 1) {
+      const mods = [...modCombos[i % modCombos.length]!];
+      const code = codes[i % codes.length]!;
+      const isTarget = i === 500 || i === 999;
+      bindings.push({
+        mods,
+        code,
+        action: isTarget ? "波纹前剪" : `常用操作条目${i}`,
+        note: isTarget ? "时间轴快速波纹修剪" : `说明备注${i}`,
+        category: i % 2 === 0 ? "编辑" : "视图",
+      });
+    }
+    const largeKeymap: Keymap = {
+      version: 1,
+      app: "PerfBench",
+      layout: "ansi-87",
+      defaultLocale: "zh",
+      bindings,
+    };
+
+    // Warm up once
+    searchBindings(largeKeymap, "波纹", undefined, { locale: "zh" });
+
+    const t0 = performance.now();
+    const hitMatches = searchBindings(largeKeymap, "波纹", undefined, { locale: "zh" });
+    const hitMs = performance.now() - t0;
+
+    const t1 = performance.now();
+    const missMatches = searchBindings(largeKeymap, "完全不存在的关键词xyz", undefined, { locale: "zh" });
+    const missMs = performance.now() - t1;
+
+    const t2 = performance.now();
+    const pinyinMatches = searchBindings(largeKeymap, "bwqj", undefined, { locale: "zh" });
+    const pinyinMs = performance.now() - t2;
+
+    console.log(
+      `[searchBindings-bench-1000] hit=${hitMs.toFixed(2)}ms miss=${missMs.toFixed(2)}ms pinyin=${pinyinMs.toFixed(2)}ms`,
+    );
+
+    expect(hitMatches).toHaveLength(2);
+    expect(missMatches).toHaveLength(0);
+    expect(pinyinMatches).toHaveLength(2);
+    // 优化后 1000 条命中与无命中均应在 15ms 以内
+    expect(hitMs).toBeLessThan(15);
+    expect(missMs).toBeLessThan(15);
+    expect(pinyinMs).toBeLessThan(20);
+  });
 });
