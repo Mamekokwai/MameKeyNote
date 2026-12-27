@@ -1583,6 +1583,24 @@
   margin-bottom: 8px;
 }
 
+.mkn-embed-root.mkn-embed-frameless {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.mkn-embed-root.mkn-embed-frameless .mkn-embed-layer-header-row {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.mkn-embed-root.mkn-embed-frameless button.mkn-embed-layer-heading {
+  width: auto;
+  flex: 0 0 auto;
+}
+
 .qp-keyboard-toolbar-label {
   color: var(--qp-text-secondary);
   font-size: var(--qp-font-size-caption);

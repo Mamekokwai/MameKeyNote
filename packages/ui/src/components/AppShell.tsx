@@ -51,6 +51,7 @@ import {
   collectSortedLayers,
   countLegacyFirmwarePlaceholderKeys,
   createEmptyKeymap,
+  createStoreClient,
   duplicateKeymap,
   ensureLayoutKeyIds,
   findBinding,
@@ -375,9 +376,17 @@ export function AppShell({
   const [isCreatingApp, setIsCreatingApp] = useState(false);
   const [windowMode, setWindowMode] = useState<"editor" | "reference">("editor");
   const [referenceLocked, setReferenceLocked] = useState(false);
+  const defaultStoreClientRef = useRef<StoreClient | null>(null);
+  const effectiveStoreClient = useMemo(() => {
+    if (storeClient) return storeClient;
+    if (!defaultStoreClientRef.current) {
+      defaultStoreClientRef.current = createStoreClient();
+    }
+    return defaultStoreClientRef.current;
+  }, [storeClient]);
   const [referenceStoreEntries, setReferenceStoreEntries] = useState<
     readonly StoreIndexEntry[]
-  >([]);
+  >(() => effectiveStoreClient.readCachedIndex()?.index.keymaps ?? []);
   const [referenceStoreKeymap, setReferenceStoreKeymap] = useState<Keymap | null>(
     null,
   );
@@ -2947,7 +2956,7 @@ export function AppShell({
     () => (
       <div className="flex w-full flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-        {workbenchLayoutLayers.length > 0 && !practice.active ? (
+        {workbenchLayoutLayers.length > 0 && !practice.active && !expandAllLayers ? (
           <div
             role="tablist"
             aria-label={pickText(resolvedLocale, "配列层切换", "Layout layer")}
@@ -3155,6 +3164,7 @@ export function AppShell({
     ),
     [
       activeLayoutLayer,
+      expandAllLayers,
       isSearchActive,
       matchedLayoutLayerCounts,
       workbenchLayoutLayers,
@@ -3385,10 +3395,10 @@ export function AppShell({
 
   // 进入查阅模式时懒加载商店索引，供 Foreground App Matcher 本地未命中时只读回退
   useEffect(() => {
-    if (windowMode !== "reference" || !storeClient) return;
+    if (windowMode !== "reference") return;
     if (referenceStoreEntries.length > 0) return;
     let cancelled = false;
-    void storeClient
+    void effectiveStoreClient
       .fetchIndex()
       .then((res) => {
         if (!cancelled && res.index?.keymaps) {
@@ -3401,127 +3411,140 @@ export function AppShell({
     return () => {
       cancelled = true;
     };
-  }, [referenceStoreEntries.length, storeClient, windowMode]);
+  }, [effectiveStoreClient, referenceStoreEntries.length, windowMode]);
+
+  const referenceHandlersRef = useRef<{
+    onForegroundProcess: (exeName: string) => void;
+    onFocusSearch: () => void;
+    onExitRequested: () => void;
+    onToggleRequested: () => void;
+    onPassthroughDisabled: () => void;
+    onLiveMods: (mods: string[]) => void;
+    onLiveKeyHit: (code: string, mods: string[]) => void;
+  }>({
+    onForegroundProcess: () => {},
+    onFocusSearch: () => {},
+    onExitRequested: () => {},
+    onToggleRequested: () => {},
+    onPassthroughDisabled: () => {},
+    onLiveMods: () => {},
+    onLiveKeyHit: () => {},
+  });
+
+  referenceHandlersRef.current = {
+    onForegroundProcess: (exeName) => {
+      if (windowMode !== "reference" || !referenceAutoSwitch) return;
+      if (referenceLocked) return;
+      const normExe = normalizeProcessExeName(exeName);
+      if (!normExe) return;
+      const indexedByFile = new Map(
+        (globalSearchIndexRef.current?.apps ?? []).map((entry) => [
+          entry.fileName,
+          entry.keymap,
+        ]),
+      );
+      const localCandidates: ProcessMatchCandidate[] = apps.map((fileName) => {
+        const cached =
+          fileName === currentAppFile && keymap
+            ? keymap
+            : indexedByFile.get(fileName);
+        return {
+          fileName,
+          app: cached?.app ?? fileName.replace(/\.json$/i, ""),
+          matchProcesses: cached?.matchProcesses,
+        };
+      });
+      const rules = buildAppMatchRulesFromLocalAndStore(
+        localCandidates,
+        referenceStoreEntries,
+      );
+      const decision = matchForegroundApp({ processName: normExe }, rules);
+
+      if (decision.autoSwitch && decision.rule) {
+        setReferenceUnmatchedExe(null);
+        if (decision.source === "local" && decision.rule.fileName) {
+          setReferenceStoreKeymap(null);
+          if (decision.rule.fileName !== currentAppFile) {
+            void handleSelectApp(decision.rule.fileName);
+          }
+          return;
+        }
+        if (decision.source === "store" && decision.rule.storeEntryId) {
+          const entryId = decision.rule.storeEntryId;
+          const cachedStoreKm = referenceStoreKeymapCacheRef.current.get(entryId);
+          if (cachedStoreKm) {
+            setReferenceStoreKeymap(cachedStoreKm);
+            return;
+          }
+          const entry = referenceStoreEntries.find((e) => e.id === entryId);
+          if (entry) {
+            void effectiveStoreClient
+              .fetchKeymap(entry)
+              .then((res) => {
+                const storeKm = res.document.keymap;
+                referenceStoreKeymapCacheRef.current.set(entryId, storeKm);
+                setReferenceStoreKeymap(storeKm);
+              })
+              .catch(() => {
+                setReferenceUnmatchedExe(normExe);
+              });
+            return;
+          }
+        }
+      }
+      setReferenceUnmatchedExe(normExe);
+    },
+    onFocusSearch: () => {
+      setReferenceFocusSearchSignal((n) => n + 1);
+    },
+    onExitRequested: () => {
+      void handleExitReferenceMode();
+    },
+    onToggleRequested: () => {
+      if (windowMode === "reference") {
+        void handleExitReferenceMode();
+      } else {
+        void handleEnterReferenceMode();
+      }
+    },
+    onPassthroughDisabled: () => {
+      setReferenceClickThrough(false);
+    },
+    onLiveMods: (mods) => {
+      if (windowMode !== "reference") return;
+      const normalized = normalizeModifiers(mods as Modifier[]);
+      setReferenceLiveMods(normalized);
+    },
+    onLiveKeyHit: (code, mods) => {
+      if (windowMode !== "reference") return;
+      const normalized = normalizeModifiers(mods as Modifier[]);
+      setReferenceLiveMods(normalized);
+      setReferenceLiveHitCode(code);
+      if (referenceLiveHitTimerRef.current) {
+        clearTimeout(referenceLiveHitTimerRef.current);
+      }
+      referenceLiveHitTimerRef.current = setTimeout(() => {
+        setReferenceLiveHitCode(null);
+        referenceLiveHitTimerRef.current = null;
+      }, 850);
+    },
+  };
 
   useEffect(() => {
     if (!referenceController) return;
     return referenceController.subscribeEvents({
-      onForegroundProcess: (exeName) => {
-        if (windowMode !== "reference" || !referenceAutoSwitch) return;
-        if (referenceLocked) return;
-        const normExe = normalizeProcessExeName(exeName);
-        if (!normExe) return;
-        const indexedByFile = new Map(
-          (globalSearchIndexRef.current?.apps ?? []).map((entry) => [
-            entry.fileName,
-            entry.keymap,
-          ]),
-        );
-        const localCandidates: ProcessMatchCandidate[] = apps.map((fileName) => {
-          const cached =
-            fileName === currentAppFile && keymap
-              ? keymap
-              : indexedByFile.get(fileName);
-          return {
-            fileName,
-            app: cached?.app ?? fileName,
-            matchProcesses: cached?.matchProcesses,
-          };
-        });
-        const rules = buildAppMatchRulesFromLocalAndStore(
-          localCandidates,
-          referenceStoreEntries,
-        );
-        const decision = matchForegroundApp({ processName: normExe }, rules);
-
-        if (decision.autoSwitch && decision.rule) {
-          setReferenceUnmatchedExe(null);
-          if (decision.source === "local" && decision.rule.fileName) {
-            setReferenceStoreKeymap(null);
-            if (decision.rule.fileName !== currentAppFile) {
-              void handleSelectApp(decision.rule.fileName);
-            }
-            return;
-          }
-          if (
-            decision.source === "store" &&
-            decision.rule.storeEntryId &&
-            storeClient
-          ) {
-            const entryId = decision.rule.storeEntryId;
-            const cachedStoreKm = referenceStoreKeymapCacheRef.current.get(entryId);
-            if (cachedStoreKm) {
-              setReferenceStoreKeymap(cachedStoreKm);
-              return;
-            }
-            const entry = referenceStoreEntries.find((e) => e.id === entryId);
-            if (entry) {
-              void storeClient
-                .fetchKeymap(entry)
-                .then((res) => {
-                  const storeKm = res.document.keymap;
-                  referenceStoreKeymapCacheRef.current.set(entryId, storeKm);
-                  setReferenceStoreKeymap(storeKm);
-                })
-                .catch(() => {
-                  setReferenceUnmatchedExe(normExe);
-                });
-              return;
-            }
-          }
-        }
-        setReferenceUnmatchedExe(normExe);
-      },
-      onFocusSearch: () => {
-        setReferenceFocusSearchSignal((n) => n + 1);
-      },
-      onExitRequested: () => {
-        void handleExitReferenceMode();
-      },
-      onToggleRequested: () => {
-        if (windowMode === "reference") {
-          void handleExitReferenceMode();
-        } else {
-          void handleEnterReferenceMode();
-        }
-      },
-      onPassthroughDisabled: () => {
-        setReferenceClickThrough(false);
-      },
-      onLiveMods: (mods) => {
-        if (windowMode !== "reference") return;
-        const normalized = normalizeModifiers(mods as Modifier[]);
-        setReferenceLiveMods(normalized);
-      },
-      onLiveKeyHit: (code, mods) => {
-        if (windowMode !== "reference") return;
-        const normalized = normalizeModifiers(mods as Modifier[]);
-        setReferenceLiveMods(normalized);
-        setReferenceLiveHitCode(code);
-        if (referenceLiveHitTimerRef.current) {
-          clearTimeout(referenceLiveHitTimerRef.current);
-        }
-        referenceLiveHitTimerRef.current = setTimeout(() => {
-          setReferenceLiveHitCode(null);
-          referenceLiveHitTimerRef.current = null;
-        }, 850);
-      },
+      onForegroundProcess: (exeName) =>
+        referenceHandlersRef.current.onForegroundProcess(exeName),
+      onFocusSearch: () => referenceHandlersRef.current.onFocusSearch(),
+      onExitRequested: () => referenceHandlersRef.current.onExitRequested(),
+      onToggleRequested: () => referenceHandlersRef.current.onToggleRequested(),
+      onPassthroughDisabled: () =>
+        referenceHandlersRef.current.onPassthroughDisabled(),
+      onLiveMods: (mods) => referenceHandlersRef.current.onLiveMods(mods),
+      onLiveKeyHit: (code, mods) =>
+        referenceHandlersRef.current.onLiveKeyHit(code, mods),
     });
-  }, [
-    apps,
-    currentAppFile,
-    globalSearchIndexRef,
-    handleEnterReferenceMode,
-    handleExitReferenceMode,
-    handleSelectApp,
-    keymap,
-    referenceAutoSwitch,
-    referenceController,
-    referenceLocked,
-    referenceStoreEntries,
-    storeClient,
-    windowMode,
-  ]);
+  }, [referenceController]);
 
   // 查阅模式下强制开启实体追踪：同步当前键位表的白名单键码到 Rust 监听层
   useEffect(() => {
@@ -4464,50 +4487,87 @@ export function AppShell({
                     />
                   ) : null}
 
-                  {expandAllLayers && !practice.active ? (
-                    <section
-                      data-testid="workbench-expanded-layers"
-                      className="qp-keyboard-stage flex min-h-0 flex-1 flex-col overflow-hidden"
-                    >
-                      <div className="qp-keyboard-toolbar shrink-0">
-                        {keyboardStageToolbar}
-                      </div>
-                      <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
-                        <StackedKeymapView
-                          key={`wb-all-${currentAppFile}-${showOverviewList ? "list" : "kbd"}-${deviceSettings.compactMode ? "compact" : "full"}`}
-                          keymap={keymap}
-                          customLayouts={customLayouts}
-                          mode="reference"
-                          hideHeader
-                          locale={resolvedLocale}
-                          fourCharMode={deviceSettings.fourCharMode}
-                          defaultCompactMode={deviceSettings.compactMode}
-                          sparseLayerCompact={deviceSettings.sparseLayerCompact}
-                          sparseLayerThreshold={deviceSettings.sparseLayerThreshold}
-                          compactList={deviceSettings.compactList}
-                          listColumns={deviceSettings.listColumns}
-                          listViewOptions={deviceSettings.listViewOptions}
-                          showSubLabels={deviceSettings.showSubLabels}
-                          showTransparentBindings={
-                            deviceSettings.showTransparentBindings
-                          }
-                          showMouseIcons={deviceSettings.showMouseIcons}
-                          defaultView={
-                            showOverviewList
-                              ? "keyboard-and-list"
-                              : "keyboard-only"
-                          }
-                          defaultMaxExpandedLayers={99}
-                          fitContainerWidth
-                          onKeyClick={(ctx) => {
-                            setActiveMods(normalizeModifiers(ctx.layer));
-                            setSelectedCode(ctx.keyDef.code);
-                            setExpandAllLayers(false);
-                          }}
-                        />
-                      </div>
-                    </section>
-                  ) : (
+                  {expandAllLayers && !practice.active ? (() => {
+                    const noExpandedResults =
+                      (isSearchActive && effectiveSearchMatches.length === 0) ||
+                      (!isSearchActive &&
+                        isCategoryFilterActive &&
+                        categoryMatches.length === 0);
+                    return (
+                      <section
+                        data-testid="workbench-expanded-layers"
+                        className="qp-keyboard-stage flex min-h-0 flex-1 flex-col overflow-hidden"
+                      >
+                        {noExpandedResults ? (
+                          <>
+                            <div className="qp-keyboard-toolbar shrink-0">
+                              {keyboardStageToolbar}
+                            </div>
+                            <div className="qp-caption flex flex-1 items-center justify-center py-8 text-center">
+                              {isSearchActive
+                                ? t("未找到匹配的快捷键", "No matching shortcuts")
+                                : t("所选分类下暂无快捷键", "No shortcuts in selected categories")}
+                            </div>
+                          </>
+                        ) : (
+                          <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+                            <StackedKeymapView
+                              key={`wb-all-${currentAppFile}-${showOverviewList ? "list" : "kbd"}-${deviceSettings.compactMode ? "compact" : "full"}`}
+                              keymap={keymap}
+                              customLayouts={customLayouts}
+                              mode="reference"
+                              hideHeader
+                              showAllLayoutLayers
+                              externalSearchActive={isSearchActive}
+                              externalSearchMatches={effectiveSearchMatches}
+                              selectedCategories={selectedCategories}
+                              firstLayerRightSlot={keyboardStageToolbar}
+                              locale={resolvedLocale}
+                              fourCharMode={deviceSettings.fourCharMode}
+                              defaultCompactMode={deviceSettings.compactMode}
+                              sparseLayerCompact={deviceSettings.sparseLayerCompact}
+                              sparseLayerThreshold={deviceSettings.sparseLayerThreshold}
+                              compactList={deviceSettings.compactList}
+                              listColumns={deviceSettings.listColumns}
+                              listViewOptions={deviceSettings.listViewOptions}
+                              omitModifierPrefix={deviceSettings.omitModifierPrefix}
+                              keycapStyle={deviceSettings.keycapStyle}
+                              boundKeyStyle={deviceSettings.boundKeyStyle}
+                              keycapRadius={deviceSettings.keycapRadius}
+                              keyGap={deviceSettings.keyGap}
+                              keyLabelFont={deviceSettings.keyLabelFont}
+                              keyActionFont={deviceSettings.keyActionFont}
+                              listFont={deviceSettings.listFont}
+                              keyboardScale={deviceSettings.keyboardScale}
+                              keycapGrid={deviceSettings.keycapGrid}
+                              listItemStyle={deviceSettings.listItemStyle}
+                              showCategoryDot={deviceSettings.showCategoryDot}
+                              showCategoryColors
+                              showLayerCounts={deviceSettings.showLayerCounts}
+                              hostThemeVariant={resolvedThemeVariant}
+                              showSubLabels={deviceSettings.showSubLabels}
+                              showTransparentBindings={
+                                deviceSettings.showTransparentBindings
+                              }
+                              showMouseIcons={deviceSettings.showMouseIcons}
+                              defaultView={
+                                showOverviewList
+                                  ? "keyboard-and-list"
+                                  : "keyboard-only"
+                              }
+                              defaultMaxExpandedLayers={99}
+                              fitContainerWidth
+                              onKeyClick={(ctx) => {
+                                setActiveMods(normalizeModifiers(ctx.layer));
+                                setSelectedCode(ctx.keyDef.code);
+                                setExpandAllLayers(false);
+                              }}
+                            />
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })() : (
                     <>
                   <KeyboardView
                     layout={layout}
@@ -4736,7 +4796,7 @@ export function AppShell({
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-5">
             <Suspense fallback={null}>
               <LazyStoreView
-                storeClient={storeClient}
+                storeClient={effectiveStoreClient}
                 existingApps={apps}
                 loadExistingApp={handleLoadAppForStore}
                 onImportKeymap={handleImportFromStore}

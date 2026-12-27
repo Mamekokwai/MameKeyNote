@@ -637,6 +637,8 @@ mod win32 {
             }
 
             let mut last_gen = PENDING_FG_GEN.load(Ordering::Relaxed);
+            let mut last_polled_hwnd: isize = GetForegroundWindow() as isize;
+            let mut last_poll_at = Instant::now();
             let mut pending_since: Option<Instant> = None;
             let mut msg = MSG {
                 hwnd: null_mut(),
@@ -653,6 +655,17 @@ mod win32 {
                     DispatchMessageW(&msg);
                 }
 
+                // 兜底轮询 GetForegroundWindow（200ms 一次），防止部分 Windows 环境或非 GUI 线程未收到 WinEvent 回调
+                if last_poll_at.elapsed() >= Duration::from_millis(200) {
+                    last_poll_at = Instant::now();
+                    let cur_hwnd = GetForegroundWindow() as isize;
+                    if cur_hwnd != 0 && cur_hwnd != last_polled_hwnd {
+                        last_polled_hwnd = cur_hwnd;
+                        PENDING_FG_HWND.store(cur_hwnd, Ordering::Relaxed);
+                        PENDING_FG_GEN.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+
                 let cur_gen = PENDING_FG_GEN.load(Ordering::Relaxed);
                 if cur_gen != last_gen {
                     last_gen = cur_gen;
@@ -660,7 +673,7 @@ mod win32 {
                 }
 
                 if let Some(since) = pending_since {
-                    if since.elapsed() >= Duration::from_millis(150) {
+                    if since.elapsed() >= Duration::from_millis(120) {
                         pending_since = None;
                         let hwnd = PENDING_FG_HWND.load(Ordering::Relaxed) as HWND;
                         if let Some(exe) = resolve_foreground_exe(hwnd, self_pid) {

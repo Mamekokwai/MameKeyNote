@@ -83,6 +83,7 @@ import {
   type ListItemVisualStyle,
   type Modifier,
   type ResolvedLocale,
+  type SearchMatch,
 } from "@mamekeynote/core";
 import { pickText, useLocale } from "../i18n/index.js";
 import {
@@ -148,6 +149,15 @@ export interface StackedKeymapViewProps {
   readonly headerActions?: React.ReactNode;
   /** 隐藏内嵌顶部标题与工具栏（用于工作台「展开全部层」模式，避免与主界面重复） */
   readonly hideHeader?: boolean;
+  /** 可选：首层标题行右侧对齐插槽（用于工作台「展开全部层」承接舞台工具条，避免多出一行空行） */
+  readonly firstLayerRightSlot?: React.ReactNode;
+  /** 工作台模式：即使某修饰层在非默认配列层尚无快捷键，仍显示全部已定义的非默认配列层入口 */
+  readonly showAllLayoutLayers?: boolean;
+  /** 外部受控搜索状态（用于工作台「展开全部层」复用顶部搜索的高亮与降淡效果） */
+  readonly externalSearchActive?: boolean;
+  readonly externalSearchMatches?: readonly SearchMatch[];
+  /** 外部受控分类筛选（用于工作台「展开全部层」复用分类降淡效果且不加搜索强调边框） */
+  readonly selectedCategories?: readonly string[];
   /** 默认视图模式（跟随设备设置） */
   readonly defaultView?: DefaultEmbedView;
   /** 默认紧凑模式（跟随设备设置） */
@@ -230,6 +240,11 @@ export function StackedKeymapView({
   onKeyClick,
   headerActions,
   hideHeader = false,
+  firstLayerRightSlot,
+  showAllLayoutLayers = false,
+  externalSearchActive,
+  externalSearchMatches,
+  selectedCategories,
   defaultView = "keyboard-and-list",
   defaultCompactMode = true,
   sparseLayerCompact = true,
@@ -569,16 +584,33 @@ export function StackedKeymapView({
     return sortLayers([...baseLayers, ...extraLayers]);
   }, [extraLayers, filterLayer, keymap]);
 
-  const searchMatches = useMemo(
-    () => searchBindings(keymap, searchQuery, layout),
-    [keymap, layout, searchQuery],
+  const internalSearchMatches = useMemo(
+    () =>
+      externalSearchActive !== undefined
+        ? []
+        : searchBindings(keymap, searchQuery, layout),
+    [externalSearchActive, keymap, layout, searchQuery],
   );
 
-  const hasQuery = searchQuery.trim().length > 0;
+  const hasQuery =
+    externalSearchActive !== undefined
+      ? externalSearchActive
+      : searchQuery.trim().length > 0;
+
+  const activeSearchMatches =
+    externalSearchActive !== undefined
+      ? (externalSearchMatches ?? [])
+      : internalSearchMatches;
+
+  const hasCategoryFilter = (selectedCategories?.length ?? 0) > 0;
+  const selectedCategorySet = useMemo(
+    () => new Set(selectedCategories ?? []),
+    [selectedCategories],
+  );
 
   const matchedCodesByLayer = useMemo(() => {
     const map = new Map<string, Set<string>>();
-    for (const match of searchMatches) {
+    for (const match of activeSearchMatches) {
       let set = map.get(match.layerKey);
       if (!set) {
         set = new Set<string>();
@@ -587,17 +619,45 @@ export function StackedKeymapView({
       set.add(match.binding.code);
     }
     return map;
-  }, [searchMatches]);
+  }, [activeSearchMatches]);
+
+  const categoryMatchedCodesByLayer = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    if (!hasCategoryFilter) return map;
+    for (const binding of keymap.bindings) {
+      if (!selectedCategorySet.has(binding.category.trim())) continue;
+      const lk = getLayerKey(binding.mods);
+      let set = map.get(lk);
+      if (!set) {
+        set = new Set<string>();
+        map.set(lk, set);
+      }
+      set.add(binding.code);
+    }
+    return map;
+  }, [hasCategoryFilter, keymap.bindings, selectedCategorySet]);
 
   const visibleLayers = useMemo(() => {
-    if (!hasQuery) {
-      return allLayers;
+    if (hasQuery) {
+      return allLayers.filter((layer) => {
+        const key = getLayerKey(layer);
+        return (matchedCodesByLayer.get(key)?.size ?? 0) > 0;
+      });
     }
-    return allLayers.filter((layer) => {
-      const key = getLayerKey(layer);
-      return (matchedCodesByLayer.get(key)?.size ?? 0) > 0;
-    });
-  }, [allLayers, hasQuery, matchedCodesByLayer]);
+    if (hasCategoryFilter) {
+      return allLayers.filter((layer) => {
+        const key = getLayerKey(layer);
+        return (categoryMatchedCodesByLayer.get(key)?.size ?? 0) > 0;
+      });
+    }
+    return allLayers;
+  }, [
+    allLayers,
+    categoryMatchedCodesByLayer,
+    hasCategoryFilter,
+    hasQuery,
+    matchedCodesByLayer,
+  ]);
 
   const toggleCollapse = (layerKey: string) => {
     setCollapsedLayers((prev) => {
@@ -794,7 +854,7 @@ export function StackedKeymapView({
   return (
     <div
       ref={rootRef}
-      className="mkn-embed-root"
+      className={`mkn-embed-root${hideHeader ? " mkn-embed-frameless" : ""}`}
       data-keycap-style={keycapStyle}
       data-bound-style={boundKeyStyle}
       data-list-style={listItemStyle}
@@ -1240,10 +1300,23 @@ export function StackedKeymapView({
           const layerKey = getLayerKey(layer);
           const layerBindings = getBindingsForLayer(keymap, layer);
           const isCollapsed = collapsedLayers.has(layerKey);
-          const reachableLayoutLayers = collectReachableLayoutLayers(
-            layout,
-            layerBindings,
-          );
+          const reachableLayoutLayers = (() => {
+            const populated = collectReachableLayoutLayers(layout, layerBindings);
+            if (!showAllLayoutLayers || !layout.layers || layout.layers.length <= 1) {
+              return populated;
+            }
+            const countByIndex = new Map(
+              populated.map((item) => [item.layerIndex, item.count]),
+            );
+            return layout.layers
+              .filter((l) => l.index > 0)
+              .sort((a, b) => a.index - b.index)
+              .map((l) => ({
+                layerIndex: l.index,
+                name: l.name?.trim() || `L${l.index}`,
+                count: countByIndex.get(l.index) ?? 0,
+              }));
+          })();
           const rawSelectedLayer = layoutLayerByModKey[layerKey] ?? 0;
           const activeLayoutLayer =
             rawSelectedLayer > 0 &&
@@ -1319,6 +1392,7 @@ export function StackedKeymapView({
               const layerLabel = formatLayerLabel(layer, locale);
               const heldModSet = new Set<Modifier>(layer);
               const matchedCodes = matchedCodesByLayer.get(layerKey);
+              const catMatchedCodes = categoryMatchedCodesByLayer.get(layerKey);
 
               const bindingByCode = new Map<string, Binding>();
               for (const b of layerBindings) {
@@ -1419,11 +1493,20 @@ export function StackedKeymapView({
                         }
                       >
                         <span>{rl.name}</span>
-                        <span className="mkn-embed-layer-seg-count">
-                          {rl.count}
-                        </span>
+                        {rl.count > 0 ? (
+                          <span className="mkn-embed-layer-seg-count">
+                            {rl.count}
+                          </span>
+                        ) : null}
                       </button>
                     ))}
+                  </div>
+                ) : null}
+                {firstLayerRightSlot &&
+                visibleLayers[0] &&
+                layerKey === getLayerKey(visibleLayers[0]) ? (
+                  <div className="ml-auto flex shrink-0 items-center">
+                    {firstLayerRightSlot}
                   </div>
                 ) : null}
               </div>
@@ -1528,7 +1611,13 @@ export function StackedKeymapView({
                                   } as CSSProperties)
                               : undefined;
                           const isMatched =
-                            !hideActions && Boolean(matchedCodes?.has(keyDef.code));
+                            !hideActions &&
+                            hasQuery &&
+                            Boolean(matchedCodes?.has(keyDef.code));
+                          const isCatMatched =
+                            !hideActions &&
+                            hasCategoryFilter &&
+                            Boolean(catMatchedCodes?.has(keyDef.code));
                           const isHighlighted =
                             !hideActions &&
                             ((highlighted?.layerKey === layerKey &&
@@ -1732,7 +1821,13 @@ export function StackedKeymapView({
                                   } as CSSProperties)
                               : undefined;
                           const isMatched =
-                            !hideActions && Boolean(matchedCodes?.has(keyDef.code));
+                            !hideActions &&
+                            hasQuery &&
+                            Boolean(matchedCodes?.has(keyDef.code));
+                          const isCatMatched =
+                            !hideActions &&
+                            hasCategoryFilter &&
+                            Boolean(catMatchedCodes?.has(keyDef.code));
                           const isRadarKey =
                             radarActive &&
                             radarHit?.layerKey === layerKey &&
@@ -1779,7 +1874,11 @@ export function StackedKeymapView({
                             classes.push("mkn-embed-key-radar");
                           } else if (isMatched) {
                             classes.push("mkn-embed-key-match");
-                          } else if (hasQuery && !practice.active && !isHeldMod) {
+                          } else if (
+                            (hasQuery || (hasCategoryFilter && !isCatMatched)) &&
+                            !practice.active &&
+                            !isHeldMod
+                          ) {
                             classes.push("qp-search-dimmed");
                           } else if (isHighlighted) {
                             classes.push("mkn-embed-key-highlighted");
@@ -2081,7 +2180,11 @@ export function StackedKeymapView({
                         ? orderedLayerBindings.filter((b) =>
                             matchedCodes?.has(b.code),
                           )
-                        : orderedLayerBindings;
+                        : hasCategoryFilter
+                          ? orderedLayerBindings.filter((b) =>
+                              catMatchedCodes?.has(b.code),
+                            )
+                          : orderedLayerBindings;
                       return showList && !practice.active && visibleListBindings.length > 0 ? (
                       <div
                         className={`mkn-embed-layer-list ${
