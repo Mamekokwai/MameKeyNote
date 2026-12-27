@@ -12,6 +12,11 @@ import {
 import type { ResolvedLocale } from "./i18n.js";
 import { getBindingsForLayer } from "./keymap.js";
 import {
+  computeKeycapInnerWidthPx,
+  estimateTextVisualWidthUnits,
+  fitKeycapActionText,
+} from "./keycapTypography.js";
+import {
   resolveEffectiveGridBoxes,
   resolveKeyboardUnitPx,
   resolveWidthRuleForKey,
@@ -247,9 +252,9 @@ const DARK_PALETTE: SvgPalette = {
 };
 
 const DEFAULT_SANS_FONT =
-  '"IBM Plex Sans", "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  '"IBM Plex Sans", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif';
 const DEFAULT_MONO_FONT =
-  '"JetBrains Mono", "Cascadia Mono", Consolas, monospace';
+  '"IBM Plex Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace';
 
 const COMPACT_KEY_LABELS: Record<string, string> = {
   PrintScreen: "PrtSc",
@@ -279,30 +284,7 @@ export function escapeXml(input: string): string {
  * 零 DOM 环境下兼容中文/全角字符的文本宽度估算函数。
  */
 export function estimateTextWidth(text: string, fontSizePx: number): number {
-  let width = 0;
-  for (const ch of text) {
-    const code = ch.codePointAt(0) ?? 0;
-    if (
-      (code >= 0x2e80 && code <= 0x9fff) ||
-      (code >= 0xf900 && code <= 0xfaff) ||
-      (code >= 0xff00 && code <= 0xffef) ||
-      (code >= 0x3000 && code <= 0x303f) ||
-      (code >= 0xac00 && code <= 0xd7af)
-    ) {
-      width += fontSizePx * 1.02;
-    } else if (ch === " " || ch === "i" || ch === "l" || ch === "I" || ch === "." || ch === "," || ch === ":") {
-      width += fontSizePx * 0.36;
-    } else if (ch === "M" || ch === "W") {
-      width += fontSizePx * 0.86;
-    } else if (ch === "m" || ch === "w") {
-      width += fontSizePx * 0.82;
-    } else if (ch >= "A" && ch <= "Z") {
-      width += fontSizePx * 0.68;
-    } else {
-      width += fontSizePx * 0.56;
-    }
-  }
-  return width;
+  return estimateTextVisualWidthUnits(text) * fontSizePx;
 }
 
 export function truncateTextToWidth(
@@ -1031,11 +1013,10 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
           locale,
           fourCharMode,
         );
-        const hasExplicitShort = Boolean(binding.i18n?.[locale]?.short?.trim());
         const actionLayout =
-          fourCharMode && hasExplicitShort
-            ? resolveKeycapActionLines(binding, locale)
-            : formatKeycapActionLines(displayAction, fourCharMode);
+          fourCharMode === false
+            ? formatKeycapActionLines(displayAction, false)
+            : resolveKeycapActionLines(binding, locale);
         const actionTexts =
           actionLayout.twoLine && actionLayout.lines.length >= 2
             ? [actionLayout.lines[0]!, actionLayout.lines[1]!]
@@ -1089,27 +1070,45 @@ export function renderKeymapSvg(options: ExportSvgOptions): ExportSvgResult {
                 ? boxX + boxW - 2
                 : boxX + boxW / 2;
 
-          const lineHeightPx = sizePx + 1;
-          const blockH = visible.length * lineHeightPx;
-          let baselineStart: number;
-          if (box.vAlign === "top") {
-            baselineStart = boxY + sizePx;
-          } else if (box.vAlign === "bottom") {
-            baselineStart = boxY + boxH - 2 - (visible.length - 1) * lineHeightPx;
-          } else {
-            baselineStart = boxY + boxH / 2 - blockH / 2 + sizePx * 0.9;
-          }
-
-          visible.forEach((line, idx) => {
-            const fitted = truncateTextToWidth(
-              line,
-              Math.max(4, boxW - 4),
-              sizePx,
-              family,
+          let renderLines: readonly string[] = visible;
+          let renderSizePx = sizePx;
+          if (box.kind === "action") {
+            const uiUnitPx = resolveKeyboardUnitPx(keyboardScale);
+            const svgScale = unitPx / uiUnitPx;
+            const logicalBoxW =
+              computeKeycapInnerWidthPx(key.w, uiUnitPx, resolvedKeyGap) *
+              (box.widthPct / 100);
+            const fittedAction = fitKeycapActionText({
+              initialLines: visible,
+              initialTwoLine: actionLayout.twoLine && visible.length >= 2,
+              maxWidthPx: Math.max(10, logicalBoxW),
+              baseFontSizePx: typo.sizePx,
+              minFontSizePx: 8,
+              fontFamily: family,
               measureTextWidth,
+              ellipsis: ".",
+            });
+            renderLines = fittedAction.lines;
+            renderSizePx = Math.max(
+              6,
+              Number((fittedAction.fontSizePx * svgScale).toFixed(1)),
             );
+          } else {
+            renderLines = visible.map((line) =>
+              truncateTextToWidth(line, Math.max(4, boxW - 4), sizePx, family, measureTextWidth),
+            );
+          }
+          const lineHeightPx = renderSizePx + 1;
+          const blockH = renderLines.length * lineHeightPx;
+          const baselineStart =
+            box.vAlign === "top"
+              ? boxY + renderSizePx
+              : box.vAlign === "bottom"
+                ? boxY + boxH - 2 - (renderLines.length - 1) * lineHeightPx
+                : boxY + boxH / 2 - blockH / 2 + renderSizePx * 0.9;
+          renderLines.forEach((line, idx) => {
             elements.push(
-              `<text x="${textX.toFixed(1)}" y="${(baselineStart + idx * lineHeightPx).toFixed(1)}" text-anchor="${anchor}" fill="${textFill}" font-family="${escapeXml(family)}" font-size="${sizePx}" font-weight="${typo.weight}">${escapeXml(fitted)}</text>`,
+              `<text x="${textX.toFixed(1)}" y="${(baselineStart + idx * lineHeightPx).toFixed(1)}" text-anchor="${anchor}" fill="${textFill}" font-family="${escapeXml(family)}" font-size="${renderSizePx}" font-weight="${typo.weight}">${escapeXml(line)}</text>`,
             );
           });
         }

@@ -12,8 +12,10 @@ import {
 import {
   clampKeycapRadius,
   clampKeyGap,
+  computeKeycapInnerWidthPx,
   DEFAULT_KEYCAP_GRID_CONFIG,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
+  fitKeycapActionText,
   formatKeycapActionLines,
   formatLayerSwitchState,
   formatModifierLabel,
@@ -31,7 +33,6 @@ import {
   resolveKeycapActionLines,
   resolveLayerDisplayPlan,
   resolveWidthRuleForKey,
-  truncateTextToWidth,
   type Binding,
   type BoundKeyVisualStyle,
   type CategoryLabelsMap,
@@ -995,46 +996,44 @@ export const KeyboardView = memo(function KeyboardView({
                               </span>
                             );
                           }
-                          const innerWidthPx = Math.max(
-                            12,
-                            keyDef.w * unitPx - 8,
+                          const innerWidthPx = computeKeycapInnerWidthPx(
+                            keyDef.w,
+                            unitPx,
+                            clampKeyGap(keyGap),
                           );
                           const boxWidthPx = Math.max(
                             10,
                             innerWidthPx * (box.widthPct / 100),
                           );
                           const measureText = getBrowserTextMeasurer();
-                          const truncateAction = (text: string) =>
-                            truncateTextToWidth(
-                              text,
-                              boxWidthPx,
-                              typo.sizePx,
-                              String(boxStyle.fontFamily ?? "sans-serif"),
-                              measureText,
-                              ".",
-                            );
-
-                          if (isTwoLineAction) {
+                          const fitted = fitKeycapActionText({
+                            initialLines: actionLines,
+                            initialTwoLine: actionTwoLine && actionLines.length >= 2,
+                            maxWidthPx: boxWidthPx,
+                            baseFontSizePx: typo.sizePx,
+                            minFontSizePx: 8,
+                            fontFamily: String(boxStyle.fontFamily ?? "sans-serif"),
+                            measureTextWidth: measureText,
+                            ellipsis: ".",
+                          });
+                          const fittedStyle: CSSProperties = {
+                            ...boxStyle,
+                            fontSize: `${fitted.fontSizePx}px`,
+                            ...(fitted.twoLine && fitted.lines.length >= 2
+                              ? { flexDirection: "column", justifyContent: V_ALIGN[box.vAlign], alignItems: H_ALIGN[box.hAlign] }
+                              : {}),
+                          };
+                          if (fitted.twoLine && fitted.lines.length >= 2) {
                             return (
-                              <span
-                                key={box.id}
-                                className="qp-keycap-action qp-keycap-action-two-line"
-                                style={boxStyle}
-                              >
-                                <span>{truncateAction(actionLines[0] ?? "")}</span>
-                                <span>{truncateAction(actionLines[1] ?? "")}</span>
+                              <span key={box.id} className="qp-keycap-action qp-keycap-action-two-line" style={fittedStyle}>
+                                <span>{fitted.lines[0] ?? ""}</span>
+                                <span>{fitted.lines[1] ?? ""}</span>
                               </span>
                             );
                           }
                           return (
-                            <span
-                              key={box.id}
-                              className="qp-keycap-action"
-                              style={boxStyle}
-                            >
-                              <span className="qp-keycap-action-text">
-                                {truncateAction(actionLines[0] ?? "")}
-                              </span>
+                            <span key={box.id} className="qp-keycap-action" style={fittedStyle}>
+                              <span className="qp-keycap-action-text">{fitted.lines[0] ?? ""}</span>
                             </span>
                           );
                         })}

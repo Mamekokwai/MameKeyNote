@@ -25,6 +25,7 @@ import {
 import {
   clampKeycapRadius,
   clampKeyGap,
+  computeKeycapInnerWidthPx,
   clampListColumns,
   collectCustomModifiers,
   collectReachableLayoutLayers,
@@ -34,6 +35,7 @@ import {
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   findBinding,
   findKeyDef,
+  fitKeycapActionText,
   formatAccessPathLabel,
   formatKeycapActionLines,
   formatLayerLabel,
@@ -64,7 +66,6 @@ import {
   resolveWidthRuleForKey,
   searchBindings,
   sortLayers,
-  truncateTextToWidth,
   type Binding,
   type BoundKeyVisualStyle,
   type ExportSvgTheme,
@@ -1955,46 +1956,44 @@ export function StackedKeymapView({
                                         </span>
                                       );
                                     }
-                                    const innerWidthPx = Math.max(
-                                      12,
-                                      keyDef.w * unitPx - 8,
+                                    const innerWidthPx = computeKeycapInnerWidthPx(
+                                      keyDef.w,
+                                      unitPx,
+                                      clampKeyGap(keyGap),
                                     );
                                     const boxWidthPx = Math.max(
                                       10,
                                       innerWidthPx * (box.widthPct / 100),
                                     );
                                     const measureText = getBrowserTextMeasurer();
-                                    const truncateAction = (text: string) =>
-                                      truncateTextToWidth(
-                                        text,
-                                        boxWidthPx,
-                                        typo.sizePx,
-                                        String(boxStyle.fontFamily ?? "sans-serif"),
-                                        measureText,
-                                        ".",
-                                      );
-
-                                    if (isTwoLineAction) {
+                                    const fitted = fitKeycapActionText({
+                                      initialLines: actionLines,
+                                      initialTwoLine: actionTwoLine && actionLines.length >= 2,
+                                      maxWidthPx: boxWidthPx,
+                                      baseFontSizePx: typo.sizePx,
+                                      minFontSizePx: 8,
+                                      fontFamily: String(boxStyle.fontFamily ?? "sans-serif"),
+                                      measureTextWidth: measureText,
+                                      ellipsis: ".",
+                                    });
+                                    const fittedStyle: CSSProperties = {
+                                      ...boxStyle,
+                                      fontSize: `${fitted.fontSizePx}px`,
+                                      ...(fitted.twoLine && fitted.lines.length >= 2
+                                        ? { flexDirection: "column", justifyContent: V_ALIGN[box.vAlign], alignItems: H_ALIGN[box.hAlign] }
+                                        : {}),
+                                    };
+                                    if (fitted.twoLine && fitted.lines.length >= 2) {
                                       return (
-                                        <span
-                                          key={box.id}
-                                          className="mkn-embed-key-action mkn-embed-key-action-two-line"
-                                          style={boxStyle}
-                                        >
-                                          <span>{truncateAction(actionLines[0] ?? "")}</span>
-                                          <span>{truncateAction(actionLines[1] ?? "")}</span>
+                                        <span key={box.id} className="mkn-embed-key-action mkn-embed-key-action-two-line" style={fittedStyle}>
+                                          <span>{fitted.lines[0] ?? ""}</span>
+                                          <span>{fitted.lines[1] ?? ""}</span>
                                         </span>
                                       );
                                     }
                                     return (
-                                      <span
-                                        key={box.id}
-                                        className="mkn-embed-key-action"
-                                        style={boxStyle}
-                                      >
-                                        <span className="mkn-embed-key-action-text">
-                                          {truncateAction(actionLines[0] ?? "")}
-                                        </span>
+                                      <span key={box.id} className="mkn-embed-key-action" style={fittedStyle}>
+                                        <span className="mkn-embed-key-action-text">{fitted.lines[0] ?? ""}</span>
                                       </span>
                                     );
                                   })}

@@ -27,8 +27,17 @@ function getMeasureContext(): CanvasRenderingContext2D | null {
 export function getBrowserTextMeasurer(): TextWidthMeasurer | undefined {
   const ctx = getMeasureContext();
   if (!ctx) return undefined;
+  const resolveCssFontFamily = (raw: string): string => {
+    if (!raw.includes("var(") || typeof window === "undefined") return raw;
+    const rootStyle = window.getComputedStyle(document.documentElement);
+    return raw.replace(/var\((--[a-zA-Z0-9-]+)(?:\s*,\s*([^)]+))?\)/g, (_m, varName: string, fallback?: string) => {
+      const val = rootStyle.getPropertyValue(varName).trim();
+      return val || (fallback ? fallback.trim() : "sans-serif");
+    });
+  };
   return (text: string, fontSizePx: number, fontFamily: string): number => {
-    ctx.font = `500 ${fontSizePx}px ${fontFamily}`;
+    const resolvedFamily = resolveCssFontFamily(fontFamily);
+    ctx.font = `600 ${fontSizePx}px ${resolvedFamily}`;
     return ctx.measureText(text).width;
   };
 }

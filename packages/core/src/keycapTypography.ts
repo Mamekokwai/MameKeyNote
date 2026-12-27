@@ -81,14 +81,18 @@ export function estimateTextVisualWidthUnits(text: string): number {
       (cp >= 0x3000 && cp <= 0x303f)
     ) {
       units += 1.02;
-    } else if (ch === " " || ch === "i" || ch === "l" || ch === "I" || ch === "." || ch === "," || ch === "/" || ch === "-") {
-      units += 0.42;
+    } else if (ch === " " || ch === "i" || ch === "l" || ch === "I" || ch === "." || ch === "," || ch === "/" || ch === "-" || ch === "!" || ch === ":") {
+      units += 0.40;
+    } else if (ch === "M" || ch === "W") {
+      units += 0.90;
+    } else if (ch === "m" || ch === "w") {
+      units += 0.84;
     } else if (cp >= 0x41 && cp <= 0x5a) {
-      units += 0.68;
+      units += 0.70;
     } else if (cp >= 0x30 && cp <= 0x39) {
       units += 0.62;
     } else {
-      units += 0.56;
+      units += 0.58;
     }
   }
   return units;
@@ -177,4 +181,130 @@ export function computeKeycapTypography({
     actionFontSize,
     lineHeight,
   };
+}
+
+export type KeycapTextWidthMeasurer = (text: string, fontSizePx: number, fontFamily: string) => number;
+
+export interface FitKeycapActionParams {
+  readonly initialLines: readonly string[];
+  readonly initialTwoLine: boolean;
+  readonly maxWidthPx: number;
+  readonly baseFontSizePx: number;
+  readonly minFontSizePx?: number;
+  readonly fontFamily: string;
+  readonly measureTextWidth?: KeycapTextWidthMeasurer;
+  readonly ellipsis?: string;
+}
+
+export interface FitKeycapActionResult {
+  readonly lines: readonly string[];
+  readonly twoLine: boolean;
+  readonly fontSizePx: number;
+  readonly truncated: boolean;
+}
+
+function truncateLineByWidth(
+  text: string,
+  maxWidthPx: number,
+  fontSizePx: number,
+  calc: (s: string, size: number) => number,
+  ellipsis: string,
+): { readonly text: string; readonly truncated: boolean } {
+  if (!text || maxWidthPx <= 0) return { text: "", truncated: text.length > 0 };
+  if (calc(text, fontSizePx) <= maxWidthPx) return { text, truncated: false };
+  if (calc(ellipsis, fontSizePx) >= maxWidthPx) return { text: ellipsis, truncated: true };
+  const chars = Array.from(text);
+  let low = 0;
+  let high = chars.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (calc(chars.slice(0, mid).join("") + ellipsis, fontSizePx) <= maxWidthPx) low = mid;
+    else high = mid - 1;
+  }
+  return { text: low > 0 ? chars.slice(0, low).join("") + ellipsis : ellipsis, truncated: true };
+}
+
+export function fitKeycapActionText(params: FitKeycapActionParams): FitKeycapActionResult {
+  const {
+    initialLines,
+    initialTwoLine,
+    maxWidthPx,
+    baseFontSizePx,
+    minFontSizePx = 8,
+    fontFamily,
+    measureTextWidth,
+    ellipsis = ".",
+  } = params;
+  const nonEmpty = initialLines.map((l) => l.trim()).filter((l) => l.length > 0);
+  if (nonEmpty.length === 0) {
+    return { lines: [], twoLine: false, fontSizePx: baseFontSizePx, truncated: false };
+  }
+  const minSize = Math.min(baseFontSizePx, Math.max(6, minFontSizePx));
+  // 6% 安全余量：覆盖 semibold(600) 粗体增量、子像素字距与不同平台字体渲染差异
+  const KEYCAP_WIDTH_SAFETY_MARGIN = 1.06;
+  const calc = (t: string, size: number) =>
+    (measureTextWidth ? measureTextWidth(t, size, fontFamily) : estimateTextVisualWidthUnits(t) * size) *
+    KEYCAP_WIDTH_SAFETY_MARGIN;
+
+  let lines: string[] = nonEmpty.slice(0, 2);
+  if (lines.length === 1 && !initialTwoLine && maxWidthPx > 0 && calc(lines[0]!, baseFontSizePx) > maxWidthPx) {
+    const words = lines[0]!.split(/\s+/).filter((w) => w.length > 0);
+    if (words.length >= 2) {
+      let bestSplit: [string, string] = [words[0]!, words.slice(1).join(" ")];
+      let bestMaxW = Number.POSITIVE_INFINITY;
+      for (let i = 1; i < words.length; i += 1) {
+        const l1 = words.slice(0, i).join(" ");
+        const l2 = words.slice(i).join(" ");
+        const maxW = Math.max(calc(l1, baseFontSizePx), calc(l2, baseFontSizePx));
+        if (maxW < bestMaxW) {
+          bestMaxW = maxW;
+          bestSplit = [l1, l2];
+        }
+      }
+      lines = bestSplit;
+    }
+  }
+
+  let fontSizePx = baseFontSizePx;
+  if (maxWidthPx > 0) {
+    while (fontSizePx > minSize && lines.some((line) => calc(line, fontSizePx) > maxWidthPx)) {
+      fontSizePx = Math.max(minSize, floorHalfPx(fontSizePx - 0.5));
+    }
+  }
+
+  let truncated = false;
+  const fittedLines = lines.map((line) => {
+    const res = truncateLineByWidth(line, maxWidthPx, fontSizePx, calc, ellipsis);
+    if (res.truncated) truncated = true;
+    return res.text;
+  });
+
+  return {
+    lines: fittedLines,
+    twoLine: initialTwoLine || fittedLines.length >= 2,
+    fontSizePx,
+    truncated,
+  };
+}
+
+/** 键帽外边框左右总宽（1px × 2，与 theme.css .qp-keycap / embed.css border 对齐） */
+export const KEYCAP_BORDER_X_PX = 2;
+/** 键帽网格内容区左右内边距（4px × 2，与 .qp-keycap-grid-inner inset: 3px 4px 对齐） */
+export const KEYCAP_GRID_INSET_X_PX = 8;
+
+/**
+ * 依据键宽（u）、单键基准像素（unitPx）与键距（keyGapPx），推算键帽网格内可用文字宽度。
+ */
+export function computeKeycapInnerWidthPx(
+  keyWidthUnits: number,
+  unitPx: number,
+  keyGapPx: number,
+): number {
+  return Math.max(
+    12,
+    keyWidthUnits * unitPx -
+      keyGapPx * 2 -
+      KEYCAP_BORDER_X_PX -
+      KEYCAP_GRID_INSET_X_PX,
+  );
 }
