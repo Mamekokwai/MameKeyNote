@@ -67,6 +67,7 @@ interface PreparedOverviewItem {
   readonly code: string;
   readonly isMouse: boolean;
   readonly mousePrefixText: string;
+  readonly keyLabel: string;
   readonly categoryKey: string;
   readonly isMissing: boolean;
   readonly isModUnavailable: boolean;
@@ -115,6 +116,7 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
         >
           {item.mousePrefixText ? <span>{item.mousePrefixText}</span> : null}
           <MouseActionIcon code={item.code} size={14} />
+          <span>{item.keyLabel}</span>
         </span>
       );
     }
@@ -412,6 +414,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
         code: binding.code,
         isMouse,
         mousePrefixText,
+        keyLabel,
         categoryKey,
         isMissing,
         isModUnavailable,
