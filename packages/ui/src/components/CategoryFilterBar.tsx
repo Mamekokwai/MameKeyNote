@@ -65,7 +65,7 @@ export function CategoryFilterBar({
     <div
       role="region"
       aria-label={t("分类筛选栏", "Category filter bar")}
-      className="mkn-category-bar flex flex-wrap items-center gap-1.5"
+      className="mkn-category-bar flex flex-wrap items-center gap-1"
       data-testid="category-filter-bar"
     >
       <button
@@ -74,7 +74,7 @@ export function CategoryFilterBar({
         aria-expanded={!collapsed}
         disabled={disabled}
         onClick={() => onCollapsedChange(!collapsed)}
-        className="mkn-category-toggle inline-flex min-h-[32px] items-center gap-1 rounded-full border px-2.5 text-xs font-medium"
+        className="mkn-category-toggle inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-medium leading-none transition-colors duration-100"
         style={{
           borderColor: "var(--qp-border-subtle)",
           backgroundColor: "var(--qp-bg-control)",
@@ -82,13 +82,13 @@ export function CategoryFilterBar({
         }}
       >
         {collapsed ? (
-          <ChevronRight size={13} aria-hidden="true" />
+          <ChevronRight size={11} aria-hidden="true" />
         ) : (
-          <ChevronDown size={13} aria-hidden="true" />
+          <ChevronDown size={11} aria-hidden="true" />
         )}
         <span>{t("分类", "Categories")}</span>
         {collapsed ? (
-          <span className="mkn-category-summary inline-flex items-center gap-1.5 pl-1">
+          <span className="mkn-category-summary inline-flex items-center gap-1 pl-0.5">
             {chips.map((chip) => {
               const slot =
                 typeof chip.slot === "number" && chip.slot >= 0
@@ -103,26 +103,26 @@ export function CategoryFilterBar({
               return (
                 <span
                   key={chip.key}
-                  className="inline-block h-2.5 w-2.5 rounded-full"
+                  className="inline-block h-1.5 w-1.5 rounded-full"
                   style={{ backgroundColor: colors.fgVar }}
                   aria-hidden="true"
                 />
               );
             })}
-            <span className="qp-mono text-[11px]">{totalCount}</span>
+            <span className="qp-mono text-[10px] opacity-75">{totalCount}</span>
           </span>
         ) : null}
       </button>
 
       {!collapsed ? (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             data-testid="category-chip-all"
             aria-pressed={allActive}
             disabled={disabled}
             onClick={onClearCategories}
-            className={`mkn-category-chip inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium ${
+            className={`mkn-category-chip inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-medium leading-none transition-colors duration-100 ${
               allActive ? "mkn-category-chip-active" : ""
             }`}
             style={{
@@ -138,7 +138,7 @@ export function CategoryFilterBar({
             }}
           >
             <span>{t("全部", "All")}</span>
-            <span className="qp-mono text-[11px] opacity-80">{totalCount}</span>
+            <span className="qp-mono text-[10px] opacity-75">{totalCount}</span>
           </button>
 
           {chips.map((chip) => {
@@ -167,7 +167,7 @@ export function CategoryFilterBar({
                 aria-pressed={isSelected}
                 disabled={disabled}
                 onClick={() => onToggleCategory(chip.key)}
-                className={`mkn-category-chip inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium ${
+                className={`mkn-category-chip inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[11px] font-medium leading-none transition-colors duration-100 ${
                   isSelected ? "mkn-category-chip-active" : ""
                 } ${isDimmed ? "mkn-category-chip-dimmed" : ""}`}
                 style={{
@@ -182,12 +182,12 @@ export function CategoryFilterBar({
                 }}
               >
                 <span
-                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                  className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
                   style={{ backgroundColor: colors.fgVar }}
                   aria-hidden="true"
                 />
                 <span>{displayLabel}</span>
-                <span className="qp-mono text-[11px] opacity-85">
+                <span className="qp-mono text-[10px] opacity-70">
                   {chip.count}
                 </span>
               </button>
