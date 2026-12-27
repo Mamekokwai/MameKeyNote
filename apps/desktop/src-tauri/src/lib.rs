@@ -74,10 +74,18 @@ fn read_settings(app: &AppHandle) -> AppSettings {
     let Ok(path) = settings_file_path(app) else {
         return AppSettings::default();
     };
-    let Ok(raw) = fs::read_to_string(path) else {
+    let Ok(raw) = fs::read_to_string(&path) else {
         return AppSettings::default();
     };
-    serde_json::from_str(&raw).unwrap_or_default()
+    match serde_json::from_str::<AppSettings>(&raw) {
+        Ok(settings) => settings,
+        Err(err) => {
+            eprintln!("[MameKeyNote] settings.json 损坏，已备份为 .corrupt 并回退默认配置: {err}");
+            let backup = path.with_extension("json.corrupt");
+            let _ = fs::copy(&path, &backup);
+            AppSettings::default()
+        }
+    }
 }
 
 fn write_settings(app: &AppHandle, settings: &AppSettings) -> Result<(), String> {
@@ -370,13 +378,24 @@ fn rename_keymap(
     }
 
     let bytes = content.as_bytes();
-    atomic_write(&new_path, bytes)?;
-
-    if old_path != new_path && !same_ignore_case && old_path.exists() {
-        let _ = fs::remove_file(&old_path);
-    } else if same_ignore_case && old_path != new_path && old_path.exists() {
-        // Windows 大小写不敏感重命名：先写临时再替换确保大小写更新
-        let _ = fs::rename(&old_path, &new_path);
+    if same_ignore_case && old_path != new_path && old_path.exists() {
+        // Windows 大小写变更：通过两步临时名重命名后再原子写入，保证事务一致
+        let temp_swap = dir.join(format!(".{new_stem}.rename-swap.{ext}"));
+        fs::rename(&old_path, &temp_swap)
+            .map_err(|e| format!("重命名临时切换失败: {e}"))?;
+        if let Err(e) = fs::rename(&temp_swap, &new_path) {
+            let _ = fs::rename(&temp_swap, &old_path);
+            return Err(format!("重命名目标写入失败（已回滚）: {e}"));
+        }
+        atomic_write(&new_path, bytes)?;
+    } else {
+        atomic_write(&new_path, bytes)?;
+        if old_path != new_path && !same_ignore_case && old_path.exists() {
+            if let Err(e) = fs::remove_file(&old_path) {
+                let _ = fs::remove_file(&new_path);
+                return Err(format!("删除旧文件失败（已回滚新文件）: {e}"));
+            }
+        }
     }
 
     Ok(compute_fingerprint(bytes))

@@ -895,7 +895,7 @@ export function AppShell({
       ),
       actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
       onAction: () => handleUndoRef.current(),
-      autoDismissMs: 8000,
+      autoDismissMs: 15000,
     });
   }, [
     activeMods,
@@ -947,7 +947,7 @@ export function AppShell({
         ),
         actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
         onAction: () => handleUndoRef.current(),
-        autoDismissMs: 8000,
+        autoDismissMs: 15000,
       });
     },
     [
@@ -2183,6 +2183,11 @@ export function AppShell({
         setActiveMods(extractActiveModifiers(e, radarHeldCustomModsRef.current));
         return;
       }
+      // 放行应用级全局快捷键（Ctrl+K/Z/Y/N、Alt+0~4），避免雷达吞掉全局操作
+      const isGlobalShortcut =
+        ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && ["KeyK", "KeyZ", "KeyY", "KeyN"].includes(e.code)) ||
+        (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Digit[0-4]$/.test(e.code));
+      if (isGlobalShortcut) return;
       const combo = extractPhysicalCombo(e, radarHeldCustomModsRef.current);
       if (!combo) return;
       e.preventDefault();
@@ -2436,7 +2441,7 @@ export function AppShell({
             ),
             actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
             onAction: () => handleUndoRef.current(),
-            autoDismissMs: 8000,
+            autoDismissMs: 15000,
           });
         },
       },
@@ -2506,7 +2511,7 @@ export function AppShell({
           ),
           actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
           onAction: () => handleUndoRef.current(),
-          autoDismissMs: 8000,
+          autoDismissMs: 15000,
         });
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
@@ -3180,7 +3185,8 @@ export function AppShell({
                     </QuietButton>
                     <QuietButton
                       size="sm"
-                      variant="primary"
+                      variant="danger"
+                      title={t("用当前内存内容覆盖磁盘上的外部修改（建议先重新载入）", "Overwrite external disk changes with in-memory edits (Reload recommended)")}
                       onClick={() => void handleResolveConflictOverwrite()}
                     >
                       {t("覆盖保存", "Overwrite")}
@@ -3518,7 +3524,7 @@ export function AppShell({
                                   }}
                                   className="w-full justify-start"
                                 >
-                                  {t("导入 KLE", "Import KLE")}
+                                  {t("导入自定义配列", "Import Custom Layout")}
                                 </QuietButton>
                               }
                             />

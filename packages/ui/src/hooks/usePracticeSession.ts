@@ -322,6 +322,23 @@ export function usePracticeSession({
         return;
       }
       if (completed || !currentItem) return;
+      // 练习辅助热键：纯 Tab 显示提示，纯 Enter 跳过当前题（不计入错误判题）
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        if (e.code === "Tab") {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          requestHint();
+          return;
+        }
+        if (e.code === "Enter") {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          skipCurrent();
+          return;
+        }
+      }
       const combo = extractPhysicalCombo(e, heldCustomModsRef.current);
       if (!combo) return;
       e.preventDefault();
@@ -351,7 +368,7 @@ export function usePracticeSession({
       window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [active, completed, currentItem, keymap, stop, submitCombo]);
+  }, [active, completed, currentItem, keymap, requestHint, skipCurrent, stop, submitCombo]);
 
   useEffect(() => () => clearWrongTimer(), [clearWrongTimer]);
 

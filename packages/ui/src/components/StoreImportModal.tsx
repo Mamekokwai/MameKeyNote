@@ -487,7 +487,7 @@ export function StoreImportModal({
                     <label className="flex items-center justify-between gap-3 rounded-lg border border-[var(--qp-border-subtle)] px-3 py-2">
                       <span className="qp-caption">
                         {t(
-                          "用商店条目覆盖上述冲突的本地绑定（默认关闭，不覆盖本地自定义）",
+                          "用商店快捷键覆盖上面重复的本地快捷键（默认关闭，保留你的本地修改）",
                           "Overwrite conflicting local bindings with store entries (off by default)",
                         )}
                       </span>

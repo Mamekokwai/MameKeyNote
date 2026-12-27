@@ -227,6 +227,7 @@ export function SettingsView({
   const [narrowPreviewExpanded, setNarrowPreviewExpanded] = useState(true);
   const [advancedKeycapsOpen, setAdvancedKeycapsOpen] = useState(false);
   const [advancedDataOpen, setAdvancedDataOpen] = useState(false);
+  const [confirmResetDir, setConfirmResetDir] = useState(false);
   const [boxInspectorHost, setBoxInspectorHost] =
     useState<HTMLDivElement | null>(null);
   const [contentSize, setContentSize] = useState<{
@@ -1975,15 +1976,21 @@ export function SettingsView({
                       </span>
                     ) : null}
                     {canResetDataDir ? (
-                      <span data-setting-id="data.reset">
-                        <QuietButton
-                          size="sm"
-                          variant="ghost"
-                          icon={<RotateCcw size={13} />}
-                          onClick={onResetDataDir}
-                        >
-                          {t("恢复默认目录", "Reset Folder")}
-                        </QuietButton>
+                      <span data-setting-id="data.reset" className="inline-flex items-center gap-1.5">
+                        {confirmResetDir ? (
+                          <>
+                            <QuietButton size="sm" variant="danger" data-testid="confirm-reset-dir-btn" onClick={() => { setConfirmResetDir(false); onResetDataDir(); }}>
+                              {t("确认恢复默认目录", "Confirm Reset")}
+                            </QuietButton>
+                            <QuietButton size="sm" variant="ghost" onClick={() => setConfirmResetDir(false)}>
+                              {t("取消", "Cancel")}
+                            </QuietButton>
+                          </>
+                        ) : (
+                          <QuietButton size="sm" variant="ghost" icon={<RotateCcw size={13} />} onClick={() => setConfirmResetDir(true)}>
+                            {t("恢复默认目录", "Reset Folder")}
+                          </QuietButton>
+                        )}
                       </span>
                     ) : null}
                   </div>

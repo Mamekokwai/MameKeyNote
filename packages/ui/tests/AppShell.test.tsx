@@ -875,8 +875,8 @@ describe("AppShell UI", () => {
     });
     expect(layoutTrigger).toHaveTextContent("ANSI 87 键 (TKL)");
     await user.click(layoutTrigger);
-    expect(screen.getByRole("button", { name: "导入 KLE" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "导入 KLE" }));
+    expect(screen.getByRole("button", { name: "导入自定义配列" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "导入自定义配列" }));
 
     expect(
       await screen.findByRole("dialog", { name: "导入 KLE 配列" }),

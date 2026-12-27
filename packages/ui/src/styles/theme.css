@@ -3139,3 +3139,10 @@
   background-color: var(--qp-bg-subpanel);
   animation: qp-skeleton-pulse 1.4s ease-in-out infinite;
 }
+
+/* 最小点击热区 ≥ 24px（项 32） */
+.qp-btn-icon,
+.qp-nav-toggle-btn {
+  min-width: 24px;
+  min-height: 24px;
+}
