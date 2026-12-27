@@ -28,4 +28,5 @@ export * from "./storeSchema.js";
 export * from "./storeClient.js";
 export * from "./storeCatalog.js";
 export * from "./processMatch.js";
+export * from "./referenceLayout.js";
 export * from "./generated/appMeta.js";

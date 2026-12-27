@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import {
+  clampReferenceWindowScale,
+  computeReferenceWindowSize,
+  REFERENCE_PILL_HEIGHT,
+  REFERENCE_PILL_WIDTH,
+} from "../src/index.js";
+
+describe("referenceLayout pure sizing helpers", () => {
+  it("clamps window scale to 70%..100% in 5% steps", () => {
+    expect(clampReferenceWindowScale(100)).toBe(100);
+    expect(clampReferenceWindowScale(85)).toBe(85);
+    expect(clampReferenceWindowScale(70)).toBe(70);
+    expect(clampReferenceWindowScale(50)).toBe(70);
+    expect(clampReferenceWindowScale(125)).toBe(100);
+    expect(clampReferenceWindowScale(83)).toBe(85);
+    expect(clampReferenceWindowScale(Number.NaN)).toBe(100);
+  });
+
+  it("computes compact content-driven sizes for 100%, 85%, and 70% scales and collapses cleanly to pill", () => {
+    // 15u x 5u @ 54px = 810 x 270
+    const s100 = computeReferenceWindowSize({
+      keyboardWidthPx: 810,
+      keyboardHeightPx: 270,
+      scalePercent: 100,
+    });
+    const s85 = computeReferenceWindowSize({
+      keyboardWidthPx: 810,
+      keyboardHeightPx: 270,
+      scalePercent: 85,
+    });
+    const s70 = computeReferenceWindowSize({
+      keyboardWidthPx: 810,
+      keyboardHeightPx: 270,
+      scalePercent: 70,
+    });
+
+    expect(s100.width).toBe(826);
+    expect(s100.height).toBe(314);
+    expect(s85.width).toBe(Math.ceil(810 * 0.85) + 16);
+    expect(s85.height).toBe(Math.ceil(270 * 0.85) + 44);
+    expect(s70.width).toBe(Math.ceil(810 * 0.7) + 16);
+    expect(s70.height).toBe(Math.ceil(270 * 0.7) + 44);
+
+    // 70% 面积显著小于 100%
+    expect(s70.width * s70.height).toBeLessThan(s100.width * s100.height * 0.6);
+
+    // 折叠胶囊态返回约 144x30
+    const pill = computeReferenceWindowSize({
+      keyboardWidthPx: 810,
+      keyboardHeightPx: 270,
+      scalePercent: 100,
+      collapsed: true,
+    });
+    expect(pill.width).toBe(REFERENCE_PILL_WIDTH);
+    expect(pill.height).toBe(REFERENCE_PILL_HEIGHT);
+  });
+
+  it("accounts for click-through and privacy banners without adding scrollbars", () => {
+    const base = computeReferenceWindowSize({
+      keyboardWidthPx: 648,
+      keyboardHeightPx: 216,
+      scalePercent: 100,
+    });
+    const withBanner = computeReferenceWindowSize({
+      keyboardWidthPx: 648,
+      keyboardHeightPx: 216,
+      scalePercent: 100,
+      hasClickThroughBanner: true,
+    });
+    expect(withBanner.width).toBe(base.width);
+    expect(withBanner.height).toBe(base.height + 24);
+  });
+});
