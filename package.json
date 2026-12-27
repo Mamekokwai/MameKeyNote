@@ -20,6 +20,7 @@
     "lint:obsidian": "eslint . --quiet",
     "lint:obsidian:full": "eslint .",
     "pack:obsidian": "node scripts/pack-obsidian-release.mjs",
+    "pack:portable": "node scripts/pack-portable-zip.mjs",
     "check:desktop:bundle": "node scripts/check-desktop-bundle.mjs",
     "check:all": "pnpm check:ssot && pnpm check:palette && pnpm check:vitest && pnpm check:obsidian && pnpm lint:obsidian && pnpm typecheck && pnpm check:arch && pnpm check:style-debt && pnpm test",
     "dev:desktop": "pnpm --filter @mamekeynote/desktop tauri dev",
