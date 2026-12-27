@@ -348,7 +348,7 @@ describe("Context menus and mouse action keys", () => {
     await waitFor(() => {
       expect(screen.getAllByText("旋转视角").length).toBeGreaterThan(0);
     });
-    expect(screen.queryByText(/当前配列无此键|Not on layout/)).toBeNull();
+    expect(screen.queryByText(/当前配列没有这个键|Not on layout/)).toBeNull();
     // 底部列表鼠标徽章即使开启图标模式也应显示鼠标键名（如「鼠标右键」）
     expect(screen.getByTestId("mouse-icon-badge-MouseRight")).toHaveTextContent(/鼠标右键|Right Click/);
   });

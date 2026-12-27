@@ -1602,18 +1602,46 @@ export function AppShell({
     [customLayouts],
   );
 
-  const handleSwitchLayout = useCallback(
-    (nextLayoutId: string) => {
-      if (!keymap || !currentAppFile || isCorruptedRef.current) return;
-      if (keymap.layout === nextLayoutId) return;
-      const nextKeymap: Keymap = {
-        ...keymap,
-        layout: nextLayoutId,
-      };
-      commitKeymapMutation(nextKeymap);
-    },
-    [commitKeymapMutation, currentAppFile, isCorruptedRef, keymap],
-  );
+  const [pendingLayoutSwitch, setPendingLayoutSwitch] = useState<{ readonly layoutId: string; readonly layoutName: string; readonly mismatchCount: number } | null>(null);
+  const applyLayoutSwitch = useCallback((nextLayoutId: string) => {
+    if (!keymap || !currentAppFile || isCorruptedRef.current || keymap.layout === nextLayoutId) return;
+    setPendingLayoutSwitch(null);
+    commitKeymapMutation({ ...keymap, layout: nextLayoutId });
+  }, [commitKeymapMutation, currentAppFile, isCorruptedRef, keymap]);
+
+  const handleSwitchLayout = useCallback((nextLayoutId: string) => {
+    if (!keymap || !currentAppFile || isCorruptedRef.current || keymap.layout === nextLayoutId) return;
+    const nextLayout = availableLayouts.find((i) => i.id === nextLayoutId) ?? resolveKeymapLayout(nextLayoutId, customLayouts, corruptedLayoutErrors).layout;
+    let mismatchCount = 0;
+    let newlyMismatched = 0;
+    for (const b of keymap.bindings) {
+      if (isMouseActionCode(b.code)) continue;
+      const nr = resolveBindingInLayout(nextLayout, b.code, b.mods);
+      if (nr.status === "missing" || nr.status === "modifier-unavailable") {
+        mismatchCount += 1;
+        const cr = resolveBindingInLayout(layout, b.code, b.mods);
+        if (cr.status !== "missing" && cr.status !== "modifier-unavailable") newlyMismatched += 1;
+      }
+    }
+    if (newlyMismatched > 0) {
+      setPendingLayoutSwitch({ layoutId: nextLayoutId, layoutName: nextLayout.name, mismatchCount });
+      return;
+    }
+    applyLayoutSwitch(nextLayoutId);
+  }, [applyLayoutSwitch, availableLayouts, corruptedLayoutErrors, currentAppFile, customLayouts, isCorruptedRef, keymap, layout]);
+
+  const handleCleanupOrphanBindings = useCallback((orphanCodes: readonly string[]) => {
+    if (!keymap || !currentAppFile || isCorruptedRef.current || orphanCodes.length === 0) return;
+    const codeSet = new Set(orphanCodes);
+    const layerKey = getLayerKey(activeMods);
+    const nextBindings = keymap.bindings.filter((b) => !(getLayerKey(b.mods) === layerKey && codeSet.has(b.code)));
+    const removed = keymap.bindings.length - nextBindings.length;
+    if (removed <= 0) return;
+    void saveSnapshotSafe(currentAppFile, keymap, "before-delete");
+    commitKeymapMutation({ ...keymap, bindings: nextBindings });
+    if (selectedCode && codeSet.has(selectedCode)) setSelectedCode(null);
+    setCopyNotice({ tone: "ready", message: pickText(resolvedLocale, `已清理 ${removed} 条当前配列不可用的快捷键（可按 Ctrl+Z 撤销）`, `Cleaned up ${removed} unavailable shortcut(s) (Ctrl+Z to undo)`) });
+  }, [activeMods, commitKeymapMutation, currentAppFile, isCorruptedRef, keymap, resolvedLocale, saveSnapshotSafe, selectedCode]);
 
   const layerBindings = useMemo(
     () => (keymap ? getBindingsForLayer(keymap, activeMods) : []),
@@ -3159,6 +3187,25 @@ export function AppShell({
                 </div>
               ) : null}
 
+              {pendingLayoutSwitch ? (
+                <div role="alert" data-testid="layout-switch-mismatch-banner" className="qp-alert qp-alert-warning">
+                  <span className="min-w-0 flex-1">
+                    {t(
+                      `切换到「${pendingLayoutSwitch.layoutName}」后，有 ${pendingLayoutSwitch.mismatchCount} 条快捷键在当前配列下无法直接按下（可随时切回或稍后清理）。`,
+                      `Switching to "${pendingLayoutSwitch.layoutName}" leaves ${pendingLayoutSwitch.mismatchCount} shortcut(s) unavailable on that layout (you can switch back or clean them up later).`,
+                    )}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <QuietButton size="sm" variant="secondary" onClick={() => setPendingLayoutSwitch(null)}>
+                      {t("取消", "Cancel")}
+                    </QuietButton>
+                    <QuietButton size="sm" variant="primary" onClick={() => applyLayoutSwitch(pendingLayoutSwitch.layoutId)}>
+                      {t("继续切换", "Continue Switch")}
+                    </QuietButton>
+                  </div>
+                </div>
+              ) : null}
+
               {saveError ? (
                 <div role="alert" className="qp-alert qp-alert-danger">
                   <span className="min-w-0 flex-1">{saveError}</span>
@@ -3634,6 +3681,7 @@ export function AppShell({
                       scrollToCategoryRequest={scrollToCategoryRequest}
                       onSelectKey={handleSelectOverviewKey}
                       onKeyContextMenu={handleKeyContextMenu}
+                      onCleanupOrphans={handleCleanupOrphanBindings}
                     />
                   ) : null}
                 </>

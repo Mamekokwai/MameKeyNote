@@ -2051,8 +2051,8 @@ export function StackedKeymapView({
                             : null;
                           const modUnavailableText = isModUnavailable
                             ? t(
-                                `该路径下 ${bindingRes.unavailableModifiers.join("+")} 不可用`,
-                                `${bindingRes.unavailableModifiers.join("+")} unavailable on path`,
+                                `切层时无法同时按 ${bindingRes.unavailableModifiers.join("+")}`,
+                                `Cannot hold ${bindingRes.unavailableModifiers.join("+")} on this layer`,
                               )
                             : null;
                           const keyLabel = isMouse
@@ -2109,7 +2109,7 @@ export function StackedKeymapView({
                             : isModUnavailable
                               ? ` [${modUnavailableText}]`
                               : isMissing
-                                ? t(" [当前配列无此键]", " [Not in layout]")
+                                ? t(" [当前配列没有这个键]", " [Key not on this layout]")
                                 : "";
                           const listHoverTitle = `${fullShortcutText} — ${fullActionText}${pathHover}${
                             fullCatText ? ` [${fullCatText}]` : ""
@@ -2203,7 +2203,7 @@ export function StackedKeymapView({
                                   className="mkn-embed-badge mkn-embed-badge-orphan"
                                   data-testid={`embed-missing-badge-${binding.code}`}
                                 >
-                                  {t("当前配列无此键", "Not in layout")}
+                                  {t("当前配列没有这个键", "Key not on this layout")}
                                 </span>
                               ) : null}
                             </button>
