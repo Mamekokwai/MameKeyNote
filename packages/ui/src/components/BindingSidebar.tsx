@@ -32,7 +32,12 @@ import {
   type ResolvedLocale,
   type StandardModifier,
 } from "@mamekeynote/core";
-import { QuietButton, QuietInput, QuietTooltip } from "../shared/index.js";
+import {
+  QuietButton,
+  QuietInput,
+  QuietTextarea,
+  QuietTooltip,
+} from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
 import { CategoryPicker } from "./CategoryPicker.js";
 import type { SaveStatus } from "./TopBar.js";
@@ -1052,25 +1057,22 @@ export function BindingSidebar({
             onChangeCategoryColor={onChangeCategoryColor}
           />
 
-          <div className="qp-field">
-            <label htmlFor="mkn-binding-note" className="qp-field-label">
-              {t("说明", "Note")}
-            </label>
-            <textarea
-              id="mkn-binding-note"
-              rows={4}
-              disabled={disabled}
-              value={currentNote}
-              placeholder={t("触发条件、使用技巧", "Usage context or tips")}
-              onChange={(e) =>
-                onChangeBinding({
-                  locale,
-                  note: e.target.value,
-                })
-              }
-              className="qp-textarea resize-none"
-            />
-          </div>
+          <QuietTextarea
+            id="mkn-binding-note"
+            label={t("说明", "Note")}
+            rows={4}
+            minHeight={84}
+            maxHeight="35vh"
+            disabled={disabled}
+            value={currentNote}
+            placeholder={t("触发条件、使用技巧", "Usage context or tips")}
+            onChange={(e) =>
+              onChangeBinding({
+                locale,
+                note: e.target.value,
+              })
+            }
+          />
 
           {/* 默认折叠的「其他语言」区块 */}
           <div
@@ -1149,32 +1151,26 @@ export function BindingSidebar({
                   ) : null}
                 </div>
 
-                <div className="qp-field">
-                  <label
-                    htmlFor="mkn-binding-note-other"
-                    className="qp-field-label"
-                  >
-                    {otherLocale === "en" ? "English Note" : "中文说明"}
-                  </label>
-                  <textarea
-                    id="mkn-binding-note-other"
-                    rows={3}
-                    disabled={disabled}
-                    value={otherNote}
-                    placeholder={
-                      otherLocale === "en"
-                        ? "Usage context or tips"
-                        : "触发条件、使用技巧"
-                    }
-                    onChange={(e) =>
-                      onChangeBinding({
-                        locale: otherLocale,
-                        note: e.target.value,
-                      })
-                    }
-                    className="qp-textarea resize-none"
-                  />
-                </div>
+                <QuietTextarea
+                  id="mkn-binding-note-other"
+                  label={otherLocale === "en" ? "English Note" : "中文说明"}
+                  rows={3}
+                  minHeight={76}
+                  maxHeight="30vh"
+                  disabled={disabled}
+                  value={otherNote}
+                  placeholder={
+                    otherLocale === "en"
+                      ? "Usage context or tips"
+                      : "触发条件、使用技巧"
+                  }
+                  onChange={(e) =>
+                    onChangeBinding({
+                      locale: otherLocale,
+                      note: e.target.value,
+                    })
+                  }
+                />
               </div>
             ) : null}
           </div>

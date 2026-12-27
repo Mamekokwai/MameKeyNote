@@ -745,8 +745,8 @@ describe("AppShell UI", () => {
     await user.click(keyF!);
     await user.type(screen.getByLabelText("操作名"), "Pro");
 
-    fireEvent.contextMenu(
-      screen.getByRole("button", { name: /复制键位图（右键更多选项）|更多操作/ }),
+    await user.click(
+      screen.getByRole("button", { name: /更多选项|More options/ }),
     );
     await user.click(
       screen.getByRole("menuitem", { name: "复制内嵌（全部层）" }),

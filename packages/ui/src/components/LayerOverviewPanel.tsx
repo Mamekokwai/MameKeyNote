@@ -479,16 +479,36 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
       style={panelVars}
       aria-label={t("本层快捷键总览", "Shortcuts in current layer")}
     >
+      {(() => {
+        const visibleGroupedItems = searchActive
+          ? groupedItems
+              .map(([groupKey, groupItems]): [string, PreparedOverviewItem[]] => [
+                groupKey,
+                groupItems.filter((item) => Boolean(matchedCodes?.has(item.code))),
+              ])
+              .filter(([, items]) => items.length > 0)
+          : groupedItems;
+        const visibleCount = searchActive
+          ? visibleGroupedItems.reduce((sum, [, items]) => sum + items.length, 0)
+          : layerBindings.length;
+
+        return (
+          <>
       <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
         <h2 className="qp-group-title m-0 text-sm">
           {t(`本层快捷键（${layerLabel}）`, `Shortcuts (${layerLabel})`)}
         </h2>
         {showLayerCounts ? (
           <span className="qp-caption qp-mono">
-            {t(
-              `共 ${layerBindings.length} 条`,
-              `${layerBindings.length} ${layerBindings.length === 1 ? "shortcut" : "shortcuts"}`,
-            )}
+            {searchActive
+              ? t(
+                  `匹配 ${visibleCount} 条`,
+                  `${visibleCount} ${visibleCount === 1 ? "match" : "matches"}`,
+                )
+              : t(
+                  `共 ${layerBindings.length} 条`,
+                  `${layerBindings.length} ${layerBindings.length === 1 ? "shortcut" : "shortcuts"}`,
+                )}
           </span>
         ) : null}
       </div>
@@ -501,9 +521,16 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
               "No shortcuts in this layer. Select a key above to add one.",
             )}
           </div>
+        ) : visibleGroupedItems.length === 0 ? (
+          <div className="qp-caption flex min-h-0 items-center justify-center py-1 text-center">
+            {t(
+              "本层无匹配结果",
+              "No matching shortcuts in this layer",
+            )}
+          </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {groupedItems.map(([groupKey, groupItems]) => {
+            {visibleGroupedItems.map(([groupKey, groupItems]) => {
               const isOrphanGroup = groupKey === ORPHAN_GROUP_KEY;
               const isUncategorizedGroup = groupKey === UNCATEGORIZED_GROUP_KEY;
               const groupLabel = isOrphanGroup
@@ -518,10 +545,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                       selectedCategorySet.has(item.categoryKey),
                     )
                   : selectedCategorySet.has(groupKey));
-              const groupSearchMatches =
-                !searchActive ||
-                groupItems.some((item) => Boolean(matchedCodes?.has(item.code)));
-              const groupMatches = groupCategoryMatches && groupSearchMatches;
+              const groupMatches = groupCategoryMatches;
               const groupDotColor = isOrphanGroup
                 ? "var(--qp-status-danger)"
                 : isUncategorizedGroup
@@ -587,9 +611,6 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                       const isSearchHit = Boolean(
                         searchActive && matchedCodes?.has(item.code),
                       );
-                      const isSearchDimmed = Boolean(
-                        searchActive && !isSearchHit && selectedCode !== item.code,
-                      );
                       return (
                       <OverviewBindingButton
                         key={item.code}
@@ -603,7 +624,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                           selectedCategorySet.has(item.categoryKey)
                         }
                         isSearchHit={isSearchHit}
-                        isSearchDimmed={isSearchDimmed}
+                        isSearchDimmed={false}
                         missingBadgeText={missingBadgeText}
                         onSelectKey={onSelectKey}
                         onKeyContextMenu={onKeyContextMenu}
@@ -617,6 +638,9 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
           </div>
         )}
       </div>
+          </>
+        );
+      })()}
     </section>
   );
 });

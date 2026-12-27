@@ -24,7 +24,7 @@ import {
   type ViaLayoutMeta,
   type ViaLayoutOptionDef,
 } from "@mamekeynote/core";
-import { QuietButton, QuietInput, QuietSwitch } from "../shared/index.js";
+import { QuietButton, QuietInput, QuietSwitch, QuietTextarea } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
 
 export interface KleImportModalProps {
@@ -809,10 +809,12 @@ export function KleImportModal({
 
             {showViaPaste ? (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <textarea
+                <QuietTextarea
                   aria-label={t("粘贴键盘定义 JSON", "Paste keyboard definition JSON")}
                   data-testid="viaqmk-def-textarea"
+                  mono
                   rows={3}
+                  minHeight={84}
                   value={viaDefRaw}
                   onChange={(e) => {
                     setViaDefFileName(null);
@@ -825,12 +827,13 @@ export function KleImportModal({
                     "粘贴 VIA 键盘定义 JSON 或 QMK info.json",
                     "Paste VIA definition JSON or QMK info.json",
                   )}
-                  className="qp-textarea w-full min-h-[84px] resize-y font-mono text-xs"
                 />
-                <textarea
+                <QuietTextarea
                   aria-label={t("粘贴键位备份 JSON", "Paste keymap backup JSON")}
                   data-testid="viaqmk-backup-textarea"
+                  mono
                   rows={3}
+                  minHeight={84}
                   value={viaBackupRaw}
                   onChange={(e) => {
                     setViaBackupFileName(null);
@@ -840,7 +843,6 @@ export function KleImportModal({
                     "粘贴 VIA 键位备份 .layout.json 或 QMK keymap.json",
                     "Paste VIA .layout.json or QMK keymap.json",
                   )}
-                  className="qp-textarea w-full min-h-[84px] resize-y font-mono text-xs"
                 />
               </div>
             ) : null}
@@ -1150,17 +1152,19 @@ export function KleImportModal({
                         )}
                       </span>
                     </div>
-                    <textarea
+                    <QuietTextarea
                       aria-label={t("替换 KLE 配列代码", "Replace KLE source")}
                       data-testid="edit-kle-source-textarea"
+                      mono
                       rows={3}
+                      minHeight={84}
+                      maxHeight="40vh"
                       value={rawJson}
                       onChange={(e) => handleReplaceKleSource(e.target.value)}
                       placeholder={t(
                         '粘贴新的 KLE JSON 或 Raw Data，例如：[["Num","/","*","-"],["7","8","9","+"]]',
                         'Paste new KLE JSON or Raw Data, e.g.: [["Num","/","*","-"],["7","8","9","+"]]',
                       )}
-                      className="qp-textarea w-full max-w-full min-h-[84px] max-h-[40vh] resize-y font-mono text-xs"
                     />
                   </div>
                 ) : null}
@@ -1231,10 +1235,12 @@ export function KleImportModal({
                     </div>
 
                     {showReimportPaste ? (
-                      <textarea
+                      <QuietTextarea
                         aria-label={t("粘贴备份 JSON", "Paste backup JSON")}
                         data-testid="reimport-backup-textarea"
+                        mono
                         rows={3}
+                        minHeight={84}
                         value={reimportRaw}
                         onChange={(e) => {
                           setReimportFileName(null);
@@ -1245,7 +1251,6 @@ export function KleImportModal({
                           "粘贴 VIA 键位备份 .layout.json 或 QMK keymap.json",
                           "Paste VIA .layout.json or QMK keymap.json",
                         )}
-                        className="qp-textarea w-full min-h-[76px] resize-y font-mono text-xs"
                       />
                     ) : null}
 
@@ -1353,16 +1358,18 @@ export function KleImportModal({
             </div>
 
             {!isEditing ? (
-              <textarea
+              <QuietTextarea
                 aria-label={t("粘贴 KLE JSON", "Paste KLE JSON")}
+                mono
                 rows={3}
+                minHeight={96}
+                maxHeight="45vh"
                 value={rawJson}
                 onChange={(e) => handleParse(e.target.value)}
                 placeholder={t(
                   '也可以直接粘贴从 keyboard-layout-editor.com 下载的 JSON 内容，例如：[["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]',
                   'Or paste JSON downloaded from keyboard-layout-editor.com, e.g.: [["Esc","1","2"],[{"w":1.25},"Ctrl","Space"]]',
                 )}
-                className="qp-textarea w-full max-w-full min-h-[96px] max-h-[45vh] resize-y font-mono text-xs"
               />
             ) : null}
 
