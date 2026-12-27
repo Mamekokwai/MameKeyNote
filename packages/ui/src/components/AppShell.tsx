@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
@@ -56,6 +57,7 @@ import {
   getBindingsForLayer,
   getLayerKey,
   isMouseActionCode,
+  formatLayoutName,
   listLayouts,
   normalizeModifiers,
   removeBinding,
@@ -63,8 +65,11 @@ import {
   resolveBaseFieldLocale,
   resolveBindingFullAction,
   resolveBindingInLayout,
+  renderKeymapSvg,
   resolveKeymapLayout,
+  parseKeymapJson,
   resolveUniqueFileName,
+  sanitizeAppFileName,
   searchBindings,
   setCategoryColor,
   setCategoryLabel,
@@ -353,23 +358,21 @@ export function AppShell({
     }, 3500);
     return () => window.clearTimeout(timer);
   }, [copyNotice]);
+  const inspectorPinnedNarrowRef = useRef(false);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(() => {
     try {
-      const saved = window.localStorage.getItem("mamekeynote.inspector-open.v1");
-      if (saved === "false") return false;
-    } catch {
-      // ignore
-    }
+      if (window.localStorage.getItem("mamekeynote.inspector-open.v1") === "false") return false;
+    } catch { /* ignore */ }
+    if (typeof window !== "undefined" && window.innerWidth <= 1080) return false;
     return true;
   });
   const handleToggleInspector = useCallback(() => {
     setInspectorOpen((prev) => {
       const next = !prev;
+      inspectorPinnedNarrowRef.current = next;
       try {
         window.localStorage.setItem("mamekeynote.inspector-open.v1", String(next));
-      } catch {
-        // ignore
-      }
+      } catch { /* ignore */ }
       return next;
     });
   }, []);
@@ -394,7 +397,12 @@ export function AppShell({
     setSelectedCategories([]);
   }, []);
   const handleToggleSelectKey = useCallback((code: string) => {
-    setSelectedCode((prev) => (prev === code ? null : code));
+    setSelectedCode((prev) => {
+      const next = prev === code ? null : code;
+      if (next !== null) setInspectorOpen(true);
+      else if (typeof window !== "undefined" && window.innerWidth <= 1080 && !inspectorPinnedNarrowRef.current) setInspectorOpen(false);
+      return next;
+    });
   }, []);
   const modifierRowRef = useRef<HTMLDivElement | null>(null);
   const modifierBarWrapRef = useRef<HTMLDivElement | null>(null);
@@ -429,8 +437,12 @@ export function AppShell({
         });
         return;
       }
-      if (!isNarrow) {
-        setManualNavOverride(null);
+      if (!isNarrow) setManualNavOverride(null);
+      if (!isLocked) {
+        inspectorPinnedNarrowRef.current = false;
+        try {
+          if (window.localStorage.getItem("mamekeynote.inspector-open.v1") !== "false") setInspectorOpen(true);
+        } catch { setInspectorOpen(true); }
       }
     };
     window.addEventListener("resize", onResize);
@@ -802,6 +814,7 @@ export function AppShell({
   }, [refreshCustomLayouts, dataDir]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const importJsonInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const resolved = applyThemePreferences(themePrefs);
@@ -905,7 +918,7 @@ export function AppShell({
       ),
       actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
       onAction: () => handleUndoRef.current(),
-      autoDismissMs: 8000,
+      autoDismissMs: 15000,
     });
   }, [
     activeMods,
@@ -957,7 +970,7 @@ export function AppShell({
         ),
         actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
         onAction: () => handleUndoRef.current(),
-        autoDismissMs: 8000,
+        autoDismissMs: 15000,
       });
     },
     [
@@ -1565,6 +1578,41 @@ export function AppShell({
     await navigator.clipboard.writeText(text);
   }, []);
 
+  const handleExportKeymapJson = useCallback(async () => {
+    if (!currentAppFile || !keymap || !exportKeymapToFile) return;
+    try {
+      const savedPath = await exportKeymapToFile(currentAppFile, keymap);
+      if (savedPath) setCopyNotice({ tone: "ready", message: pickText(resolvedLocale, `已导出 JSON 文件：${savedPath}`, `Exported JSON file: ${savedPath}`) });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      setCopyNotice({ tone: "danger", message: pickText(resolvedLocale, `导出 JSON 失败：${detail}`, `Export JSON failed: ${detail}`) });
+    }
+  }, [currentAppFile, exportKeymapToFile, keymap, resolvedLocale]);
+
+  const handleImportKeymapJsonFile = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseKeymapJson(text);
+      const rawStem = file.name.replace(/\.(?:json|mamekey)$/i, "").trim() || parsed.app;
+      const sanitized = sanitizeAppFileName(rawStem) || "Imported";
+      const targetFileName = resolveUniqueFileName(sanitized, apps);
+      await flushPendingSave();
+      await storage.save(targetFileName, parsed);
+      globalSearchIndexRef.current?.invalidate();
+      const nextList = await storage.list();
+      setApps(nextList);
+      await loadAppFile(targetFileName);
+      setCopyNotice({ tone: "ready", message: pickText(resolvedLocale, `已导入「${targetFileName}.json」`, `Imported "${targetFileName}.json"`) });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      setCopyNotice({ tone: "danger", message: pickText(resolvedLocale, `导入 JSON 失败：${detail}`, `Import JSON failed: ${detail}`) });
+    }
+  }, [apps, flushPendingSave, loadAppFile, resolvedLocale, setApps, storage]);
+
   const handleCopyCodeBlock = useCallback(
     async (_mode: CopyCodeBlockMode, currentLayerOnly: boolean) => {
       if (!keymap) {
@@ -1616,21 +1664,98 @@ export function AppShell({
     [customLayouts],
   );
 
+  const [pendingLayoutSwitch, setPendingLayoutSwitch] = useState<{
+    readonly layoutId: string;
+    readonly layoutName: string;
+    readonly mismatchCount: number;
+  } | null>(null);
+  const applyLayoutSwitch = useCallback(
+    (nextLayoutId: string) => {
+      if (isViewingSelfApp) {
+        setPendingLayoutSwitch(null);
+        setSelfAppLayoutId(nextLayoutId);
+        return;
+      }
+      if (!keymap || !currentAppFile || isCorruptedRef.current || keymap.layout === nextLayoutId) return;
+      setPendingLayoutSwitch(null);
+      commitKeymapMutation({ ...keymap, layout: nextLayoutId });
+    },
+    [commitKeymapMutation, currentAppFile, isCorruptedRef, isViewingSelfApp, keymap],
+  );
+
   const handleSwitchLayout = useCallback(
     (nextLayoutId: string) => {
       if (isViewingSelfApp) {
         setSelfAppLayoutId(nextLayoutId);
         return;
       }
-      if (!keymap || !currentAppFile || isCorruptedRef.current) return;
-      if (keymap.layout === nextLayoutId) return;
-      const nextKeymap: Keymap = {
-        ...keymap,
-        layout: nextLayoutId,
-      };
-      commitKeymapMutation(nextKeymap);
+      if (!keymap || !currentAppFile || isCorruptedRef.current || keymap.layout === nextLayoutId) return;
+      const nextLayout =
+        availableLayouts.find((i) => i.id === nextLayoutId) ??
+        resolveKeymapLayout(nextLayoutId, customLayouts, corruptedLayoutErrors).layout;
+      let mismatchCount = 0;
+      let newlyMismatched = 0;
+      for (const b of keymap.bindings) {
+        if (isMouseActionCode(b.code)) continue;
+        const nr = resolveBindingInLayout(nextLayout, b.code, b.mods);
+        if (nr.status === "missing" || nr.status === "modifier-unavailable") {
+          mismatchCount += 1;
+          const cr = resolveBindingInLayout(layout, b.code, b.mods);
+          if (cr.status !== "missing" && cr.status !== "modifier-unavailable") newlyMismatched += 1;
+        }
+      }
+      if (newlyMismatched > 0) {
+        setPendingLayoutSwitch({ layoutId: nextLayoutId, layoutName: nextLayout.name, mismatchCount });
+        return;
+      }
+      applyLayoutSwitch(nextLayoutId);
     },
-    [commitKeymapMutation, currentAppFile, isCorruptedRef, isViewingSelfApp, keymap],
+    [
+      applyLayoutSwitch,
+      availableLayouts,
+      corruptedLayoutErrors,
+      currentAppFile,
+      customLayouts,
+      isCorruptedRef,
+      isViewingSelfApp,
+      keymap,
+      layout,
+    ],
+  );
+
+  const handleCleanupOrphanBindings = useCallback(
+    (orphanCodes: readonly string[]) => {
+      if (isViewingSelfApp || !keymap || !currentAppFile || isCorruptedRef.current || orphanCodes.length === 0) return;
+      const codeSet = new Set(orphanCodes);
+      const layerKey = getLayerKey(activeMods);
+      const nextBindings = keymap.bindings.filter(
+        (b) => !(getLayerKey(b.mods) === layerKey && codeSet.has(b.code)),
+      );
+      const removed = keymap.bindings.length - nextBindings.length;
+      if (removed <= 0) return;
+      void saveSnapshotSafe(currentAppFile, keymap, "before-delete");
+      commitKeymapMutation({ ...keymap, bindings: nextBindings });
+      if (selectedCode && codeSet.has(selectedCode)) setSelectedCode(null);
+      setCopyNotice({
+        tone: "ready",
+        message: pickText(
+          resolvedLocale,
+          `已清理 ${removed} 条当前配列不可用的快捷键（可按 Ctrl+Z 撤销）`,
+          `Cleaned up ${removed} unavailable shortcut(s) (Ctrl+Z to undo)`,
+        ),
+      });
+    },
+    [
+      activeMods,
+      commitKeymapMutation,
+      currentAppFile,
+      isCorruptedRef,
+      isViewingSelfApp,
+      keymap,
+      resolvedLocale,
+      saveSnapshotSafe,
+      selectedCode,
+    ],
   );
 
   const layerBindings = useMemo(
@@ -1843,7 +1968,7 @@ export function AppShell({
         tone: "ready",
         message: pickText(
           resolvedLocale,
-          `已将 ${payload.layerIndex === 0 ? "基础层" : `L${payload.layerIndex}`} 按键输出修改为「${nextLabel}」（仅写入当前配列）`,
+          `已将 ${payload.layerIndex === 0 ? "默认层" : `L${payload.layerIndex}`} 按键输出修改为「${nextLabel}」（仅写入当前配列）`,
           `Updated ${payload.layerIndex === 0 ? "Base" : `L${payload.layerIndex}`} key output to "${nextLabel}" (layout only)`,
         ),
       });
@@ -2161,6 +2286,9 @@ export function AppShell({
         return;
       }
       if (STANDARD_MODIFIER_CODES.has(e.code) || customModSet.has(e.code)) {
+        if (e.code === "AltLeft" || e.code === "AltRight") {
+          e.preventDefault();
+        }
         if (customModSet.has(e.code)) {
           radarHeldCustomModsRef.current.add(e.code);
         }
@@ -2168,6 +2296,11 @@ export function AppShell({
         setActiveMods(extractActiveModifiers(e, radarHeldCustomModsRef.current));
         return;
       }
+      // 放行应用级全局快捷键（Ctrl+K/Z/Y/N、Alt+0~4），避免雷达吞掉全局操作
+      const isGlobalShortcut =
+        ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && ["KeyK", "KeyZ", "KeyY", "KeyN"].includes(e.code)) ||
+        (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && /^Digit[0-4]$/.test(e.code));
+      if (isGlobalShortcut) return;
       const combo = extractPhysicalCombo(e, radarHeldCustomModsRef.current);
       if (!combo) return;
       e.preventDefault();
@@ -2192,6 +2325,9 @@ export function AppShell({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if ((e.code === "AltLeft" || e.code === "AltRight") && !isEditableEventTarget(e.target)) {
+        e.preventDefault();
+      }
       if (customModSet.has(e.code)) {
         radarHeldCustomModsRef.current.delete(e.code);
       }
@@ -2418,7 +2554,7 @@ export function AppShell({
             ),
             actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
             onAction: () => handleUndoRef.current(),
-            autoDismissMs: 8000,
+            autoDismissMs: 15000,
           });
         },
       },
@@ -2488,7 +2624,7 @@ export function AppShell({
           ),
           actionLabel: pickText(resolvedLocale, "撤销", "Undo"),
           onAction: () => handleUndoRef.current(),
-          autoDismissMs: 8000,
+          autoDismissMs: 15000,
         });
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
@@ -2540,7 +2676,7 @@ export function AppShell({
               }`}
               onClick={() => setActiveLayoutLayer(0)}
             >
-              {pickText(resolvedLocale, "基础层", "Base")}
+              {pickText(resolvedLocale, "默认层", "Default layer")}
             </button>
             {workbenchLayoutLayers.map((item) => {
               const hasSearchHit =
@@ -2668,12 +2804,12 @@ export function AppShell({
         >
           <span className="flex items-center gap-1.5">
             <span className="qp-keyboard-toolbar-label">
-              {pickText(resolvedLocale, "全配列", "Full layout")}
+              {pickText(resolvedLocale, "完整键盘", "Full keyboard")}
             </span>
             <QuietSwitch
               checked={!deviceSettings.compactMode}
               disabled={isInteractionDisabled}
-              label={pickText(resolvedLocale, "全配列", "Full layout")}
+              label={pickText(resolvedLocale, "完整键盘", "Full keyboard")}
               onChange={(next) =>
                 handleUpdateDeviceSettings({ compactMode: !next })
               }
@@ -2773,14 +2909,28 @@ export function AppShell({
     resolvedLocale,
   ]);
 
+  useEffect(() => {
+    if (selectedCode || unrecognizedKeySelection) {
+      setInspectorOpen(true);
+    } else if (railLockedCompact && !inspectorPinnedNarrowRef.current) {
+      setInspectorOpen(false);
+    }
+  }, [railLockedCompact, selectedCode, unrecognizedKeySelection]);
+
   const handleSelectOverviewKey = useCallback(
     (code: string, targetLayer?: number) => {
       if (targetLayer !== undefined && targetLayer !== activeLayoutLayer) {
         setActiveLayoutLayer(targetLayer);
         setSelectedCode(code);
+        setInspectorOpen(true);
         return;
       }
-      setSelectedCode((prev) => (prev === code ? null : code));
+      setSelectedCode((prev) => {
+        const next = prev === code ? null : code;
+        if (next !== null) setInspectorOpen(true);
+        else if (typeof window !== "undefined" && window.innerWidth <= 1080 && !inspectorPinnedNarrowRef.current) setInspectorOpen(false);
+        return next;
+      });
     },
     [activeLayoutLayer, setSelectedCode],
   );
@@ -3099,6 +3249,12 @@ export function AppShell({
                     ? () => void handleOpenHistorySnapshots()
                     : undefined
                 }
+                onExportKeymapJson={
+                  exportKeymapToFile && currentAppFile && keymap
+                    ? () => void handleExportKeymapJson()
+                    : undefined
+                }
+                onImportKeymapJson={() => importJsonInputRef.current?.click()}
                 onOpenExportImage={() => setExportImageOpen(true)}
                 onQuickCopyImage={() =>
                   handleCopyPng({
@@ -3114,6 +3270,7 @@ export function AppShell({
                 onSearchQueryChange={setSearchQuery}
                 onSelectSearchMatch={handleSelectSearchMatch}
               />
+              <input ref={importJsonInputRef} type="file" accept=".json,.mamekey,application/json" className="hidden" data-testid="import-keymap-json-input" aria-hidden="true" tabIndex={-1} onChange={(e) => void handleImportKeymapJsonFile(e)} />
 
               {loadError ? (
                 <div role="alert" className="qp-alert qp-alert-danger">
@@ -3143,10 +3300,30 @@ export function AppShell({
                     </QuietButton>
                     <QuietButton
                       size="sm"
-                      variant="primary"
+                      variant="danger"
+                      title={t("用当前内存内容覆盖磁盘上的外部修改（建议先重新载入）", "Overwrite external disk changes with in-memory edits (Reload recommended)")}
                       onClick={() => void handleResolveConflictOverwrite()}
                     >
                       {t("覆盖保存", "Overwrite")}
+                    </QuietButton>
+                  </div>
+                </div>
+              ) : null}
+
+              {pendingLayoutSwitch ? (
+                <div role="alert" data-testid="layout-switch-mismatch-banner" className="qp-alert qp-alert-warning">
+                  <span className="min-w-0 flex-1">
+                    {t(
+                      `切换到「${pendingLayoutSwitch.layoutName}」后，有 ${pendingLayoutSwitch.mismatchCount} 条快捷键在当前配列下无法直接按下（可随时切回或稍后清理）。`,
+                      `Switching to "${pendingLayoutSwitch.layoutName}" leaves ${pendingLayoutSwitch.mismatchCount} shortcut(s) unavailable on that layout (you can switch back or clean them up later).`,
+                    )}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <QuietButton size="sm" variant="secondary" onClick={() => setPendingLayoutSwitch(null)}>
+                      {t("取消", "Cancel")}
+                    </QuietButton>
+                    <QuietButton size="sm" variant="primary" onClick={() => applyLayoutSwitch(pendingLayoutSwitch.layoutId)}>
+                      {t("继续切换", "Continue Switch")}
                     </QuietButton>
                   </div>
                 </div>
@@ -3462,7 +3639,7 @@ export function AppShell({
                                   }}
                                   className="w-full justify-start"
                                 >
-                                  {t("导入 KLE", "Import KLE")}
+                                  {t("导入自定义配列", "Import Custom Layout")}
                                 </QuietButton>
                               }
                             />
@@ -3622,23 +3799,58 @@ export function AppShell({
                       selectedCategories={selectedCategories}
                       searchActive={isSearchActive}
                       matchedCodes={currentLayerMatchCodes}
+                      searchMatches={searchMatches}
+                      onSelectSearchMatch={handleSelectSearchMatch}
                       scrollToCategoryRequest={scrollToCategoryRequest}
                       onSelectKey={handleSelectOverviewKey}
                       onKeyContextMenu={handleKeyContextMenu}
+                      onCleanupOrphans={handleCleanupOrphanBindings}
                     />
                   ) : null}
                 </>
               ) : (
-                <div className="qp-panel qp-caption flex flex-1 items-center justify-center p-8">
-                  {loadError
-                    ? t(
+                <div
+                  className="qp-panel flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center"
+                  data-testid={loadError ? undefined : "workbench-empty-state"}
+                >
+                  {loadError ? (
+                    <span className="qp-caption">
+                      {t(
                         "当前文件已损坏，请修复文件或切换到其他软件",
                         "This file is corrupted. Fix it or switch to another app.",
-                      )
-                    : t(
-                        "暂无可显示的软件，点击上方「新建软件」开始记录快捷键",
-                        "No apps yet. Click \"New App\" above to start recording shortcuts.",
                       )}
+                    </span>
+                  ) : (
+                    <>
+                      <p className="qp-section-title m-0">
+                        {t("还没有软件键位表", "No shortcut profiles yet")}
+                      </p>
+                      <p className="qp-caption m-0 max-w-md">
+                        {t(
+                          "商店里有 50+ 常用软件的现成键位，直接导入即可使用；也可以新建空白软件自己记录。",
+                          "Import from 50+ ready-made shortcut packs in the Store, or create a blank app to record your own.",
+                        )}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+                        <QuietButton
+                          variant="primary"
+                          size="md"
+                          icon={<Store size={15} aria-hidden="true" />}
+                          onClick={() => setActiveTab("store")}
+                        >
+                          {t("从商店导入现成键位", "Import from Store")}
+                        </QuietButton>
+                        <QuietButton
+                          variant="secondary"
+                          size="md"
+                          icon={<Plus size={15} aria-hidden="true" />}
+                          onClick={() => setIsCreatingApp(true)}
+                        >
+                          {t("自己新建软件", "Create New App")}
+                        </QuietButton>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </main>
@@ -3706,6 +3918,7 @@ export function AppShell({
                 isPortable={Boolean(portableStatus?.isPortable)}
                 canChooseDataDir={typeof storage.chooseDataDir === "function"}
                 canResetDataDir={typeof storage.resetDataDir === "function"}
+                canAutoSnapshot={typeof storage.saveSnapshot === "function"}
                 onChooseDataDir={() => void handleChooseDataDir()}
                 onResetDataDir={() => void handleResetDataDir()}
                 deviceSettings={deviceSettings}
@@ -3912,6 +4125,17 @@ export function AppShell({
             onCopyPng={handleCopyPng}
             onExportPng={handleExportPng}
             onExportSvg={handleExportSvg}
+            renderPreviewSvg={(params) => renderKeymapSvg({
+              keymap, layout, locale: resolvedLocale,
+              theme: params.theme === "auto" ? resolvedThemeVariant : params.theme,
+              layers: params.scope === "current-only" ? [activeMods] : undefined,
+              includeList: params.includeList, compactMode: params.compactMode,
+              fourCharMode: deviceSettings.fourCharMode, sparseLayerCompact: deviceSettings.sparseLayerCompact,
+              sparseLayerThreshold: deviceSettings.sparseLayerThreshold, keycapStyle: deviceSettings.keycapStyle,
+              boundKeyStyle: deviceSettings.boundKeyStyle, keycapRadius: deviceSettings.keycapRadius,
+              keyGap: deviceSettings.keyGap, keyboardScale: deviceSettings.keyboardScale,
+              keycapGrid: deviceSettings.keycapGrid, showSubLabels: deviceSettings.showSubLabels,
+            }).svg}
           />
         </Suspense>
       ) : null}

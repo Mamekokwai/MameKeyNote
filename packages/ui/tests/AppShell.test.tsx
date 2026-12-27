@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   KeymapValidationError,
   StorageConflictError,
+  parseKeymapJson,
   type Keymap,
   type Storage,
 } from "@mamekeynote/core";
@@ -415,6 +416,21 @@ describe("AppShell UI", () => {
     });
   });
 
+  it("shows a readable nesting-depth error instead of RangeError when opening a deeply nested keymap file", async () => {
+    const deepRaw = `{"version":1,"app":"DeepFile","layout":"ansi-87","__deep__":${"[".repeat(120)}1${"]".repeat(120)},"bindings":[]}`;
+    const storage: Storage = {
+      list: async () => ["DeepFile"],
+      load: async () => parseKeymapJson(deepRaw),
+      save: async () => {},
+      rename: async () => {},
+      remove: async () => {},
+    };
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("文件嵌套层级过深（超过 64 层），已拒绝加载");
+    expect(alert.textContent).not.toMatch(/RangeError|Maximum call stack/i);
+  });
+
   it("locks corrupted files read-only and never overwrites them", async () => {
     const { storage, saveSpy } = createMemoryStorage({
       BrokenApp: new KeymapValidationError("JSON 解析失败"),
@@ -424,6 +440,10 @@ describe("AppShell UI", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("只读保护模式");
+    const expandBtn = screen.queryByTestId("toggle-inspector-btn");
+    if (expandBtn) {
+      fireEvent.click(expandBtn);
+    }
     expect(screen.getByTestId("save-status")).toHaveTextContent("文件损坏");
     expect(saveSpy).not.toHaveBeenCalled();
   });
@@ -855,15 +875,15 @@ describe("AppShell UI", () => {
     });
     expect(layoutTrigger).toHaveTextContent("ANSI 87 键 (TKL)");
     await user.click(layoutTrigger);
-    expect(screen.getByRole("button", { name: "导入 KLE" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "导入 KLE" }));
+    expect(screen.getByRole("button", { name: "导入自定义配列" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "导入自定义配列" }));
 
     expect(
       await screen.findByRole("dialog", { name: "导入 KLE 配列" }),
     ).toBeInTheDocument();
     expect(layoutTrigger).toHaveAttribute("aria-expanded", "false");
 
-    const fullLayoutSwitch = screen.getByRole("switch", { name: "全配列" });
+    const fullLayoutSwitch = screen.getByRole("switch", { name: "完整键盘" });
     expect(fullLayoutSwitch).toHaveAttribute("aria-checked", "false");
     await user.click(fullLayoutSwitch);
     expect(fullLayoutSwitch).toHaveAttribute("aria-checked", "true");
@@ -1380,5 +1400,139 @@ describe("AppShell UI", () => {
         value: origWidth,
       });
     }
+  });
+
+  it("auto-collapses empty inspector sidebar on narrow viewports (<=1080px), expands on keycap click, and stays open on wide viewports", async () => {
+    const user = userEvent.setup();
+    const origWidth = window.innerWidth;
+    try {
+      // 1) 窄窗 900px 下无选中键时，右侧空编辑栏默认自动折叠
+      Object.defineProperty(window, "innerWidth", { value: 900, configurable: true, writable: true });
+      const { storage } = createMemoryStorage({ SolidWorks: SOLIDWORKS_KEYMAP });
+      const { unmount } = render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+      await waitFor(() => {
+        expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent("SolidWorks");
+      });
+      expect(screen.queryByTestId("save-status")).toBeNull();
+      expect(screen.getByTestId("toggle-inspector-btn")).toBeInTheDocument();
+
+      // 2) 点击键帽后，右侧编辑栏自动展开并显示该键编辑表单
+      const keyF = document.querySelector('button[data-key-code="KeyF"]') as HTMLButtonElement;
+      expect(keyF).not.toBeNull();
+      await user.click(keyF);
+      expect(await screen.findByLabelText("操作名")).toHaveValue("整屏显示");
+
+      // 3) 窄窗下再次点击同一键帽取消选中，空编辑栏自动收起
+      await user.click(keyF);
+      await waitFor(() => {
+        expect(screen.queryByTestId("save-status")).toBeNull();
+      });
+
+      unmount();
+
+      // 4) 宽窗 1280px 下默认展开右侧编辑栏
+      Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true, writable: true });
+      const { storage: wideStorage } = createMemoryStorage({ SolidWorks: SOLIDWORKS_KEYMAP });
+      render(<AppShell storage={wideStorage} autoSaveDelayMs={20} />);
+      await waitFor(() => {
+        expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent("SolidWorks");
+      });
+      expect(screen.getByTestId("save-status")).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { value: origWidth, configurable: true, writable: true });
+    }
+  });
+
+  it("guides first-time empty workbench state with primary Import from Store CTA and secondary Create New App CTA", async () => {
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({});
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+
+    const emptyState = await screen.findByTestId("workbench-empty-state");
+    const storeBtn = within(emptyState).getByRole("button", { name: "从商店导入现成键位" });
+    const createBtn = within(emptyState).getByRole("button", { name: "自己新建软件" });
+    expect(storeBtn.className).toContain("qp-btn-primary");
+    expect(createBtn.className).toContain("qp-btn-secondary");
+
+    // 点击「自己新建软件」应展开新建软件表单
+    await user.click(createBtn);
+    expect(screen.getByPlaceholderText(/软件名|App name/i)).toBeInTheDocument();
+
+    // 点击「从商店导入现成键位」应切换到商店页
+    await user.click(storeBtn);
+    expect(await screen.findByTestId("store-view")).toBeInTheDocument();
+  });
+
+  it("exports and imports JSON archive from TopBar More secondary menu without adding top-level controls", async () => {
+    const user = userEvent.setup();
+    const exportSpy = vi.fn(async (fileName: string, _km: Keymap) => `/tmp/${fileName}.json`);
+    const { storage, saveSpy } = createMemoryStorage({
+      SolidWorks: SOLIDWORKS_KEYMAP,
+    });
+
+    render(
+      <AppShell
+        storage={storage}
+        exportKeymapToFile={exportSpy}
+        autoSaveDelayMs={20}
+      />,
+    );
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    // 不新增一级按钮：打开顶栏右键「更多」二级菜单应包含导出与导入 JSON 档案
+    await user.click(
+      screen.getByRole("button", { name: /更多选项|More options/ }),
+    );
+    const exportItem = screen.getByRole("menuitem", { name: "导出 JSON 文件…" });
+    expect(screen.getByRole("menuitem", { name: "导入 JSON 文件…" })).toBeInTheDocument();
+
+    // 1) 点击导出 JSON 档案 -> 调用 exportKeymapToFile
+    await user.click(exportItem);
+    await waitFor(() => {
+      expect(exportSpy).toHaveBeenCalledWith("SolidWorks", expect.objectContaining({ app: "SolidWorks" }));
+    });
+
+    // 2) 通过隐藏文件输入导入合法 JSON 档案 -> 自动落盘并切换到新导入软件
+    const fileInput = screen.getByTestId("import-keymap-json-input") as HTMLInputElement;
+    const importedJson = JSON.stringify({
+      version: 1,
+      app: "BlenderImport",
+      layout: "ansi-87",
+      bindings: [{ mods: [], code: "KeyG", action: "移动物体", note: "", category: "变换" }],
+    });
+    const file = new File([importedJson], "BlenderImport.json", { type: "application/json" });
+    Object.defineProperty(file, "text", { value: async () => importedJson });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith("BlenderImport", expect.objectContaining({ app: "BlenderImport" }));
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent("BlenderImport");
+    });
+  });
+
+  it("lists all cross-layer search hits directly in the bottom overview panel and jumps to the target layer on click", async () => {
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({ VSCode: VSCODE_KEYMAP });
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent("VSCode");
+    });
+
+    // 当前停留在默认层，搜索位于 Ctrl+Shift 层的「命令面板」
+    const searchInput = screen.getByLabelText("搜索快捷键");
+    await user.type(searchInput, "命令面板");
+
+    // 无需手动切层，底部列表直接列出跨层命中项「命令面板」并标注所在层 Ctrl + Shift
+    const overview = screen.getByRole("region", { name: /本层快捷键总览|搜索结果/ });
+    const hitBtn = within(overview).getByRole("button", { name: /命令面板/ });
+    expect(hitBtn).toBeInTheDocument();
+    expect(within(overview).getByText("Ctrl + Shift")).toBeInTheDocument();
+
+    // 点击跨层命中项 -> 自动切到 Ctrl + Shift 层并选中 KeyP
+    await user.click(hitBtn);
+    expect(screen.getByTestId("active-layer-label")).toHaveTextContent("Ctrl + Shift");
+    expect(screen.getByLabelText("操作名")).toHaveValue("命令面板");
   });
 });

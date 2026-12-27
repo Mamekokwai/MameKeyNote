@@ -5,6 +5,8 @@ import {
   generateInlineCodeBlock,
   mergeKeymaps,
   parseCodeBlockContent,
+  KeymapValidationError,
+  KleParseError,
   parseCustomLayoutJson,
   parseKeymapJson,
   serializeCustomLayout,
@@ -315,5 +317,27 @@ describe("unknown field preservation in core keymap round-trip", () => {
     expect((bA.i18n as Record<string, unknown>).ja).toEqual({ action: "すべて選択" });
     expect(bB.localFlag).toBe(true);
     expect(bC.remoteFlag).toBe(true);
+  });
+
+  it("blocks __proto__/constructor/prototype keys in categoryLabels and categoryColors to prevent local prototype pollution", () => {
+    const raw =
+      '{"version":1,"app":"Demo","layout":"ansi-87","categoryColors":{"__proto__":"#112233","constructor":"#445566","文件":"#1d4f91"},"categoryLabels":{"__proto__":{"zh":"POLLUTED"},"constructor":{"zh":"BAD"},"prototype":{"en":"BAD"},"文件":{"zh":"文件","en":"File"}},"bindings":[]}';
+    const parsed = parseKeymapJson(raw);
+
+    expect(parsed.categoryColors).toEqual({ 文件: "#1d4f91" });
+    expect(parsed.categoryLabels).toBeDefined();
+    expect(Object.getPrototypeOf(parsed.categoryLabels)).toBe(Object.prototype);
+    expect((parsed.categoryLabels as Record<string, unknown>)["zh"]).toBeUndefined();
+    expect(Object.keys(parsed.categoryLabels!)).toEqual(["文件"]);
+  });
+
+  it("rejects excessively deep unknown fields with KeymapValidationError / KleParseError instead of RangeError", () => {
+    const open = "[".repeat(2500);
+    const close = "]".repeat(2500);
+    const deepKeymapRaw = `{"version":1,"app":"Deep","layout":"ansi-87","__deep__":${open}1${close},"bindings":[]}`;
+    expect(() => parseKeymapJson(deepKeymapRaw)).toThrowError(KeymapValidationError);
+
+    const deepLayoutRaw = `{"id":"deep-1","name":"Deep","width":1,"height":1,"keys":[{"code":"KeyA","label":"A","x":0,"y":0,"w":1,"h":1}],"extraDeep":${open}1${close}}`;
+    expect(() => parseCustomLayoutJson(deepLayoutRaw)).toThrowError(KleParseError);
   });
 });

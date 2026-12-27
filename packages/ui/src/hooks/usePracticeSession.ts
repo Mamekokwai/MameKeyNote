@@ -58,6 +58,8 @@ export interface PracticeSessionState {
   readonly retryMissed: () => void;
 }
 
+export const MAX_PRACTICE_DECK_SIZE = 20;
+
 export function usePracticeSession({
   keymap,
   layout,
@@ -126,7 +128,7 @@ export function usePracticeSession({
         activeMods,
         locale,
       });
-      initSessionWithDeck(nextDeck);
+      initSessionWithDeck(nextDeck.slice(0, MAX_PRACTICE_DECK_SIZE));
       setActive(true);
     },
     [activeMods, initSessionWithDeck, keymap, layout, locale, scope],
@@ -150,7 +152,7 @@ export function usePracticeSession({
         activeMods,
         locale,
       });
-      initSessionWithDeck(nextDeck);
+      initSessionWithDeck(nextDeck.slice(0, MAX_PRACTICE_DECK_SIZE));
     },
     [active, activeMods, initSessionWithDeck, keymap, layout, locale],
   );
@@ -311,11 +313,32 @@ export function usePracticeSession({
         stop();
         return;
       }
+      if (e.code === "AltLeft" || e.code === "AltRight") {
+        e.preventDefault();
+        return;
+      }
       if (customModSet.has(e.code)) {
         heldCustomModsRef.current.add(e.code);
         return;
       }
       if (completed || !currentItem) return;
+      // 练习辅助热键：纯 Tab 显示提示，纯 Enter 跳过当前题（不计入错误判题）
+      if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        if (e.code === "Tab") {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          requestHint();
+          return;
+        }
+        if (e.code === "Enter") {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          skipCurrent();
+          return;
+        }
+      }
       const combo = extractPhysicalCombo(e, heldCustomModsRef.current);
       if (!combo) return;
       e.preventDefault();
@@ -325,6 +348,9 @@ export function usePracticeSession({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if ((e.code === "AltLeft" || e.code === "AltRight") && !isEditableEventTarget(e.target)) {
+        e.preventDefault();
+      }
       if (customModSet.has(e.code)) {
         heldCustomModsRef.current.delete(e.code);
       }
@@ -342,7 +368,7 @@ export function usePracticeSession({
       window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [active, completed, currentItem, keymap, stop, submitCombo]);
+  }, [active, completed, currentItem, keymap, requestHint, skipCurrent, stop, submitCombo]);
 
   useEffect(() => () => clearWrongTimer(), [clearWrongTimer]);
 

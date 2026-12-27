@@ -151,6 +151,9 @@ export function KeyBindingPopover({
   >(undefined);
 
   const [saving, setSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const confirmDiscardRef = useRef(false);
+  confirmDiscardRef.current = confirmDiscard;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [conflict, setConflict] = useState<{
     message: string;
@@ -322,6 +325,7 @@ export function KeyBindingPopover({
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
+        if (latestRef.current.isDirty && !confirmDiscardRef.current) { setConfirmDiscard(true); return; }
         onClose();
       }
     };
@@ -669,7 +673,8 @@ export function KeyBindingPopover({
           <span />
         )}
 
-        <div className="mkn-popover-actions">
+        {confirmDiscard ? (<div className="mkn-embed-popover-conflict" role="alert" data-testid="popover-discard-confirm"><span>{t("有未保存的修改，再按一次 Esc 或点击放弃。", "Unsaved changes. Press Esc again or click Discard.")}</span><button type="button" className="mkn-embed-btn" onClick={onClose}>{t("放弃修改", "Discard")}</button></div>) : null}
+<div className="mkn-popover-actions">
           <button
             type="button"
             disabled={saving}

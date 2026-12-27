@@ -573,7 +573,7 @@ export function BindingSidebar({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold">
                       {t(
-                        `修改物理键输出（${activeLayoutLayer === 0 ? "基础层" : `L${activeLayoutLayer}`}）`,
+                        `修改物理键输出（${activeLayoutLayer === 0 ? "默认层" : `L${activeLayoutLayer}`}）`,
                         `Edit physical key output (${activeLayoutLayer === 0 ? "Base" : `L${activeLayoutLayer}`})`,
                       )}
                     </span>

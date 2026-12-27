@@ -21,6 +21,7 @@ import {
   type ListItemVisualStyle,
   type Modifier,
   type ResolvedLocale,
+  type SearchMatch,
 } from "@mamekeynote/core";
 import { getCategoryColorVars } from "../utils/categoryColor.js";
 import {
@@ -52,9 +53,12 @@ export interface LayerOverviewPanelProps {
   selectedCategories?: readonly string[];
   searchActive?: boolean;
   matchedCodes?: ReadonlySet<string>;
+  searchMatches?: readonly SearchMatch[];
+  onSelectSearchMatch?: (match: SearchMatch) => void;
   scrollToCategoryRequest?: { readonly key: string; readonly seq: number } | null;
   onSelectKey: (code: string, targetLayoutLayer?: number) => void;
   onKeyContextMenu?: (code: string, event: ReactMouseEvent) => void;
+  onCleanupOrphans?: (orphanCodes: readonly string[]) => void;
 }
 
 const ORPHAN_GROUP_KEY = "__orphan_warning__";
@@ -64,6 +68,7 @@ interface PreparedOverviewItem {
   readonly code: string;
   readonly isMouse: boolean;
   readonly mousePrefixText: string;
+  readonly keyLabel: string;
   readonly categoryKey: string;
   readonly isMissing: boolean;
   readonly isModUnavailable: boolean;
@@ -112,6 +117,7 @@ const OverviewBindingButton = memo(function OverviewBindingButton({
         >
           {item.mousePrefixText ? <span>{item.mousePrefixText}</span> : null}
           <MouseActionIcon code={item.code} size={14} />
+          <span>{item.keyLabel}</span>
         </span>
       );
     }
@@ -260,9 +266,12 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   selectedCategories = [],
   searchActive = false,
   matchedCodes,
+  searchMatches,
+  onSelectSearchMatch,
   scrollToCategoryRequest = null,
   onSelectKey,
   onKeyContextMenu,
+  onCleanupOrphans,
 }: LayerOverviewPanelProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -321,8 +330,8 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
         : null;
       const modUnavailableText = isModUnavailable
         ? tr(
-            `该路径下 ${resolution.unavailableModifiers.join("+")} 不可用`,
-            `${resolution.unavailableModifiers.join("+")} unavailable on path`,
+            `切层时无法同时按 ${resolution.unavailableModifiers.join("+")}`,
+            `Cannot hold ${resolution.unavailableModifiers.join("+")} on this layer`,
           )
         : null;
       const keyDef = isMouse ? undefined : findKeyDef(layout, binding.code);
@@ -385,7 +394,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
           .join("、");
         pathDetail = ` [${modUnavailableText}${blockedStr ? `：${blockedStr}` : ""}]`;
       } else if (isMissing) {
-        pathDetail = tr(" [当前配列无此键]", " [Not in layout]");
+        pathDetail = tr(" [当前配列没有这个键]", " [Key not on this layout]");
       }
 
       const hoverTitle = `${fullAction} — ${fullShortcutText}${pathDetail}${fullCat ? ` [${fullCat}]` : ""}${fullNote ? `\n${fullNote}` : ""}`;
@@ -407,6 +416,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
         code: binding.code,
         isMouse,
         mousePrefixText,
+        keyLabel,
         categoryKey,
         isMissing,
         isModUnavailable,
@@ -468,18 +478,69 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
     return vars;
   }, [listFont?.family, listFont?.sizePx]);
 
-  const missingBadgeText = t("当前配列无此键", "Not in layout");
+  const missingBadgeText = t("当前配列没有这个键", "Key not on this layout");
+
+  const crossLayerSearchGroups = useMemo(() => {
+    if (!searchActive || !searchMatches) return null;
+    const byLayer = new Map<string, { readonly layerKey: string; readonly layerLabel: string; readonly items: SearchMatch[] }>();
+    for (const match of searchMatches) {
+      let g = byLayer.get(match.layerKey);
+      if (!g) {
+        g = { layerKey: match.layerKey, layerLabel: formatLayerLabel(match.binding.mods, locale, layout), items: [] };
+        byLayer.set(match.layerKey, g);
+      }
+      g.items.push(match);
+    }
+    return Array.from(byLayer.values());
+  }, [layout, locale, searchActive, searchMatches]);
 
   return (
     <section
       className={`qp-overview-panel ${
-        layerBindings.length === 0 ? "qp-overview-panel-empty" : ""
+        (crossLayerSearchGroups ? crossLayerSearchGroups.length === 0 : layerBindings.length === 0) ? "qp-overview-panel-empty" : ""
       }`.trim()}
       data-list-style={listItemStyle}
       style={panelVars}
       aria-label={t("本层快捷键总览", "Shortcuts in current layer")}
     >
-      {(() => {
+      {crossLayerSearchGroups !== null ? (
+        <>
+          <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+            <h2 className="qp-group-title m-0 text-sm">{t("搜索结果", "Search Results")}</h2>
+            {showLayerCounts ? <span className="qp-caption qp-mono">{t(`匹配 ${searchMatches?.length ?? 0} 条`, `${searchMatches?.length ?? 0} ${(searchMatches?.length ?? 0) === 1 ? "match" : "matches"}`)}</span> : null}
+          </div>
+          <div ref={scrollContainerRef} className="qp-overview-scroll">
+            {crossLayerSearchGroups.length === 0 ? (
+              <div className="qp-caption flex min-h-0 items-center justify-center py-1 text-center">{t("未找到匹配的快捷键", "No matching shortcuts")}</div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {crossLayerSearchGroups.map((g) => (
+                  <div key={g.layerKey || "default"} data-testid={`search-layer-group-${g.layerKey || "default"}`} className="flex flex-col gap-1.5">
+                    <div className="flex items-center gap-1.5"><h3 className="qp-caption m-0 text-[11px] font-medium">{g.layerLabel}</h3><span className="qp-caption qp-mono text-[11px]">{g.items.length}</span></div>
+                    <div className={compactList ? "qp-overview-bubble-list" : "grid gap-x-4 gap-y-1"} style={compactList ? undefined : { gridTemplateColumns: `repeat(${clampListColumns(listColumns)}, minmax(0, 1fr))` }}>
+                      {g.items.map((m) => {
+                        const b = m.binding;
+                        const act = resolveBindingDisplayAction(b, locale, fourCharMode) || t("（未命名操作）", "(Untitled)");
+                        const kbd = formatLayerShortcut(b.mods, m.keyLabel, omitModifierPrefix, layout);
+                        const ck = b.category.trim();
+                        const dot = ck ? getCategoryColorVars(ck, categoryColors, themeVariant, categorySlots?.[ck]).fgVar : "var(--qp-accent-default)";
+                        return (
+                          <button key={`${m.layerKey}::${b.code}`} type="button" onClick={() => onSelectSearchMatch?.(m)} className={`${compactList ? "qp-overview-bubble" : "qp-overview-row"} qp-overview-search-hit`}>
+                            {showCategoryDot ? <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: dot }} aria-hidden="true" /> : null}
+                            <kbd className="qp-kbd qp-mono shrink-0 text-[11px] font-semibold">{showMouseIcons && isMouseActionCode(b.code) ? <span className="inline-flex items-center gap-1"><MouseActionIcon code={b.code} size={13} /><span>{m.keyLabel}</span></span> : kbd}</kbd>
+                            <span className="min-w-0 truncate">{act}</span>
+                            {m.accessPathLabel ? <span className="qp-caption qp-mono shrink-0 opacity-75">{`⟨${m.accessPathLabel}⟩`}</span> : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      ) : (() => {
         const visibleGroupedItems = searchActive
           ? groupedItems
               .map(([groupKey, groupItems]): [string, PreparedOverviewItem[]] => [
@@ -534,7 +595,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
               const isOrphanGroup = groupKey === ORPHAN_GROUP_KEY;
               const isUncategorizedGroup = groupKey === UNCATEGORIZED_GROUP_KEY;
               const groupLabel = isOrphanGroup
-                ? t("警告", "Warning")
+                ? t("需要处理", "Needs Attention")
                 : isUncategorizedGroup
                   ? t("未分类", "Uncategorized")
                   : resolveCategoryLabel(groupKey, locale, categoryLabels);
@@ -592,6 +653,17 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                     >
                       {groupItems.length}
                     </span>
+                    {isOrphanGroup && onCleanupOrphans ? (
+                      <button
+                        type="button"
+                        data-testid="cleanup-orphan-bindings-btn"
+                        className="qp-btn qp-btn-ghost qp-btn-sm ml-auto h-5 px-1.5 text-[11px]"
+                        style={{ color: "var(--qp-status-danger)" }}
+                        onClick={() => onCleanupOrphans(groupItems.map((it) => it.code))}
+                      >
+                        {t("一键清理", "Clean Up")}
+                      </button>
+                    ) : null}
                   </div>
                   <div
                     className={

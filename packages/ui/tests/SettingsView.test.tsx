@@ -95,8 +95,9 @@ describe("SettingsView redesign", () => {
     expect(screen.getByRole("radio", { name: "色条" })).toBeInTheDocument();
     expect(screen.getByText("+ D")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "键帽网格与基准尺寸" }),
+      screen.getByRole("heading", { name: "高级：键帽网格与字号微调" }),
     ).toBeInTheDocument();
+    await user.click(screen.getByTestId("toggle-advanced-keycaps-btn"));
     expect(screen.getByTestId("scale-preset-medium")).toBeInTheDocument();
     expect(
       screen.queryByRole("switch", { name: "简化描述" }),
@@ -278,5 +279,25 @@ describe("SettingsView redesign", () => {
     expect(wide.mode).toBe("wide");
     expect(wide.boxInspectorPlacement).toBe("wide-aside");
     expect(wide.showNarrowExpandedPopover).toBe(false);
+  });
+
+  it("hides automatic history snapshot settings when canAutoSnapshot is false (e.g. Web edition)", () => {
+    render(
+      <SettingsView
+        themePrefs={{ variant: "light", scheme: "default" }}
+        onChangeVariant={vi.fn()}
+        onChangeScheme={vi.fn()}
+        dataDir={null}
+        canChooseDataDir={false}
+        canResetDataDir={false}
+        canAutoSnapshot={false}
+        onChooseDataDir={vi.fn()}
+        onResetDataDir={vi.fn()}
+        deviceSettings={DEFAULT_DEVICE_SETTINGS}
+        onChangeDeviceSettings={vi.fn()}
+        activeSection="data"
+      />,
+    );
+    expect(screen.queryByText(/自动历史快照|Automatic History Snapshots/)).toBeNull();
   });
 });

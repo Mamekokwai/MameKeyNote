@@ -191,7 +191,7 @@ describe("apps/web Stage B-1: docs loader, routing, NY43 multi-layer demo & no d
     const altModUnavail = container.querySelector(
       '[data-testid="embed-mod-unavail-badge-F1"]',
     );
-    expect(altModUnavail?.textContent?.trim()).toBe("该路径下 Alt 不可用");
+    expect(altModUnavail?.textContent?.trim()).toBe("切层时无法同时按 Alt");
 
     const docsBtn = Array.from(container.querySelectorAll("button")).find(
       (b) => b.textContent?.trim() === "使用指南",

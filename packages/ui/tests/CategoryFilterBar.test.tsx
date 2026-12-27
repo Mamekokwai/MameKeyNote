@@ -151,7 +151,7 @@ describe("LayerOverviewPanel grouping order", () => {
       "layer-category-group-__uncategorized__",
       "layer-category-group-草图",
     ]);
-    expect(screen.getByText("警告")).toBeTruthy();
+    expect(screen.getByText("需要处理")).toBeTruthy();
     expect(screen.getByText("未分类")).toBeTruthy();
 
     // 当配列包含 F2 后，自动回到原分类「软件」，「未分类」仍保持在最前且不参与排序

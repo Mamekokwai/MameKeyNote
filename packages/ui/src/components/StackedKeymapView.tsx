@@ -1,3 +1,4 @@
+import { MouseActionIcon } from "../shared/index.js";
 import {
   useCallback,
   useEffect,
@@ -24,6 +25,7 @@ import {
 import {
   clampKeycapRadius,
   clampKeyGap,
+  computeKeycapInnerWidthPx,
   clampListColumns,
   collectCustomModifiers,
   collectReachableLayoutLayers,
@@ -33,6 +35,7 @@ import {
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   findBinding,
   findKeyDef,
+  fitKeycapActionText,
   formatAccessPathLabel,
   formatKeycapActionLines,
   formatLayerLabel,
@@ -63,7 +66,6 @@ import {
   resolveWidthRuleForKey,
   searchBindings,
   sortLayers,
-  truncateTextToWidth,
   type Binding,
   type BoundKeyVisualStyle,
   type ExportSvgTheme,
@@ -163,6 +165,8 @@ export interface StackedKeymapViewProps {
   readonly fourCharMode?: boolean;
   /** 是否显示键帽副符号（如 ! @ #），默认隐藏。 */
   readonly showSubLabels?: boolean;
+  readonly showTransparentBindings?: boolean;
+  readonly showMouseIcons?: boolean;
   /** 可选显示语言（默认继承上下文，Obsidian 端随设备设置） */
   readonly locale?: ResolvedLocale;
   /** 可选默认最多展开层数（未传时默认全部展开，不影响插件默认行为） */
@@ -227,6 +231,8 @@ export function StackedKeymapView({
   showNotes = true,
   fourCharMode = true,
   showSubLabels = false,
+  showTransparentBindings = false,
+  showMouseIcons = true,
   locale: localeProp,
   defaultMaxExpandedLayers,
   statusAutoHideMs,
@@ -366,10 +372,7 @@ export function StackedKeymapView({
     if (keyLabelFont?.sizePx) label.sizePx = keyLabelFont.sizePx;
     if (keyActionFont?.family) action.family = keyActionFont.family;
     if (keyActionFont?.sizePx) action.sizePx = keyActionFont.sizePx;
-    return {
-      ...base,
-      elements: { ...base.elements, label, action },
-    };
+    return { ...base, elements: { ...base.elements, label, action } };
   }, [keycapGrid, keyLabelFont, keyActionFont]);
 
   const resolvedLayout = useMemo(
@@ -444,6 +447,10 @@ export function StackedKeymapView({
         setRadarHit(null);
         return;
       }
+      if (e.code === "AltLeft" || e.code === "AltRight") {
+        e.preventDefault();
+        return;
+      }
       if (customModSet.has(e.code)) {
         heldCustomModsRef.current.add(e.code);
         return;
@@ -495,6 +502,9 @@ export function StackedKeymapView({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if ((e.code === "AltLeft" || e.code === "AltRight") && !isEditableEventTarget(e.target)) {
+        e.preventDefault();
+      }
       if (customModSet.has(e.code)) {
         heldCustomModsRef.current.delete(e.code);
       }
@@ -601,6 +611,8 @@ export function StackedKeymapView({
         showNotes,
         fourCharMode,
         showSubLabels,
+        showTransparentBindings,
+        showMouseIcons,
         locale,
         theme: resolvedSvgTheme,
         omitModifierPrefix,
@@ -1349,7 +1361,7 @@ export function StackedKeymapView({
                         }))
                       }
                     >
-                      {t("基础层", "Base")}
+                      {t("默认层", "Default layer")}
                     </button>
                     {reachableLayoutLayers.map((rl) => (
                       <button
@@ -1621,7 +1633,8 @@ export function StackedKeymapView({
                           );
                           const suppressTransparentBinding =
                             projectedView.activeLayerIndex > 0 &&
-                            isTransparentKey;
+                            isTransparentKey &&
+                            !showTransparentBindings;
                           const binding =
                             isHeldMod ||
                             isLayerTrigger ||
@@ -1950,46 +1963,44 @@ export function StackedKeymapView({
                                         </span>
                                       );
                                     }
-                                    const innerWidthPx = Math.max(
-                                      12,
-                                      keyDef.w * unitPx - 8,
+                                    const innerWidthPx = computeKeycapInnerWidthPx(
+                                      keyDef.w,
+                                      unitPx,
+                                      clampKeyGap(keyGap),
                                     );
                                     const boxWidthPx = Math.max(
                                       10,
                                       innerWidthPx * (box.widthPct / 100),
                                     );
                                     const measureText = getBrowserTextMeasurer();
-                                    const truncateAction = (text: string) =>
-                                      truncateTextToWidth(
-                                        text,
-                                        boxWidthPx,
-                                        typo.sizePx,
-                                        String(boxStyle.fontFamily ?? "sans-serif"),
-                                        measureText,
-                                        ".",
-                                      );
-
-                                    if (isTwoLineAction) {
+                                    const fitted = fitKeycapActionText({
+                                      initialLines: actionLines,
+                                      initialTwoLine: actionTwoLine && actionLines.length >= 2,
+                                      maxWidthPx: boxWidthPx,
+                                      baseFontSizePx: typo.sizePx,
+                                      minFontSizePx: 8,
+                                      fontFamily: String(boxStyle.fontFamily ?? "sans-serif"),
+                                      measureTextWidth: measureText,
+                                      ellipsis: ".",
+                                    });
+                                    const fittedStyle: CSSProperties = {
+                                      ...boxStyle,
+                                      fontSize: `${fitted.fontSizePx}px`,
+                                      ...(fitted.twoLine && fitted.lines.length >= 2
+                                        ? { flexDirection: "column", justifyContent: V_ALIGN[box.vAlign], alignItems: H_ALIGN[box.hAlign] }
+                                        : {}),
+                                    };
+                                    if (fitted.twoLine && fitted.lines.length >= 2) {
                                       return (
-                                        <span
-                                          key={box.id}
-                                          className="mkn-embed-key-action mkn-embed-key-action-two-line"
-                                          style={boxStyle}
-                                        >
-                                          <span>{truncateAction(actionLines[0] ?? "")}</span>
-                                          <span>{truncateAction(actionLines[1] ?? "")}</span>
+                                        <span key={box.id} className="mkn-embed-key-action mkn-embed-key-action-two-line" style={fittedStyle}>
+                                          <span>{fitted.lines[0] ?? ""}</span>
+                                          <span>{fitted.lines[1] ?? ""}</span>
                                         </span>
                                       );
                                     }
                                     return (
-                                      <span
-                                        key={box.id}
-                                        className="mkn-embed-key-action"
-                                        style={boxStyle}
-                                      >
-                                        <span className="mkn-embed-key-action-text">
-                                          {truncateAction(actionLines[0] ?? "")}
-                                        </span>
+                                      <span key={box.id} className="mkn-embed-key-action" style={fittedStyle}>
+                                        <span className="mkn-embed-key-action-text">{fitted.lines[0] ?? ""}</span>
                                       </span>
                                     );
                                   })}
@@ -2040,8 +2051,8 @@ export function StackedKeymapView({
                             : null;
                           const modUnavailableText = isModUnavailable
                             ? t(
-                                `该路径下 ${bindingRes.unavailableModifiers.join("+")} 不可用`,
-                                `${bindingRes.unavailableModifiers.join("+")} unavailable on path`,
+                                `切层时无法同时按 ${bindingRes.unavailableModifiers.join("+")}`,
+                                `Cannot hold ${bindingRes.unavailableModifiers.join("+")} on this layer`,
                               )
                             : null;
                           const keyLabel = isMouse
@@ -2098,7 +2109,7 @@ export function StackedKeymapView({
                             : isModUnavailable
                               ? ` [${modUnavailableText}]`
                               : isMissing
-                                ? t(" [当前配列无此键]", " [Not in layout]")
+                                ? t(" [当前配列没有这个键]", " [Key not on this layout]")
                                 : "";
                           const listHoverTitle = `${fullShortcutText} — ${fullActionText}${pathHover}${
                             fullCatText ? ` [${fullCatText}]` : ""
@@ -2158,7 +2169,12 @@ export function StackedKeymapView({
                                 />
                               ) : null}
                               <kbd className="mkn-embed-list-key">
-                                {shortcutText}
+                                {showMouseIcons && isMouse && isMouseActionCode(binding.code) ? (
+                                  <span className="inline-flex items-center gap-1" data-testid={`embed-mouse-icon-${binding.code}`}>
+                                    {layer.length > 0 ? (<span>{omitModifierPrefix ? "+" : `${formatLayerLabel(layer, locale, layout)} +`}</span>) : null}
+                                    <MouseActionIcon code={binding.code} size={13} />
+                                  </span>
+                                ) : shortcutText}
                               </kbd>
                               <span className="mkn-embed-list-action">
                                 {listActionText}
@@ -2187,7 +2203,7 @@ export function StackedKeymapView({
                                   className="mkn-embed-badge mkn-embed-badge-orphan"
                                   data-testid={`embed-missing-badge-${binding.code}`}
                                 >
-                                  {t("当前配列无此键", "Not in layout")}
+                                  {t("当前配列没有这个键", "Key not on this layout")}
                                 </span>
                               ) : null}
                             </button>
@@ -2200,27 +2216,6 @@ export function StackedKeymapView({
             </section>
               );
             })}
-
-            {mode === "reference" &&
-            hasTrimmedExpandedLayer &&
-            !practice.active &&
-            !radarActive ? (
-              <div className="mkn-embed-sparse-hint">
-                <span>
-                  {t(
-                    "如需给未显示的键添加快捷键，请开启「完整键盘」",
-                    "Turn on Full Keyboard to bind keys not shown here",
-                  )}
-                </span>
-                <button
-                  type="button"
-                  className="mkn-embed-btn"
-                  onClick={() => setCompactMode(false)}
-                >
-                  {t("完整键盘", "Full keyboard")}
-                </button>
-              </div>
-            ) : null}
           </div>
         );
       })()}

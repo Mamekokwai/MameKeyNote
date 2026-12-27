@@ -61,10 +61,6 @@ export async function toggleMaximizeWindow(): Promise<boolean> {
   return win.isMaximized();
 }
 
-export async function isWindowMaximized(): Promise<boolean> {
-  if (!isTauriRuntime()) return false;
-  return getCurrentWindow().isMaximized();
-}
 
 /** 监听窗口尺寸变化，同步最大化/还原状态（兼容系统贴边与 Win+Up 快捷键）。 */
 export function subscribeWindowMaximized(

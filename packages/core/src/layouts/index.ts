@@ -87,3 +87,8 @@ export function findOrphanBindings(
   );
   return keymap.bindings.filter((b) => !validCodes.has(b.code));
 }
+
+export function formatLayoutName(layout: Pick<KeyboardLayout, "id" | "name">, locale: "zh" | "en" = "zh"): string {
+  if (layout.id === ANSI_87_LAYOUT.id) return locale === "en" ? "ANSI 87 (TKL)" : ANSI_87_LAYOUT.name;
+  return layout.name;
+}

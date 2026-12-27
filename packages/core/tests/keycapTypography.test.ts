@@ -3,7 +3,11 @@ import {
   computeKeycapTypography,
   createKeyboardTypographyPolicy,
   estimateTextVisualWidthUnits,
+  fitKeycapActionText,
 } from "../src/keycapTypography.js";
+import { renderKeymapSvg } from "../src/exportSvg.js";
+import { DEFAULT_KEYCAP_GRID_CONFIG } from "../src/keycapGrid.js";
+import type { Keymap } from "../src/types.js";
 
 describe("keycapTypography (per-keycap adaptive sizing)", () => {
   const defaultPolicy = createKeyboardTypographyPolicy({
@@ -84,5 +88,103 @@ describe("keycapTypography (per-keycap adaptive sizing)", () => {
     expect(estimateTextVisualWidthUnits("快速")).toBeGreaterThan(
       estimateTextVisualWidthUnits("ab"),
     );
+  });
+  it("wraps English 1u keycap phrases by word to max 2 lines and shrinks font before ellipsis (Mark Out / Track Fwd / Shuttle L)", () => {
+    for (const phrase of ["Mark Out", "Track Fwd", "Shuttle L", "Shuttle R"]) {
+      const res = fitKeycapActionText({
+        initialLines: [phrase],
+        initialTwoLine: false,
+        maxWidthPx: 42,
+        baseFontSizePx: 11,
+        minFontSizePx: 8,
+        fontFamily: "sans-serif",
+      });
+      expect(res.twoLine).toBe(true);
+      expect(res.lines).toHaveLength(2);
+      expect(res.truncated).toBe(false);
+      expect(res.fontSizePx).toBeGreaterThanOrEqual(8);
+      expect(res.fontSizePx).toBeLessThanOrEqual(11);
+      expect(res.lines.join(" ")).toBe(phrase);
+    }
+
+    const tooLong = fitKeycapActionText({
+      initialLines: ["Supercalifragilistic"],
+      initialTwoLine: false,
+      maxWidthPx: 40,
+      baseFontSizePx: 11,
+      minFontSizePx: 8,
+      fontFamily: "sans-serif",
+    });
+    expect(tooLong.fontSizePx).toBe(8);
+    expect(tooLong.truncated).toBe(true);
+    expect(tooLong.lines[0]?.endsWith(".")).toBe(true);
+  });
+
+  it("keeps 4-char Chinese, existing 2-line Chinese, sparse wide keycap, and 2.25u/Space wide keycaps unchanged, and matches renderKeymapSvg output", () => {
+    // 1) 中文四字（2+2）保持不变
+    const zh4 = fitKeycapActionText({
+      initialLines: ["启动", "调试"],
+      initialTwoLine: true,
+      maxWidthPx: 46,
+      baseFontSizePx: 11,
+      minFontSizePx: 8,
+      fontFamily: "sans-serif",
+    });
+    expect(zh4).toEqual({ lines: ["启动", "调试"], twoLine: true, fontSizePx: 11, truncated: false });
+
+    // 2) 已有两行中文保持不变
+    const zh2 = fitKeycapActionText({
+      initialLines: ["波纹", "前剪"],
+      initialTwoLine: true,
+      maxWidthPx: 46,
+      baseFontSizePx: 11,
+      minFontSizePx: 8,
+      fontFamily: "sans-serif",
+    });
+    expect(zh2).toEqual({ lines: ["波纹", "前剪"], twoLine: true, fontSizePx: 11, truncated: false });
+
+    // 3) 2.25u / Space 宽键帽与稀疏层宽键帽（宽度充裕）不折行、不缩字号
+    const wideKey = fitKeycapActionText({
+      initialLines: ["Play / Stop"],
+      initialTwoLine: false,
+      maxWidthPx: 114,
+      baseFontSizePx: 11,
+      minFontSizePx: 8,
+      fontFamily: "sans-serif",
+    });
+    expect(wideKey).toEqual({ lines: ["Play / Stop"], twoLine: false, fontSizePx: 11, truncated: false });
+
+    // 4) 7 个英文样例在 1u 键帽（UI 与 exportSvg 同逻辑）对照
+    const km: Keymap = {
+      version: 1,
+      app: "Premiere",
+      layout: "ansi-87",
+      bindings: [
+        { mods: [], code: "KeyO", action: "Mark Out", note: "", category: "编辑" },
+        { mods: [], code: "KeyA", action: "Track Fw.", note: "", category: "编辑" },
+        { mods: [], code: "KeyJ", action: "Shuttle L", note: "", category: "播放" },
+        { mods: [], code: "KeyL", action: "Shuttle R", note: "", category: "播放" },
+        { mods: [], code: "KeyI", action: "Go to In", note: "", category: "标记" },
+        { mods: [], code: "KeyM", action: "Col / Merge", note: "", category: "物体" },
+        { mods: [], code: "KeyS", action: "Supercalifragilistic", note: "", category: "测试" },
+        { mods: [], code: "Space", action: "Play / Stop", note: "", category: "播放" },
+      ],
+    };
+    const enSvg = renderKeymapSvg({
+      keymap: km,
+      locale: "en",
+      fourCharMode: false,
+      includeList: false,
+      keycapGrid: DEFAULT_KEYCAP_GRID_CONFIG,
+    }).svg;
+    expect(enSvg).toContain(">Mark<");
+    expect(enSvg).toContain(">Out<");
+    expect(enSvg).toContain(">Track<");
+    expect(enSvg).toContain(">Fw.<");
+    expect(enSvg).toContain(">Shuttle<");
+    expect(enSvg).toContain(">L<");
+    expect(enSvg).toContain(">R<");
+    expect(enSvg).toContain(">Play / Stop<");
+    expect(enSvg).toContain(".<");
   });
 });

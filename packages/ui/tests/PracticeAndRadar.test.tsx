@@ -232,4 +232,50 @@ describe("AppShell Workbench Practice Mode & Live Key Radar", () => {
       "本轮练习完成",
     );
   });
+
+  it("prevents default on standalone Alt keydown/keyup in workbench radar, StackedKeymapView radar, and practice mode so Windows menu focus is never triggered", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    const storage = createMemoryStorage({ SolidWorks: SAMPLE_KEYMAP });
+
+    // 1) Workbench 实体键跟随 + 练习模式
+    const { unmount } = render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent("SolidWorks");
+    });
+
+    await user.click(screen.getByRole("button", { name: "实体键跟随" }));
+    const altDownWb = new KeyboardEvent("keydown", { code: "AltLeft", key: "Alt", altKey: true, cancelable: true });
+    window.dispatchEvent(altDownWb);
+    expect(altDownWb.defaultPrevented).toBe(true);
+
+    const altUpWb = new KeyboardEvent("keyup", { code: "AltLeft", key: "Alt", altKey: false, cancelable: true });
+    window.dispatchEvent(altUpWb);
+    expect(altUpWb.defaultPrevented).toBe(true);
+
+    // 松开 Alt 后继续按 Ctrl+S 仍正常响应
+    fireEvent.keyDown(window, { code: "KeyS", ctrlKey: true });
+    expect(screen.getByLabelText("操作名")).toHaveValue("保存零件");
+
+    // 切入练习模式，单按 Alt 同样 preventDefault
+    await user.click(screen.getByRole("button", { name: "练习" }));
+    const altDownPr = new KeyboardEvent("keydown", { code: "AltRight", key: "Alt", altKey: true, cancelable: true });
+    window.dispatchEvent(altDownPr);
+    expect(altDownPr.defaultPrevented).toBe(true);
+    const altUpPr = new KeyboardEvent("keyup", { code: "AltRight", key: "Alt", altKey: false, cancelable: true });
+    window.dispatchEvent(altUpPr);
+    expect(altUpPr.defaultPrevented).toBe(true);
+
+    unmount();
+
+    // 2) StackedKeymapView 按键反查
+    render(<StackedKeymapView keymap={SAMPLE_KEYMAP} mode="inline" />);
+    await user.click(screen.getByRole("button", { name: "按键反查" }));
+    const altDownSkv = new KeyboardEvent("keydown", { code: "AltLeft", key: "Alt", altKey: true, cancelable: true });
+    window.dispatchEvent(altDownSkv);
+    expect(altDownSkv.defaultPrevented).toBe(true);
+    const altUpSkv = new KeyboardEvent("keyup", { code: "AltLeft", key: "Alt", altKey: false, cancelable: true });
+    window.dispatchEvent(altUpSkv);
+    expect(altUpSkv.defaultPrevented).toBe(true);
+  });
 });

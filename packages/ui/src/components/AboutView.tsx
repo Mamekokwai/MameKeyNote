@@ -781,6 +781,8 @@ export function AboutView({
                       <div className="mkn-sponsor-qr-frame">
                         <img
                           src={WECHAT_REWARD_IMAGE_URL}
+                  loading="lazy"
+                  decoding="async"
                           alt={t(
                             "微信赞赏码，扫码支持 MameKeyNote",
                             "WeChat reward QR code",

@@ -91,15 +91,18 @@ describe("Built-in MameKeyNote self app", () => {
 
     // Switch to built-in MameKeyNote
     fireEvent.click(selfOption);
-    const banner = await screen.findByTestId("builtin-self-app-banner");
-    expect(banner).toBeTruthy();
 
     // Switch to Ctrl layer and verify live shortcutStore binding (Ctrl+F)
     // 键帽优先显示「简化描述」，完整操作名保留在侧栏与下方列表
-    fireEvent.click(screen.getByRole("button", { name: /^Ctrl\s+\d+/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Ctrl\s+\d+/ }));
     const keyF = document.querySelector('button[data-key-code="KeyF"]');
     expect(keyF).toBeTruthy();
     expect(keyF?.textContent).toMatch(/聚焦搜索|Focus\s*Search/);
+
+    // Clicking a key auto-expands the inspector sidebar on narrow viewports
+    fireEvent.click(keyF!);
+    const banner = await screen.findByTestId("builtin-self-app-banner");
+    expect(banner).toBeTruthy();
 
     // Live update shortcutStore -> immediately reflected on keyboard without disk save
     setShortcut("app.toggleTheme", "Ctrl+T");

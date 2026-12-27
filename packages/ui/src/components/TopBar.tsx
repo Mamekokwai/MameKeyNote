@@ -78,6 +78,8 @@ export interface TopBarProps {
     currentLayerOnly: boolean,
   ) => Promise<void>;
   onOpenHistorySnapshots?: () => void;
+  onExportKeymapJson?: () => void;
+  onImportKeymapJson?: () => void;
   onOpenExportImage?: () => void;
   onQuickCopyImage?: () => void;
   inspectorOpen?: boolean;
@@ -113,6 +115,8 @@ export function TopBar({
   onDeleteApp,
   onCopyCodeBlock,
   onOpenHistorySnapshots,
+  onExportKeymapJson,
+  onImportKeymapJson,
   onOpenExportImage,
   onQuickCopyImage,
   inspectorOpen = true,
@@ -200,7 +204,7 @@ export function TopBar({
       },
       {
         key: "key",
-        labelZh: "键值",
+        labelZh: "按键",
         labelEn: "Keys",
         descZh: "键帽、键码、换层路径",
         descEn: "Keycaps, codes, layer paths",
@@ -600,8 +604,7 @@ export function TopBar({
                           </span>
                         </span>
                         <span
-                          className={`qp-search-scope-check ${active ? "qp-search-scope-check-active" : ""
-                            }`}
+                          className={`qp-search-scope-check ${active ? "qp-search-scope-check-active" : ""}`}
                           aria-hidden="true"
                         >
                           {active ? <Check size={11} strokeWidth={2.6} /> : null}
@@ -687,7 +690,11 @@ export function TopBar({
             </QuietTooltip>
           ) : null}
 
-          {canCopyCodeBlock && (onCopyCodeBlock || onOpenHistorySnapshots) ? (
+          {canCopyCodeBlock &&
+            (onCopyCodeBlock ||
+              onOpenHistorySnapshots ||
+              onExportKeymapJson ||
+              onImportKeymapJson) ? (
             <div ref={copyMenuRef} className="relative flex shrink-0 items-center">
               <QuietTooltip label={t("更多选项", "More options")}>
                 <QuietButton
@@ -726,6 +733,24 @@ export function TopBar({
                             "Copy Inline (Current layer)",
                           ),
                           onSelect: () => void onCopyCodeBlock("inline", true),
+                        },
+                      ]
+                      : []),
+                    ...(onExportKeymapJson
+                      ? [
+                        {
+                          key: "export-json",
+                          label: t("导出 JSON 文件…", "Export JSON file…"),
+                          onSelect: () => onExportKeymapJson(),
+                        },
+                      ]
+                      : []),
+                    ...(onImportKeymapJson
+                      ? [
+                        {
+                          key: "import-json",
+                          label: t("导入 JSON 文件…", "Import JSON file…"),
+                          onSelect: () => onImportKeymapJson(),
                         },
                       ]
                       : []),

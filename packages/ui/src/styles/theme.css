@@ -3039,8 +3039,9 @@
 .qp-store-card {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-radius: var(--qp-radius-control);
   border: 1px solid var(--qp-border-subtle);
   background-color: var(--qp-bg-subpanel);
@@ -3103,6 +3104,73 @@
 
 .qp-store-preview .mkn-embed-header {
   padding-right: 0;
+}
+
+/* 商店预览工具栏精简：只保留「搜索快捷键 / 隐藏列表 / 复制图片」。
+   练习与按键反查已由 hideRadarAndPractice 隐藏；这里再隐藏紧凑/完整键盘切换、
+   一键复制图标与「内嵌」标签（这些入口导入后在工作台里才有）。 */
+.qp-store-preview .mkn-embed-controls > .mkn-embed-btn:nth-of-type(1),
+.qp-store-preview .mkn-embed-controls > .mkn-embed-quick-copy-btn,
+.qp-store-preview .mkn-embed-controls > [data-testid="inline-badge"] {
+  display: none;
+}
+
+/* 商店分类标签：单独一行、不换行、横向滚动，两端淡出提示 */
+.qp-store-cat-row {
+  position: relative;
+  min-width: 0;
+}
+
+.qp-store-cat-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.qp-store-cat-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.qp-store-cat-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
+}
+
+.qp-store-cat-fade-left {
+  left: 0;
+  background: linear-gradient(to right, var(--qp-bg-panel), transparent);
+}
+
+.qp-store-cat-fade-right {
+  right: 0;
+  background: linear-gradient(to left, var(--qp-bg-panel), transparent);
+}
+
+/* 商店预览头部「详情」展开区 */
+.qp-store-meta {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--qp-border-subtle);
+}
+
+.qp-store-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 12px;
+  margin: 6px 0 0;
+  font-size: var(--qp-font-size-caption);
+  color: var(--qp-text-secondary);
+}
+
+.qp-store-meta-grid dt {
+  color: var(--qp-text-tertiary);
 }
 
 
@@ -3198,4 +3266,27 @@
 .qp-sparse-hint-btn:hover {
   background-color: var(--qp-bg-control-hover);
   border-color: var(--qp-accent-default);
+}
+
+/* 线框模式浅色未绑定键边框加深，提升辨识度 */
+:root[data-theme="light"] :is(.qp-keyboard-stage, .qp-live-preview)[data-keycap-style="outlined"] .qp-keycap:not(.qp-keycap-bound) {
+  border-color: color-mix(in srgb, var(--qp-text-secondary) 42%, var(--qp-border-default));
+}
+
+/* 商店与异步面板骨架屏占位 */
+@keyframes qp-skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+}
+
+.qp-skeleton {
+  background-color: var(--qp-bg-subpanel);
+  animation: qp-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+/* 最小点击热区 ≥ 24px（项 32） */
+.qp-btn-icon,
+.qp-nav-toggle-btn {
+  min-width: 24px;
+  min-height: 24px;
 }

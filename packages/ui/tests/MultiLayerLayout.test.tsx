@@ -127,7 +127,7 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
 
     const overview = await screen.findByRole("region", { name: "本层快捷键总览" });
 
-    // 1) F1 经由 TT1+T 可达：不在警告组，在「软件」组并显示 ⟨TT1+T⟩；F24 在警告组显示「当前配列无此键」
+    // 1) F1 经由 TT1+T 可达：不在警告组，在「软件」组并显示 ⟨TT1+T⟩；F24 在警告组显示「当前配列没有这个键」
     await waitFor(() => {
       expect(within(overview).getByTestId("binding-path-badge-F1")).toHaveTextContent(
         "⟨TT1+T⟩",
@@ -137,7 +137,7 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
       "layer-category-group-__orphan_warning__",
     );
     expect(within(warningGroup).getByTestId("binding-missing-badge-F24")).toHaveTextContent(
-      "当前配列无此键",
+      "当前配列没有这个键",
     );
     expect(within(warningGroup).queryByText("帮助文档")).not.toBeInTheDocument();
 
@@ -150,7 +150,7 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     expect(document.querySelector('button[data-key-code="F1"]')).not.toBeNull();
     expect(document.querySelector('button[data-key-code="KeyQ"]')).toBeNull();
 
-    await user.click(screen.getByRole("switch", { name: "全配列" }));
+    await user.click(screen.getByRole("switch", { name: "完整键盘" }));
     const f1KeyBtn = document.querySelector('button[data-key-code="F1"]') as HTMLButtonElement | null;
     expect(f1KeyBtn).not.toBeNull();
     const tt1KeyBtn = document.querySelector('button[data-layer-switch-active="true"]') as HTMLButtonElement | null;
@@ -174,11 +174,11 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     expect(screen.getByTestId("sidebar-layer-path-info")).toHaveTextContent("⟨TT1+T⟩");
     expect(screen.getByRole("button", { name: "删除绑定" })).toBeInTheDocument();
 
-    // 3) 切到 Ctrl 层：Ctrl+F12 在 L2 下 Ctrl 被覆盖 -> 警告组内显示琥珀色「该路径下 Ctrl 不可用」，而非「当前配列无此键」
+    // 3) 切到 Ctrl 层：Ctrl+F12 在 L2 下 Ctrl 被覆盖 -> 警告组内显示琥珀色「该路径下 Ctrl 不可用」，而非「当前配列没有这个键」
     await user.click(screen.getByRole("button", { name: /^Ctrl\s+\d+$/ }));
     await waitFor(() => {
       expect(screen.getByTestId("binding-mod-unavail-badge-F12")).toHaveTextContent(
-        "该路径下 Ctrl 不可用",
+        "切层时无法同时按 Ctrl",
       );
     });
     // Ctrl 层虽无可用 layered 绑定，但工作台保留已定义非基础层入口（不显示绑定计数），便于直接切入录入
@@ -200,7 +200,7 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
       expect(within(overview).queryByTestId("binding-missing-badge-F24")).not.toBeInTheDocument();
     });
 
-    // 移除手动映射后恢复为「当前配列无此键」
+    // 移除手动映射后恢复为「当前配列没有这个键」
     await user.click(screen.getByTestId("remove-manual-mapping-btn"));
     await waitFor(() => {
       expect(within(overview).getByTestId("binding-missing-badge-F24")).toBeInTheDocument();
@@ -246,13 +246,13 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     expect(defaultSwitcher).toBeInTheDocument();
     expect(screen.queryByTestId("embed-layout-layer-switcher-Alt")).not.toBeInTheDocument();
 
-    // 列表区分：F1 路径标签、F12 修饰键不可用、F24 当前配列无此键；且只读模式无手动映射写入按钮
+    // 列表区分：F1 路径标签、F12 修饰键不可用、F24 当前配列没有这个键；且只读模式无手动映射写入按钮
     expect(screen.getByTestId("embed-path-badge-F1")).toHaveTextContent("⟨TT1+T⟩");
     expect(screen.getByTestId("embed-mod-unavail-badge-F12")).toHaveTextContent(
-      "该路径下 Ctrl 不可用",
+      "切层时无法同时按 Ctrl",
     );
     expect(screen.getByTestId("embed-missing-badge-F24")).toHaveTextContent(
-      "当前配列无此键",
+      "当前配列没有这个键",
     );
     expect(screen.queryByTestId("open-manual-mapping-btn")).not.toBeInTheDocument();
 
@@ -297,7 +297,7 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
 
     // 即使 0 条快捷键绑定，工作台依然展示 基础层 | L1 | L2 切换器（打破先有鸡先有蛋死锁）
     const switcher = await screen.findByTestId("workbench-layout-layer-switcher");
-    expect(within(switcher).getByRole("tab", { name: "基础层" })).toBeInTheDocument();
+    expect(within(switcher).getByRole("tab", { name: "默认层" })).toBeInTheDocument();
     const l1Tab = within(switcher).getByRole("tab", { name: "L1" });
     const l2Tab = within(switcher).getByRole("tab", { name: "L2" });
     expect(l1Tab).toBeInTheDocument();
@@ -550,5 +550,73 @@ describe("Multi-layer keyboard UI integration (stage 1a-2)", () => {
     });
     await user.click(ansiDelKey);
     expect(screen.queryByTestId("edit-layout-key-output-btn")).toBeNull();
+  });
+
+  it("prompts before switching to a layout that introduces mismatched bindings, uses humanized warning labels, and supports one-click cleanup with undo", async () => {
+    const user = userEvent.setup();
+    const tinyLayout: KeyboardLayout = {
+      id: "tiny-2key",
+      name: "Tiny 2-Key",
+      width: 2,
+      height: 1,
+      keys: [
+        { id: "k0", code: "KeyA", label: "A", x: 0, y: 0, w: 1, h: 1 },
+        { id: "k1", code: "KeyB", label: "B", x: 1, y: 0, w: 1, h: 1 },
+      ],
+    };
+    const keymap: Keymap = {
+      version: 1,
+      app: "LayoutSwitchApp",
+      layout: "ansi-87",
+      bindings: [
+        { mods: [], code: "KeyA", action: "保留键A", note: "", category: "常用" },
+        { mods: [], code: "KeyZ", action: "缺失键Z", note: "", category: "常用" },
+      ],
+    };
+    const { storage } = createMemoryStorage({ LayoutSwitchApp: keymap });
+    render(
+      <AppShell
+        storage={storage}
+        autoSaveDelayMs={20}
+        loadCustomLayouts={async () => ({
+          layouts: { [tinyLayout.id]: tinyLayout },
+          errors: {},
+        })}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "本层快捷键总览" });
+
+    // 1) 从 ANSI-87 切到缺少 KeyZ 的 Tiny 2-Key -> 弹出失配提示条，尚未切换
+    await user.click(screen.getByRole("combobox", { name: "切换键盘配列" }));
+    await user.click(screen.getByRole("option", { name: "Tiny 2-Key" }));
+    const banner = await screen.findByTestId("layout-switch-mismatch-banner");
+    expect(banner).toHaveTextContent("Tiny 2-Key");
+    expect(banner).toHaveTextContent("1");
+
+    // 点击取消 -> 保持原配列 ANSI-87
+    await user.click(within(banner).getByRole("button", { name: "取消" }));
+    expect(screen.queryByTestId("layout-switch-mismatch-banner")).toBeNull();
+
+    // 2) 再次切换并点击「继续切换」 -> 切换成功，底部「需要处理」分组显示人话化标签与「一键清理」按钮
+    await user.click(screen.getByRole("combobox", { name: "切换键盘配列" }));
+    await user.click(screen.getByRole("option", { name: "Tiny 2-Key" }));
+    const banner2 = await screen.findByTestId("layout-switch-mismatch-banner");
+    await user.click(within(banner2).getByRole("button", { name: "继续切换" }));
+
+    const overview = screen.getByRole("region", { name: "本层快捷键总览" });
+    const warnGroup = await within(overview).findByTestId("layer-category-group-__orphan_warning__");
+    expect(warnGroup).toHaveTextContent("需要处理");
+    expect(within(warnGroup).getByTestId("binding-missing-badge-KeyZ")).toHaveTextContent("当前配列没有这个键");
+
+    // 3) 点击「一键清理」 -> 移除失配项 KeyZ，保留 KeyA；点击撤销可恢复
+    await user.click(within(warnGroup).getByTestId("cleanup-orphan-bindings-btn"));
+    await waitFor(() => {
+      expect(within(overview).queryByTestId("layer-category-group-__orphan_warning__")).toBeNull();
+    });
+    expect(within(overview).getByText("保留键A")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /撤销/ }));
+    expect(await within(overview).findByTestId("binding-missing-badge-KeyZ")).toBeInTheDocument();
   });
 });
