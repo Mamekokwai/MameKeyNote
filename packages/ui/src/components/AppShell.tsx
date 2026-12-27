@@ -3058,8 +3058,11 @@ export function AppShell({
             aria-pressed={radarActive}
             icon={<Radio size={13} aria-hidden="true" />}
             onClick={() => {
-              if (!radarActive && practice.active) {
-                practice.stop();
+              if (!radarActive) {
+                setExpandAllLayers(false);
+                if (practice.active) {
+                  practice.stop();
+                }
               }
               setRadarActive((prev) => {
                 if (prev) setRadarHighlightCode(null);
@@ -3088,6 +3091,7 @@ export function AppShell({
               if (practice.active) {
                 practice.stop();
               } else {
+                setExpandAllLayers(false);
                 setRadarActive(false);
                 setRadarHighlightCode(null);
                 practice.start("all");
@@ -4461,43 +4465,48 @@ export function AppShell({
                   ) : null}
 
                   {expandAllLayers && !practice.active ? (
-                    <div
+                    <section
                       data-testid="workbench-expanded-layers"
-                      className="min-h-0 flex-1 overflow-y-auto pr-0.5"
+                      className="qp-keyboard-stage flex min-h-0 flex-1 flex-col overflow-hidden"
                     >
-                      <StackedKeymapView
-                        key={`wb-all-${currentAppFile}-${showOverviewList ? "list" : "kbd"}`}
-                        keymap={keymap}
-                        customLayouts={customLayouts}
-                        mode="reference"
-                        hideHeader
-                        locale={resolvedLocale}
-                        fourCharMode={deviceSettings.fourCharMode}
-                        defaultCompactMode={deviceSettings.compactMode}
-                        sparseLayerCompact={deviceSettings.sparseLayerCompact}
-                        sparseLayerThreshold={deviceSettings.sparseLayerThreshold}
-                        compactList={deviceSettings.compactList}
-                        listColumns={deviceSettings.listColumns}
-                        listViewOptions={deviceSettings.listViewOptions}
-                        showSubLabels={deviceSettings.showSubLabels}
-                        showTransparentBindings={
-                          deviceSettings.showTransparentBindings
-                        }
-                        showMouseIcons={deviceSettings.showMouseIcons}
-                        defaultView={
-                          showOverviewList
-                            ? "keyboard-and-list"
-                            : "keyboard-only"
-                        }
-                        defaultMaxExpandedLayers={99}
-                        fitContainerWidth
-                        onKeyClick={(ctx) => {
-                          setActiveMods(normalizeModifiers(ctx.layer));
-                          setSelectedCode(ctx.keyDef.code);
-                          setExpandAllLayers(false);
-                        }}
-                      />
-                    </div>
+                      <div className="qp-keyboard-toolbar shrink-0">
+                        {keyboardStageToolbar}
+                      </div>
+                      <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+                        <StackedKeymapView
+                          key={`wb-all-${currentAppFile}-${showOverviewList ? "list" : "kbd"}-${deviceSettings.compactMode ? "compact" : "full"}`}
+                          keymap={keymap}
+                          customLayouts={customLayouts}
+                          mode="reference"
+                          hideHeader
+                          locale={resolvedLocale}
+                          fourCharMode={deviceSettings.fourCharMode}
+                          defaultCompactMode={deviceSettings.compactMode}
+                          sparseLayerCompact={deviceSettings.sparseLayerCompact}
+                          sparseLayerThreshold={deviceSettings.sparseLayerThreshold}
+                          compactList={deviceSettings.compactList}
+                          listColumns={deviceSettings.listColumns}
+                          listViewOptions={deviceSettings.listViewOptions}
+                          showSubLabels={deviceSettings.showSubLabels}
+                          showTransparentBindings={
+                            deviceSettings.showTransparentBindings
+                          }
+                          showMouseIcons={deviceSettings.showMouseIcons}
+                          defaultView={
+                            showOverviewList
+                              ? "keyboard-and-list"
+                              : "keyboard-only"
+                          }
+                          defaultMaxExpandedLayers={99}
+                          fitContainerWidth
+                          onKeyClick={(ctx) => {
+                            setActiveMods(normalizeModifiers(ctx.layer));
+                            setSelectedCode(ctx.keyDef.code);
+                            setExpandAllLayers(false);
+                          }}
+                        />
+                      </div>
+                    </section>
                   ) : (
                     <>
                   <KeyboardView
