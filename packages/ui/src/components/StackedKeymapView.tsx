@@ -146,6 +146,8 @@ export interface StackedKeymapViewProps {
   readonly onKeyClick?: (ctx: StackedKeyClickContext) => void;
   /** 可选顶栏右侧附加操作区（如“添加组合”按钮） */
   readonly headerActions?: React.ReactNode;
+  /** 隐藏内嵌顶部标题与工具栏（用于工作台「展开全部层」模式，避免与主界面重复） */
+  readonly hideHeader?: boolean;
   /** 默认视图模式（跟随设备设置） */
   readonly defaultView?: DefaultEmbedView;
   /** 默认紧凑模式（跟随设备设置） */
@@ -227,6 +229,7 @@ export function StackedKeymapView({
   extraLayers = [],
   onKeyClick,
   headerActions,
+  hideHeader = false,
   defaultView = "keyboard-and-list",
   defaultCompactMode = true,
   sparseLayerCompact = true,
@@ -805,6 +808,7 @@ export function StackedKeymapView({
       }}
     >
       {/* Embed Header: App title, Search (flex, zero overlap), Compact/Full toggle, Actions, Inline badge */}
+      {!hideHeader ? (
       <div className="mkn-embed-header">
         <div className="mkn-embed-title-group">
           <span className="mkn-embed-app-name">{keymap.app}</span>
@@ -1005,6 +1009,7 @@ export function StackedKeymapView({
           ) : null}
         </div>
       </div>
+      ) : null}
 
       {resolvedLayout.fallbackWarning ? (
         <div

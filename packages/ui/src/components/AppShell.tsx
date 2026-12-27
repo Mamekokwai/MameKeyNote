@@ -4470,6 +4470,7 @@ export function AppShell({
                         keymap={keymap}
                         customLayouts={customLayouts}
                         mode="reference"
+                        hideHeader
                         locale={resolvedLocale}
                         fourCharMode={deviceSettings.fourCharMode}
                         defaultCompactMode={deviceSettings.compactMode}
