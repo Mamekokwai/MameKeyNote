@@ -123,6 +123,11 @@ export * from "./utils/shortcutStore.js";
 export * from "./utils/updateService.js";
 export * from "./utils/diagnostics.js";
 export * from "./utils/practiceEngine.js";
+export * from "./utils/iconMotion.js";
+export {
+  useSlidingIndicator,
+  type SlidingAxis,
+} from "./hooks/useSlidingIndicator.js";
 export {
   PracticeSessionBar,
   type PracticeSessionBarProps,

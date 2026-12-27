@@ -6,6 +6,8 @@ import {
   type ThemeVariantPreference,
 } from "./presets.js";
 import { GEOMETRY_TOKENS } from "./typography.js";
+import type { UiMotionPreference } from "../utils/deviceSettings.js";
+import { setIconsStill } from "../utils/iconMotion.js";
 
 const STORAGE_KEY = "mamekeynote.theme.v1";
 
@@ -197,4 +199,32 @@ export function applyGlobalUiTypography(
   root.style.setProperty("--qp-line-height-caption", roundPx(17.5 * ratio));
   root.style.setProperty("--qp-font-size-compact", roundPx(10.5 * ratio));
   root.style.setProperty("--qp-line-height-compact", roundPx(14.5 * ratio));
+}
+
+/** 解析当前是否应启用界面动画（auto 跟随系统 prefers-reduced-motion）。 */
+export function resolveUiMotionEnabled(pref: UiMotionPreference = "auto"): boolean {
+  if (pref === "on") return true;
+  if (pref === "off") return false;
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    try {
+      return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch {
+      return true;
+    }
+  }
+  return true;
+}
+
+/** 将界面动画开关写入根元素 `data-motion="on"|"off"` 并同步图标微动效引擎。 */
+export function applyUiMotionPreference(
+  pref: UiMotionPreference = "auto",
+  targetElement?: HTMLElement | null,
+): boolean {
+  const enabled = resolveUiMotionEnabled(pref);
+  setIconsStill(!enabled);
+  if (typeof document !== "undefined") {
+    const root = targetElement ?? document.documentElement;
+    root.dataset.motion = enabled ? "on" : "off";
+  }
+  return enabled;
 }

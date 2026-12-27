@@ -108,7 +108,15 @@ import {
 import { HistorySnapshotModal } from "./HistorySnapshotModal.js";
 import { KeyboardView, type ProjectedKeySelection } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
-import { StackedKeymapView } from "./StackedKeymapView.js";
+import {
+  KeyBindingPopover,
+  type PopoverSavePayload,
+  type PopoverSaveResult,
+} from "./KeyBindingPopover.js";
+import {
+  StackedKeymapView,
+  type StackedKeyClickContext,
+} from "./StackedKeymapView.js";
 import { ModifierBar } from "./ModifierBar.js";
 import { MouseActionStrip } from "./MouseActionStrip.js";
 import { PracticeSessionBar } from "./PracticeSessionBar.js";
@@ -153,12 +161,15 @@ import {
 import {
   applyGlobalUiTypography,
   applyThemePreferences,
+  applyUiMotionPreference,
   loadThemePreferences,
   resolveThemeVariant,
   saveThemePreferences,
   subscribeSystemThemeChange,
   type ThemePreferences,
 } from "../theme/themeController.js";
+import { hoverIcons } from "../utils/iconMotion.js";
+import { useSlidingIndicator } from "../hooks/useSlidingIndicator.js";
 import type {
   ColorScheme,
   ThemeVariant,
@@ -521,6 +532,14 @@ export function AppShell({
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [showOverviewList, setShowOverviewList] = useState(true);
   const [expandAllLayers, setExpandAllLayers] = useState(false);
+  const [expandedPopover, setExpandedPopover] =
+    useState<StackedKeyClickContext | null>(null);
+
+  useEffect(() => {
+    if (!expandAllLayers) {
+      setExpandedPopover(null);
+    }
+  }, [expandAllLayers]);
   const [scrollToCategoryRequest, setScrollToCategoryRequest] = useState<{
     readonly key: string;
     readonly seq: number;
@@ -1051,6 +1070,31 @@ export function AppShell({
     resolvedThemeVariant,
     themePrefs.scheme,
   ]);
+
+  // 界面动画开关实时生效（auto 模式下跟随系统 prefers-reduced-motion 变化）
+  useEffect(() => {
+    applyUiMotionPreference(deviceSettings.uiMotion);
+    if (
+      deviceSettings.uiMotion !== "auto" ||
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
+      return;
+    }
+    try {
+      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const onChange = () => applyUiMotionPreference("auto");
+      if (typeof mq.addEventListener === "function") {
+        mq.addEventListener("change", onChange);
+        return () => mq.removeEventListener("change", onChange);
+      }
+    } catch {
+      // ignore matchMedia errors in restricted hosts
+    }
+  }, [deviceSettings.uiMotion]);
+
+  const navRailRef = useRef<HTMLElement | null>(null);
+  useSlidingIndicator(navRailRef, activeTab, "y", ".qp-nav-btn-active");
 
   const handleChangeVariant = useCallback((variant: ThemeVariantPreference) => {
     setThemePrefs((prev) => ({ ...prev, variant }));
@@ -3821,6 +3865,47 @@ export function AppShell({
           <ReferenceModeView
             keymap={referenceStoreKeymap ?? keymap}
             isStorePreview={Boolean(referenceStoreKeymap)}
+            onImportStorePreview={
+              referenceStoreKeymap
+                ? async () => {
+                    const targetKm: Keymap = {
+                      ...referenceStoreKeymap,
+                      layout: layout.id,
+                    };
+                    const baseName =
+                      sanitizeAppFileName(targetKm.app) || "ImportedApp";
+                    const nextFileName = resolveUniqueFileName(baseName, apps);
+                    const serialized = `${JSON.stringify(targetKm, null, 2)}\n`;
+                    if (referenceController?.importNewKeymap) {
+                      await referenceController.importNewKeymap(
+                        nextFileName,
+                        serialized,
+                      );
+                    } else {
+                      await storage.save(nextFileName, targetKm);
+                    }
+                    setApps((prev) =>
+                      prev.includes(nextFileName)
+                        ? prev
+                        : [...prev, nextFileName],
+                    );
+                    globalSearchIndexRef.current?.upsertApp(
+                      nextFileName,
+                      targetKm,
+                    );
+                    setCurrentAppFile(nextFileName);
+                    setKeymap(targetKm);
+                    setReferenceStoreKeymap(null);
+                    setReferenceLastMatchReason(`${targetKm.app} · 已下载到本地`);
+                    recordActivityEvent({
+                      kind: "store_import",
+                      title: `从查阅模式下载「${targetKm.app}」`,
+                      detail: `新建本地键位表 ${nextFileName}.json（${targetKm.bindings.length} 条）`,
+                      appName: targetKm.app,
+                    });
+                  }
+                : undefined
+            }
             layout={layout}
             activeMods={activeMods}
             liveMods={referenceLiveMods}
@@ -3922,6 +4007,7 @@ export function AppShell({
     <div
       className="mkn-root flex h-screen min-h-[600px] flex-col overflow-hidden"
       data-theme={resolvedThemeVariant}
+      onPointerOver={hoverIcons}
     >
       {titleBar}
 
@@ -4032,6 +4118,7 @@ export function AppShell({
               : t("展开侧边导航栏", "Expand navigation rail");
           return (
           <nav
+            ref={navRailRef}
             className="qp-nav-rail"
             data-expanded={effectiveNavExpanded ? "true" : "false"}
             aria-label={t("主导航", "Main navigation")}
@@ -4350,53 +4437,6 @@ export function AppShell({
                   >
                     {t("重试保存", "Retry Save")}
                   </QuietButton>
-                </div>
-              ) : null}
-
-              {copyNotice ? (
-                <div
-                  role="status"
-                  className={`qp-alert ${
-                    copyNotice.tone === "danger"
-                      ? "qp-alert-danger"
-                      : copyNotice.tone === "warning"
-                        ? "qp-alert-warning"
-                        : ""
-                  }`}
-                  style={
-                    copyNotice.tone === "ready"
-                      ? {
-                          borderColor: "var(--qp-status-ready)",
-                          backgroundColor: "var(--qp-status-ready-bg)",
-                          color: "var(--qp-status-ready)",
-                        }
-                      : undefined
-                  }
-                >
-                  <span className="min-w-0 flex-1">{copyNotice.message}</span>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {copyNotice.actionLabel && copyNotice.onAction ? (
-                      <QuietButton
-                        size="sm"
-                        variant="secondary"
-                        data-testid="notice-action-btn"
-                        onClick={() => {
-                          const fn = copyNotice.onAction;
-                          setCopyNotice(null);
-                          fn?.();
-                        }}
-                      >
-                        {copyNotice.actionLabel}
-                      </QuietButton>
-                    ) : null}
-                    <QuietButton
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setCopyNotice(null)}
-                    >
-                      {t("关闭", "Close")}
-                    </QuietButton>
-                  </div>
                 </div>
               ) : null}
 
@@ -4804,9 +4844,11 @@ export function AppShell({
                               defaultMaxExpandedLayers={99}
                               fitContainerWidth
                               onKeyClick={(ctx) => {
-                                setActiveMods(normalizeModifiers(ctx.layer));
-                                setSelectedCode(ctx.keyDef.code);
-                                setExpandAllLayers(false);
+                                if (isViewingSelfApp) {
+                                  handleAttemptEditBuiltinApp();
+                                  return;
+                                }
+                                setExpandedPopover(ctx);
                               }}
                             />
                           </div>
@@ -5543,6 +5585,149 @@ export function AppShell({
         onRestore={handleRestoreSnapshot}
         onClose={() => setHistoryModalOpen(false)}
       />
+
+      {expandedPopover && keymap && expandAllLayers && !practice.active ? (
+        <KeyBindingPopover
+          anchorEl={expandedPopover.anchorEl}
+          layer={expandedPopover.layer}
+          keyDef={expandedPopover.keyDef}
+          initialBinding={findBinding(
+            keymap,
+            expandedPopover.layer,
+            expandedPopover.keyDef.code,
+          )}
+          defaultLocale={keymap.defaultLocale}
+          categoryLabels={keymap.categoryLabels}
+          existingCategories={existingCategories}
+          locale={resolvedLocale}
+          categoryColors={keymap.categoryColors}
+          categorySlots={categorySlotMap}
+          onChangeCategoryColor={handleChangeCategoryColor}
+          onChangeCategoryLabel={(category, targetLocale, label) => {
+            if (!keymap) return;
+            commitKeymapMutation(
+              setCategoryLabel(keymap, category, targetLocale, label),
+            );
+          }}
+          onSave={async (payload: PopoverSavePayload): Promise<PopoverSaveResult> => {
+            if (!keymap) return { ok: false, kind: "error", message: "未加载键位表" };
+            const targetDefaultLocale =
+              payload.defaultLocaleChoice ??
+              keymap.defaultLocale ??
+              payload.locale;
+            let workingKeymap: Keymap = keymap.defaultLocale
+              ? keymap
+              : { ...keymap, defaultLocale: targetDefaultLocale };
+            if (
+              payload.otherCategoryLabel &&
+              payload.otherLocale &&
+              payload.category.trim()
+            ) {
+              workingKeymap = setCategoryLabel(
+                workingKeymap,
+                payload.category.trim(),
+                payload.otherLocale,
+                payload.otherCategoryLabel,
+              );
+            }
+            const mods = normalizeModifiers(expandedPopover.layer);
+            const code = expandedPopover.keyDef.code;
+            const prevBinding = findBinding(workingKeymap, mods, code);
+            let updatedBinding = applyBindingLocalePatch(
+              workingKeymap,
+              prevBinding,
+              mods,
+              code,
+              {
+                locale: payload.locale,
+                action: payload.action,
+                short: payload.short,
+                category: payload.category,
+                note: payload.note,
+              },
+            );
+            if (payload.otherEdited && payload.otherLocale) {
+              updatedBinding = applyBindingLocalePatch(
+                workingKeymap,
+                updatedBinding,
+                mods,
+                code,
+                {
+                  locale: payload.otherLocale,
+                  action: payload.otherAction ?? "",
+                  short: payload.otherShort ?? "",
+                  category: payload.category,
+                  note: payload.otherNote ?? "",
+                },
+              );
+            }
+            const nextKm = upsertBinding(workingKeymap, updatedBinding);
+            commitKeymapMutation(nextKm);
+            setExpandedPopover(null);
+            return { ok: true };
+          }}
+          onDelete={async (): Promise<PopoverSaveResult> => {
+            if (!keymap) return { ok: false, kind: "error", message: "未加载键位表" };
+            const nextKm = removeBinding(
+              keymap,
+              expandedPopover.layer,
+              expandedPopover.keyDef.code,
+            );
+            commitKeymapMutation(nextKm);
+            setExpandedPopover(null);
+            return { ok: true };
+          }}
+          onClose={() => setExpandedPopover(null)}
+          onDiscardAndRefresh={() => setExpandedPopover(null)}
+        />
+      ) : null}
+
+      {copyNotice ? (
+        <div
+          className="qp-toast-stack"
+          aria-live="polite"
+          data-testid="app-toast-stack"
+        >
+          <div
+            role="status"
+            className={`qp-toast ${
+              copyNotice.tone === "danger"
+                ? "qp-toast-danger"
+                : copyNotice.tone === "warning"
+                  ? "qp-toast-warning"
+                  : copyNotice.tone === "ready"
+                    ? "qp-toast-ready"
+                    : ""
+            }`.trim()}
+          >
+            <span className="qp-toast-dot" aria-hidden="true" />
+            <span className="min-w-0 flex-1">{copyNotice.message}</span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {copyNotice.actionLabel && copyNotice.onAction ? (
+                <QuietButton
+                  size="sm"
+                  variant="secondary"
+                  data-testid="notice-action-btn"
+                  onClick={() => {
+                    const fn = copyNotice.onAction;
+                    setCopyNotice(null);
+                    fn?.();
+                  }}
+                >
+                  {copyNotice.actionLabel}
+                </QuietButton>
+              ) : null}
+              <QuietButton
+                size="sm"
+                variant="ghost"
+                onClick={() => setCopyNotice(null)}
+              >
+                {t("关闭", "Close")}
+              </QuietButton>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
     </div>
     </LocaleContext.Provider>

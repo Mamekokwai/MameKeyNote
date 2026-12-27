@@ -1601,6 +1601,68 @@
   flex: 0 0 auto;
 }
 
+/* 右下角悬浮消息弹窗（参考 Argus 轻量化 Toast，不挤压主工作台布局） */
+.qp-toast-stack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.qp-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--qp-radius-md);
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-panel);
+  color: var(--qp-text-primary);
+  font-size: var(--qp-font-size-body);
+  line-height: 1.4;
+  box-shadow: 0 4px 14px var(--qp-shadow-popover);
+}
+
+.qp-toast-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  background-color: var(--qp-accent-default);
+}
+
+.qp-toast-ready {
+  border-color: var(--qp-status-ready);
+}
+
+.qp-toast-ready .qp-toast-dot {
+  background-color: var(--qp-status-ready);
+}
+
+.qp-toast-warning {
+  border-color: var(--qp-status-warning);
+}
+
+.qp-toast-warning .qp-toast-dot {
+  background-color: var(--qp-status-warning);
+}
+
+.qp-toast-danger {
+  border-color: var(--qp-status-danger);
+}
+
+.qp-toast-danger .qp-toast-dot {
+  background-color: var(--qp-status-danger);
+}
+
 .qp-keyboard-toolbar-label {
   color: var(--qp-text-secondary);
   font-size: var(--qp-font-size-caption);
@@ -4241,4 +4303,163 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .qp-history-ev-row, .qp-history-missed-row { transition: none; }
+}
+
+/* =========================================================================
+ * Argus Fluent 统一动效体系（零第三方依赖 · 合成层驱动 · 双重开关静默门控）
+ * 仅操作 transform / opacity / clip-path 与 --qp-* 语义 Token，严守 Quiet Pro 红线
+ * ========================================================================= */
+
+@keyframes qp-scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes qp-dialog-grow {
+  from {
+    transform: scale(0.96);
+  }
+}
+
+@keyframes qp-dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes qp-unfold-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+    opacity: 0.7;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+@keyframes qp-unfold-up {
+  from {
+    clip-path: inset(100% 0 0 0);
+    opacity: 0.7;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+@keyframes qp-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes qp-practice-hit {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes qp-practice-miss {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  22% {
+    transform: translateX(-3px);
+  }
+  52% {
+    transform: translateX(3px);
+  }
+  78% {
+    transform: translateX(-1.5px);
+  }
+}
+
+/* 1. 模态弹窗双轨入场（对标 Argus dialogs/presence.rs: scale 250ms + opacity 83ms） */
+.mkn-root [role="dialog"] {
+  animation:
+    qp-dialog-grow var(--qp-dur-dialog) var(--qp-ease-fluent-pop),
+    qp-dialog-fade var(--qp-dur-instant) linear;
+}
+
+/* 2. 下拉菜单方向性 clip-path 展开（文字零拉伸，对标 Argus demo-unfold） */
+.mkn-root .qp-select-menu {
+  animation: qp-unfold-down var(--qp-dur-fast) var(--qp-ease-enter);
+}
+
+.mkn-root .qp-select-menu-up {
+  animation: qp-unfold-up var(--qp-dur-fast) var(--qp-ease-enter);
+}
+
+/* 3. 提示横幅与状态通知上浮入场 */
+.mkn-root .qp-reset-undo-bar,
+.mkn-root .qp-copy-notice {
+  animation: qp-toast-in var(--qp-dur-med) var(--qp-ease-out);
+}
+
+/* 4. 机械键帽物理按压与练习反馈（仅合成层 transform + opacity，静止归零） */
+.mkn-root .qp-keycap {
+  transition:
+    transform var(--qp-dur-fast) var(--qp-ease-enter),
+    background-color var(--qp-motion-fast) var(--qp-ease-out),
+    border-color var(--qp-motion-fast) var(--qp-ease-out);
+}
+
+.mkn-root .qp-keycap:active:not(:disabled),
+.mkn-root .qp-keycap[data-pressed="true"] {
+  transform: translateY(2px);
+  transition-duration: var(--qp-dur-instant);
+}
+
+.mkn-root .qp-keycap-practice-correct {
+  animation: qp-practice-hit 240ms var(--qp-ease-spring);
+}
+
+.mkn-root .qp-keycap-practice-wrong {
+  animation: qp-practice-miss 200ms var(--qp-ease-out);
+}
+
+/* 5. 全局动画开关静默门控（用户关闭 uiMotion="off" 或系统减弱动态效果时彻底归零） */
+:root[data-motion="off"] {
+  --qp-motion-fast: 0ms;
+  --qp-dur-instant: 0ms;
+  --qp-dur-fast: 0ms;
+  --qp-dur-med: 0ms;
+  --qp-dur-dialog: 0ms;
+}
+
+:root[data-motion="off"] .mkn-root *,
+:root[data-motion="off"] .mkn-root *::before,
+:root[data-motion="off"] .mkn-root *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="on"]) {
+    --qp-motion-fast: 0ms;
+    --qp-dur-instant: 0ms;
+    --qp-dur-fast: 0ms;
+    --qp-dur-med: 0ms;
+    --qp-dur-dialog: 0ms;
+  }
+
+  :root:not([data-motion="on"]) .mkn-root *,
+  :root:not([data-motion="on"]) .mkn-root *::before,
+  :root:not([data-motion="on"]) .mkn-root *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }

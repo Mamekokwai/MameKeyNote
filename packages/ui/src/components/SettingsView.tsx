@@ -66,6 +66,7 @@ import {
   type ExportImageTheme,
   type FontSetting,
   type NavPosition,
+  type UiMotionPreference,
 } from "../utils/deviceSettings.js";
 import {
   filterSettingsCatalog,
@@ -151,6 +152,7 @@ interface ResetUndoSnapshot {
 const APPEARANCE_KEYS: readonly (keyof DeviceSettings)[] = [
   "locale",
   "navPosition",
+  "uiMotion",
   "uiFontFamily",
   "monoFontFamily",
   "uiFontSize",
@@ -867,6 +869,31 @@ export function SettingsView({
                     />
                   }
                 />
+
+                {deviceSettings && onChangeDeviceSettings ? (
+                  <QuietSettingRow
+                    dataSettingId="appearance.uiMotion"
+                    title={t("界面动画", "Interface animations")}
+                    description={t(
+                      "弹窗过渡、键帽按压手感、导航滑块与图标微动效；自动模式跟随系统“减弱动态效果”设置",
+                      "Dialog transitions, tactile keycap press, sliding indicators, and icon motion. Follows system reduced-motion setting by default.",
+                    )}
+                    control={
+                      <QuietSegmented<UiMotionPreference>
+                        ariaLabel={t("界面动画", "Interface animations")}
+                        value={deviceSettings.uiMotion}
+                        onChange={(nextMotion) =>
+                          onChangeDeviceSettings({ uiMotion: nextMotion })
+                        }
+                        options={[
+                          { value: "auto", label: t("自动", "Auto") },
+                          { value: "on", label: t("开启", "On") },
+                          { value: "off", label: t("关闭", "Off") },
+                        ]}
+                      />
+                    }
+                  />
+                ) : null}
 
                 <div data-setting-id="appearance.scheme" className="qp-scheme-row-wrap">
                   <QuietSettingRow

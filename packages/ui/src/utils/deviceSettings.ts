@@ -28,6 +28,7 @@ export type ExportImageTheme = "auto" | "light" | "dark";
 export type DefaultEmbedView = "keyboard-and-list" | "keyboard-only";
 
 export type NavPosition = "side" | "top";
+export type UiMotionPreference = "auto" | "on" | "off";
 
 /** 全局基础字号范围（px）：11–18，默认 13（等比派生基准）。 */
 export const MIN_UI_FONT_SIZE = 11;
@@ -289,6 +290,8 @@ export interface DeviceSettings {
   readonly navPosition: NavPosition;
   /** 侧边导航栏是否展开显示名称 */
   readonly navExpanded: boolean;
+  /** 界面动画开关：自动跟随系统减弱动画设置，或显式开启/关闭 */
+  readonly uiMotion: UiMotionPreference;
   /** 键盘物理 1u 固定基准尺寸档位：small(44px) / medium(54px) / large(64px) */
   readonly keyboardScale: KeyboardScalePreset;
   /** 键帽 N×N 等分网格排版配置 */
@@ -338,6 +341,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   uiScale: DEFAULT_UI_SCALE,
   navPosition: "side",
   navExpanded: true,
+  uiMotion: "auto",
   keyboardScale: "medium",
   keycapGrid: DEFAULT_KEYCAP_GRID_CONFIG,
   autoSnapshotEnabled: true,
@@ -423,6 +427,10 @@ function isKeyboardScalePreset(v: unknown): v is KeyboardScalePreset {
 
 function isNavPosition(v: unknown): v is NavPosition {
   return v === "side" || v === "top";
+}
+
+function isUiMotionPreference(v: unknown): v is UiMotionPreference {
+  return v === "auto" || v === "on" || v === "off";
 }
 
 function resolveMigratedKeycapGrid(
@@ -630,6 +638,9 @@ export function normalizeDeviceSettings(
       typeof parsed.navExpanded === "boolean"
         ? parsed.navExpanded
         : DEFAULT_DEVICE_SETTINGS.navExpanded,
+    uiMotion: isUiMotionPreference(parsed.uiMotion)
+      ? parsed.uiMotion
+      : DEFAULT_DEVICE_SETTINGS.uiMotion,
     keyboardScale: isKeyboardScalePreset(parsed.keyboardScale)
       ? parsed.keyboardScale
       : DEFAULT_DEVICE_SETTINGS.keyboardScale,
