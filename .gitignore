@@ -5,9 +5,12 @@ node_modules/
 # Build outputs
 dist/
 build/
+.astro/
 *.tsbuildinfo
 apps/obsidian/main.js
 apps/obsidian/styles.css
+apps/web/src/data/keymaps/
+apps/web/public/search-index.json
 
 # Rust / Tauri
 apps/desktop/src-tauri/target/

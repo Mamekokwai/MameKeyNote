@@ -4,14 +4,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
+    "sync:keymaps": "node scripts/sync-keymaps-data.mjs",
+    "dev": "node scripts/sync-keymaps-data.mjs && astro dev",
+    "build": "node scripts/sync-keymaps-data.mjs && astro build",
+    "preview": "astro preview",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@astrojs/react": "^4.2.0",
+    "@astrojs/sitemap": "^3.7.8",
     "@mamekeynote/core": "workspace:*",
     "@mamekeynote/ui": "workspace:*",
+    "astro": "^5.18.2",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
