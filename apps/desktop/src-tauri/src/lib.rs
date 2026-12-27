@@ -277,6 +277,11 @@ fn reset_data_dir(app: AppHandle) -> Result<String, String> {
     Ok(dir.to_string_lossy().to_string())
 }
 
+fn is_internal_metadata_stem(stem: &str) -> bool {
+    let lower = stem.to_ascii_lowercase();
+    lower == "activity-stats" || lower.starts_with("activity-stats.")
+}
+
 #[tauri::command]
 fn list_keymaps(app: AppHandle) -> Result<Vec<String>, String> {
     let (dir, is_default) = resolve_data_dir(&app)?;
@@ -299,9 +304,11 @@ fn list_keymaps(app: AppHandle) -> Result<Vec<String>, String> {
             if !is_supported {
                 return None;
             }
-            path.file_stem()
-                .and_then(|stem| stem.to_str())
-                .map(|s| s.to_string())
+            let stem = path.file_stem().and_then(|stem| stem.to_str())?;
+            if is_internal_metadata_stem(stem) {
+                return None;
+            }
+            Some(stem.to_string())
         })
         .collect();
 
@@ -347,6 +354,23 @@ fn save_keymap(
         }
     }
 
+    let bytes = content.as_bytes();
+    atomic_write(&path, bytes)?;
+    Ok(compute_fingerprint(bytes))
+}
+
+/// 查阅模式白名单写盘：仅允许从快捷键商店新建全新的本地键位表文件，严禁覆盖任何已有文件。
+#[tauri::command]
+fn import_store_keymap_in_reference(
+    app: AppHandle,
+    name: String,
+    content: String,
+) -> Result<String, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let path = resolve_existing_keymap_path(&dir, &name)?;
+    if path.exists() {
+        return Err(format!("文件「{name}.json」已存在，请更换名称后再新建"));
+    }
     let bytes = content.as_bytes();
     atomic_write(&path, bytes)?;
     Ok(compute_fingerprint(bytes))
@@ -1553,6 +1577,7 @@ pub fn run() {
             reference::reference_request_focus,
             reference::reference_release_focus,
             reference::register_reference_hotkey,
+            import_store_keymap_in_reference,
             get_data_dir,
             set_data_dir,
             reset_data_dir,
@@ -1802,5 +1827,8 @@ mod tests {
         assert!(validate_activity_file_name("other.json").is_err());
         assert!(validate_activity_file_name("../activity-stats.json").is_err());
         assert!(validate_activity_file_name("activity-stats.exe").is_err());
+        assert!(is_internal_metadata_stem("activity-stats"));
+        assert!(is_internal_metadata_stem("activity-stats.devA1"));
+        assert!(!is_internal_metadata_stem("blender"));
     }
 }

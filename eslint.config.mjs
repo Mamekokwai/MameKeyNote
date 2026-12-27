@@ -8,6 +8,7 @@ export default defineConfig([
     "dist/**",
     "**/dist/**",
     "**/.astro/**",
+    ".workbuddy/**",
     "apps/desktop/src-tauri/**",
     "apps/obsidian/main.js",
     "apps/obsidian/styles.css",

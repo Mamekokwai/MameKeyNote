@@ -67,6 +67,11 @@ export function listSoftwareFiles(
     if (!VALID_KEYMAP_EXT.has(child.extension.toLowerCase())) {
       continue;
     }
+    const lowerBase = child.basename.toLowerCase();
+    if (lowerBase === "activity-stats" || lowerBase.startsWith("activity-stats.")) {
+      // 跳过内部活动统计文件，避免被误识别为软件快捷键
+      continue;
+    }
     entries.push({
       file: child,
       stem: child.basename,
