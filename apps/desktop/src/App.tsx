@@ -26,6 +26,7 @@ import {
   getPortableStatusDesktop,
   migrateSystemDataToPortableDesktop,
 } from "./platform/portableService.js";
+import { desktopReferenceController } from "./platform/referenceService.js";
 import { isTauriRuntime, TauriStorage } from "./platform/tauriStorage.js";
 import { desktopUpdateInstaller } from "./platform/updateService.js";
 import {
@@ -80,6 +81,7 @@ export function App() {
     null,
   );
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const [enterReferenceSignal, setEnterReferenceSignal] = useState(0);
   const [diagnosticsContext, setDiagnosticsContext] =
     useState<AboutDiagnosticsContext>({});
 
@@ -155,8 +157,12 @@ export function App() {
           <TitleBar
             onBeforeClose={handleTitleBarClose}
             onOpenReleaseNotes={() => setReleaseNotesOpen(true)}
+            onEnterReferenceMode={() => setEnterReferenceSignal((n) => n + 1)}
           />
         }
+        referenceController={desktopReferenceController}
+        enterReferenceSignal={enterReferenceSignal}
+        showOnboardingOnFirstRun={isTauriRuntime()}
         resolveObsidianPath={resolveObsidianPathDesktop}
         saveToPickedVaultDir={saveToPickedVaultDirDesktop}
         exportKeymapToFile={exportKeymapToArbitraryPathDesktop}

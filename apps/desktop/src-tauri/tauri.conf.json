@@ -17,7 +17,10 @@
         "height": 800,
         "minWidth": 860,
         "minHeight": 600,
-        "decorations": false
+        "decorations": false,
+        "browserExtensionsEnabled": false,
+        "generalAutofillEnabled": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter --disable-background-networking --disable-component-update --disable-default-apps --disable-extensions --disable-sync --disable-spell-checking --disable-gpu-shader-disk-cache --js-flags=--max-old-space-size=96"
       }
     ],
     "security": {

@@ -1,5 +1,7 @@
 mod generated_meta;
+mod memory;
 mod portable;
+mod reference;
 mod single_instance;
 mod updater;
 
@@ -8,7 +10,9 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager};
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
 const EXAMPLE_SOLIDWORKS: &str = include_str!("../../../../data/examples/SolidWorks.json");
 const EXAMPLE_VSCODE: &str = include_str!("../../../../data/examples/VSCode.json");
@@ -249,6 +253,7 @@ fn get_data_dir(app: AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 fn set_data_dir(app: AppHandle, path: String) -> Result<String, String> {
+    reference::ensure_writable_mode()?;
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err("目录路径不能为空".to_string());
@@ -264,6 +269,7 @@ fn set_data_dir(app: AppHandle, path: String) -> Result<String, String> {
 
 #[tauri::command]
 fn reset_data_dir(app: AppHandle) -> Result<String, String> {
+    reference::ensure_writable_mode()?;
     let mut settings = read_settings(&app);
     settings.data_dir = None;
     write_settings(&app, &settings)?;
@@ -323,6 +329,7 @@ fn save_keymap(
     expected_fingerprint: Option<String>,
     force: bool,
 ) -> Result<String, String> {
+    reference::ensure_writable_mode()?;
     let (dir, _) = resolve_data_dir(&app)?;
     let path = resolve_existing_keymap_path(&dir, &name)?;
 
@@ -347,6 +354,7 @@ fn save_keymap(
 
 #[tauri::command]
 fn delete_keymap(app: AppHandle, name: String) -> Result<(), String> {
+    reference::ensure_writable_mode()?;
     let (dir, _) = resolve_data_dir(&app)?;
     let path = resolve_existing_keymap_path(&dir, &name)?;
     if path.exists() {
@@ -362,6 +370,7 @@ fn rename_keymap(
     new_name: String,
     content: String,
 ) -> Result<String, String> {
+    reference::ensure_writable_mode()?;
     let (dir, _) = resolve_data_dir(&app)?;
     let old_path = resolve_existing_keymap_path(&dir, &old_name)?;
     let ext = old_path
@@ -813,6 +822,7 @@ fn save_keymap_snapshot(
     max_count: Option<usize>,
     max_total_bytes: Option<u64>,
 ) -> Result<SnapshotMetaPayload, String> {
+    reference::ensure_writable_mode()?;
     let (dir, _) = resolve_data_dir(&app)?;
     save_snapshot_in_dir(
         &dir,
@@ -881,6 +891,7 @@ fn list_custom_layouts(app: AppHandle) -> Result<Vec<RawLayoutEntry>, String> {
 
 #[tauri::command]
 fn save_custom_layout(app: AppHandle, id: String, content: String) -> Result<(), String> {
+    reference::ensure_writable_mode()?;
     let (dir, _) = resolve_data_dir(&app)?;
     let stem = validate_safe_stem(&id)?;
     let target = dir.join("layouts").join(format!("{stem}.json"));
@@ -889,6 +900,7 @@ fn save_custom_layout(app: AppHandle, id: String, content: String) -> Result<(),
 
 #[tauri::command]
 fn delete_custom_layout(app: AppHandle, id: String) -> Result<(), String> {
+    reference::ensure_writable_mode()?;
     let (dir, _) = resolve_data_dir(&app)?;
     let stem = validate_safe_stem(&id)?;
     let target = dir.join("layouts").join(format!("{stem}.json"));
@@ -1379,6 +1391,70 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let toggle_item =
+                MenuItemBuilder::with_id("tray_toggle_ref", "切换查阅模式 / 恢复编辑窗口")
+                    .build(app)?;
+            let disable_pt_item =
+                MenuItemBuilder::with_id("tray_disable_passthrough", "取消点击穿透")
+                    .build(app)?;
+            let quit_item =
+                MenuItemBuilder::with_id("tray_quit", "退出 MameKeyNote").build(app)?;
+            let menu = MenuBuilder::new(app)
+                .items(&[&toggle_item, &disable_pt_item, &quit_item])
+                .build()?;
+
+            let mut tray_builder = TrayIconBuilder::with_id("mamekeynote-tray")
+                .menu(&menu)
+                .tooltip("MameKeyNote");
+            if let Some(icon) = app.default_window_icon() {
+                tray_builder = tray_builder.icon(icon.clone());
+            }
+            tray_builder
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "tray_toggle_ref" => {
+                        let _ = app.emit("reference://toggle-requested", ());
+                    }
+                    "tray_disable_passthrough" => {
+                        if let Some(win) = app.get_webview_window("main") {
+                            let _ = reference::set_reference_click_through(win, false);
+                        }
+                        let _ = app.emit("reference://passthrough-disabled", ());
+                    }
+                    "tray_quit" => {
+                        reference::mark_allow_exit();
+                        reference::cleanup_on_exit();
+                        app.exit(0);
+                    }
+                    _ => {}
+                })
+                .build(app)?;
+            // 启动冷页沉淀后执行一次轻量工作集回收
+            memory::schedule_trim_process_tree(std::time::Duration::from_secs(8));
+            Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
+                if reference::is_reference_mode() && !reference::is_exit_allowed() {
+                    api.prevent_close();
+                    let _ = window.emit("reference://exit-requested", ());
+                } else {
+                    reference::cleanup_on_exit();
+                }
+            }
+            WindowEvent::Focused(true) => {
+                memory::cancel_scheduled_trim();
+            }
+            WindowEvent::Focused(false) => {
+                memory::schedule_trim_process_tree(std::time::Duration::from_secs(15));
+            }
+            WindowEvent::Resized(_) => {
+                if window.is_minimized().unwrap_or(false) {
+                    memory::schedule_trim_process_tree(std::time::Duration::from_secs(1));
+                }
+            }
+            _ => {}
+        })
         .invoke_handler(tauri::generate_handler![
             get_portable_status,
             migrate_system_data_to_portable,
@@ -1386,6 +1462,16 @@ pub fn run() {
             get_runtime_diagnostics,
             open_data_dir,
             open_external_url,
+            reference::enter_reference_mode,
+            reference::exit_reference_mode,
+            reference::resize_reference_window,
+            reference::update_reference_tracking_whitelist,
+            reference::set_reference_opacity,
+            reference::set_reference_click_through,
+            reference::set_reference_auto_switch,
+            reference::reference_request_focus,
+            reference::reference_release_focus,
+            reference::register_reference_hotkey,
             get_data_dir,
             set_data_dir,
             reset_data_dir,

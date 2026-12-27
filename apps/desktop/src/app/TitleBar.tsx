@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Minus, Pin, Square, X } from "lucide-react";
+import { Copy, Minus, PictureInPicture2, Pin, Square, X } from "lucide-react";
 import { APP_BRAND_NAME, APP_SUBTITLE, APP_VERSION } from "@mamekeynote/core";
 import { pickText, QuietTooltip, useLocale } from "@mamekeynote/ui";
 import { isTauriRuntime } from "../platform/tauriStorage.js";
@@ -15,11 +15,13 @@ import {
 export interface TitleBarProps {
   onBeforeClose?: () => Promise<boolean>;
   onOpenReleaseNotes?: () => void;
+  onEnterReferenceMode?: () => void;
 }
 
 export function TitleBar({
   onBeforeClose,
   onOpenReleaseNotes,
+  onEnterReferenceMode,
 }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
@@ -111,6 +113,17 @@ export function TitleBar({
 
       {inTauri ? (
         <div className="flex h-full shrink-0 items-stretch">
+          {onEnterReferenceMode ? (
+            <button
+              type="button"
+              aria-label={t("进入查阅模式（置顶紧凑速查）", "Enter Reference Mode (compact overlay)")}
+              title={t("查阅模式（置顶紧凑速查）", "Reference Mode (compact overlay)")}
+              onClick={onEnterReferenceMode}
+              className="qp-titlebar-btn"
+            >
+              <PictureInPicture2 size={13} aria-hidden="true" />
+            </button>
+          ) : null}
           <button
             type="button"
             aria-label={

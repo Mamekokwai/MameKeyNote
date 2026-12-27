@@ -64,8 +64,10 @@ import {
 const DESKTOP_VERSION = DESKTOP_INSTALLER.version;
 const REPO_URL = PROJECT_REPOSITORY_URL;
 const RELEASE_TAG_URL = `${REPO_URL}/releases/tag/${APP_VERSION}`;
-// Windows 安装包统一走官网稳定直链（GitHub Releases 仅限发布 Obsidian 插件三件套）
+// Windows 安装包与便携免安装版统一走官网稳定直链（GitHub Releases 仅限发布 Obsidian 插件三件套）
 const WIN_DOWNLOAD_URL = officialDownloadUrl(DESKTOP_INSTALLER.windowsFileName);
+const WIN_PORTABLE_FILE_NAME = `MameKeyNote_${DESKTOP_VERSION}_x64-portable.zip`;
+const WIN_PORTABLE_DOWNLOAD_URL = officialDownloadUrl(WIN_PORTABLE_FILE_NAME);
 const KOFI_URL = KOFI_SUPPORT_URL;
 
 export interface LandingPageProps {
@@ -367,6 +369,15 @@ export function LandingPage({
             </a>
 
             <a
+              href={WIN_PORTABLE_DOWNLOAD_URL}
+              download
+              className="qp-btn qp-btn-secondary qp-btn-md no-underline"
+            >
+              <Download size={14} aria-hidden="true" />
+              <span>{t("便携免安装版 (.zip)", "Portable (.zip)")}</span>
+            </a>
+
+            <a
               href={OBSIDIAN_COMMUNITY_URL}
               target="_blank"
               rel="noreferrer"
@@ -582,6 +593,19 @@ export function LandingPage({
                       {t(
                         `下载 Windows 安装包 (v${DESKTOP_VERSION})`,
                         `Download Windows Installer (v${DESKTOP_VERSION})`,
+                      )}
+                    </span>
+                  </a>
+                  <a
+                    href={WIN_PORTABLE_DOWNLOAD_URL}
+                    download
+                    className="qp-btn qp-btn-secondary qp-btn-sm no-underline"
+                  >
+                    <Download size={13} aria-hidden="true" />
+                    <span>
+                      {t(
+                        `便携免安装版 (.zip)`,
+                        `Portable ZIP`,
                       )}
                     </span>
                   </a>

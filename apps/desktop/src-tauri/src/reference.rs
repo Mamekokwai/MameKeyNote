@@ -1,0 +1,1178 @@
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, Ordering};
+use std::sync::{Mutex, OnceLock};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+
+const MODE_EDITOR: u8 = 0;
+const MODE_REFERENCE: u8 = 1;
+
+static WINDOW_MODE: AtomicU8 = AtomicU8::new(MODE_EDITOR);
+static ALLOW_EXIT: AtomicBool = AtomicBool::new(false);
+static WATCHER_RUNNING: AtomicBool = AtomicBool::new(false);
+static KEY_TRACKING_RUNNING: AtomicBool = AtomicBool::new(false);
+static HOTKEY_THREAD_STOP: AtomicBool = AtomicBool::new(false);
+static PREV_FOREGROUND_HWND: AtomicIsize = AtomicIsize::new(0);
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedWindowGeometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub maximized: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReferenceBounds {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyRegisterResult {
+    pub ok: bool,
+    pub conflict: bool,
+    pub combo: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ForegroundProcessEvent {
+    exe_name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LiveModsEvent {
+    mods: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LiveKeyHitEvent {
+    mods: Vec<String>,
+    code: String,
+}
+
+static TRACKING_WHITELIST: OnceLock<Mutex<Vec<(i32, String)>>> = OnceLock::new();
+
+fn tracking_whitelist_slot() -> &'static Mutex<Vec<(i32, String)>> {
+    TRACKING_WHITELIST.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn dom_code_to_vk(code: &str) -> Option<i32> {
+    if code.len() == 4 && code.starts_with("Key") {
+        let ch = code.as_bytes()[3];
+        if ch.is_ascii_uppercase() {
+            return Some(ch as i32);
+        }
+    }
+    if code.len() == 6 && code.starts_with("Digit") {
+        let ch = code.as_bytes()[5];
+        if ch.is_ascii_digit() {
+            return Some(ch as i32);
+        }
+    }
+    if let Some(rest) = code.strip_prefix('F') {
+        if let Ok(n) = rest.parse::<i32>() {
+            if (1..=24).contains(&n) {
+                return Some(0x6F + n);
+            }
+        }
+    }
+    match code {
+        "Space" => Some(0x20),
+        "Enter" | "NumpadEnter" => Some(0x0D),
+        "Tab" => Some(0x09),
+        "Escape" => Some(0x1B),
+        "Backspace" => Some(0x08),
+        "Delete" => Some(0x2E),
+        "Insert" => Some(0x2D),
+        "Home" => Some(0x24),
+        "End" => Some(0x23),
+        "PageUp" => Some(0x21),
+        "PageDown" => Some(0x22),
+        "ArrowLeft" => Some(0x25),
+        "ArrowUp" => Some(0x26),
+        "ArrowRight" => Some(0x27),
+        "ArrowDown" => Some(0x28),
+        "Semicolon" => Some(0xBA),
+        "Equal" => Some(0xBB),
+        "Comma" => Some(0xBC),
+        "Minus" => Some(0xBD),
+        "Period" => Some(0xBE),
+        "Slash" => Some(0xBF),
+        "Backquote" => Some(0xC0),
+        "BracketLeft" => Some(0xDB),
+        "Backslash" => Some(0xDC),
+        "BracketRight" => Some(0xDD),
+        "Quote" => Some(0xDE),
+        "Numpad0" => Some(0x60),
+        "Numpad1" => Some(0x61),
+        "Numpad2" => Some(0x62),
+        "Numpad3" => Some(0x63),
+        "Numpad4" => Some(0x64),
+        "Numpad5" => Some(0x65),
+        "Numpad6" => Some(0x66),
+        "Numpad7" => Some(0x67),
+        "Numpad8" => Some(0x68),
+        "Numpad9" => Some(0x69),
+        "NumpadMultiply" => Some(0x6A),
+        "NumpadAdd" => Some(0x6B),
+        "NumpadSubtract" => Some(0x6D),
+        "NumpadDecimal" => Some(0x6E),
+        "NumpadDivide" => Some(0x6F),
+        _ => None,
+    }
+}
+
+static SAVED_EDITOR_GEOMETRY: OnceLock<Mutex<Option<SavedWindowGeometry>>> = OnceLock::new();
+static CURRENT_HOTKEY_THREAD_ID: AtomicU8 = AtomicU8::new(0);
+
+fn editor_geometry_slot() -> &'static Mutex<Option<SavedWindowGeometry>> {
+    SAVED_EDITOR_GEOMETRY.get_or_init(|| Mutex::new(None))
+}
+
+pub fn is_reference_mode() -> bool {
+    WINDOW_MODE.load(Ordering::SeqCst) == MODE_REFERENCE
+}
+
+pub fn is_exit_allowed() -> bool {
+    ALLOW_EXIT.load(Ordering::SeqCst)
+}
+
+pub fn mark_allow_exit() {
+    ALLOW_EXIT.store(true, Ordering::SeqCst);
+}
+
+/// Rust 侧内容写盘门控：查阅态下拒绝任何内容数据写盘命令，UI 偏好与窗口几何不受此限。
+pub fn ensure_writable_mode() -> Result<(), String> {
+    if is_reference_mode() {
+        return Err("ERR_REFERENCE_READ_ONLY: 查阅状态下仅允许只读查看，请返回编辑状态后再保存".to_string());
+    }
+    Ok(())
+}
+
+/// 将快捷键字符串（如 `Alt+Shift+K`、`Ctrl+Alt+Space`）解析为 Win32 `(fsModifiers, vk)`。
+pub fn parse_hotkey_combo(combo: &str) -> Result<(u32, u32), String> {
+    const MOD_ALT: u32 = 0x0001;
+    const MOD_CONTROL: u32 = 0x0002;
+    const MOD_SHIFT: u32 = 0x0004;
+    const MOD_WIN: u32 = 0x0008;
+    const MOD_NOREPEAT: u32 = 0x4000;
+
+    let parts: Vec<&str> = combo
+        .split('+')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.is_empty() {
+        return Err("快捷键不能为空".to_string());
+    }
+
+    let mut mods: u32 = MOD_NOREPEAT;
+    let mut key_part: Option<&str> = None;
+
+    for part in parts {
+        match part.to_ascii_lowercase().as_str() {
+            "ctrl" | "control" => mods |= MOD_CONTROL,
+            "alt" => mods |= MOD_ALT,
+            "shift" => mods |= MOD_SHIFT,
+            "meta" | "win" | "super" | "cmd" => mods |= MOD_WIN,
+            _ => key_part = Some(part),
+        }
+    }
+
+    let Some(key) = key_part else {
+        return Err("快捷键必须包含一个非修饰键".to_string());
+    };
+    if (mods & !MOD_NOREPEAT) == 0 {
+        return Err("全局快捷键至少需要包含一个修饰键（Ctrl / Alt / Shift）".to_string());
+    }
+
+    let upper = key.to_ascii_uppercase();
+    let vk: u32 = if upper.len() == 1 {
+        let b = upper.as_bytes()[0];
+        if b.is_ascii_uppercase() || b.is_ascii_digit() {
+            b as u32
+        } else {
+            return Err(format!("不支持的全局快捷键按键：{key}"));
+        }
+    } else if let Some(rest) = upper.strip_prefix('F') {
+        let n: u32 = rest
+            .parse()
+            .map_err(|_| format!("不支持的功能键：{key}"))?;
+        if (1..=12).contains(&n) {
+            0x70 + (n - 1)
+        } else {
+            return Err(format!("仅支持 F1–F12：{key}"));
+        }
+    } else {
+        match upper.as_str() {
+            "SPACE" => 0x20,
+            "TAB" => 0x09,
+            "ENTER" => 0x0D,
+            "ESC" | "ESCAPE" => 0x1B,
+            "BACKSPACE" => 0x08,
+            "DELETE" => 0x2E,
+            "INSERT" => 0x2D,
+            "HOME" => 0x24,
+            "END" => 0x23,
+            "PAGEUP" => 0x21,
+            "PAGEDOWN" => 0x22,
+            _ => return Err(format!("不支持的全局快捷键按键：{key}")),
+        }
+    };
+
+    Ok((mods, vk))
+}
+
+#[cfg(target_os = "windows")]
+mod win32 {
+    use super::*;
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use std::path::Path;
+    use std::ptr::null_mut;
+    use std::sync::atomic::AtomicU32;
+    use std::time::{Duration, Instant};
+
+    pub type HWND = *mut core::ffi::c_void;
+    type HANDLE = *mut core::ffi::c_void;
+    type HMONITOR = *mut core::ffi::c_void;
+    type HWINEVENTHOOK = *mut core::ffi::c_void;
+    type BOOL = i32;
+    type LPARAM = isize;
+
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_TRANSPARENT: u32 = 0x0000_0020;
+    const WS_EX_LAYERED: u32 = 0x0008_0000;
+    const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
+    const LWA_ALPHA: u32 = 0x0000_0002;
+    const MONITOR_DEFAULTTONULL: u32 = 0;
+    const SPI_GETWORKAREA: u32 = 0x0030;
+    const FLASHW_ALL: u32 = 0x0000_0003;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
+    const WINEVENT_OUTOFCONTEXT: u32 = 0x0000;
+    const WINEVENT_SKIPOWNPROCESS: u32 = 0x0002;
+    const PM_REMOVE: u32 = 0x0001;
+    const WM_HOTKEY: u32 = 0x0312;
+    const ERROR_HOTKEY_ALREADY_REGISTERED: u32 = 1409;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct RECT {
+        pub left: i32,
+        pub top: i32,
+        pub right: i32,
+        pub bottom: i32,
+    }
+
+    #[repr(C)]
+    struct FLASHWINFO {
+        cb_size: u32,
+        hwnd: HWND,
+        dw_flags: u32,
+        u_count: u32,
+        dw_timeout: u32,
+    }
+
+    #[repr(C)]
+    struct POINT {
+        x: i32,
+        y: i32,
+    }
+
+    #[repr(C)]
+    struct MSG {
+        hwnd: HWND,
+        message: u32,
+        wparam: usize,
+        lparam: isize,
+        time: u32,
+        pt: POINT,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowLongPtrW(hwnd: HWND, index: i32) -> isize;
+        fn GetAsyncKeyState(vkey: i32) -> i16;
+        fn SetWindowLongPtrW(hwnd: HWND, index: i32, new_long: isize) -> isize;
+        fn SetLayeredWindowAttributes(hwnd: HWND, cr_key: u32, alpha: u8, flags: u32) -> BOOL;
+        fn GetForegroundWindow() -> HWND;
+        fn SetForegroundWindow(hwnd: HWND) -> BOOL;
+        fn FlashWindowEx(pfwi: *const FLASHWINFO) -> BOOL;
+        fn MonitorFromRect(lprc: *const RECT, dw_flags: u32) -> HMONITOR;
+        fn SystemParametersInfoW(
+            ui_action: u32,
+            ui_param: u32,
+            pv_param: *mut core::ffi::c_void,
+            f_win_ini: u32,
+        ) -> BOOL;
+        fn GetWindowThreadProcessId(hwnd: HWND, process_id: *mut u32) -> u32;
+        fn GetClassNameW(hwnd: HWND, buf: *mut u16, max_count: i32) -> i32;
+        fn EnumChildWindows(
+            parent: HWND,
+            cb: unsafe extern "system" fn(HWND, LPARAM) -> BOOL,
+            lparam: LPARAM,
+        ) -> BOOL;
+        fn SetWinEventHook(
+            event_min: u32,
+            event_max: u32,
+            hmod: HANDLE,
+            cb: unsafe extern "system" fn(HWINEVENTHOOK, u32, HWND, i32, i32, u32, u32),
+            id_process: u32,
+            id_thread: u32,
+            dw_flags: u32,
+        ) -> HWINEVENTHOOK;
+        fn UnhookWinEvent(hook: HWINEVENTHOOK) -> BOOL;
+        fn PeekMessageW(
+            msg: *mut MSG,
+            hwnd: HWND,
+            filter_min: u32,
+            filter_max: u32,
+            remove: u32,
+        ) -> BOOL;
+        fn TranslateMessage(msg: *const MSG) -> BOOL;
+        fn DispatchMessageW(msg: *const MSG) -> isize;
+        fn RegisterHotKey(hwnd: HWND, id: i32, fs_modifiers: u32, vk: u32) -> BOOL;
+        fn UnregisterHotKey(hwnd: HWND, id: i32) -> BOOL;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcessId() -> u32;
+        fn OpenProcess(access: u32, inherit: BOOL, pid: u32) -> HANDLE;
+        fn CloseHandle(h: HANDLE) -> BOOL;
+        fn QueryFullProcessImageNameW(
+            process: HANDLE,
+            flags: u32,
+            exe_name: *mut u16,
+            size: *mut u32,
+        ) -> BOOL;
+        fn GetLastError() -> u32;
+    }
+
+    pub fn window_hwnd(window: &WebviewWindow) -> Option<HWND> {
+        window.hwnd().ok().map(|h| h.0 as HWND)
+    }
+
+    pub fn set_no_activate(window: &WebviewWindow, enable: bool) {
+        let Some(hwnd) = window_hwnd(window) else { return };
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            let next = if enable {
+                ex | WS_EX_NOACTIVATE
+            } else {
+                ex & !WS_EX_NOACTIVATE
+            };
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize);
+        }
+    }
+
+    pub fn set_opacity(window: &WebviewWindow, percent: u8) {
+        let Some(hwnd) = window_hwnd(window) else { return };
+        let clamped = percent.clamp(50, 100);
+        let alpha = ((clamped as u16 * 255) / 100) as u8;
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            if clamped < 100 {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_LAYERED) as isize);
+                SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
+            } else if (ex & WS_EX_LAYERED) != 0 {
+                SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+            }
+        }
+    }
+
+    pub fn set_click_through(window: &WebviewWindow, enable: bool) {
+        let _ = window.set_ignore_cursor_events(enable);
+        let Some(hwnd) = window_hwnd(window) else { return };
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            let next = if enable {
+                ex | WS_EX_TRANSPARENT
+            } else {
+                ex & !WS_EX_TRANSPARENT
+            };
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize);
+        }
+    }
+
+    /// 校验窗口矩形是否与任一显示器可见工作区相交；否则回落到主屏右下角安全可见区。
+    pub fn clamp_bounds_to_visible_monitor(
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    ) -> ReferenceBounds {
+        let w = width.clamp(360, 1600);
+        let h = height.clamp(200, 1200);
+        let rect = RECT {
+            left: x,
+            top: y,
+            right: x.saturating_add(w as i32),
+            bottom: y.saturating_add(h as i32),
+        };
+        unsafe {
+            let mon = MonitorFromRect(&rect, MONITOR_DEFAULTTONULL);
+            if !mon.is_null() {
+                return ReferenceBounds { x, y, width: w, height: h };
+            }
+            let mut work = RECT {
+                left: 0,
+                top: 0,
+                right: 1280,
+                bottom: 720,
+            };
+            SystemParametersInfoW(
+                SPI_GETWORKAREA,
+                0,
+                (&mut work as *mut RECT) as *mut core::ffi::c_void,
+                0,
+            );
+            let margin = 24;
+            let safe_x = (work.right - w as i32 - margin).max(work.left + margin);
+            let safe_y = (work.bottom - h as i32 - margin).max(work.top + margin);
+            ReferenceBounds {
+                x: safe_x,
+                y: safe_y,
+                width: w,
+                height: h,
+            }
+        }
+    }
+
+    pub fn focus_for_search_atomic(window: &WebviewWindow) {
+        let Some(hwnd) = window_hwnd(window) else { return };
+        unsafe {
+            let cur_fg = GetForegroundWindow();
+            if !cur_fg.is_null() && cur_fg != hwnd {
+                PREV_FOREGROUND_HWND.store(cur_fg as isize, Ordering::SeqCst);
+            }
+            set_no_activate(window, false);
+            let _ = window.show();
+            let activated = SetForegroundWindow(hwnd) != 0;
+            let _ = window.set_focus();
+            if !activated {
+                let info = FLASHWINFO {
+                    cb_size: core::mem::size_of::<FLASHWINFO>() as u32,
+                    hwnd,
+                    dw_flags: FLASHW_ALL,
+                    u_count: 2,
+                    dw_timeout: 150,
+                };
+                FlashWindowEx(&info);
+            }
+        }
+    }
+
+    pub fn release_focus_to_previous(window: &WebviewWindow) {
+        if is_reference_mode() {
+            set_no_activate(window, true);
+        }
+        let prev = PREV_FOREGROUND_HWND.swap(0, Ordering::SeqCst) as HWND;
+        if !prev.is_null() {
+            unsafe {
+                SetForegroundWindow(prev);
+            }
+        }
+    }
+
+    unsafe fn get_class_name(hwnd: HWND) -> String {
+        let mut buf = [0u16; 256];
+        let len = GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+        if len <= 0 {
+            return String::new();
+        }
+        OsString::from_wide(&buf[..len as usize])
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    unsafe fn query_exe_name_by_pid(pid: u32) -> Option<String> {
+        if pid == 0 {
+            return None;
+        }
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut buf = [0u16; 1024];
+        let mut size = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut size);
+        CloseHandle(h);
+        if ok == 0 || size == 0 {
+            return None;
+        }
+        let full = OsString::from_wide(&buf[..size as usize])
+            .to_string_lossy()
+            .into_owned();
+        Path::new(&full)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(|s| s.to_ascii_lowercase())
+    }
+
+    struct UwpProbe {
+        host_pid: u32,
+        real_pid: Option<u32>,
+    }
+
+    unsafe extern "system" fn uwp_child_cb(child: HWND, lparam: LPARAM) -> BOOL {
+        let probe = &mut *(lparam as *mut UwpProbe);
+        let mut cpid = 0u32;
+        GetWindowThreadProcessId(child, &mut cpid);
+        if cpid != 0 && cpid != probe.host_pid {
+            probe.real_pid = Some(cpid);
+            return 0;
+        }
+        1
+    }
+
+    fn is_ignored_shell_class(class_name: &str) -> bool {
+        matches!(
+            class_name,
+            "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "NotifyIconOverflowWindow"
+                | "MultitaskingViewFrame"
+                | "XamlExplorerHostIslandWindow"
+                | "Windows.UI.Core.CoreWindow"
+        )
+    }
+
+    fn is_ignored_shell_exe(exe: &str) -> bool {
+        matches!(
+            exe,
+            "shellexperiencehost.exe"
+                | "searchhost.exe"
+                | "startmenuexperiencehost.exe"
+                | "lockapp.exe"
+        )
+    }
+
+    /// 严格隐私：仅读取进程 exe basename，绝不调用 GetWindowTextW。
+    unsafe fn resolve_foreground_exe(hwnd: HWND, self_pid: u32) -> Option<String> {
+        if hwnd.is_null() {
+            return None;
+        }
+        let class_name = get_class_name(hwnd);
+        if is_ignored_shell_class(&class_name) {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == 0 || pid == self_pid {
+            return None;
+        }
+        let mut exe = query_exe_name_by_pid(pid)?;
+        if exe == "applicationframehost.exe" {
+            let mut probe = UwpProbe {
+                host_pid: pid,
+                real_pid: None,
+            };
+            EnumChildWindows(hwnd, uwp_child_cb, (&mut probe as *mut UwpProbe) as LPARAM);
+            if let Some(real_pid) = probe.real_pid {
+                if let Some(real_exe) = query_exe_name_by_pid(real_pid) {
+                    exe = real_exe;
+                }
+            }
+        }
+        if is_ignored_shell_exe(&exe) {
+            return None;
+        }
+        Some(exe)
+    }
+
+    static PENDING_FG_HWND: AtomicIsize = AtomicIsize::new(0);
+    static PENDING_FG_GEN: AtomicU32 = AtomicU32::new(0);
+
+    unsafe extern "system" fn win_event_proc(
+        _hook: HWINEVENTHOOK,
+        _event: u32,
+        hwnd: HWND,
+        _id_object: i32,
+        _id_child: i32,
+        _event_thread: u32,
+        _event_time: u32,
+    ) {
+        PENDING_FG_HWND.store(hwnd as isize, Ordering::Relaxed);
+        PENDING_FG_GEN.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn start_foreground_watcher(app: AppHandle) {
+        if WATCHER_RUNNING.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        std::thread::spawn(move || unsafe {
+            let self_pid = GetCurrentProcessId();
+            let hook = SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                null_mut(),
+                win_event_proc,
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+            );
+
+            // 首次立即采样一次当前前台进程
+            let mut last_emitted = String::new();
+            if let Some(initial_exe) = resolve_foreground_exe(GetForegroundWindow(), self_pid) {
+                last_emitted = initial_exe.clone();
+                let _ = app.emit(
+                    "reference://foreground-process",
+                    ForegroundProcessEvent {
+                        exe_name: initial_exe,
+                    },
+                );
+            }
+
+            let mut last_gen = PENDING_FG_GEN.load(Ordering::Relaxed);
+            let mut pending_since: Option<Instant> = None;
+            let mut msg = MSG {
+                hwnd: null_mut(),
+                message: 0,
+                wparam: 0,
+                lparam: 0,
+                time: 0,
+                pt: POINT { x: 0, y: 0 },
+            };
+
+            while WATCHER_RUNNING.load(Ordering::SeqCst) {
+                while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+
+                let cur_gen = PENDING_FG_GEN.load(Ordering::Relaxed);
+                if cur_gen != last_gen {
+                    last_gen = cur_gen;
+                    pending_since = Some(Instant::now());
+                }
+
+                if let Some(since) = pending_since {
+                    if since.elapsed() >= Duration::from_millis(150) {
+                        pending_since = None;
+                        let hwnd = PENDING_FG_HWND.load(Ordering::Relaxed) as HWND;
+                        if let Some(exe) = resolve_foreground_exe(hwnd, self_pid) {
+                            if exe != last_emitted {
+                                last_emitted = exe.clone();
+                                let _ = app.emit(
+                                    "reference://foreground-process",
+                                    ForegroundProcessEvent { exe_name: exe },
+                                );
+                            }
+                        }
+                    }
+                }
+
+                std::thread::sleep(Duration::from_millis(25));
+            }
+
+            if !hook.is_null() {
+                UnhookWinEvent(hook);
+            }
+        });
+    }
+
+    pub fn stop_foreground_watcher() {
+        WATCHER_RUNNING.store(false, Ordering::SeqCst);
+    }
+
+    pub fn start_key_tracking(app: AppHandle) {
+        if KEY_TRACKING_RUNNING.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        std::thread::spawn(move || {
+            let mut prev_mods: Vec<String> = Vec::new();
+            let mut prev_down: std::collections::HashSet<i32> = std::collections::HashSet::new();
+
+            while KEY_TRACKING_RUNNING.load(Ordering::SeqCst) && is_reference_mode() {
+                let mut cur_mods: Vec<String> = Vec::with_capacity(4);
+                unsafe {
+                    if (GetAsyncKeyState(0x11) as u16 & 0x8000) != 0 {
+                        cur_mods.push("Ctrl".to_string());
+                    }
+                    if (GetAsyncKeyState(0x10) as u16 & 0x8000) != 0 {
+                        cur_mods.push("Shift".to_string());
+                    }
+                    if (GetAsyncKeyState(0x12) as u16 & 0x8000) != 0 {
+                        cur_mods.push("Alt".to_string());
+                    }
+                    if (GetAsyncKeyState(0x5B) as u16 & 0x8000) != 0
+                        || (GetAsyncKeyState(0x5C) as u16 & 0x8000) != 0
+                    {
+                        cur_mods.push("Meta".to_string());
+                    }
+                }
+
+                if cur_mods != prev_mods {
+                    prev_mods = cur_mods.clone();
+                    let _ = app.emit(
+                        "reference://live-mods",
+                        LiveModsEvent {
+                            mods: cur_mods.clone(),
+                        },
+                    );
+                }
+
+                let snapshot: Vec<(i32, String)> = tracking_whitelist_slot()
+                    .lock()
+                    .map(|g| g.clone())
+                    .unwrap_or_default();
+
+                let mut next_down: std::collections::HashSet<i32> =
+                    std::collections::HashSet::with_capacity(snapshot.len());
+                for (vk, code) in snapshot {
+                    let is_down = unsafe { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 };
+                    if is_down {
+                        next_down.insert(vk);
+                        if !prev_down.contains(&vk) {
+                            let _ = app.emit(
+                                "reference://live-key-hit",
+                                LiveKeyHitEvent {
+                                    mods: cur_mods.clone(),
+                                    code,
+                                },
+                            );
+                        }
+                    }
+                }
+                prev_down = next_down;
+
+                std::thread::sleep(std::time::Duration::from_millis(24));
+            }
+            KEY_TRACKING_RUNNING.store(false, Ordering::SeqCst);
+        });
+    }
+
+    pub fn stop_key_tracking() {
+        KEY_TRACKING_RUNNING.store(false, Ordering::SeqCst);
+    }
+
+    pub fn register_global_invoke_hotkey(app: AppHandle, combo: &str) -> HotkeyRegisterResult {
+        // 先停止旧热键线程
+        HOTKEY_THREAD_STOP.store(true, Ordering::SeqCst);
+        let gen = CURRENT_HOTKEY_THREAD_ID.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+        std::thread::sleep(Duration::from_millis(45));
+
+        if combo.trim().is_empty() {
+            return HotkeyRegisterResult {
+                ok: true,
+                conflict: false,
+                combo: String::new(),
+                message: "已禁用全局唤起快捷键".to_string(),
+            };
+        }
+
+        let (mods, vk) = match parse_hotkey_combo(combo) {
+            Ok(parsed) => parsed,
+            Err(err) => {
+                return HotkeyRegisterResult {
+                    ok: false,
+                    conflict: false,
+                    combo: combo.to_string(),
+                    message: err,
+                };
+            }
+        };
+
+        HOTKEY_THREAD_STOP.store(false, Ordering::SeqCst);
+        let (tx, rx) = std::sync::mpsc::channel::<Result<(), u32>>();
+        let combo_owned = combo.to_string();
+
+        std::thread::spawn(move || unsafe {
+            const HOTKEY_ID: i32 = 9001;
+            let ok = RegisterHotKey(null_mut(), HOTKEY_ID, mods, vk);
+            if ok == 0 {
+                let err = GetLastError();
+                let _ = tx.send(Err(err));
+                return;
+            }
+            let _ = tx.send(Ok(()));
+
+            let mut msg = MSG {
+                hwnd: null_mut(),
+                message: 0,
+                wparam: 0,
+                lparam: 0,
+                time: 0,
+                pt: POINT { x: 0, y: 0 },
+            };
+
+            while !HOTKEY_THREAD_STOP.load(Ordering::SeqCst)
+                && CURRENT_HOTKEY_THREAD_ID.load(Ordering::SeqCst) == gen
+            {
+                while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                    if msg.message == WM_HOTKEY && msg.wparam == HOTKEY_ID as usize {
+                        if let Some(win) = app.get_webview_window("main") {
+                            if is_reference_mode() {
+                                focus_for_search_atomic(&win);
+                                let _ = app.emit("reference://focus-search", ());
+                            } else {
+                                let _ = app.emit("reference://toggle-requested", ());
+                            }
+                        }
+                    }
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+
+            UnregisterHotKey(null_mut(), HOTKEY_ID);
+        });
+
+        match rx.recv_timeout(Duration::from_millis(500)) {
+            Ok(Ok(())) => HotkeyRegisterResult {
+                ok: true,
+                conflict: false,
+                combo: combo_owned,
+                message: format!("已注册全局唤起快捷键：{combo}"),
+            },
+            Ok(Err(code)) if code == ERROR_HOTKEY_ALREADY_REGISTERED => HotkeyRegisterResult {
+                ok: false,
+                conflict: true,
+                combo: combo_owned,
+                message: format!("快捷键 {combo} 已被其他软件占用，请在设置中更换其他组合"),
+            },
+            Ok(Err(code)) => HotkeyRegisterResult {
+                ok: false,
+                conflict: false,
+                combo: combo_owned,
+                message: format!("注册全局快捷键失败（系统错误码 {code}）"),
+            },
+            Err(_) => HotkeyRegisterResult {
+                ok: false,
+                conflict: false,
+                combo: combo_owned,
+                message: "注册全局快捷键超时".to_string(),
+            },
+        }
+    }
+}
+
+#[tauri::command]
+pub fn enter_reference_mode(
+    app: AppHandle,
+    window: WebviewWindow,
+    bounds: Option<ReferenceBounds>,
+    opacity: Option<u8>,
+    auto_switch: Option<bool>,
+) -> Result<ReferenceBounds, String> {
+    if !is_reference_mode() {
+        let maximized = window.is_maximized().unwrap_or(false);
+        let pos = window
+            .outer_position()
+            .unwrap_or(PhysicalPosition { x: 100, y: 100 });
+        let size = window
+            .outer_size()
+            .unwrap_or(PhysicalSize { width: 1280, height: 800 });
+
+        if let Ok(mut guard) = editor_geometry_slot().lock() {
+            *guard = Some(SavedWindowGeometry {
+                x: pos.x,
+                y: pos.y,
+                width: size.width,
+                height: size.height,
+                maximized,
+            });
+        }
+
+        if maximized {
+            let _ = window.unmaximize();
+        }
+    }
+
+    WINDOW_MODE.store(MODE_REFERENCE, Ordering::SeqCst);
+    let _ = window.set_min_size(Some(PhysicalSize {
+        width: 360,
+        height: 200,
+    }));
+
+    let desired = bounds.unwrap_or(ReferenceBounds {
+        x: i32::MIN / 2,
+        y: i32::MIN / 2,
+        width: 560,
+        height: 360,
+    });
+
+    #[cfg(target_os = "windows")]
+    let safe_bounds = win32::clamp_bounds_to_visible_monitor(
+        desired.x,
+        desired.y,
+        desired.width,
+        desired.height,
+    );
+    #[cfg(not(target_os = "windows"))]
+    let safe_bounds = desired;
+
+    let _ = window.set_size(PhysicalSize {
+        width: safe_bounds.width,
+        height: safe_bounds.height,
+    });
+    let _ = window.set_position(PhysicalPosition {
+        x: safe_bounds.x,
+        y: safe_bounds.y,
+    });
+    let _ = window.set_always_on_top(true);
+    let _ = window.set_skip_taskbar(true);
+    let _ = window.set_resizable(false);
+
+    #[cfg(target_os = "windows")]
+    {
+        win32::set_opacity(&window, opacity.unwrap_or(94));
+        win32::set_no_activate(&window, true);
+        if auto_switch.unwrap_or(true) {
+            win32::start_foreground_watcher(app.clone());
+        }
+        win32::start_key_tracking(app);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (app, opacity, auto_switch);
+
+    Ok(safe_bounds)
+}
+
+#[tauri::command]
+pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBounds>, String> {
+    let cur_bounds = if is_reference_mode() {
+        let pos = window.outer_position().ok();
+        let size = window.outer_size().ok();
+        match (pos, size) {
+            (Some(p), Some(s)) => Some(ReferenceBounds {
+                x: p.x,
+                y: p.y,
+                width: s.width,
+                height: s.height,
+            }),
+            _ => None,
+        }
+    } else {
+        None
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        win32::stop_key_tracking();
+        win32::stop_foreground_watcher();
+        win32::set_click_through(&window, false);
+        win32::set_no_activate(&window, false);
+        win32::set_opacity(&window, 100);
+    }
+
+    WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
+    let _ = window.set_always_on_top(false);
+    let _ = window.set_skip_taskbar(false);
+    let _ = window.set_resizable(true);
+    let _ = window.set_min_size(Some(PhysicalSize {
+        width: 860,
+        height: 600,
+    }));
+
+    let saved = editor_geometry_slot()
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.take());
+    if let Some(geom) = saved {
+        #[cfg(target_os = "windows")]
+        let clamped = win32::clamp_bounds_to_visible_monitor(
+            geom.x,
+            geom.y,
+            geom.width.max(860),
+            geom.height.max(600),
+        );
+        #[cfg(not(target_os = "windows"))]
+        let clamped = ReferenceBounds {
+            x: geom.x,
+            y: geom.y,
+            width: geom.width.max(860),
+            height: geom.height.max(600),
+        };
+        let _ = window.set_size(PhysicalSize {
+            width: clamped.width,
+            height: clamped.height,
+        });
+        let _ = window.set_position(PhysicalPosition {
+            x: clamped.x,
+            y: clamped.y,
+        });
+        if geom.maximized {
+            let _ = window.maximize();
+        }
+    }
+
+    let _ = window.show();
+    let _ = window.set_focus();
+    Ok(cur_bounds)
+}
+
+#[tauri::command]
+pub fn update_reference_tracking_whitelist(allowed_codes: Vec<String>) -> Result<(), String> {
+    let mut mapped: Vec<(i32, String)> = Vec::with_capacity(allowed_codes.len());
+    let mut seen_vks: std::collections::HashSet<i32> = std::collections::HashSet::new();
+    for code in allowed_codes {
+        if let Some(vk) = dom_code_to_vk(&code) {
+            if seen_vks.insert(vk) {
+                mapped.push((vk, code));
+            }
+        }
+    }
+    if let Ok(mut guard) = tracking_whitelist_slot().lock() {
+        *guard = mapped;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_reference_opacity(window: WebviewWindow, opacity: u8) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    win32::set_opacity(&window, opacity);
+    #[cfg(not(target_os = "windows"))]
+    let _ = (window, opacity);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn resize_reference_window(
+    window: WebviewWindow,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    if !is_reference_mode() {
+        return Ok(());
+    }
+    let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+    let phys_w = (width.clamp(380.0, 1400.0) * scale).round() as u32;
+    let phys_h = (height.clamp(200.0, 900.0) * scale).round() as u32;
+    let pos = window.outer_position().ok();
+    let cur_x = pos.map(|p| p.x).unwrap_or(i32::MIN / 2);
+    let cur_y = pos.map(|p| p.y).unwrap_or(i32::MIN / 2);
+
+    #[cfg(target_os = "windows")]
+    let clamped = win32::clamp_bounds_to_visible_monitor(cur_x, cur_y, phys_w, phys_h);
+    #[cfg(not(target_os = "windows"))]
+    let clamped = ReferenceBounds {
+        x: cur_x,
+        y: cur_y,
+        width: phys_w,
+        height: phys_h,
+    };
+
+    let _ = window.set_size(PhysicalSize {
+        width: clamped.width,
+        height: clamped.height,
+    });
+    let _ = window.set_position(PhysicalPosition {
+        x: clamped.x,
+        y: clamped.y,
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_reference_click_through(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    win32::set_click_through(&window, enabled);
+    #[cfg(not(target_os = "windows"))]
+    let _ = window.set_ignore_cursor_events(enabled);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_reference_auto_switch(app: AppHandle, enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        if enabled && is_reference_mode() {
+            win32::start_foreground_watcher(app);
+        } else {
+            win32::stop_foreground_watcher();
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (app, enabled);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reference_request_focus(window: WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    win32::focus_for_search_atomic(&window);
+    #[cfg(not(target_os = "windows"))]
+    let _ = window;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reference_release_focus(window: WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    win32::release_focus_to_previous(&window);
+    #[cfg(not(target_os = "windows"))]
+    let _ = window;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn register_reference_hotkey(app: AppHandle, combo: String) -> HotkeyRegisterResult {
+    #[cfg(target_os = "windows")]
+    {
+        win32::register_global_invoke_hotkey(app, &combo)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        HotkeyRegisterResult {
+            ok: false,
+            conflict: false,
+            combo,
+            message: "全局快捷键暂仅支持 Windows".to_string(),
+        }
+    }
+}
+
+pub fn cleanup_on_exit() {
+    HOTKEY_THREAD_STOP.store(true, Ordering::SeqCst);
+    #[cfg(target_os = "windows")]
+    win32::stop_foreground_watcher();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_hotkey_combo_parses_modifiers_and_keys() {
+        let (mods, vk) = parse_hotkey_combo("Alt+Shift+K").unwrap();
+        assert_eq!(mods, 0x4000 | 0x0001 | 0x0004);
+        assert_eq!(vk, b'K' as u32);
+
+        let (mods2, vk2) = parse_hotkey_combo("Ctrl+Alt+F9").unwrap();
+        assert_eq!(mods2, 0x4000 | 0x0002 | 0x0001);
+        assert_eq!(vk2, 0x78);
+
+        assert!(parse_hotkey_combo("K").is_err());
+        assert!(parse_hotkey_combo("Ctrl+Shift").is_err());
+        assert!(parse_hotkey_combo("").is_err());
+    }
+
+    #[test]
+    fn ensure_writable_mode_blocks_writes_in_reference_mode() {
+        WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
+        assert!(ensure_writable_mode().is_ok());
+
+        WINDOW_MODE.store(MODE_REFERENCE, Ordering::SeqCst);
+        let err = ensure_writable_mode().unwrap_err();
+        assert!(err.starts_with("ERR_REFERENCE_READ_ONLY"));
+
+        WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
+    }
+}

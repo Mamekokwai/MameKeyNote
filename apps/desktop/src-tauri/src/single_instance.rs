@@ -73,6 +73,9 @@ mod imp {
 
 pub use imp::SingleInstanceGuard;
 
+#[cfg(debug_assertions)]
+const APP_MUTEX_NAME: &str = "Local\\MameKeyNote.Desktop.SingleInstance.Dev.v1";
+#[cfg(not(debug_assertions))]
 const APP_MUTEX_NAME: &str = "Local\\MameKeyNote.Desktop.SingleInstance.v1";
 const MAIN_WINDOW_TITLE: &str = "MameKeyNote — 快捷键可视化记录工具";
 
