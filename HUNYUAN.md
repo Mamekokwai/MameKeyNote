@@ -56,7 +56,7 @@
 1. **授权与代理**：仅当用户明确要求推送或发版时才执行远端操作；访问 GitHub（`git push` / `gh` / REST API）前在当前 Shell 显式设置 `HTTP_PROXY` 与 `HTTPS_PROXY` 指向本机代理端口（默认 `7897`）。
 2. **禁止手工直传 Release，统一走 Tag 自动发布**：严禁通过手工调用 REST API 或 `gh release upload` 向 GitHub Release 传包（会破坏 Obsidian 审核的 `Build verification` 复现校验或误传无关文件）；正式版一律推送**无 `v` 前缀**语义化 Tag（与 `config/ssot.yaml` 一致），由 `.github/workflows/release.yml` 自动校验、打包并发布。
 3. **绝对禁止上传 `.exe` 到 GitHub Release（仅允许 Obsidian 三件套）**：GitHub Releases 资产**有且仅允许**包含 `main.js`、`manifest.json`、`styles.css`（桌面端 `MameKeyNote_<版本>_x64-setup.exe` 与 `.sha256` 一律仅部署至官网 `/var/www/mamekeynote/downloads/`，严禁混入 GitHub Release）。
-4. **提交身份**：遵循 `AGENTS.md` 第 4 节，使用 `git -c user.name="Hunyuan Hy" -c user.email="hunyuan-hy@agent.local" commit -m "..."`。
+4. **提交身份**：遵循 `AGENTS.md` 第 4 节，使用 `git -c user.name="Hunyuan Hy" -c user.email="nywerya@gmail.com" commit -m "..."`。
 
 ---
 
