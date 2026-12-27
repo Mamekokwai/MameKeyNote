@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Keymap } from "@mamekeynote/core";
-import { AppShell, type PortableStatus } from "@mamekeynote/ui";
+import {
+  AppShell,
+  ReleaseNotesModal,
+  type AboutDiagnosticsContext,
+  type PortableStatus,
+} from "@mamekeynote/ui";
 import { TitleBar } from "./app/TitleBar.js";
 import { BrowserFallbackStorage } from "./platform/browserFallbackStorage.js";
 import {
@@ -24,6 +29,8 @@ import {
 import { isTauriRuntime, TauriStorage } from "./platform/tauriStorage.js";
 import { desktopUpdateInstaller } from "./platform/updateService.js";
 import {
+  getRuntimeDiagnosticsDesktop,
+  openDataDirDesktop,
   openExternalUrlDesktop,
   registerCloseGuard,
 } from "./platform/windowService.js";
@@ -72,6 +79,21 @@ export function App() {
   const [portableStatus, setPortableStatus] = useState<PortableStatus | null>(
     null,
   );
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const [diagnosticsContext, setDiagnosticsContext] =
+    useState<AboutDiagnosticsContext>({});
+
+  useEffect(() => {
+    let active = true;
+    void getRuntimeDiagnosticsDesktop().then((info) => {
+      if (active && info) {
+        setDiagnosticsContext(info);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -126,25 +148,39 @@ export function App() {
   }, []);
 
   return (
-    <AppShell
-      storage={storage}
-      titleBar={<TitleBar onBeforeClose={handleTitleBarClose} />}
-      resolveObsidianPath={resolveObsidianPathDesktop}
-      saveToPickedVaultDir={saveToPickedVaultDirDesktop}
-      exportKeymapToFile={exportKeymapToArbitraryPathDesktop}
-      exportPngToFile={exportPngFileDesktop}
-      exportSvgToFile={exportSvgFileDesktop}
-      loadCustomLayouts={loadCustomLayoutsDesktop}
-      saveCustomLayout={saveCustomLayoutDesktop}
-      deleteCustomLayout={deleteCustomLayoutDesktop}
-      listSystemFonts={listSystemFontsDesktop}
-      installer={desktopUpdateInstaller}
-      portableStatus={portableStatus}
-      onMigratePortableData={handleMigratePortableData}
-      onDismissPortableMigration={handleDismissPortableMigration}
-      onOpenExternalUrl={openExternalUrlDesktop}
-      onRegisterBeforeClose={handleRegisterBeforeClose}
-      onRegisterAutoMerged={handleRegisterAutoMerged}
-    />
+    <>
+      <AppShell
+        storage={storage}
+        titleBar={
+          <TitleBar
+            onBeforeClose={handleTitleBarClose}
+            onOpenReleaseNotes={() => setReleaseNotesOpen(true)}
+          />
+        }
+        resolveObsidianPath={resolveObsidianPathDesktop}
+        saveToPickedVaultDir={saveToPickedVaultDirDesktop}
+        exportKeymapToFile={exportKeymapToArbitraryPathDesktop}
+        exportPngToFile={exportPngFileDesktop}
+        exportSvgToFile={exportSvgFileDesktop}
+        loadCustomLayouts={loadCustomLayoutsDesktop}
+        saveCustomLayout={saveCustomLayoutDesktop}
+        deleteCustomLayout={deleteCustomLayoutDesktop}
+        listSystemFonts={listSystemFontsDesktop}
+        installer={desktopUpdateInstaller}
+        portableStatus={portableStatus}
+        onMigratePortableData={handleMigratePortableData}
+        onDismissPortableMigration={handleDismissPortableMigration}
+        onOpenExternalUrl={openExternalUrlDesktop}
+        onOpenDataDir={openDataDirDesktop}
+        diagnosticsContext={diagnosticsContext}
+        onRegisterBeforeClose={handleRegisterBeforeClose}
+        onRegisterAutoMerged={handleRegisterAutoMerged}
+      />
+      <ReleaseNotesModal
+        open={releaseNotesOpen}
+        onClose={() => setReleaseNotesOpen(false)}
+        onOpenExternalUrl={openExternalUrlDesktop}
+      />
+    </>
   );
 }

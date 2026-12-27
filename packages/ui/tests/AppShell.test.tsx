@@ -571,7 +571,7 @@ describe("AppShell UI", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "关于" }));
-    await user.click(await screen.findByRole("button", { name: /高级：更新源设置/ }));
+    await user.click(await screen.findByRole("button", { name: /高级.*更新源设置/ }));
     const repoInput = screen.getByLabelText("公开分发仓库（格式 owner/repo）");
     await user.clear(repoInput);
     await user.type(repoInput, "demo/mamekeynote-releases");
@@ -579,6 +579,12 @@ describe("AppShell UI", () => {
 
     const statusBox = await screen.findByRole("status");
     expect(statusBox).toHaveTextContent("发现新版本 v9.9.0");
+
+    // Verify What's New modal opens and closes cleanly
+    await user.click(screen.getByRole("button", { name: "更新内容" }));
+    const releaseModal = await screen.findByTestId("release-notes-modal");
+    expect(releaseModal).toHaveTextContent("在 GitHub 上查看");
+    await user.click(within(releaseModal).getByRole("button", { name: "关闭" }));
 
     // Verify sponsor dialog opens and shows WeChat + Ko-fi
     await user.click(screen.getByRole("button", { name: "赞助项目" }));

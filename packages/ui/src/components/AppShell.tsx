@@ -178,6 +178,7 @@ import type {
   UpdateCheckResult,
   UpdateInstaller,
 } from "../utils/updateService.js";
+import type { AboutDiagnosticsContext } from "./AboutView.js";
 
 import type { StoreImportConfirmPayload } from "./StoreImportModal.js";
 
@@ -265,6 +266,10 @@ export interface AppShellProps {
   onDismissPortableMigration?: () => Promise<void>;
   /** 可选注入的外部链接打开器（桌面端使用系统浏览器打开 https:// 链接） */
   onOpenExternalUrl?: (url: string) => Promise<void> | void;
+  /** 桌面端专有能力：在系统文件管理器中打开数据目录 */
+  onOpenDataDir?: () => Promise<void> | void;
+  /** 可选宿主运行时诊断上下文（系统版本、WebView2 版本等） */
+  diagnosticsContext?: AboutDiagnosticsContext;
   /** 可选注入的快捷键商店客户端（默认使用三源 HTTPS 官方源） */
   storeClient?: StoreClient;
   /**
@@ -301,6 +306,8 @@ export function AppShell({
   onMigratePortableData,
   onDismissPortableMigration,
   onOpenExternalUrl,
+  onOpenDataDir,
+  diagnosticsContext,
   storeClient,
   onRegisterBeforeClose,
   onRegisterAutoMerged,
@@ -3646,6 +3653,17 @@ export function AppShell({
                 onCheckUpdate={onCheckUpdate}
                 installer={installer}
                 isPortable={Boolean(portableStatus?.isPortable)}
+                dataDir={dataDir || null}
+                isCustomDataDir={Boolean(
+                  dataDir &&
+                    !portableStatus?.isPortable &&
+                    !/AppData[\\/]Roaming[\\/]MameKeyNote|Application Support[\\/]MameKeyNote|\.config[\\/]mamekeynote/i.test(
+                      dataDir,
+                    ),
+                )}
+                deviceSettings={deviceSettings}
+                diagnosticsContext={diagnosticsContext}
+                onOpenDataDir={onOpenDataDir}
                 onOpenExternalUrl={onOpenExternalUrl}
               />
             </Suspense>

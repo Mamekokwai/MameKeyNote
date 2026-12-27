@@ -1267,6 +1267,59 @@ fn validate_external_https_url(url: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeDiagnosticsPayload {
+    os_info: String,
+    runtime_info: String,
+}
+
+#[tauri::command]
+fn get_runtime_diagnostics() -> RuntimeDiagnosticsPayload {
+    let os_info = format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH);
+    let runtime_info = match tauri::webview_version() {
+        Ok(ver) if !ver.trim().is_empty() => format!("WebView2 {ver}"),
+        _ => "Tauri WebView".to_string(),
+    };
+    RuntimeDiagnosticsPayload {
+        os_info,
+        runtime_info,
+    }
+}
+
+#[tauri::command]
+fn open_data_dir(app: AppHandle) -> Result<(), String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    if !dir.exists() {
+        fs::create_dir_all(&dir)
+            .map_err(|e| format!("无法创建数据目录 {}：{e}", dir.display()))?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("无法打开数据目录：{e}"))?;
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("无法打开数据目录：{e}"))?;
+        return Ok(());
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("无法打开数据目录：{e}"))?;
+        return Ok(());
+    }
+}
+
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let validated = validate_external_https_url(&url)?;
@@ -1306,6 +1359,8 @@ pub fn run() {
             get_portable_status,
             migrate_system_data_to_portable,
             dismiss_portable_migration,
+            get_runtime_diagnostics,
+            open_data_dir,
             open_external_url,
             get_data_dir,
             set_data_dir,
