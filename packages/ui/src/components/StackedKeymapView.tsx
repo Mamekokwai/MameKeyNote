@@ -1767,6 +1767,8 @@ export function StackedKeymapView({
                             classes.push("mkn-embed-key-radar");
                           } else if (isMatched) {
                             classes.push("mkn-embed-key-match");
+                          } else if (hasQuery && !practice.active && !isHeldMod) {
+                            classes.push("qp-search-dimmed");
                           } else if (isHighlighted) {
                             classes.push("mkn-embed-key-highlighted");
                           }
@@ -2055,7 +2057,13 @@ export function StackedKeymapView({
                   })()}
 
                   {/* Per-layer full shortcut list below keyboard: hidden during practice so answers stay secret */}
-                    {showList && !practice.active && layerBindings.length > 0 ? (
+                    {(() => {
+                      const visibleListBindings = hasQuery
+                        ? layerBindings.filter((b) =>
+                            matchedCodes?.has(b.code),
+                          )
+                        : layerBindings;
+                      return showList && !practice.active && visibleListBindings.length > 0 ? (
                       <div
                         className={`mkn-embed-layer-list ${
                           compactList ? "" : "mkn-embed-layer-list-grid"
@@ -2072,7 +2080,7 @@ export function StackedKeymapView({
                         role="list"
                         aria-label={`${layerLabel}快捷键列表`}
                       >
-                        {layerBindings.map((binding) => {
+                        {visibleListBindings.map((binding) => {
                           const isMouse = isMouseActionCode(binding.code);
                           const keyDef = isMouse ? undefined : findKeyDef(layout, binding.code);
                           const bindingRes = isMouse
@@ -2250,7 +2258,8 @@ export function StackedKeymapView({
                           );
                         })}
                       </div>
-                    ) : null}
+                    ) : null;
+                    })()}
                 </>
               ) : null}
             </section>

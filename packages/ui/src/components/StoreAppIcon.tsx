@@ -1,6 +1,58 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import type { StoreCategory } from "@mamekeynote/core";
 import { STORE_APP_ICON_PATHS } from "../utils/storeAppIcons.js";
+
+export type StoreAppIconStyle =
+  | "tinted"
+  | "circle"
+  | "keycap"
+  | "ring"
+  | "bare";
+
+export const STORE_APP_ICON_STYLES: readonly StoreAppIconStyle[] = [
+  "tinted",
+  "circle",
+  "keycap",
+  "ring",
+  "bare",
+];
+
+const STORE_ICON_STYLE_KEY = "mamekeynote.store.icon-style.v1";
+
+export function loadStoreAppIconStyle(): StoreAppIconStyle {
+  if (typeof localStorage === "undefined") return "tinted";
+  try {
+    const raw = localStorage.getItem(STORE_ICON_STYLE_KEY);
+    if (
+      raw === "tinted" ||
+      raw === "circle" ||
+      raw === "keycap" ||
+      raw === "ring" ||
+      raw === "bare"
+    ) {
+      return raw;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return "tinted";
+}
+
+export function saveStoreAppIconStyle(style: StoreAppIconStyle): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(STORE_ICON_STYLE_KEY, style);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function nextStoreAppIconStyle(
+  current: StoreAppIconStyle,
+): StoreAppIconStyle {
+  const idx = STORE_APP_ICON_STYLES.indexOf(current);
+  return STORE_APP_ICON_STYLES[(idx + 1) % STORE_APP_ICON_STYLES.length]!;
+}
 
 const CATEGORY_COLOR_SLOT: Readonly<Record<StoreCategory, number>> = {
   video: 4,
@@ -65,62 +117,150 @@ function deriveFallbackMonogram(id: string, name: string): string {
   return name.trim().slice(0, 2).toUpperCase() || "?";
 }
 
+function resolveVisualStyle(
+  slot: number,
+  iconStyle: StoreAppIconStyle,
+  radiusPx: number,
+): CSSProperties {
+  const squareRadius = `${radiusPx}px`;
+  switch (iconStyle) {
+    case "circle":
+      return {
+        borderRadius: "9999px",
+        backgroundColor: `var(--qp-cat-${slot}-fg)`,
+        color: "var(--qp-bg-panel)",
+        border: "1px solid transparent",
+      };
+    case "keycap":
+      return {
+        borderRadius: squareRadius,
+        backgroundColor: "var(--qp-bg-control)",
+        color: `var(--qp-cat-${slot}-fg)`,
+        border: "1px solid var(--qp-border-strong)",
+        boxShadow:
+          "inset 0 -3px 0 var(--qp-border-default), 0 1px 0 var(--qp-border-subtle)",
+        paddingBottom: "2px",
+      };
+    case "ring":
+      return {
+        borderRadius: "9999px",
+        backgroundColor: "transparent",
+        color: `var(--qp-cat-${slot}-fg)`,
+        border: `1.5px solid var(--qp-cat-${slot}-fg)`,
+        boxShadow: `inset 0 0 0 2px var(--qp-bg-panel), inset 0 0 0 3px var(--qp-cat-${slot}-bg)`,
+      };
+    case "bare":
+      return {
+        borderRadius: squareRadius,
+        backgroundColor: "transparent",
+        color: `var(--qp-cat-${slot}-fg)`,
+        border: "1px solid transparent",
+      };
+    case "tinted":
+    default:
+      return {
+        borderRadius: squareRadius,
+        backgroundColor: `var(--qp-cat-${slot}-bg)`,
+        color: `var(--qp-cat-${slot}-fg)`,
+        border: "1px solid var(--qp-border-subtle)",
+      };
+  }
+}
+
 export interface StoreAppIconProps {
   readonly id: string;
   readonly name: string;
   readonly category: StoreCategory;
   /** sm: 28px (列表/分栏左栏), md: 36px (卡片), lg: 40px (预览头部) */
   readonly size?: "sm" | "md" | "lg";
+  readonly iconStyle?: StoreAppIconStyle;
+  readonly onCycleStyle?: () => void;
+  readonly cycleTooltip?: string;
 }
 
 /**
- * 统一尺寸圆角方块软件图标：
- * 分类淡底 + 深色图标，随浅色/深色主题自动切换，字母头像与品牌矢量图标保持一致视觉重量。
+ * 统一尺寸软件图标（28px / 36px / 40px 固定占位不改变大小）：
+ * 支持点击循环切换 5 种风格（柔和方 / 实心圆 / 机械键帽 / 双环线框 / 纯裸标），随主题自动适配。
  */
 export function StoreAppIcon({
   id,
   name,
   category,
   size = "md",
+  iconStyle = "tinted",
+  onCycleStyle,
+  cycleTooltip,
 }: StoreAppIconProps) {
   const slot = CATEGORY_COLOR_SLOT[category] ?? 0;
   const svgPath = STORE_APP_ICON_PATHS[id];
 
   const dimPx = size === "lg" ? 40 : size === "md" ? 36 : 28;
   const radiusPx = size === "lg" ? 10 : size === "md" ? 9 : 7;
-  const iconPx = size === "lg" ? 20 : size === "md" ? 18 : 15;
-  const fontSizePx = size === "lg" ? 14 : size === "md" ? 12 : 11;
+  const bareBoost = iconStyle === "bare" ? 3 : 0;
+  const iconPx = (size === "lg" ? 20 : size === "md" ? 18 : 15) + bareBoost;
+  const fontSizePx =
+    (size === "lg" ? 14 : size === "md" ? 12 : 11) +
+    (iconStyle === "bare" ? 1 : 0);
 
   const boxStyle: CSSProperties = {
     width: `${dimPx}px`,
     height: `${dimPx}px`,
-    borderRadius: `${radiusPx}px`,
-    backgroundColor: `var(--qp-cat-${slot}-bg)`,
-    color: `var(--qp-cat-${slot}-fg)`,
-    border: "1px solid var(--qp-border-subtle)",
     fontSize: `${fontSizePx}px`,
     lineHeight: 1,
+    ...resolveVisualStyle(slot, iconStyle, radiusPx),
   };
+
+  const content = svgPath ? (
+    <svg
+      width={iconPx}
+      height={iconPx}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      focusable="false"
+    >
+      <path d={svgPath} />
+    </svg>
+  ) : (
+    <span>{deriveFallbackMonogram(id, name)}</span>
+  );
+
+  if (onCycleStyle) {
+    const handleClick = (e: MouseEvent<HTMLSpanElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onCycleStyle();
+    };
+    return (
+      <span
+        role="button"
+        tabIndex={0}
+        title={cycleTooltip}
+        aria-label={cycleTooltip}
+        data-icon-style={iconStyle}
+        onClick={handleClick}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.stopPropagation();
+            onCycleStyle();
+          }
+        }}
+        className="qp-store-app-icon inline-flex shrink-0 cursor-pointer items-center justify-center font-bold tracking-tight transition-all select-none"
+        style={boxStyle}
+      >
+        {content}
+      </span>
+    );
+  }
 
   return (
     <span
       aria-hidden="true"
-      className="qp-store-app-icon inline-flex shrink-0 items-center justify-center font-bold tracking-tight select-none"
+      data-icon-style={iconStyle}
+      className="qp-store-app-icon inline-flex shrink-0 items-center justify-center font-bold tracking-tight transition-all select-none"
       style={boxStyle}
     >
-      {svgPath ? (
-        <svg
-          width={iconPx}
-          height={iconPx}
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          focusable="false"
-        >
-          <path d={svgPath} />
-        </svg>
-      ) : (
-        <span>{deriveFallbackMonogram(id, name)}</span>
-      )}
+      {content}
     </span>
   );
 }

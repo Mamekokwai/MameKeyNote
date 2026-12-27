@@ -71,6 +71,34 @@ export {
   type ReleaseNoteGroup,
   type ReleaseNoteItem,
 } from "./components/ReleaseNotesModal.js";
+export {
+  ReferenceModeView,
+  type ReferenceModeViewProps,
+  type ReferenceBounds,
+  type ReferenceHotkeyResult,
+  type ReferenceEventHandlers,
+  type ReferenceModeController,
+} from "./components/ReferenceModeView.js";
+export {
+  OnboardingModal,
+  loadOnboardingCompleted,
+  markOnboardingCompleted,
+  type OnboardingModalProps,
+} from "./components/OnboardingModal.js";
+export { HistoryView, type HistoryViewProps } from "./components/HistoryView.js";
+export {
+  clearActivityHistory,
+  computeActivityStats,
+  exportActivityHistoryJson,
+  loadActivityHistory,
+  recordActivityEvent,
+  subscribeActivityHistory,
+  type ActivityEvent,
+  type ActivityEventKind,
+  type ActivityHistoryStats,
+  type NewActivityEvent,
+  type PracticeActivityMeta,
+} from "./utils/activityHistory.js";
 export { StoreView, type StoreViewProps } from "./components/StoreView.js";
 export {
   StoreImportModal,

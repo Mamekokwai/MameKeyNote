@@ -891,8 +891,8 @@ export const KeyboardView = memo(function KeyboardView({
                           statusHint:
                             isLayerTrigger && triggerFullStateText
                               ? t(
-                                  `换层键（${triggerFullStateText} · L${projectedView.activeLayerIndex}）`,
-                                  `Layer switch (${triggerFullStateText} · L${projectedView.activeLayerIndex})`,
+                                  `基础层换层键（${triggerFullStateText}进入 L${projectedView.activeLayerIndex}）· 右键可为 L${projectedView.activeLayerIndex} 指定独立输出`,
+                                  `Base layer switch (${triggerFullStateText} into L${projectedView.activeLayerIndex}) · Right-click to assign an L${projectedView.activeLayerIndex} output`,
                                 )
                               : isBlockedKey
                                 ? t("空键（已阻断）", "Blocked (KC_NO)")

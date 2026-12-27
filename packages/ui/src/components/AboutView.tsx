@@ -74,6 +74,8 @@ export interface AboutViewProps {
   readonly diagnosticsContext?: AboutDiagnosticsContext;
   /** 桌面端专有能力：在文件管理器中打开数据目录。 */
   readonly onOpenDataDir?: () => Promise<void> | void;
+  /** 打开首次启动引导弹窗。 */
+  readonly onOpenOnboarding?: () => void;
   /** 可选外部链接打开器（桌面端通过系统浏览器打开 https:// 链接）。 */
   readonly onOpenExternalUrl?: (url: string) => Promise<void> | void;
 }
@@ -87,6 +89,7 @@ export function AboutView({
   deviceSettings = null,
   diagnosticsContext,
   onOpenDataDir,
+  onOpenOnboarding,
   onOpenExternalUrl,
 }: AboutViewProps) {
   const locale = useLocale();
@@ -636,6 +639,16 @@ export function AboutView({
             >
               {t("更新内容", "What's New")}
             </QuietButton>
+            {onOpenOnboarding ? (
+              <QuietButton
+                size="sm"
+                variant="secondary"
+                icon={<Sparkles size={13} aria-hidden="true" />}
+                onClick={onOpenOnboarding}
+              >
+                {t("首次启动引导", "First-Run Guide")}
+              </QuietButton>
+            ) : null}
           </div>
 
           {diagNotice ? (

@@ -13,6 +13,7 @@ import {
 } from "react";
 import {
   Copy,
+  History,
   Info,
   Keyboard,
   Moon,
@@ -50,6 +51,7 @@ import {
   ensureLayoutKeyIds,
   findBinding,
   findKeyDef,
+  formatCompactKeycapLabel,
   formatLayerLabel,
   formatMouseActionLabel,
   formatShortcut,
@@ -109,6 +111,9 @@ const LazyAboutView = /*#__PURE__*/ lazy(() =>
 );
 const LazyStoreView = /*#__PURE__*/ lazy(() =>
   import("./StoreView.js").then((mod) => ({ default: mod.StoreView })),
+);
+const LazyHistoryView = /*#__PURE__*/ lazy(() =>
+  import("./HistoryView.js").then((mod) => ({ default: mod.HistoryView })),
 );
 const LazySettingsView = /*#__PURE__*/ lazy(() =>
   import("./SettingsView.js").then((mod) => ({ default: mod.SettingsView })),
@@ -188,11 +193,25 @@ import type {
   UpdateCheckResult,
   UpdateInstaller,
 } from "../utils/updateService.js";
+import {
+  matchKeymapByProcess,
+  type ProcessMatchCandidate,
+} from "@mamekeynote/core";
 import type { AboutDiagnosticsContext } from "./AboutView.js";
+import {
+  loadOnboardingCompleted,
+  OnboardingModal,
+} from "./OnboardingModal.js";
+import {
+  ReferenceModeView,
+  type ReferenceBounds,
+  type ReferenceModeController,
+} from "./ReferenceModeView.js";
+import { recordActivityEvent } from "../utils/activityHistory.js";
 
 import type { StoreImportConfirmPayload } from "./StoreImportModal.js";
 
-export type AppViewTab = "workbench" | "store" | "settings" | "about";
+export type AppViewTab = "workbench" | "store" | "history" | "settings" | "about";
 
 export type ResolveObsidianPathResult =
   | { readonly ok: true; readonly relativePath: string }
@@ -280,6 +299,12 @@ export interface AppShellProps {
   onOpenDataDir?: () => Promise<void> | void;
   /** 可选宿主运行时诊断上下文（系统版本、WebView2 版本等） */
   diagnosticsContext?: AboutDiagnosticsContext;
+  /** 可选桌面端查阅模式控制器（单窗口双状态、前台进程识别、全局唤起快捷键） */
+  referenceController?: ReferenceModeController;
+  /** 外部触发进入查阅模式的递增信号（例如主标题栏按钮） */
+  enterReferenceSignal?: number;
+  /** 是否在全新安装首次启动时自动弹出 4 步首次启动引导（默认 false，桌面端显式开启） */
+  showOnboardingOnFirstRun?: boolean;
   /** 可选注入的快捷键商店客户端（默认使用三源 HTTPS 官方源） */
   storeClient?: StoreClient;
   /**
@@ -318,6 +343,9 @@ export function AppShell({
   onOpenExternalUrl,
   onOpenDataDir,
   diagnosticsContext,
+  referenceController,
+  enterReferenceSignal = 0,
+  showOnboardingOnFirstRun = false,
   storeClient,
   onRegisterBeforeClose,
   onRegisterAutoMerged,
@@ -336,6 +364,60 @@ export function AppShell({
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [isCreatingApp, setIsCreatingApp] = useState(false);
+  const [windowMode, setWindowMode] = useState<"editor" | "reference">("editor");
+  const [referenceLocked, setReferenceLocked] = useState(false);
+  const [referenceOpacity, setReferenceOpacity] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem("mamekeynote.reference.opacity.v1");
+      const n = raw ? Number(raw) : 94;
+      return Number.isFinite(n) ? Math.min(100, Math.max(50, n)) : 94;
+    } catch {
+      return 94;
+    }
+  });
+  const [referenceClickThrough, setReferenceClickThrough] = useState(false);
+  const [referenceLiveHitCode, setReferenceLiveHitCode] = useState<string | null>(null);
+  const referenceLiveHitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [referenceAutoSwitch, setReferenceAutoSwitch] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("mamekeynote.reference.autoSwitch.v1") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const [referenceHotkey, setReferenceHotkey] = useState<string>(() => {
+    try {
+      return (
+        localStorage.getItem("mamekeynote.reference.hotkey.v1") ?? "Alt+Shift+K"
+      );
+    } catch {
+      return "Alt+Shift+K";
+    }
+  });
+  const [referenceHotkeyError, setReferenceHotkeyError] = useState<string | null>(
+    null,
+  );
+  const [referencePrivacyNoticeVisible, setReferencePrivacyNoticeVisible] =
+    useState<boolean>(() => {
+      try {
+        return (
+          localStorage.getItem("mamekeynote.reference.privacyAck.v1") !== "1"
+        );
+      } catch {
+        return true;
+      }
+    });
+  const [referenceUnmatchedExe, setReferenceUnmatchedExe] = useState<
+    string | null
+  >(null);
+  const [referenceFocusSearchSignal, setReferenceFocusSearchSignal] = useState(0);
+  const savedEditorRef = useRef<{
+    fileName: string | null;
+    tab: AppViewTab;
+  }>({ fileName: null, tab: "workbench" });
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(
+    () => showOnboardingOnFirstRun && !loadOnboardingCompleted(),
+  );
   const [portableMigrationBusy, setPortableMigrationBusy] = useState(false);
   const [portableMigrationDismissedLocal, setPortableMigrationDismissedLocal] =
     useState(false);
@@ -467,6 +549,15 @@ export function AppShell({
     void globalSearchIndexRef.current?.ensureBuilt();
     setGlobalSearchOpen(true);
   }, []);
+
+  // 全局搜索关闭且未处于查阅模式时，60 秒后自动释放跨软件索引缓存，降低常驻内存
+  useEffect(() => {
+    if (globalSearchOpen || windowMode === "reference") return;
+    const timer = window.setTimeout(() => {
+      globalSearchIndexRef.current?.invalidate();
+    }, 60_000);
+    return () => window.clearTimeout(timer);
+  }, [globalSearchOpen, windowMode]);
   const resetSelection = useCallback(() => {
     setSelectedCode(null);
     setSearchQuery("");
@@ -814,6 +905,41 @@ export function AppShell({
   }, [refreshCustomLayouts, dataDir]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const newAppButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [builtinEditHintOpen, setBuiltinEditHintOpen] = useState(false);
+  const builtinEditHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+
+  const handleAttemptEditBuiltinApp = useCallback(() => {
+    setBuiltinEditHintOpen(true);
+    newAppButtonRef.current?.focus();
+    if (builtinEditHintTimerRef.current) {
+      clearTimeout(builtinEditHintTimerRef.current);
+    }
+    builtinEditHintTimerRef.current = setTimeout(() => {
+      setBuiltinEditHintOpen(false);
+      builtinEditHintTimerRef.current = null;
+    }, 5000);
+  }, []);
+
+  useEffect(() => {
+    if (!isViewingSelfApp) {
+      setBuiltinEditHintOpen(false);
+      if (builtinEditHintTimerRef.current) {
+        clearTimeout(builtinEditHintTimerRef.current);
+        builtinEditHintTimerRef.current = null;
+      }
+    }
+  }, [isViewingSelfApp]);
+
+  useEffect(() => {
+    return () => {
+      if (builtinEditHintTimerRef.current) {
+        clearTimeout(builtinEditHintTimerRef.current);
+      }
+    };
+  }, []);
   const importJsonInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -1104,6 +1230,22 @@ export function AppShell({
       }
 
       globalSearchIndexRef.current?.upsertApp(payload.fileName, payload.keymap);
+
+      recordActivityEvent({
+        kind: "store_import",
+        title:
+          payload.mode === "merge"
+            ? `合并商店键位：${payload.keymap.app}`
+            : `导入商店键位：${payload.keymap.app}`,
+        titleEn:
+          payload.mode === "merge"
+            ? `Merged store keymap: ${payload.keymap.app}`
+            : `Imported store keymap: ${payload.keymap.app}`,
+        detail: `共 ${payload.keymap.bindings.length} 条快捷键`,
+        detailEn: `${payload.keymap.bindings.length} shortcuts total`,
+        appFile: payload.fileName,
+        appName: payload.keymap.app,
+      });
 
       setApps((prev) => {
         if (prev.includes(payload.fileName)) return prev;
@@ -1878,13 +2020,9 @@ export function AppShell({
       if (layout.id === "ansi-87") return;
       const baseLayout = ensureLayoutKeyIds(customLayouts[layout.id] ?? layout);
       const prevLayers = baseLayout.layers ?? [];
-      const fallbackShort = payload.code.replace(/^Key/, "").replace(/^Digit/, "");
       const customLabel = payload.label?.trim();
       const nextLabel =
-        customLabel ||
-        (payload.mods.length > 0
-          ? `${payload.mods.join("+")}+${fallbackShort}`
-          : fallbackShort);
+        customLabel || formatCompactKeycapLabel(payload.code, payload.mods);
       const updatedAction = {
         code: payload.code,
         ...(payload.mods.length > 0 ? { mods: payload.mods } : {}),
@@ -2207,6 +2345,50 @@ export function AppShell({
     onRevealLayoutLayer: setActiveLayoutLayer,
   });
 
+  const prevPracticeCompletedRef = useRef(false);
+  useEffect(() => {
+    const isCompleted = Boolean(practice.active && practice.completed);
+    if (isCompleted && !prevPracticeCompletedRef.current && keymap) {
+      const total = practice.deck.length;
+      const correct = practice.correctCount;
+      const accuracyPct =
+        practice.attemptCount > 0
+          ? Math.round((correct / practice.attemptCount) * 100)
+          : total > 0
+            ? Math.round((Math.max(0, total - practice.missedCount) / total) * 100)
+            : 100;
+      const avgPartZh =
+        practice.avgMs !== null ? ` · 平均 ${(practice.avgMs / 1000).toFixed(1)}s` : "";
+      const avgPartEn =
+        practice.avgMs !== null ? ` · avg ${(practice.avgMs / 1000).toFixed(1)}s` : "";
+      recordActivityEvent({
+        kind: "practice",
+        title: `完成快捷键练习：${keymap.app}`,
+        titleEn: `Completed practice: ${keymap.app}`,
+        detail: `完成 ${correct}/${total} 题（正确率 ${accuracyPct}%，错题 ${practice.missedCount} 道${avgPartZh}）`,
+        detailEn: `Scored ${correct}/${total} (${accuracyPct}% accuracy, ${practice.missedCount} missed${avgPartEn})`,
+        appFile: currentAppFile ?? undefined,
+        appName: keymap.app,
+        practice: {
+          total,
+          correct,
+          accuracyPct,
+        },
+      });
+    }
+    prevPracticeCompletedRef.current = isCompleted;
+  }, [
+    currentAppFile,
+    keymap,
+    practice.active,
+    practice.attemptCount,
+    practice.avgMs,
+    practice.completed,
+    practice.correctCount,
+    practice.deck.length,
+    practice.missedCount,
+  ]);
+
   const isSearchActive = searchQuery.trim().length > 0 && !practice.active;
   const { matchedLayerKeys, currentLayerMatchCodes, matchedLayoutLayerCounts } =
     useMemo(() => {
@@ -2225,18 +2407,37 @@ export function AppShell({
         if (match.layerKey === activeLayerKeyStr) {
           curCodes.add(match.binding.code);
         }
-        const layoutLayerIdx = match.accessLayerIndex ?? 0;
-        layoutLayerMap.set(
-          layoutLayerIdx,
-          (layoutLayerMap.get(layoutLayerIdx) ?? 0) + 1,
-        );
+        const hitLayers = new Set<number>([match.accessLayerIndex ?? 0]);
+        if (layout.layers && layout.layers.length > 1) {
+          const bindingModSet = new Set(match.binding.mods);
+          for (let li = 1; li < layout.layers.length; li += 1) {
+            const layerDef = layout.layers[li];
+            if (!layerDef) continue;
+            for (const act of Object.values(layerDef.keys)) {
+              if (!act || act.transparent || !act.code) continue;
+              if (act.code !== match.binding.code) continue;
+              if (act.mods && act.mods.length > 0) {
+                if (act.mods.every((m) => bindingModSet.has(m))) {
+                  hitLayers.add(li);
+                  break;
+                }
+              } else {
+                hitLayers.add(li);
+                break;
+              }
+            }
+          }
+        }
+        for (const li of hitLayers) {
+          layoutLayerMap.set(li, (layoutLayerMap.get(li) ?? 0) + 1);
+        }
       }
       return {
         matchedLayerKeys: layerMap,
         currentLayerMatchCodes: curCodes,
         matchedLayoutLayerCounts: layoutLayerMap,
       };
-    }, [activeLayerKeyStr, isSearchActive, searchMatches]);
+    }, [activeLayerKeyStr, isSearchActive, layout.layers, searchMatches]);
 
   // 切换配列后，若当前配列层已不存在于当前配列可用层列表中，自动重置回基础层 0
   useEffect(() => {
@@ -2679,9 +2880,11 @@ export function AppShell({
               {pickText(resolvedLocale, "默认层", "Default layer")}
             </button>
             {workbenchLayoutLayers.map((item) => {
-              const hasSearchHit =
-                isSearchActive &&
-                (matchedLayoutLayerCounts.get(item.layerIndex) ?? 0) > 0;
+              const searchHitCount = isSearchActive
+                ? (matchedLayoutLayerCounts.get(item.layerIndex) ?? 0)
+                : 0;
+              const hasSearchHit = searchHitCount > 0;
+              const displayCount = isSearchActive ? searchHitCount : item.count;
               return (
               <button
                 key={item.layerIndex}
@@ -2705,8 +2908,8 @@ export function AppShell({
                 onClick={() => setActiveLayoutLayer(item.layerIndex)}
               >
                 <span>{item.name}</span>
-                {item.count > 0 ? (
-                  <span className="qp-layer-seg-count">{item.count}</span>
+                {displayCount > 0 ? (
+                  <span className="qp-layer-seg-count">{displayCount}</span>
                 ) : null}
               </button>
               );
@@ -2911,11 +3114,13 @@ export function AppShell({
 
   useEffect(() => {
     if (selectedCode || unrecognizedKeySelection) {
-      setInspectorOpen(true);
+      if (!radarActive) {
+        setInspectorOpen(true);
+      }
     } else if (railLockedCompact && !inspectorPinnedNarrowRef.current) {
       setInspectorOpen(false);
     }
-  }, [railLockedCompact, selectedCode, unrecognizedKeySelection]);
+  }, [radarActive, railLockedCompact, selectedCode, unrecognizedKeySelection]);
 
   const handleSelectOverviewKey = useCallback(
     (code: string, targetLayer?: number) => {
@@ -2935,6 +3140,304 @@ export function AppShell({
     [activeLayoutLayer, setSelectedCode],
   );
 
+  const handleEnterReferenceMode = useCallback(async () => {
+    if (windowMode === "reference") return;
+    const flushed = await flushPendingSave();
+    if (!flushed) return;
+    savedEditorRef.current = { fileName: currentAppFile, tab: activeTab };
+    setReferenceClickThrough(false);
+    setReferenceUnmatchedExe(null);
+    let savedBounds: ReferenceBounds | null = null;
+    try {
+      const raw = localStorage.getItem("mamekeynote.reference.bounds.v1");
+      if (raw) savedBounds = JSON.parse(raw) as ReferenceBounds;
+    } catch {
+      savedBounds = null;
+    }
+    void globalSearchIndexRef.current?.ensureBuilt();
+    setWindowMode("reference");
+    if (referenceController) {
+      await referenceController.enterReferenceMode({
+        bounds: savedBounds,
+        opacity: referenceOpacity,
+        autoSwitch: referenceAutoSwitch,
+      });
+    }
+  }, [
+    activeTab,
+    currentAppFile,
+    flushPendingSave,
+    referenceAutoSwitch,
+    referenceController,
+    referenceOpacity,
+    windowMode,
+  ]);
+
+  const handleExitReferenceMode = useCallback(async () => {
+    if (windowMode !== "reference") return;
+    setReferenceClickThrough(false);
+    setReferenceUnmatchedExe(null);
+    if (referenceController) {
+      const lastBounds = await referenceController.exitReferenceMode();
+      if (lastBounds) {
+        try {
+          localStorage.setItem(
+            "mamekeynote.reference.bounds.v1",
+            JSON.stringify(lastBounds),
+          );
+        } catch {
+          // ignore storage quota
+        }
+      }
+    }
+    setWindowMode("editor");
+    setActiveTab(savedEditorRef.current.tab);
+    const prevFile = savedEditorRef.current.fileName;
+    if (prevFile && prevFile !== currentAppFile) {
+      await handleSelectApp(prevFile);
+    }
+  }, [currentAppFile, handleSelectApp, referenceController, windowMode]);
+
+  const handleChangeReferenceHotkey = useCallback(
+    async (nextCombo: string) => {
+      setReferenceHotkey(nextCombo);
+      try {
+        localStorage.setItem("mamekeynote.reference.hotkey.v1", nextCombo);
+      } catch {
+        // ignore storage quota
+      }
+      if (!referenceController) return;
+      const res = await referenceController.registerHotkey(nextCombo);
+      setReferenceHotkeyError(res.ok ? null : res.message);
+    },
+    [referenceController],
+  );
+
+  const handleChangeReferenceAutoSwitch = useCallback(
+    (enabled: boolean) => {
+      setReferenceAutoSwitch(enabled);
+      try {
+        localStorage.setItem(
+          "mamekeynote.reference.autoSwitch.v1",
+          enabled ? "1" : "0",
+        );
+      } catch {
+        // ignore storage quota
+      }
+      if (!enabled) {
+        setReferenceUnmatchedExe(null);
+      }
+      void referenceController?.setAutoSwitch(enabled);
+    },
+    [referenceController],
+  );
+
+  useEffect(() => {
+    if (!referenceController) return;
+    void referenceController.registerHotkey(referenceHotkey).then((res) => {
+      setReferenceHotkeyError(res.ok ? null : res.message);
+    });
+    // 仅在挂载时按初始快捷键注册一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- register initial global hotkey on mount only
+  }, [referenceController]);
+
+  const lastEnterRefSignalRef = useRef(enterReferenceSignal);
+  useEffect(() => {
+    if (enterReferenceSignal > lastEnterRefSignalRef.current) {
+      lastEnterRefSignalRef.current = enterReferenceSignal;
+      void handleEnterReferenceMode();
+    }
+  }, [enterReferenceSignal, handleEnterReferenceMode]);
+
+  useEffect(() => {
+    if (!referenceController) return;
+    return referenceController.subscribeEvents({
+      onForegroundProcess: (exeName) => {
+        if (windowMode !== "reference" || !referenceAutoSwitch) return;
+        const indexedByFile = new Map(
+          (globalSearchIndexRef.current?.apps ?? []).map((entry) => [
+            entry.fileName,
+            entry.keymap,
+          ]),
+        );
+        const candidates: ProcessMatchCandidate[] = apps.map((fileName) => {
+          const cached =
+            fileName === currentAppFile && keymap
+              ? keymap
+              : indexedByFile.get(fileName);
+          return {
+            fileName,
+            app: cached?.app ?? fileName,
+            matchProcesses: cached?.matchProcesses,
+          };
+        });
+        const match = matchKeymapByProcess(exeName, candidates, {
+          lockedAppFile: referenceLocked ? currentAppFile : null,
+          previousAppFile: currentAppFile,
+        });
+        if (match.matched && match.fileName) {
+          setReferenceUnmatchedExe(null);
+          if (match.fileName !== currentAppFile) {
+            void handleSelectApp(match.fileName);
+          }
+        } else {
+          setReferenceUnmatchedExe(match.exeName || null);
+        }
+      },
+      onFocusSearch: () => {
+        setReferenceFocusSearchSignal((n) => n + 1);
+      },
+      onExitRequested: () => {
+        void handleExitReferenceMode();
+      },
+      onToggleRequested: () => {
+        if (windowMode === "reference") {
+          void handleExitReferenceMode();
+        } else {
+          void handleEnterReferenceMode();
+        }
+      },
+      onPassthroughDisabled: () => {
+        setReferenceClickThrough(false);
+      },
+      onLiveMods: (mods) => {
+        if (windowMode !== "reference") return;
+        setActiveMods(normalizeModifiers(mods as Modifier[]));
+      },
+      onLiveKeyHit: (code, mods) => {
+        if (windowMode !== "reference") return;
+        setActiveMods(normalizeModifiers(mods as Modifier[]));
+        setReferenceLiveHitCode(code);
+        if (referenceLiveHitTimerRef.current) {
+          clearTimeout(referenceLiveHitTimerRef.current);
+        }
+        referenceLiveHitTimerRef.current = setTimeout(() => {
+          setReferenceLiveHitCode(null);
+          referenceLiveHitTimerRef.current = null;
+        }, 850);
+      },
+    });
+  }, [
+    apps,
+    currentAppFile,
+    globalSearchIndexRef,
+    handleEnterReferenceMode,
+    handleExitReferenceMode,
+    handleSelectApp,
+    keymap,
+    referenceAutoSwitch,
+    referenceController,
+    referenceLocked,
+    windowMode,
+  ]);
+
+  // 查阅模式下强制开启实体追踪：同步当前键位表的白名单键码到 Rust 监听层
+  useEffect(() => {
+    if (windowMode !== "reference") {
+      setReferenceLiveHitCode(null);
+      return;
+    }
+    const codes = keymap
+      ? Array.from(new Set(keymap.bindings.map((b) => b.code)))
+      : [];
+    void referenceController?.updateTrackingWhitelist?.(codes);
+  }, [keymap, referenceController, windowMode]);
+
+  useEffect(() => {
+    return () => {
+      if (referenceLiveHitTimerRef.current) {
+        clearTimeout(referenceLiveHitTimerRef.current);
+      }
+    };
+  }, []);
+
+  if (windowMode === "reference") {
+    return (
+      <LocaleContext.Provider value={resolvedLocale}>
+        <div
+          className="mkn-root flex h-screen flex-col overflow-hidden"
+          data-theme={resolvedThemeVariant}
+        >
+          <ReferenceModeView
+            keymap={keymap}
+            layout={layout}
+            activeMods={activeMods}
+            onChangeMods={(mods) => setActiveMods(normalizeModifiers(mods))}
+            themeVariant={resolvedThemeVariant}
+            deviceSettings={deviceSettings}
+            categorySlots={categorySlotMap}
+            locked={referenceLocked}
+            onToggleLock={() => setReferenceLocked((v) => !v)}
+            opacity={referenceOpacity}
+            onChangeOpacity={(next) => {
+              const clamped = Math.min(100, Math.max(25, Math.round(next)));
+              setReferenceOpacity(clamped);
+              try {
+                localStorage.setItem(
+                  "mamekeynote.reference.opacity.v1",
+                  String(clamped),
+                );
+              } catch {
+                // ignore storage quota
+              }
+              void referenceController?.setOpacity(clamped);
+            }}
+            onCycleOpacity={() => {
+              const steps = [94, 82, 70, 100];
+              const idx = steps.indexOf(referenceOpacity);
+              const next = steps[(idx + 1) % steps.length] ?? 94;
+              setReferenceOpacity(next);
+              try {
+                localStorage.setItem(
+                  "mamekeynote.reference.opacity.v1",
+                  String(next),
+                );
+              } catch {
+                // ignore storage quota
+              }
+              void referenceController?.setOpacity(next);
+            }}
+            clickThrough={referenceClickThrough}
+            hotkeyLabel={referenceHotkey}
+            liveHitCode={referenceLiveHitCode}
+            onRequestResizeWindow={(w, h) => {
+              void referenceController?.resizeWindow?.(w, h);
+            }}
+            onToggleClickThrough={() => {
+              const next = !referenceClickThrough;
+              setReferenceClickThrough(next);
+              void referenceController?.setClickThrough(next);
+            }}
+            autoSwitch={referenceAutoSwitch}
+            onDisableAutoSwitch={() => {
+              handleChangeReferenceAutoSwitch(false);
+              setReferencePrivacyNoticeVisible(false);
+              try {
+                localStorage.setItem("mamekeynote.reference.privacyAck.v1", "1");
+              } catch {
+                // ignore storage quota
+              }
+            }}
+            unmatchedExe={referenceUnmatchedExe}
+            focusSearchSignal={referenceFocusSearchSignal}
+            onRequestFocus={() => void referenceController?.requestFocus?.()}
+            onReleaseFocus={() => void referenceController?.releaseFocus()}
+            onExitReferenceMode={() => void handleExitReferenceMode()}
+            showPrivacyNotice={referencePrivacyNoticeVisible}
+            onDismissPrivacyNotice={() => {
+              setReferencePrivacyNoticeVisible(false);
+              try {
+                localStorage.setItem("mamekeynote.reference.privacyAck.v1", "1");
+              } catch {
+                // ignore storage quota
+              }
+            }}
+          />
+        </div>
+      </LocaleContext.Provider>
+    );
+  }
+
   return (
     <LocaleContext.Provider value={resolvedLocale}>
     <div
@@ -2953,6 +3456,7 @@ export function AppShell({
               [
                 ["workbench", t("工作台", "Workbench"), <Keyboard size={16} aria-hidden="true" />, "app.openWorkbench"],
                 ["store", t("商店", "Store"), <Store size={16} aria-hidden="true" />, undefined],
+                ["history", t("历史", "History"), <History size={16} aria-hidden="true" />, undefined],
                 ["settings", t("设置", "Settings"), <Settings size={16} aria-hidden="true" />, "app.openSettings"],
                 ["about", t("关于", "About"), <Info size={16} aria-hidden="true" />, undefined],
               ] as const
@@ -3138,6 +3642,23 @@ export function AppShell({
             </QuietTooltip>
 
             <QuietTooltip
+              label={t("活动历史", "Activity History")}
+              placement="right"
+            >
+              <button
+                type="button"
+                aria-current={activeTab === "history" ? "page" : undefined}
+                onClick={() => setActiveTab("history")}
+                className={`qp-nav-btn ${
+                  activeTab === "history" ? "qp-nav-btn-active" : ""
+                }`}
+              >
+                <History size={17} aria-hidden="true" />
+                <span>{t("历史", "History")}</span>
+              </button>
+            </QuietTooltip>
+
+            <QuietTooltip
               label={t("设置与主题", "Settings & Theme")}
               actionId="app.openSettings"
               placement="right"
@@ -3226,6 +3747,17 @@ export function AppShell({
                 }
                 searchDisabled={isInteractionDisabled}
                 searchInputRef={searchInputRef}
+                newAppButtonRef={newAppButtonRef}
+                highlightNewApp={builtinEditHintOpen}
+                newAppHintText={
+                  builtinEditHintOpen
+                    ? t(
+                        "「MameKeyNote」为内置只读软件，如需记录或编辑快捷键，请先点击「新建软件」",
+                        "MameKeyNote is a built-in read-only app. Click \"New App\" first to record or edit shortcuts.",
+                      )
+                    : null
+                }
+                onDismissNewAppHint={() => setBuiltinEditHintOpen(false)}
                 isCreating={isCreatingApp}
                 canRenameApp={typeof storage.rename === "function"}
                 canDuplicateApp={true}
@@ -3890,6 +4422,9 @@ export function AppShell({
                     ? handleOpenBuiltinShortcutSettings
                     : undefined
                 }
+                onAttemptEditBuiltinApp={
+                  isViewingSelfApp ? handleAttemptEditBuiltinApp : undefined
+                }
               />
             ) : null}
           </>
@@ -3907,6 +4442,18 @@ export function AppShell({
               />
             </Suspense>
           </div>
+        ) : activeTab === "history" ? (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <Suspense fallback={null}>
+              <LazyHistoryView
+                existingApps={apps}
+                onOpenApp={(fileName) => {
+                  setActiveTab("workbench");
+                  void handleSelectApp(fileName);
+                }}
+              />
+            </Suspense>
+          </div>
         ) : activeTab === "settings" ? (
           <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5">
             <Suspense fallback={null}>
@@ -3914,7 +4461,7 @@ export function AppShell({
                 themePrefs={themePrefs}
                 onChangeVariant={handleChangeVariant}
                 onChangeScheme={handleChangeScheme}
-                dataDir={dataDir}
+                dataDir={dataDir ?? ""}
                 isPortable={Boolean(portableStatus?.isPortable)}
                 canChooseDataDir={typeof storage.chooseDataDir === "function"}
                 canResetDataDir={typeof storage.resetDataDir === "function"}
@@ -3949,12 +4496,35 @@ export function AppShell({
                 deviceSettings={deviceSettings}
                 diagnosticsContext={diagnosticsContext}
                 onOpenDataDir={onOpenDataDir}
+                onOpenOnboarding={() => setOnboardingOpen(true)}
                 onOpenExternalUrl={onOpenExternalUrl}
               />
             </Suspense>
           </div>
         )}
       </div>
+
+      <OnboardingModal
+        open={onboardingOpen}
+        onClose={() => setOnboardingOpen(false)}
+        themePrefs={themePrefs}
+        onChangeVariant={handleChangeVariant}
+        onChangeScheme={handleChangeScheme}
+        deviceSettings={deviceSettings}
+        onChangeDeviceSettings={handleUpdateDeviceSettings}
+        dataDir={dataDir ?? ""}
+        isPortable={Boolean(portableStatus?.isPortable)}
+        canChooseDataDir={typeof storage.chooseDataDir === "function"}
+        onChooseDataDir={() => void handleChooseDataDir()}
+        onOpenStore={() => setActiveTab("store")}
+        referenceHotkey={referenceHotkey}
+        referenceHotkeyError={referenceHotkeyError}
+        onChangeReferenceHotkey={(combo) =>
+          void handleChangeReferenceHotkey(combo)
+        }
+        referenceAutoSwitch={referenceAutoSwitch}
+        onChangeReferenceAutoSwitch={handleChangeReferenceAutoSwitch}
+      />
 
       {kleImportOpen ? (
         <Suspense fallback={null}>

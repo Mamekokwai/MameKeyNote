@@ -1,0 +1,263 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { Keymap, Storage } from "@mamekeynote/core";
+import { AppShell } from "../src/components/AppShell.js";
+import type { ReferenceModeController } from "../src/components/ReferenceModeView.js";
+import { loadOnboardingCompleted, markOnboardingCompleted } from "../src/components/OnboardingModal.js";
+
+function createTestStorage(initial: Record<string, Keymap>): Storage {
+  const map = new Map<string, Keymap>(Object.entries(initial));
+  return {
+    list: async () => Array.from(map.keys()),
+    load: async (name: string) => {
+      const km = map.get(name);
+      if (!km) throw new Error(`Missing ${name}`);
+      return km;
+    },
+    save: async (name: string, km: Keymap) => {
+      map.set(name, km);
+    },
+    remove: async (name: string) => {
+      map.delete(name);
+    },
+    rename: async (oldName: string, newName: string) => {
+      const km = map.get(oldName);
+      if (km) {
+        map.delete(oldName);
+        map.set(newName, km);
+      }
+    },
+    getDataDir: async () => "/mock/data",
+  };
+}
+
+function createMockReferenceController() {
+  let handlers: Parameters<ReferenceModeController["subscribeEvents"]>[0] = {};
+  const enterReferenceMode = vi.fn(async () => null);
+  const exitReferenceMode = vi.fn(async () => ({ x: 100, y: 120, width: 520, height: 420 }));
+  const setOpacity = vi.fn(async () => {});
+  const setClickThrough = vi.fn(async () => {});
+  const setAutoSwitch = vi.fn(async () => {});
+  const releaseFocus = vi.fn(async () => {});
+  const registerHotkey = vi.fn(async (combo: string) => ({
+    ok: true,
+    combo,
+    conflict: false,
+    message: "",
+  }));
+
+  const controller: ReferenceModeController = {
+    enterReferenceMode,
+    exitReferenceMode,
+    setOpacity,
+    setClickThrough,
+    setAutoSwitch,
+    releaseFocus,
+    registerHotkey,
+    subscribeEvents: (nextHandlers) => {
+      handlers = nextHandlers;
+      return () => {
+        handlers = {};
+      };
+    },
+  };
+
+  return {
+    controller,
+    spies: {
+      enterReferenceMode,
+      exitReferenceMode,
+      setOpacity,
+      setClickThrough,
+      setAutoSwitch,
+      releaseFocus,
+      registerHotkey,
+    },
+    emitForegroundProcess: (exe: string) => handlers.onForegroundProcess?.(exe),
+    emitExitRequested: () => handlers.onExitRequested?.(),
+  };
+}
+
+const SAMPLE_KEYMAPS: Record<string, Keymap> = {
+  Blender: {
+    version: 1,
+    app: "Blender",
+    layout: "ansi-60",
+    bindings: [
+      { code: "KeyG", mods: [], action: "移动", category: "变换", note: "" },
+    ],
+  },
+  "VS Code": {
+    version: 1,
+    app: "VS Code",
+    layout: "ansi-60",
+    bindings: [
+      { code: "KeyP", mods: ["Ctrl"], action: "快速打开", category: "导航", note: "" },
+    ],
+  },
+};
+
+function createMemoryStorage(): globalThis.Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("enters Reference Mode, auto-switches by foreground process, respects lock, releases focus on Esc, and restores editor on exit", async () => {
+    vi.stubGlobal("localStorage", createMemoryStorage());
+    markOnboardingCompleted();
+    const storage = createTestStorage(SAMPLE_KEYMAPS);
+    const mockRef = createMockReferenceController();
+
+    const { rerender } = render(
+      <AppShell
+        storage={storage}
+        referenceController={mockRef.controller}
+        enterReferenceSignal={0}
+      />,
+    );
+
+    const appPicker = await screen.findByRole("combobox", {
+      name: /选择软件|Select software/,
+    });
+    await waitFor(() => {
+      expect(appPicker.textContent).toContain("Blender");
+    });
+
+    // Trigger Reference Mode via TitleBar signal
+    rerender(
+      <AppShell
+        storage={storage}
+        referenceController={mockRef.controller}
+        enterReferenceSignal={1}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("reference-mode-view")).toBeTruthy();
+    });
+    expect(mockRef.spies.enterReferenceMode).toHaveBeenCalledTimes(1);
+
+    // Privacy notice is shown on first entry
+    expect(screen.getByTestId("reference-privacy-notice")).toBeTruthy();
+
+    // Foreground process switches keymap to VS Code
+    mockRef.emitForegroundProcess("Code.exe");
+    await waitFor(() => {
+      expect(screen.getByText("VS Code")).toBeTruthy();
+    });
+
+    // Unmatched process retains current keymap and shows unmatched badge
+    mockRef.emitForegroundProcess("unknown-app.exe");
+    await waitFor(() => {
+      expect(screen.getByText(/(未匹配|Unmatched) unknown-app\.exe/)).toBeTruthy();
+    });
+    expect(screen.getByText("VS Code")).toBeTruthy();
+
+    // Lock current app prevents switching back to Blender
+    fireEvent.click(screen.getByRole("button", { name: /锁定当前软件|Lock app/ }));
+    expect(screen.getByText(/已锁定|Locked/)).toBeTruthy();
+    mockRef.emitForegroundProcess("blender.exe");
+    expect(screen.getByText("VS Code")).toBeTruthy();
+
+    // Pressing Esc in empty search calls releaseFocus
+    const searchInput = screen.getByRole("textbox", {
+      name: /查阅搜索快捷键|Search shortcuts in reference mode/,
+    });
+    fireEvent.keyDown(searchInput, { key: "Escape" });
+    expect(mockRef.spies.releaseFocus).toHaveBeenCalledTimes(1);
+
+    // Exit Reference Mode restores editor and original app (Blender)
+    fireEvent.click(
+      screen.getByRole("button", { name: /返回编辑模式|Return to editor/ }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId("reference-mode-view")).toBeNull();
+    });
+    expect(mockRef.spies.exitReferenceMode).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      const picker = screen.getByRole("combobox", {
+        name: /选择软件|Select software/,
+      });
+      expect(picker.textContent).toContain("Blender");
+    });
+  });
+
+  it("shows 4-step OnboardingModal on first run, persists completion, and reopens from About page", async () => {
+    vi.stubGlobal("localStorage", createMemoryStorage());
+    const storage = createTestStorage(SAMPLE_KEYMAPS);
+    const mockRef = createMockReferenceController();
+
+    expect(loadOnboardingCompleted()).toBe(false);
+
+    render(
+      <AppShell
+        storage={storage}
+        referenceController={mockRef.controller}
+        showOnboardingOnFirstRun
+      />,
+    );
+
+    // Step 1
+    await waitFor(() => {
+      expect(screen.getByTestId("onboarding-modal")).toBeTruthy();
+    });
+    expect(screen.getByText(/1 \/ 4/)).toBeTruthy();
+
+    // Step 2 -> Step 3 -> Step 4
+    fireEvent.click(screen.getByRole("button", { name: /下一步|Next/ }));
+    expect(screen.getByText(/2 \/ 4/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /下一步|Next/ }));
+    expect(screen.getByText(/3 \/ 4/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /下一步|Next/ }));
+    expect(screen.getByText(/4 \/ 4/)).toBeTruthy();
+
+    // Complete onboarding
+    fireEvent.click(screen.getByRole("button", { name: /开始使用|Get Started/ }));
+    await waitFor(() => {
+      expect(screen.queryByTestId("onboarding-modal")).toBeNull();
+    });
+    expect(loadOnboardingCompleted()).toBe(true);
+
+    // Navigate to About tab and reopen OnboardingModal
+    fireEvent.click(screen.getByRole("button", { name: /关于|About/ }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /首次启动引导|First-Run Guide/i }),
+      ).toBeTruthy();
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /首次启动引导|First-Run Guide/i }),
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("onboarding-modal")).toBeTruthy();
+    });
+  });
+});

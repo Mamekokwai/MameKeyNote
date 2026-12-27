@@ -11,6 +11,7 @@ import {
 import {
   buildLayoutKeyIdIndex,
   formatAccessPathLabel,
+  formatCompactKeycapLabel,
   formatLayerLabel,
   formatLayerSwitchMode,
   formatMouseActionLabel,
@@ -103,6 +104,8 @@ export interface BindingSidebarProps {
   onCollapseInspector?: () => void;
   /** 查看内置软件「MameKeyNote」时穿透跳转到「设置 → 快捷键」。 */
   onOpenBuiltinShortcutSettings?: () => void;
+  /** 查看内置软件时用户尝试编辑按键内容，引导并聚焦到顶部「新建软件」按钮。 */
+  onAttemptEditBuiltinApp?: () => void;
 }
 
 function getSaveStatusView(
@@ -178,6 +181,7 @@ export function BindingSidebar({
   onAssignLayerKeyOutput,
   onCollapseInspector,
   onOpenBuiltinShortcutSettings,
+  onAttemptEditBuiltinApp,
 }: BindingSidebarProps) {
   const locale = useLocale();
   const otherLocale = getOtherLocale(locale);
@@ -282,9 +286,19 @@ export function BindingSidebar({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅响应外部触发信号递增
   }, [keyOutputEditorSignal?.seq]);
 
-  // 录制实体键输出（按 Esc 取消录制）
+  // 录制实体键输出（支持同时捕获修饰键组合，按 Esc 取消录制）
   useEffect(() => {
     if (!recordingKeyOutput) return;
+    const MODIFIER_CODES = new Set([
+      "ControlLeft",
+      "ControlRight",
+      "ShiftLeft",
+      "ShiftRight",
+      "AltLeft",
+      "AltRight",
+      "MetaLeft",
+      "MetaRight",
+    ]);
     const onKeyDown = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -292,12 +306,15 @@ export function BindingSidebar({
         setRecordingKeyOutput(false);
         return;
       }
-      if (!e.code) return;
+      if (!e.code || MODIFIER_CODES.has(e.code)) return;
+      const recordedMods: StandardModifier[] = [];
+      if (e.ctrlKey) recordedMods.push("Ctrl");
+      if (e.shiftKey) recordedMods.push("Shift");
+      if (e.altKey) recordedMods.push("Alt");
+      if (e.metaKey) recordedMods.push("Meta");
       setKeyOutputCode(e.code);
-      const shortFromCode = e.code
-        .replace(/^Key/, "")
-        .replace(/^Digit/, "");
-      setKeyOutputLabel(shortFromCode);
+      setKeyOutputMods(recordedMods);
+      setKeyOutputLabel(formatCompactKeycapLabel(e.code, recordedMods));
       setRecordingKeyOutput(false);
     };
     window.addEventListener("keydown", onKeyDown, true);
@@ -989,6 +1006,23 @@ export function BindingSidebar({
           </div>
 
           {!keyOutputOpen ? (
+            <div
+              data-testid={
+                onOpenBuiltinShortcutSettings
+                  ? "builtin-readonly-edit-guard"
+                  : undefined
+              }
+              className={
+                onOpenBuiltinShortcutSettings
+                  ? "cursor-not-allowed"
+                  : undefined
+              }
+              onClick={() => {
+                if (onOpenBuiltinShortcutSettings) {
+                  onAttemptEditBuiltinApp?.();
+                }
+              }}
+            >
             <fieldset
               disabled={Boolean(disabled || onOpenBuiltinShortcutSettings)}
               className={
@@ -1199,6 +1233,7 @@ export function BindingSidebar({
             ) : null}
           </div>
             </fieldset>
+            </div>
           ) : null}
         </div>
       )}

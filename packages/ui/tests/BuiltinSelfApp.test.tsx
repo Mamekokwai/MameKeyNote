@@ -104,6 +104,13 @@ describe("Built-in MameKeyNote self app", () => {
     const banner = await screen.findByTestId("builtin-self-app-banner");
     expect(banner).toBeTruthy();
 
+    // Trying to edit the read-only sidebar focuses "New App" (+) and displays a clear prompt
+    fireEvent.click(screen.getByTestId("builtin-readonly-edit-guard"));
+    const hint = await screen.findByTestId("builtin-edit-new-app-hint");
+    expect(hint.textContent).toMatch(/新建软件|New App/);
+    const newAppBtn = screen.getByRole("button", { name: /^新建软件$|^New App$/ });
+    expect(document.activeElement).toBe(newAppBtn);
+
     // Live update shortcutStore -> immediately reflected on keyboard without disk save
     setShortcut("app.toggleTheme", "Ctrl+T");
     await waitFor(() => {

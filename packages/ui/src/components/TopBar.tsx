@@ -58,6 +58,10 @@ export interface TopBarProps {
   onToggleSearchScope?: (scope: keyof SearchBindingScopes) => void;
   searchDisabled?: boolean;
   searchInputRef?: Ref<HTMLInputElement>;
+  newAppButtonRef?: Ref<HTMLButtonElement>;
+  highlightNewApp?: boolean;
+  newAppHintText?: string | null;
+  onDismissNewAppHint?: () => void;
   isCreating: boolean;
   canRenameApp?: boolean;
   canDuplicateApp?: boolean;
@@ -98,6 +102,10 @@ export function TopBar({
   onToggleSearchScope,
   searchDisabled = false,
   searchInputRef,
+  newAppButtonRef,
+  highlightNewApp = false,
+  newAppHintText = null,
+  onDismissNewAppHint,
   isCreating,
   canRenameApp = false,
   canDuplicateApp = false,
@@ -429,30 +437,56 @@ export function TopBar({
             className="qp-app-select shrink-0"
           />
 
-          <QuietTooltip
-            label={
-              isCreating
-                ? t("关闭新建表单", "Close form")
-                : t("新建软件档案", "Create new app profile")
-            }
-            actionId="app.newSoftware"
-          >
-            <QuietButton
-              variant={isCreating ? "secondary" : "primary"}
-              size="md"
-              icon={isCreating ? <X size={15} /> : <Plus size={15} />}
-              aria-label={
-                isCreating ? t("取消", "Cancel") : t("新建软件", "New App")
+          <div className="relative inline-flex shrink-0">
+            <QuietTooltip
+              label={
+                isCreating
+                  ? t("关闭新建表单", "Close form")
+                  : t("新建软件档案", "Create new app profile")
               }
-              onClick={() => {
-                onToggleCreating(!isCreating);
-                setCreateError(null);
-                setRenamingFile(null);
-                setDeletingFile(null);
-              }}
-              className="qp-btn-icon"
-            />
-          </QuietTooltip>
+              actionId="app.newSoftware"
+            >
+              <QuietButton
+                ref={newAppButtonRef}
+                variant={isCreating ? "secondary" : "primary"}
+                size="md"
+                icon={isCreating ? <X size={15} /> : <Plus size={15} />}
+                aria-label={
+                  isCreating ? t("取消", "Cancel") : t("新建软件", "New App")
+                }
+                onClick={() => {
+                  onDismissNewAppHint?.();
+                  onToggleCreating(!isCreating);
+                  setCreateError(null);
+                  setRenamingFile(null);
+                  setDeletingFile(null);
+                }}
+                className={`qp-btn-icon ${
+                  highlightNewApp ? "qp-new-app-highlight" : ""
+                }`.trim()}
+              />
+            </QuietTooltip>
+            {newAppHintText ? (
+              <div
+                role="status"
+                aria-live="polite"
+                data-testid="builtin-edit-new-app-hint"
+                className="qp-new-app-callout"
+              >
+                <span className="min-w-0 flex-1">{newAppHintText}</span>
+                {onDismissNewAppHint ? (
+                  <button
+                    type="button"
+                    aria-label={t("关闭提示", "Dismiss hint")}
+                    onClick={onDismissNewAppHint}
+                    className="qp-new-app-callout-close"
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
 
           <div
             ref={scopeMenuRef}

@@ -214,10 +214,13 @@ describe("AppShell Workbench Practice Mode & Live Key Radar", () => {
       );
     });
 
-    // 开启「实体键跟随」后按 Ctrl+S -> 自动切至 Ctrl 层并选中 KeyS 显示「保存零件」
+    // 开启「实体键跟随」后按 Ctrl+S -> 自动切至 Ctrl 层并高亮选中 KeyS，但不自动展开已收起的编辑侧边栏
     await user.click(screen.getByRole("button", { name: "实体键跟随" }));
     fireEvent.keyDown(window, { code: "KeyS", ctrlKey: true });
-    expect(screen.getByLabelText("操作名")).toHaveValue("保存零件");
+    expect(screen.queryByLabelText("操作名")).not.toBeInTheDocument();
+    const keySBtn = document.querySelector('button[data-key-code="KeyS"]');
+    expect(keySBtn).toHaveAttribute("aria-pressed", "true");
+    expect(keySBtn?.textContent).toContain("保存零件");
 
     // 切入「练习」模式 -> 隐藏本层快捷键总览，直接敲击物理键完成一轮
     await user.click(screen.getByRole("button", { name: "练习" }));
@@ -253,9 +256,13 @@ describe("AppShell Workbench Practice Mode & Live Key Radar", () => {
     window.dispatchEvent(altUpWb);
     expect(altUpWb.defaultPrevented).toBe(true);
 
-    // 松开 Alt 后继续按 Ctrl+S 仍正常响应
+    // 松开 Alt 后继续按 Ctrl+S 仍正常响应（选中 KeyS 且不自动弹出侧栏）
     fireEvent.keyDown(window, { code: "KeyS", ctrlKey: true });
-    expect(screen.getByLabelText("操作名")).toHaveValue("保存零件");
+    expect(screen.queryByLabelText("操作名")).not.toBeInTheDocument();
+    expect(document.querySelector('button[data-key-code="KeyS"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
     // 切入练习模式，单按 Alt 同样 preventDefault
     await user.click(screen.getByRole("button", { name: "练习" }));

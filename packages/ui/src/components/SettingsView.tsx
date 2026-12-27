@@ -12,6 +12,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   Copy,
   Database,
   Download,
@@ -1482,7 +1483,26 @@ export function SettingsView({
                         <QuietSection
                           title={t("高级：键帽网格与字号微调", "Advanced: Keycap Grid & Typography")}
                           description={t("默认折叠；展开后可调整 1u 键帽基准尺寸及 N×N 网格排布", "Collapsed by default; expand for 1u size and N×N grid layout")}
-                          action={<QuietButton size="sm" variant="ghost" data-testid="toggle-advanced-keycaps-btn" aria-expanded={advancedKeycapsOpen} onClick={() => setAdvancedKeycapsOpen((prev) => !prev)}>{advancedKeycapsOpen ? t("收起高级设置", "Hide Advanced") : t("展开高级设置", "Show Advanced")}</QuietButton>}
+                          action={
+                            <QuietButton
+                              size="sm"
+                              variant="secondary"
+                              icon={
+                                advancedKeycapsOpen ? (
+                                  <ChevronUp size={13} aria-hidden="true" />
+                                ) : (
+                                  <ChevronDown size={13} aria-hidden="true" />
+                                )
+                              }
+                              data-testid="toggle-advanced-keycaps-btn"
+                              aria-expanded={advancedKeycapsOpen}
+                              onClick={() => setAdvancedKeycapsOpen((prev) => !prev)}
+                            >
+                              {advancedKeycapsOpen
+                                ? t("收起高级设置", "Hide Advanced")
+                                : t("展开高级设置", "Show Advanced")}
+                            </QuietButton>
+                          }
                         >
                           {advancedKeycapsOpen ? (<KeycapGridDesigner
                             value={deviceSettings.keycapGrid}

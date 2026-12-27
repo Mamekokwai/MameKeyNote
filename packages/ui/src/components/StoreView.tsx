@@ -61,7 +61,6 @@ import {
 import {
   QuietBadge,
   QuietButton,
-  QuietInput,
   QuietSegmented,
   QuietSelect,
   QuietTooltip,
@@ -69,7 +68,13 @@ import {
 import { pickText, useLocale } from "../i18n/index.js";
 import type { DeviceSettings } from "../utils/deviceSettings.js";
 import { StackedKeymapView } from "./StackedKeymapView.js";
-import { StoreAppIcon } from "./StoreAppIcon.js";
+import {
+  loadStoreAppIconStyle,
+  nextStoreAppIconStyle,
+  saveStoreAppIconStyle,
+  StoreAppIcon,
+  type StoreAppIconStyle,
+} from "./StoreAppIcon.js";
 import {
   StoreImportModal,
   type StoreImportConfirmPayload,
@@ -144,6 +149,7 @@ interface StoreCategoryDropdownProps {
   readonly categories: readonly (StoreCategory | "all")[];
   readonly counts: Readonly<Record<StoreCategory | "all", number>>;
   readonly locale: "zh" | "en";
+  readonly fullWidth?: boolean;
   readonly onChange: (next: StoreCategory | "all") => void;
 }
 
@@ -152,6 +158,7 @@ function StoreCategoryDropdown({
   categories,
   counts,
   locale,
+  fullWidth = false,
   onChange,
 }: StoreCategoryDropdownProps) {
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -229,7 +236,10 @@ function StoreCategoryDropdown({
     locale === "en" ? CATEGORY_LABELS[cat].en : CATEGORY_LABELS[cat].zh;
 
   return (
-    <div ref={containerRef} className="relative inline-flex shrink-0">
+    <div
+      ref={containerRef}
+      className={`relative inline-flex ${fullWidth ? "w-full min-w-0" : "shrink-0"}`}
+    >
       {value === "all" ? (
         <button
           ref={triggerRef}
@@ -240,7 +250,7 @@ function StoreCategoryDropdown({
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
           onKeyDown={handleKeyDown}
-          className="qp-store-cat-trigger"
+          className={`qp-store-cat-trigger ${fullWidth ? "w-full max-w-none justify-between" : ""}`}
         >
           <span className="truncate">
             {t("分类：全部", "Category: All")}
@@ -248,7 +258,9 @@ function StoreCategoryDropdown({
           <ChevronDown size={13} aria-hidden="true" className="shrink-0 opacity-75" />
         </button>
       ) : (
-        <div className="qp-store-cat-active-chip">
+        <div
+          className={`qp-store-cat-active-chip ${fullWidth ? "w-full max-w-none justify-between" : ""}`}
+        >
           <button
             ref={triggerRef}
             type="button"
@@ -387,6 +399,21 @@ export function StoreView({
     saveStoredViewMode(next);
     setDetailOpen(false);
   }, []);
+
+  const [iconStyle, setIconStyle] = useState<StoreAppIconStyle>(() =>
+    loadStoreAppIconStyle(),
+  );
+  const handleCycleIconStyle = useCallback(() => {
+    setIconStyle((prev) => {
+      const next = nextStoreAppIconStyle(prev);
+      saveStoreAppIconStyle(next);
+      return next;
+    });
+  }, []);
+  const iconCycleTooltip = t(
+    "点击切换图标样式",
+    "Click to cycle icon style",
+  );
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<
@@ -876,6 +903,9 @@ export function StoreView({
             name={displayName}
             category={entry.category}
             size="md"
+            iconStyle={iconStyle}
+            onCycleStyle={handleCycleIconStyle}
+            cycleTooltip={iconCycleTooltip}
           />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center justify-between gap-1.5">
@@ -945,6 +975,9 @@ export function StoreView({
           name={displayName}
           category={entry.category}
           size="sm"
+          iconStyle={iconStyle}
+          onCycleStyle={handleCycleIconStyle}
+          cycleTooltip={iconCycleTooltip}
         />
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <span className="qp-body min-w-0 truncate font-medium">
@@ -981,15 +1014,16 @@ export function StoreView({
    * 筛选条（分栏/列表单行下拉；卡片宽屏横滚标签、窄屏自动用同款下拉）
    * ------------------------------------------------------------------ */
   const renderSearchBox = (compact: boolean) => (
-    <div className="relative flex min-w-0 flex-1 items-center">
+    <div className="relative min-w-0 flex-1">
       <Search
         size={14}
         aria-hidden="true"
-        className="pointer-events-none absolute left-2.5 shrink-0 opacity-65"
+        className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 opacity-60"
       />
-      <QuietInput
+      <input
+        type="text"
         aria-label={t("搜索软件、别名、分类或标签", "Search apps, aliases, categories, or tags")}
-        className="w-full min-w-0 pl-8 pr-7"
+        className="qp-input qp-input-with-icon w-full pr-7"
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
         placeholder={
@@ -1017,16 +1051,17 @@ export function StoreView({
   const splitCatalogControls = (
     <div className="flex flex-col gap-1.5">
       {renderSearchBox(true)}
-      <div className="flex min-w-0 items-center justify-between gap-1.5">
+      <div className="grid min-w-0 grid-cols-2 gap-1.5">
         <StoreCategoryDropdown
           value={selectedCategory}
           categories={categoryKeys}
           counts={categoryCounts}
           locale={locale}
+          fullWidth
           onChange={setSelectedCategory}
         />
         <QuietSelect
-          className="min-w-0 flex-1"
+          className="w-full min-w-0"
           ariaLabel={t("按导入状态筛选", "Filter by import status")}
           value={importFilter}
           options={importFilterOptions}
@@ -1145,6 +1180,9 @@ export function StoreView({
                   name={displayName}
                   category={entry.category}
                   size="sm"
+                  iconStyle={iconStyle}
+                  onCycleStyle={handleCycleIconStyle}
+                  cycleTooltip={iconCycleTooltip}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center justify-between gap-1.5">
@@ -1237,6 +1275,9 @@ export function StoreView({
               }
               category={keymapResult.document.meta.category}
               size="lg"
+              iconStyle={iconStyle}
+              onCycleStyle={handleCycleIconStyle}
+              cycleTooltip={iconCycleTooltip}
             />
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <h2 className="qp-section-title m-0 truncate">
