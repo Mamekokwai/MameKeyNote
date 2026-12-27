@@ -33,7 +33,7 @@ export interface CurrentReleaseNotes {
 
 export const CURRENT_RELEASE_NOTES: CurrentReleaseNotes = {
   version: APP_VERSION,
-  date: "2026-12-26",
+  date: "2026-12-27",
   summaryZh:
     "本次更新重点补齐多层自定义键盘的组合键输出与鼠标绑定能力，引入中文拼音搜索、便携绿色模式与商店加载提速，并进一步精简工作台与设置页交互。",
   summaryEn:
