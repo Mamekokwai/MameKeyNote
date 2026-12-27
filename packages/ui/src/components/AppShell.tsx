@@ -2104,6 +2104,9 @@ export function AppShell({
         return;
       }
       if (STANDARD_MODIFIER_CODES.has(e.code) || customModSet.has(e.code)) {
+        if (e.code === "AltLeft" || e.code === "AltRight") {
+          e.preventDefault();
+        }
         if (customModSet.has(e.code)) {
           radarHeldCustomModsRef.current.add(e.code);
         }
@@ -2135,6 +2138,9 @@ export function AppShell({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if ((e.code === "AltLeft" || e.code === "AltRight") && !isEditableEventTarget(e.target)) {
+        e.preventDefault();
+      }
       if (customModSet.has(e.code)) {
         radarHeldCustomModsRef.current.delete(e.code);
       }

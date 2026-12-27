@@ -447,6 +447,10 @@ export function StackedKeymapView({
         setRadarHit(null);
         return;
       }
+      if (e.code === "AltLeft" || e.code === "AltRight") {
+        e.preventDefault();
+        return;
+      }
       if (customModSet.has(e.code)) {
         heldCustomModsRef.current.add(e.code);
         return;
@@ -498,6 +502,9 @@ export function StackedKeymapView({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if ((e.code === "AltLeft" || e.code === "AltRight") && !isEditableEventTarget(e.target)) {
+        e.preventDefault();
+      }
       if (customModSet.has(e.code)) {
         heldCustomModsRef.current.delete(e.code);
       }
