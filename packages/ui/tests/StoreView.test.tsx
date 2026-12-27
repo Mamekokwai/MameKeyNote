@@ -418,4 +418,77 @@ describe("StoreView & StoreImportModal", () => {
     });
     expect(storage.saved.get("Premiere Pro 2022")?.layout).toBe("wave-75-rgb");
   });
+
+  it("expands and collapses preview details and adapts between wide two-column and narrow list-to-detail layout by container width", async () => {
+    const user = userEvent.setup();
+    const indexRaw = makePremiereIndexJson();
+    const client = createStoreClient({
+      sources: TEST_SOURCES,
+      cache: createMemoryStoreCache(),
+      fetcher: async (url) => {
+        if (url.endsWith("/index.json")) return makeResponse(indexRaw);
+        if (url.endsWith("premiere-pro-2022.json"))
+          return makeResponse(PREMIERE_RAW);
+        return makeResponse("not found", 404);
+      },
+    });
+
+    const origRO = window.ResizeObserver;
+    let roCallback: ((entries: Array<{ contentRect: { width: number } }>) => void) | null = null;
+    class MockResizeObserver {
+      constructor(cb: (entries: Array<{ contentRect: { width: number } }>) => void) {
+        roCallback = cb;
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    }
+    window.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      render(
+        <StoreView
+          storeClient={client}
+          existingApps={[]}
+          loadExistingApp={async () => {
+            throw new Error("not used");
+          }}
+          onImportKeymap={async () => null}
+        />,
+      );
+
+      // 1) 宽容器（默认 >= 880px）：两栏布局，顶部直接显示「贡献键位 PR」，「详情」可展开/收起
+      await screen.findByRole("heading", { name: /Premiere Pro 2022/ });
+      expect(screen.getByRole("link", { name: /贡献键位 PR/ })).toBeInTheDocument();
+      const detailBtn = screen.getByRole("button", { name: "详情" });
+      expect(detailBtn).toHaveAttribute("aria-expanded", "false");
+      await user.click(detailBtn);
+      expect(screen.getByRole("button", { name: "收起" })).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByText("更新时间")).toBeInTheDocument();
+
+      // 2) 缩窄容器至 720px（< 880px）：切换为单栏「列表页 → 详情页」，分类变为下拉，「贡献键位 PR」收入「更多」菜单
+      const { act } = await import("@testing-library/react");
+      act(() => {
+        roCallback?.([{ contentRect: { width: 720 } }]);
+      });
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "更多" })).toBeInTheDocument();
+      });
+      expect(screen.queryByRole("heading", { name: /Premiere Pro 2022/ })).toBeNull();
+      expect(screen.getByRole("combobox", { name: "软件分类筛选" })).toBeInTheDocument();
+
+      // 点击列表卡片进入详情页，出现「返回列表」按钮
+      await user.click(screen.getByRole("button", { name: /Premiere Pro 2022/ }));
+      expect(await screen.findByRole("button", { name: "返回列表" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Premiere Pro 2022/ })).toBeInTheDocument();
+
+      // 点击「返回列表」回到列表页
+      await user.click(screen.getByRole("button", { name: "返回列表" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("button", { name: "返回列表" })).toBeNull();
+      });
+    } finally {
+      window.ResizeObserver = origRO;
+    }
+  });
 });
