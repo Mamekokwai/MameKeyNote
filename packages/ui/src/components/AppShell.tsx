@@ -454,6 +454,12 @@ export function AppShell({
   const [referenceUnmatchedExe, setReferenceUnmatchedExe] = useState<
     string | null
   >(null);
+  const [referenceLastFgExe, setReferenceLastFgExe] = useState<string | null>(
+    null,
+  );
+  const [referenceLastMatchReason, setReferenceLastMatchReason] = useState<
+    string | null
+  >(null);
   const [referenceFocusSearchSignal, setReferenceFocusSearchSignal] = useState(0);
   const savedEditorRef = useRef<{
     fileName: string | null;
@@ -3437,6 +3443,7 @@ export function AppShell({
       if (referenceLocked) return;
       const normExe = normalizeProcessExeName(exeName);
       if (!normExe) return;
+      setReferenceLastFgExe(normExe);
       const indexedByFile = new Map(
         (globalSearchIndexRef.current?.apps ?? []).map((entry) => [
           entry.fileName,
@@ -3462,6 +3469,11 @@ export function AppShell({
 
       if (decision.autoSwitch && decision.rule) {
         setReferenceUnmatchedExe(null);
+        setReferenceLastMatchReason(
+          decision.source === "store"
+            ? `${decision.rule.name} · 商店`
+            : `${decision.rule.name} · 本地`,
+        );
         if (decision.source === "local" && decision.rule.fileName) {
           setReferenceStoreKeymap(null);
           if (decision.rule.fileName !== currentAppFile) {
@@ -3487,12 +3499,14 @@ export function AppShell({
               })
               .catch(() => {
                 setReferenceUnmatchedExe(normExe);
+      setReferenceLastMatchReason(decision.reason || "未匹配");
               });
             return;
           }
         }
       }
       setReferenceUnmatchedExe(normExe);
+      setReferenceLastMatchReason(decision.reason || "未匹配");
     },
     onFocusSearch: () => {
       setReferenceFocusSearchSignal((n) => n + 1);
@@ -3642,6 +3656,7 @@ export function AppShell({
               void referenceController?.setClickThrough(next);
             }}
             autoSwitch={referenceAutoSwitch}
+            onEnableAutoSwitch={() => handleChangeReferenceAutoSwitch(true)}
             onDisableAutoSwitch={() => {
               handleChangeReferenceAutoSwitch(false);
               setReferencePrivacyNoticeVisible(false);
@@ -3652,6 +3667,8 @@ export function AppShell({
               }
             }}
             unmatchedExe={referenceUnmatchedExe}
+            lastForegroundExe={referenceLastFgExe}
+            lastMatchReason={referenceLastMatchReason}
             focusSearchSignal={referenceFocusSearchSignal}
             onRequestFocus={() => void referenceController?.requestFocus?.()}
             onReleaseFocus={() => void referenceController?.releaseFocus()}

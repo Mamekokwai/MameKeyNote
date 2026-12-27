@@ -98,8 +98,12 @@ export interface ReferenceModeViewProps {
   readonly liveHitCode?: string | null;
   readonly onRequestResizeWindow?: (width: number, height: number) => void;
   readonly autoSwitch: boolean;
+  readonly onEnableAutoSwitch?: () => void;
   readonly onDisableAutoSwitch: () => void;
   readonly unmatchedExe: string | null;
+  /** 最近一次识别到的前台进程名与匹配说明（仅用于悬停状态提示，不落盘） */
+  readonly lastForegroundExe?: string | null;
+  readonly lastMatchReason?: string | null;
   /** 当前展示的键位表是否来自快捷键商店（自动回退只读预览） */
   readonly isStorePreview?: boolean;
   readonly focusSearchSignal: number;
@@ -150,8 +154,11 @@ export function ReferenceModeView({
   liveHitCode = null,
   onRequestResizeWindow,
   autoSwitch,
+  onEnableAutoSwitch,
   onDisableAutoSwitch,
   unmatchedExe,
+  lastForegroundExe = null,
+  lastMatchReason = null,
   isStorePreview = false,
   focusSearchSignal,
   onRequestFocus,
@@ -435,13 +442,25 @@ export function ReferenceModeView({
             </QuietTooltip>
           ) : null}
 
-          {/* 常驻实体追踪状态小圆点 */}
+          {/* 常驻实体追踪状态小圆点（悬停显示最近前台进程与匹配状态） */}
           <QuietTooltip
             placement="bottom"
-            label={t(
-              "实体追踪已开启：按住修饰键自动切层，命中快捷键高亮（仅在本地内存比对）",
-              "Live tracking ON: hold modifiers to switch layer and highlight hits locally",
-            )}
+            label={
+              !autoSwitch
+                ? t(
+                    "实体追踪已开启 · 自动切表已关闭（点击右侧「自动切表已关」可开启）",
+                    "Live tracking ON · Auto-switch OFF",
+                  )
+                : lastForegroundExe
+                  ? t(
+                      `实体追踪已开启 · 前台：${lastForegroundExe}${lastMatchReason ? `（${lastMatchReason}）` : ""}`,
+                      `Live tracking ON · Foreground: ${lastForegroundExe}${lastMatchReason ? ` (${lastMatchReason})` : ""}`,
+                    )
+                  : t(
+                      "实体追踪已开启 · 自动随前台软件切表已就绪（切换其他软件窗口即可自动匹配）",
+                      "Live tracking ON · Auto-switch ready (focus another app window to match)",
+                    )
+            }
           >
             <span
               data-testid="reference-live-dot"
@@ -450,6 +469,17 @@ export function ReferenceModeView({
               aria-label={t("实体追踪已开启", "Live tracking active")}
             />
           </QuietTooltip>
+
+          {!autoSwitch && onEnableAutoSwitch ? (
+            <button
+              type="button"
+              onClick={onEnableAutoSwitch}
+              className="qp-ref-text-btn"
+              title={t("点击开启自动随前台软件切表", "Click to enable auto-switch by foreground app")}
+            >
+              <span>{t("自动切表已关", "Auto-switch OFF")}</span>
+            </button>
+          ) : null}
 
           {unmatchedExe && autoSwitch && !locked ? (
             <span
