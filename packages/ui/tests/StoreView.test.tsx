@@ -147,7 +147,13 @@ describe("StoreView & StoreImportModal", () => {
     expect(screen.getByTestId("store-source-badge")).toHaveTextContent("国内镜像");
     expect(screen.queryByTestId("store-stale-banner")).not.toBeInTheDocument();
 
-    // 默认 Windows 视图下存在 Ctrl 层
+    // 默认仅绘制单层（默认层），可通过修饰层页签或「展开全部层」查看 Ctrl 层
+    const expandAllSwitch = screen.getByRole("switch", { name: "展开全部层" });
+    expect(expandAllSwitch).toHaveAttribute("aria-checked", "false");
+    await user.click(expandAllSwitch);
+    expect(expandAllSwitch).toHaveAttribute("aria-checked", "true");
+
+    // 展开全部层后 Windows 视图下存在 Ctrl 层
     expect(
       screen.getByRole("region", { name: "Ctrl键盘" }),
     ).toBeInTheDocument();
@@ -434,10 +440,14 @@ describe("StoreView & StoreImportModal", () => {
     });
 
     const origRO = window.ResizeObserver;
-    let roCallback: ((entries: Array<{ contentRect: { width: number } }>) => void) | null = null;
+    const roCallbacks: Array<
+      (entries: Array<{ contentRect: { width: number } }>) => void
+    > = [];
     class MockResizeObserver {
-      constructor(cb: (entries: Array<{ contentRect: { width: number } }>) => void) {
-        roCallback = cb;
+      constructor(
+        cb: (entries: Array<{ contentRect: { width: number } }>) => void,
+      ) {
+        roCallbacks.push(cb);
       }
       observe() {}
       disconnect() {}
@@ -457,9 +467,11 @@ describe("StoreView & StoreImportModal", () => {
         />,
       );
 
-      // 1) 宽容器（默认 >= 880px）：两栏布局，顶部直接显示「贡献键位 PR」，「详情」可展开/收起
+      // 1) 宽容器（默认 >= 880px）：两栏布局，页头极简（「贡献键位 PR」统一收进「更多」），「详情」可展开/收起
       await screen.findByRole("heading", { name: /Premiere Pro 2022/ });
-      expect(screen.getByRole("link", { name: /贡献键位 PR/ })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "更多" }));
+      expect(screen.getByRole("menuitem", { name: /贡献键位 PR/ })).toBeInTheDocument();
+      await user.keyboard("{Escape}");
       const detailBtn = screen.getByRole("button", { name: "详情" });
       expect(detailBtn).toHaveAttribute("aria-expanded", "false");
       await user.click(detailBtn);
@@ -469,7 +481,9 @@ describe("StoreView & StoreImportModal", () => {
       // 2) 缩窄容器至 720px（< 880px）：切换为单栏「列表页 → 详情页」，分类变为下拉，「贡献键位 PR」收入「更多」菜单
       const { act } = await import("@testing-library/react");
       act(() => {
-        roCallback?.([{ contentRect: { width: 720 } }]);
+        for (const cb of roCallbacks) {
+          cb([{ contentRect: { width: 720 } }]);
+        }
       });
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "更多" })).toBeInTheDocument();
@@ -490,5 +504,64 @@ describe("StoreView & StoreImportModal", () => {
     } finally {
       window.ResizeObserver = origRO;
     }
+  });
+
+  it("supports view switching (split/cards/list), single-select category dropdown with clear chip, empty state reset, and imported badge", async () => {
+    const user = userEvent.setup();
+    const indexRaw = makePremiereIndexJson();
+    const client = createStoreClient({
+      sources: TEST_SOURCES,
+      cache: createMemoryStoreCache(),
+      fetcher: async (url) => {
+        if (url.endsWith("/index.json")) return makeResponse(indexRaw);
+        if (url.endsWith("premiere-pro-2022.json"))
+          return makeResponse(PREMIERE_RAW);
+        return makeResponse("not found", 404);
+      },
+    });
+
+    render(
+      <StoreView
+        storeClient={client}
+        existingApps={["Premiere Pro 2022"]}
+        loadExistingApp={async () => {
+          throw new Error("unused");
+        }}
+        onImportKeymap={async () => null}
+      />,
+    );
+
+    await screen.findByRole("heading", { name: /Premiere Pro 2022/ });
+    expect(screen.getByTestId("store-count-badge")).toHaveTextContent("1 / 1 款");
+    expect(screen.getByText("已导入")).toBeInTheDocument();
+
+    // 分栏视图单选分类下拉：选中视频剪辑后变为带 × 清除按钮的胶囊
+    await user.click(screen.getByRole("combobox", { name: "软件分类筛选" }));
+    await user.click(screen.getByRole("option", { name: /视频剪辑/ }));
+    const clearCatBtn = screen.getByRole("button", { name: "清除分类筛选" });
+    expect(clearCatBtn).toBeInTheDocument();
+    await user.click(clearCatBtn);
+    expect(screen.queryByRole("button", { name: "清除分类筛选" })).toBeNull();
+
+    // 切换到卡片视图，验证「常用软件」分组与代表性快捷键
+    await user.click(screen.getByRole("button", { name: "卡片视图" }));
+    expect(screen.getByRole("heading", { name: "常用软件" })).toBeInTheDocument();
+    expect(
+      screen.getAllByTestId("store-card-premiere-pro-2022").length,
+    ).toBeGreaterThanOrEqual(1);
+
+    // 切换到列表视图
+    await user.click(screen.getByRole("button", { name: "列表视图" }));
+    expect(screen.getByTestId("store-list-row-premiere-pro-2022")).toBeInTheDocument();
+
+    // 搜索无结果时展示空状态与「清除筛选」按钮
+    const searchInput = screen.getByRole("textbox", {
+      name: "搜索软件、别名、分类或标签",
+    });
+    await user.type(searchInput, "not-exist-app-xyz");
+    expect(screen.getByTestId("store-count-badge")).toHaveTextContent("0 / 1 款");
+    expect(screen.getByTestId("store-empty-state")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "清除筛选" }));
+    expect(screen.getByTestId("store-count-badge")).toHaveTextContent("1 / 1 款");
   });
 });

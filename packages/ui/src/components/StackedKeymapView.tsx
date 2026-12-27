@@ -199,6 +199,8 @@ export interface StackedKeymapViewProps {
   readonly hostThemeVariant?: ExportSvgTheme;
   /** 是否在工具栏隐藏「按键反查」与「练习」（仅 Obsidian 等易受宿主快捷键拦截的环境） */
   readonly hideRadarAndPractice?: boolean;
+  /** 是否按容器宽度自动缩放键盘以避免横向滚动条（用于商店预览等受限容器） */
+  readonly fitContainerWidth?: boolean;
   /** 右上角纯图标设置按钮回调（阶段 4） */
   readonly onOpenSettings?: () => void;
   /** 剪贴板写入 PNG 不可用时的降级保存回调（如 Obsidian 写入仓库文件） */
@@ -254,6 +256,7 @@ export function StackedKeymapView({
   showLayerCounts = true,
   hostThemeVariant,
   hideRadarAndPractice = false,
+  fitContainerWidth = false,
   onOpenSettings,
   onSaveImageFallback,
   onExportPrefsChange,
@@ -360,6 +363,28 @@ export function StackedKeymapView({
   }, []);
 
   const unitPx = resolveKeyboardUnitPx(keyboardScale);
+  const [fitContainerPx, setFitContainerPx] = useState(0);
+
+  useEffect(() => {
+    if (!fitContainerWidth) {
+      setFitContainerPx(0);
+      return;
+    }
+    const el = rootRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = (width: number) => {
+      if (width > 0) setFitContainerPx(Math.floor(width));
+    };
+    measure(el.clientWidth);
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (typeof width === "number" && width > 0) {
+        measure(width);
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fitContainerWidth]);
 
   const effectiveGrid = useMemo<KeycapGridConfig>(() => {
     if (keycapGrid) {
@@ -1599,7 +1624,21 @@ export function StackedKeymapView({
                         })}
                       </div>
                     </div>
-                  ) : (
+                  ) : (() => {
+                    const stageUnitPx =
+                      fitContainerWidth && fitContainerPx > 0
+                        ? Math.min(
+                            unitPx,
+                            Math.max(
+                              22,
+                              Math.floor(
+                                (fitContainerPx - 36) /
+                                  Math.max(1, plan.widthUnits),
+                              ),
+                            ),
+                          )
+                        : unitPx;
+                    return (
                     <div
                       className="mkn-embed-stage"
                       onPointerDown={handleStagePointerDown}
@@ -1610,8 +1649,8 @@ export function StackedKeymapView({
                       <div
                         className="mkn-embed-canvas"
                         style={{
-                          width: `${Math.round(plan.widthUnits * unitPx)}px`,
-                          height: `${Math.round(plan.heightUnits * unitPx)}px`,
+                          width: `${Math.round(plan.widthUnits * stageUnitPx)}px`,
+                          height: `${Math.round(plan.heightUnits * stageUnitPx)}px`,
                           margin: "0 auto",
                           position: "relative",
                         }}
@@ -1965,7 +2004,7 @@ export function StackedKeymapView({
                                     }
                                     const innerWidthPx = computeKeycapInnerWidthPx(
                                       keyDef.w,
-                                      unitPx,
+                                      stageUnitPx,
                                       clampKeyGap(keyGap),
                                     );
                                     const boxWidthPx = Math.max(
@@ -2012,7 +2051,8 @@ export function StackedKeymapView({
                         })}
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Per-layer full shortcut list below keyboard: hidden during practice so answers stay secret */}
                     {showList && !practice.active && layerBindings.length > 0 ? (
