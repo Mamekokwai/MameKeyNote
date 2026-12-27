@@ -310,23 +310,21 @@ export function AppShell({
     }, 3500);
     return () => window.clearTimeout(timer);
   }, [copyNotice]);
+  const inspectorPinnedNarrowRef = useRef(false);
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(() => {
     try {
-      const saved = window.localStorage.getItem("mamekeynote.inspector-open.v1");
-      if (saved === "false") return false;
-    } catch {
-      // ignore
-    }
+      if (window.localStorage.getItem("mamekeynote.inspector-open.v1") === "false") return false;
+    } catch { /* ignore */ }
+    if (typeof window !== "undefined" && window.innerWidth <= 1080) return false;
     return true;
   });
   const handleToggleInspector = useCallback(() => {
     setInspectorOpen((prev) => {
       const next = !prev;
+      inspectorPinnedNarrowRef.current = next;
       try {
         window.localStorage.setItem("mamekeynote.inspector-open.v1", String(next));
-      } catch {
-        // ignore
-      }
+      } catch { /* ignore */ }
       return next;
     });
   }, []);
@@ -351,7 +349,12 @@ export function AppShell({
     setSelectedCategories([]);
   }, []);
   const handleToggleSelectKey = useCallback((code: string) => {
-    setSelectedCode((prev) => (prev === code ? null : code));
+    setSelectedCode((prev) => {
+      const next = prev === code ? null : code;
+      if (next !== null) setInspectorOpen(true);
+      else if (typeof window !== "undefined" && window.innerWidth <= 1080 && !inspectorPinnedNarrowRef.current) setInspectorOpen(false);
+      return next;
+    });
   }, []);
   const modifierRowRef = useRef<HTMLDivElement | null>(null);
   const modifierBarWrapRef = useRef<HTMLDivElement | null>(null);
@@ -386,8 +389,12 @@ export function AppShell({
         });
         return;
       }
-      if (!isNarrow) {
-        setManualNavOverride(null);
+      if (!isNarrow) setManualNavOverride(null);
+      if (!isLocked) {
+        inspectorPinnedNarrowRef.current = false;
+        try {
+          if (window.localStorage.getItem("mamekeynote.inspector-open.v1") !== "false") setInspectorOpen(true);
+        } catch { setInspectorOpen(true); }
       }
     };
     window.addEventListener("resize", onResize);
@@ -2670,14 +2677,28 @@ export function AppShell({
     resolvedLocale,
   ]);
 
+  useEffect(() => {
+    if (selectedCode || unrecognizedKeySelection) {
+      setInspectorOpen(true);
+    } else if (railLockedCompact && !inspectorPinnedNarrowRef.current) {
+      setInspectorOpen(false);
+    }
+  }, [railLockedCompact, selectedCode, unrecognizedKeySelection]);
+
   const handleSelectOverviewKey = useCallback(
     (code: string, targetLayer?: number) => {
       if (targetLayer !== undefined && targetLayer !== activeLayoutLayer) {
         setActiveLayoutLayer(targetLayer);
         setSelectedCode(code);
+        setInspectorOpen(true);
         return;
       }
-      setSelectedCode((prev) => (prev === code ? null : code));
+      setSelectedCode((prev) => {
+        const next = prev === code ? null : code;
+        if (next !== null) setInspectorOpen(true);
+        else if (typeof window !== "undefined" && window.innerWidth <= 1080 && !inspectorPinnedNarrowRef.current) setInspectorOpen(false);
+        return next;
+      });
     },
     [activeLayoutLayer, setSelectedCode],
   );

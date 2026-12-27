@@ -440,6 +440,10 @@ describe("AppShell UI", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("只读保护模式");
+    const expandBtn = screen.queryByTestId("toggle-inspector-btn");
+    if (expandBtn) {
+      fireEvent.click(expandBtn);
+    }
     expect(screen.getByTestId("save-status")).toHaveTextContent("文件损坏");
     expect(saveSpy).not.toHaveBeenCalled();
   });
@@ -1389,6 +1393,47 @@ describe("AppShell UI", () => {
         writable: true,
         value: origWidth,
       });
+    }
+  });
+
+  it("auto-collapses empty inspector sidebar on narrow viewports (<=1080px), expands on keycap click, and stays open on wide viewports", async () => {
+    const user = userEvent.setup();
+    const origWidth = window.innerWidth;
+    try {
+      // 1) 窄窗 900px 下无选中键时，右侧空编辑栏默认自动折叠
+      Object.defineProperty(window, "innerWidth", { value: 900, configurable: true, writable: true });
+      const { storage } = createMemoryStorage({ SolidWorks: SOLIDWORKS_KEYMAP });
+      const { unmount } = render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+      await waitFor(() => {
+        expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent("SolidWorks");
+      });
+      expect(screen.queryByTestId("save-status")).toBeNull();
+      expect(screen.getByTestId("toggle-inspector-btn")).toBeInTheDocument();
+
+      // 2) 点击键帽后，右侧编辑栏自动展开并显示该键编辑表单
+      const keyF = document.querySelector('button[data-key-code="KeyF"]') as HTMLButtonElement;
+      expect(keyF).not.toBeNull();
+      await user.click(keyF);
+      expect(await screen.findByLabelText("操作名")).toHaveValue("整屏显示");
+
+      // 3) 窄窗下再次点击同一键帽取消选中，空编辑栏自动收起
+      await user.click(keyF);
+      await waitFor(() => {
+        expect(screen.queryByTestId("save-status")).toBeNull();
+      });
+
+      unmount();
+
+      // 4) 宽窗 1280px 下默认展开右侧编辑栏
+      Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true, writable: true });
+      const { storage: wideStorage } = createMemoryStorage({ SolidWorks: SOLIDWORKS_KEYMAP });
+      render(<AppShell storage={wideStorage} autoSaveDelayMs={20} />);
+      await waitFor(() => {
+        expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent("SolidWorks");
+      });
+      expect(screen.getByTestId("save-status")).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, "innerWidth", { value: origWidth, configurable: true, writable: true });
     }
   });
 });
