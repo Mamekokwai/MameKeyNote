@@ -28,14 +28,22 @@
 
 .mkn-web-container {
   max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 20px;
+  margin-inline: auto;
+  padding-inline: 20px;
 }
 
 @media (max-width: 480px) {
   .mkn-web-container {
-    padding: 0 12px;
+    padding-inline: 12px;
   }
+}
+
+[data-theme="dark"] .mkn-only-light {
+  display: none;
+}
+
+[data-theme="light"] .mkn-only-dark {
+  display: none;
 }
 
 .mkn-web-grid-bg {

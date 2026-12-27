@@ -14,6 +14,7 @@ import {
   WEB_CATEGORIES,
 } from "../../lib/keymapsData.js";
 import { GlobalSearchIsland } from "../islands/GlobalSearchIsland.js";
+import SponsorSection from "./SponsorSection.astro";
 
 interface Props {
   locale: ResolvedLocale;
@@ -37,9 +38,10 @@ for (const app of index.keymaps) {
 }
 
 const desktopUrl = `${OFFICIAL_DOWNLOAD_BASE_URL}/${DESKTOP_INSTALLER.windowsFileName}`;
+const desktopPageHref = isEn ? "/en/desktop/" : "/desktop/";
+const obsidianPageHref = isEn ? "/en/obsidian/" : "/obsidian/";
 const appsHref = getAppsIndexUrl(locale);
 const editorHref = isEn ? "/en/editor/" : "/editor/";
-const docsHref = isEn ? "/en/docs/01-getting-started/" : "/docs/01-getting-started/";
 ---
 
 <!-- Hero: 全局搜索中心 -->
@@ -202,18 +204,25 @@ const docsHref = isEn ? "/en/docs/01-getting-started/" : "/docs/01-getting-start
             : `下载 Windows 桌面端 v${APP_VERSION}`}
         </a>
         <a
+          href={desktopPageHref}
+          class="rounded border px-4 py-2 text-xs font-semibold no-underline"
+          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+        >
+          {isEn ? "Explore Desktop App" : "了解桌面端功能"}
+        </a>
+        <a
+          href={obsidianPageHref}
+          class="rounded border px-4 py-2 text-xs font-semibold no-underline"
+          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+        >
+          {isEn ? "Obsidian Plugin" : "了解 Obsidian 插件"}
+        </a>
+        <a
           href={editorHref}
           class="rounded border px-4 py-2 text-xs font-semibold no-underline"
           style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
         >
           {isEn ? "Open Web Editor" : "打开在线编辑器"}
-        </a>
-        <a
-          href={docsHref}
-          class="rounded border px-4 py-2 text-xs font-semibold no-underline"
-          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
-        >
-          {isEn ? "Read Guides" : "查看使用指南"}
         </a>
       </div>
     </div>
@@ -221,10 +230,18 @@ const docsHref = isEn ? "/en/docs/01-getting-started/" : "/docs/01-getting-start
     <div class="min-w-0 overflow-hidden rounded-lg border" style="border-color: var(--qp-border-subtle);">
       <img
         src="/screenshots/desktop-workbench-light.png"
-        alt={isEn ? "MameKeyNote Desktop workbench screenshot" : "MameKeyNote 桌面端界面截图"}
-        class="h-full w-full object-cover"
+        alt={isEn ? "MameKeyNote Desktop workbench screenshot (light)" : "MameKeyNote 桌面端界面截图（浅色）"}
+        class="mkn-only-light h-full w-full object-cover"
+        loading="lazy"
+      />
+      <img
+        src="/screenshots/desktop-workbench-dark.png"
+        alt={isEn ? "MameKeyNote Desktop workbench screenshot (dark)" : "MameKeyNote 桌面端界面截图（深色）"}
+        class="mkn-only-dark h-full w-full object-cover"
         loading="lazy"
       />
     </div>
   </div>
 </section>
+
+<SponsorSection locale={locale} />

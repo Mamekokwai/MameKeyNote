@@ -19,7 +19,7 @@ interface Props {
   canonicalPath: string;
   alternateZhPath: string;
   alternateEnPath: string;
-  activeNav?: "home" | "apps" | "docs" | "editor";
+  activeNav?: "home" | "apps" | "desktop" | "obsidian" | "docs" | "editor";
   jsonLd?: Record<string, unknown>;
 }
 
@@ -43,6 +43,8 @@ const switchLocaleHref = isEn ? alternateZhPath : alternateEnPath;
 
 const homeHref = isEn ? "/en/" : "/";
 const appsHref = isEn ? "/en/apps/" : "/apps/";
+const desktopHref = isEn ? "/en/desktop/" : "/desktop/";
+const obsidianHref = isEn ? "/en/obsidian/" : "/obsidian/";
 const docsHref = isEn ? "/en/docs/01-getting-started/" : "/docs/01-getting-started/";
 const editorHref = isEn ? "/en/editor/" : "/editor/";
 ---
@@ -136,6 +138,24 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
                 : "color: var(--qp-text-secondary);"}
             >
               {isEn ? "Shortcuts Library" : "快捷键库"}
+            </a>
+            <a
+              href={desktopHref}
+              class="rounded px-2.5 py-1.5 text-xs font-medium no-underline transition-colors"
+              style={activeNav === "desktop"
+                ? "background-color: var(--qp-accent-muted); color: var(--qp-accent-default);"
+                : "color: var(--qp-text-secondary);"}
+            >
+              {isEn ? "Desktop App" : "桌面端"}
+            </a>
+            <a
+              href={obsidianHref}
+              class="rounded px-2.5 py-1.5 text-xs font-medium no-underline transition-colors"
+              style={activeNav === "obsidian"
+                ? "background-color: var(--qp-accent-muted); color: var(--qp-accent-default);"
+                : "color: var(--qp-text-secondary);"}
+            >
+              {isEn ? "Obsidian Plugin" : "Obsidian 插件"}
             </a>
             <a
               href={docsHref}

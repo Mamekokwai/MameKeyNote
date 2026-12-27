@@ -1,0 +1,17 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import DesktopProductContent from "../components/astro/DesktopProductContent.astro";
+import { APP_VERSION } from "@mamekeynote/core";
+---
+
+<BaseLayout
+  title={`MameKeyNote 桌面端 v${APP_VERSION} — Windows 快捷键可视化与练习工具`}
+  description="MameKeyNote Windows 桌面端（Tauri v2，约 2.2 MB）：支持前台软件自动识别、内置快捷键商店、肌肉记忆练习、QMK/VIA 多层键盘与 1x–3x 纯净 PNG/SVG 出图。"
+  locale="zh"
+  canonicalPath="/desktop/"
+  alternateZhPath="/desktop/"
+  alternateEnPath="/en/desktop/"
+  activeNav="desktop"
+>
+  <DesktopProductContent locale="zh" />
+</BaseLayout>

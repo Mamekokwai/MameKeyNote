@@ -1,0 +1,17 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import DesktopProductContent from "../../components/astro/DesktopProductContent.astro";
+import { APP_VERSION } from "@mamekeynote/core";
+---
+
+<BaseLayout
+  title={`MameKeyNote Desktop v${APP_VERSION} — Visual Shortcut Organizer & Trainer`}
+  description="Lightweight Tauri v2 desktop app for Windows with foreground app auto-switching, built-in shortcut store, muscle-memory practice mode, QMK/VIA layers, and clean PNG/SVG export."
+  locale="en"
+  canonicalPath="/en/desktop/"
+  alternateZhPath="/desktop/"
+  alternateEnPath="/en/desktop/"
+  activeNav="desktop"
+>
+  <DesktopProductContent locale="en" />
+</BaseLayout>

@@ -1,0 +1,189 @@
+---
+import {
+  APP_VERSION,
+  OBSIDIAN_COMMUNITY_URL,
+  PROJECT_REPOSITORY_URL,
+  type ResolvedLocale,
+} from "@mamekeynote/core";
+import SponsorSection from "./SponsorSection.astro";
+
+interface Props {
+  locale: ResolvedLocale;
+}
+
+const { locale } = Astro.props;
+const isEn = locale === "en";
+const releaseTagUrl = `${PROJECT_REPOSITORY_URL}/releases/tag/${APP_VERSION}`;
+const editorHref = isEn ? "/en/editor/" : "/editor/";
+const docsHref = isEn ? "/en/docs/04-obsidian-plugin/" : "/docs/04-obsidian-plugin/";
+
+const demos = [
+  {
+    step: "01",
+    src: "/demos/obsidian-command.gif",
+    title: isEn ? "Insert via Command Palette" : "命令面板一键插入快捷键图块",
+    desc: isEn
+      ? 'Press Ctrl+P, run "MameKeyNote: Insert shortcut code block", and pick any vault JSON file to render live keyboard maps.'
+      : "按 Ctrl + P 唤起命令面板，执行「MameKeyNote: 插入快捷键代码块」，选择仓库中的 JSON 文件即可实时渲染键盘视图。",
+  },
+  {
+    step: "02",
+    src: "/demos/obsidian-edit.gif",
+    title: isEn ? "Click Any Key to Edit Inline" : "笔记内点击键帽直接编辑并落盘",
+    desc: isEn
+      ? "Click any key in a reference block to open the inline popover, type the action & category, and press Enter to safely merge-save to JSON."
+      : "引用块支持双向编辑：点击任意按键弹出编辑窗，录入操作名与分类后按 Enter 保存，自动通过三方合并安全写回 JSON 文件。",
+  },
+  {
+    step: "03",
+    src: "/demos/obsidian-search-source.gif",
+    title: isEn ? "Live Search & Hover </> Source Toggle" : "实时搜索高亮与悬停 </> 切回源码",
+    desc: isEn
+      ? "Filter shortcuts in real time while hiding non-matching layers. Cursor movement never breaks Live Preview — only the hover </> button opens source."
+      : "输入关键词即刻高亮匹配键并收起无关层；光标移入面板不会意外退回源码，仅在鼠标悬停右上角并点击 </> 时才展开源码。",
+  },
+  {
+    step: "04",
+    src: "/demos/obsidian-export.gif",
+    title: isEn ? "Compact/Full Toggle & PNG Copy" : "紧凑/完整切换与一键复制高清 PNG",
+    desc: isEn
+      ? "Hides unused F-row/nav clusters by default with one-click Full toggle, and copies crisp 1x–3x PNGs straight to your clipboard or vault."
+      : "默认按紧凑模式隐藏空功能区，可随时展开完整键盘；点击「复制图片」支持 1x–3x 与深浅背景，直接写入剪贴板或保存到仓库。",
+  },
+];
+---
+
+<!-- Hero -->
+<section class="mkn-web-grid-bg border-b py-12 md:py-16" style="border-color: var(--qp-border-subtle);">
+  <div class="mkn-web-container grid items-center gap-8 lg:grid-cols-2">
+    <div class="min-w-0 space-y-4">
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span
+          class="rounded-full border px-2.5 py-0.5 font-semibold"
+          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-panel); color: var(--qp-accent-default);"
+        >
+          {isEn ? "Official Obsidian Community Plugin" : "已上架 Obsidian 官方社区插件市场"}
+        </span>
+        <span
+          class="rounded-full border px-2.5 py-0.5"
+          style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel); color: var(--qp-text-secondary);"
+        >
+          {isEn ? "Desktop · iOS · Android" : "桌面端 · iOS · Android 全支持"}
+        </span>
+      </div>
+
+      <h1 class="m-0 text-3xl font-bold tracking-tight md:text-4xl" style="color: var(--qp-text-primary); line-height: 1.2;">
+        {isEn
+          ? "MameKeyNote for Obsidian — Live Interactive Keyboard Maps"
+          : "MameKeyNote Obsidian 插件：在笔记里实时渲染与编辑快捷键"}
+      </h1>
+
+      <p class="m-0 text-sm leading-relaxed" style="color: var(--qp-text-secondary);">
+        {isEn
+          ? 'Open Obsidian Settings → Community plugins → Browse, search for "MameKeyNote", and install in one click. Render mamehotkey code blocks inline with bidirectional editing, 3-way JSON merge, and PNG export.'
+          : "在 Obsidian 中打开「设置 → 第三方插件 → 社区插件市场」，搜索 MameKeyNote 即可一键安装启用。通过 mamehotkey 代码块在笔记中实时渲染键盘图、点击键帽直接双向编辑并安全写回 JSON。"}
+      </p>
+
+      <div class="flex flex-wrap items-center gap-2.5 pt-2">
+        <a
+          href={OBSIDIAN_COMMUNITY_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="rounded px-4 py-2 text-xs font-semibold no-underline"
+          style="background-color: var(--qp-accent-default); color: var(--qp-text-on-accent);"
+        >
+          {isEn ? "View on Obsidian Plugin Directory ↗" : "打开 Obsidian 社区插件页 ↗"}
+        </a>
+        <a
+          href={releaseTagUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="rounded border px-4 py-2 text-xs font-semibold no-underline"
+          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+        >
+          {isEn ? `Manual Release v${APP_VERSION}` : `GitHub 手动安装包 v${APP_VERSION}`}
+        </a>
+        <a
+          href={editorHref}
+          class="rounded border px-4 py-2 text-xs font-semibold no-underline"
+          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+        >
+          {isEn ? "Generate Code Block" : "在线生成代码块"}
+        </a>
+        <a
+          href={docsHref}
+          class="text-xs no-underline hover:underline"
+          style="color: var(--qp-text-secondary);"
+        >
+          {isEn ? "Plugin Docs →" : "查看插件完整文档 →"}
+        </a>
+      </div>
+    </div>
+
+    <div
+      class="min-w-0 overflow-hidden rounded-xl border"
+      style="border-color: var(--qp-border-default); background-color: var(--qp-bg-panel);"
+    >
+      <img
+        src="/screenshots/obsidian-embed-light.png"
+        alt={isEn ? "Obsidian plugin live embed (light)" : "Obsidian 插件实时渲染截图（浅色）"}
+        class="mkn-only-light block w-full object-cover"
+      />
+      <img
+        src="/screenshots/obsidian-embed-dark.png"
+        alt={isEn ? "Obsidian plugin live embed (dark)" : "Obsidian 插件实时渲染截图（深色）"}
+        class="mkn-only-dark block w-full object-cover"
+      />
+    </div>
+  </div>
+</section>
+
+<!-- 4 步 GIF 交互演示 -->
+<section class="py-12 md:py-16">
+  <div class="mkn-web-container space-y-6">
+    <div>
+      <h2 class="m-0 text-xl font-bold" style="color: var(--qp-text-primary);">
+        {isEn ? "Obsidian Plugin Walkthrough" : "Obsidian 插件上手与操作演示"}
+      </h2>
+      <p class="mt-1 text-xs" style="color: var(--qp-text-secondary);">
+        {isEn
+          ? "Four steps from inserting a shortcut map to inline editing and PNG export."
+          : "4 步直观演示从命令面板插入、笔记内双向编辑到实时搜索与高清出图。"}
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
+      {demos.map((demo) => (
+        <article
+          class="flex min-w-0 flex-col gap-3 rounded-xl border p-4"
+          style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+        >
+          <div
+            class="overflow-hidden rounded-lg border"
+            style="border-color: var(--qp-border-default); background-color: var(--qp-bg-app);"
+          >
+            <img
+              src={demo.src}
+              alt={demo.title}
+              loading="lazy"
+              class="block aspect-[19/11] w-full object-cover"
+            />
+          </div>
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="qp-kbd">{demo.step}</span>
+              <h3 class="m-0 text-sm font-semibold" style="color: var(--qp-text-primary);">
+                {demo.title}
+              </h3>
+            </div>
+            <p class="m-0 text-xs leading-relaxed" style="color: var(--qp-text-secondary);">
+              {demo.desc}
+            </p>
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<SponsorSection locale={locale} />

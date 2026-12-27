@@ -1,0 +1,175 @@
+---
+import { APP_VERSION, PROJECT_REPOSITORY_URL, type ResolvedLocale } from "@mamekeynote/core";
+import { DesktopDownloadCardIsland } from "../islands/DesktopDownloadCardIsland.js";
+import SponsorSection from "./SponsorSection.astro";
+
+interface Props {
+  locale: ResolvedLocale;
+}
+
+const { locale } = Astro.props;
+const isEn = locale === "en";
+const editorHref = isEn ? "/en/editor/" : "/editor/";
+const docsHref = isEn ? "/en/docs/01-getting-started/" : "/docs/01-getting-started/";
+const obsidianHref = isEn ? "/en/obsidian/" : "/obsidian/";
+
+const features = [
+  {
+    title: isEn
+      ? "Modifier Layers & QMK / VIA Multi-Layer"
+      : "修饰键分层与 QMK / VIA 多层键盘",
+    desc: isEn
+      ? "Canonical Ctrl / Shift / Alt / Meta & custom modifier layers plus paired VIA/QMK multi-layer import with layer switcher, ⟨TT(1)+T⟩ path badges, modifier-availability checks, and manual mappings."
+      : "规范 Ctrl / Shift / Alt / Meta 与自定义修饰键分层；成对导入 VIA 与 QMK 多层配列，支持配列层切换、⟨TT(1)+T⟩ 路径标签、修饰键不可用校验与手动映射。",
+  },
+  {
+    title: isEn
+      ? "Obsidian Live Embeds & Local 3-Way Merge"
+      : "Obsidian 实时嵌入与本地三方合并",
+    desc: isEn
+      ? "Share one folder with your Obsidian vault. Edit mamehotkey reference blocks inline with field-level 3-way merge, plain JSON storage, and OS Recycle Bin safety."
+      : "可将桌面端数据目录直接指向 Obsidian 仓库，纯文本 JSON 零数据库，笔记内双向编辑自动三方安全合并，删除走系统回收站保护。",
+  },
+  {
+    title: isEn
+      ? "N×N Keycap Grid & Clean SVG/PNG Export"
+      : "N×N 键帽网格排版与纯矢量导出",
+    desc: isEn
+      ? "Interactive 2×2–6×6 grid designer with per-width rules, fixed 1u stage, side-by-side sparse layers, and crisp 1x–3x SVG/PNG export including non-base layout layers."
+      : "交互式 2×2–6×6 键帽网格（支持按键宽独立规则）、固定 1u 视口舞台与稀疏层并排；直接生成纯净 1x–3x SVG/PNG，支持导出非基础配列层。",
+  },
+  {
+    title: isEn
+      ? "Official Shortcut Store (Win/Mac & Mirrors)"
+      : "官方快捷键商店（Win / Mac 多源镜像）",
+    desc: isEn
+      ? "Built-in community library with 99+ active apps, Win/Mac whitelist switching, domestic mirror → jsDelivr → GitHub Raw fallback, SHA-256 verification, and non-destructive merge."
+      : "内置官方开放快捷键商店，与本网站共用 99+ 款活跃软件数据，支持 Win / Mac 切换、多源镜像自动回退、SHA-256 校验与非破坏性冲突合并。",
+  },
+  {
+    title: isEn
+      ? "Practice Mode & Live Key Radar"
+      : "肌肉记忆练习模式与实体键跟随",
+    desc: isEn
+      ? "Drill muscle memory with hidden answers, spoiler-free layer path hints, and missed-item retry; hold physical modifiers in Key Radar to follow layers live."
+      : "隐藏答案敲击测速、统计连击与错题复练（换层路径防剧透）；实体键跟随按住物理修饰键实时切层预览并瞬间定位键帽。",
+  },
+  {
+    title: isEn
+      ? "11 Quiet Pro Themes & Per-Device Isolation"
+      : "11 套 Quiet Pro 主题与设备设置隔离",
+    desc: isEn
+      ? "11 semantic themes including Argus Fluent, global fonts & 80%–150% UI scale, and EN/ZH switching—stored locally without polluting synced vault files."
+      : "含 Argus Fluent 在内的 11 套语义化主题、全局字体与 80%–150% 界面缩放、中英双语实时切换；设备偏好存于本地，不污染同步仓库。",
+  },
+];
+---
+
+<!-- Hero -->
+<section class="mkn-web-grid-bg border-b py-12 md:py-16" style="border-color: var(--qp-border-subtle);">
+  <div class="mkn-web-container grid items-center gap-8 lg:grid-cols-2">
+    <div class="min-w-0 space-y-4">
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span
+          class="rounded-full border px-2.5 py-0.5 font-mono font-semibold"
+          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-panel); color: var(--qp-accent-default);"
+        >
+          v{APP_VERSION} · Tauri v2 · ~2.2 MB
+        </span>
+        <span
+          class="rounded-full border px-2.5 py-0.5"
+          style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel); color: var(--qp-text-secondary);"
+        >
+          {isEn ? "Open Source · MIT" : "开源免费 · MIT"}
+        </span>
+      </div>
+
+      <h1 class="m-0 text-3xl font-bold tracking-tight md:text-4xl" style="color: var(--qp-text-primary); line-height: 1.2;">
+        {isEn
+          ? "MameKeyNote Desktop — Map & Practice Every Shortcut"
+          : "MameKeyNote 桌面端：把每个软件的快捷键画在键盘上"}
+      </h1>
+
+      <p class="m-0 text-sm leading-relaxed" style="color: var(--qp-text-secondary);">
+        {isEn
+          ? "Local-first, zero-database visual shortcut organizer for Windows. Auto-detect foreground apps, browse the built-in shortcut store, drill muscle memory, and export crisp PNG/SVG cheat sheets."
+          : "本地优先、零数据库的轻量 Windows 桌面端（Tauri v2，约 2.2 MB）。支持前台软件自动识别、内置快捷键商店一键导入、肌肉记忆练习、QMK/VIA 多层数组可视化与 1x–3x 纯净 PNG/SVG 出图。"}
+      </p>
+
+      <div class="pt-2">
+        <DesktopDownloadCardIsland client:load locale={locale} />
+      </div>
+
+      <div class="flex flex-wrap items-center gap-4 pt-1 text-xs" style="color: var(--qp-text-secondary);">
+        <a href={editorHref} class="no-underline hover:underline" style="color: var(--qp-accent-default);">
+          {isEn ? "Try Online Editor →" : "先体验在线编辑器 →"}
+        </a>
+        <a href={obsidianHref} class="no-underline hover:underline" style="color: var(--qp-accent-default);">
+          {isEn ? "Obsidian Plugin →" : "了解 Obsidian 插件 →"}
+        </a>
+        <a href={docsHref} class="no-underline hover:underline" style="color: var(--qp-text-secondary);">
+          {isEn ? "Read User Guide" : "查看使用指南"}
+        </a>
+        <a
+          href={PROJECT_REPOSITORY_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="no-underline hover:underline"
+          style="color: var(--qp-text-secondary);"
+        >
+          GitHub ↗
+        </a>
+      </div>
+    </div>
+
+    <div
+      class="min-w-0 overflow-hidden rounded-xl border"
+      style="border-color: var(--qp-border-default); background-color: var(--qp-bg-panel);"
+    >
+      <img
+        src="/screenshots/desktop-workbench-light.png"
+        alt={isEn ? "MameKeyNote Desktop workbench (light)" : "MameKeyNote 桌面端工作台截图（浅色）"}
+        class="mkn-only-light block w-full object-cover"
+      />
+      <img
+        src="/screenshots/desktop-workbench-dark.png"
+        alt={isEn ? "MameKeyNote Desktop workbench (dark)" : "MameKeyNote 桌面端工作台截图（深色）"}
+        class="mkn-only-dark block w-full object-cover"
+      />
+    </div>
+  </div>
+</section>
+
+<!-- 6 大核心能力 -->
+<section class="py-12 md:py-16">
+  <div class="mkn-web-container space-y-6">
+    <div>
+      <h2 class="m-0 text-xl font-bold" style="color: var(--qp-text-primary);">
+        {isEn ? "Core Capabilities" : "桌面端核心能力"}
+      </h2>
+      <p class="mt-1 text-xs" style="color: var(--qp-text-secondary);">
+        {isEn
+          ? "Every detail built for fast shortcut documentation, muscle-memory practice, and visual clarity."
+          : "为高频快捷键记录、肌肉记忆训练与文档沉淀打磨的每一处细节。"}
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {features.map((item) => (
+        <article
+          class="flex min-w-0 flex-col gap-2 rounded-lg border p-5"
+          style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+        >
+          <h3 class="m-0 text-sm font-semibold" style="color: var(--qp-text-primary);">
+            {item.title}
+          </h3>
+          <p class="m-0 text-xs leading-relaxed" style="color: var(--qp-text-secondary);">
+            {item.desc}
+          </p>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<SponsorSection locale={locale} />

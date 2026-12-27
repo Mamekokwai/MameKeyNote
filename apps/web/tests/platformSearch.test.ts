@@ -173,9 +173,18 @@ describe("apps/web shortcut knowledge platform search & i18n fallback", () => {
     expect(blenderHtml).toContain('hreflang="en"');
     expect(blenderHtml).toContain("application/ld+json");
 
-    // 4. 编辑器与文档页回归存在，sitemap-index.xml 存在
+    // 4. 编辑器、文档、桌面端、Obsidian 插件页与赞赏区块回归存在，sitemap-index.xml 存在
     expect(fs.existsSync(path.join(distDir, "editor/index.html"))).toBe(true);
     expect(fs.existsSync(path.join(distDir, "docs/01-getting-started/index.html"))).toBe(true);
+    expect(fs.existsSync(path.join(distDir, "desktop/index.html"))).toBe(true);
+    expect(fs.existsSync(path.join(distDir, "obsidian/index.html"))).toBe(true);
+    expect(fs.existsSync(path.join(distDir, "en/desktop/index.html"))).toBe(true);
+    expect(fs.existsSync(path.join(distDir, "en/obsidian/index.html"))).toBe(true);
     expect(fs.existsSync(path.join(distDir, "sitemap-index.xml"))).toBe(true);
+
+    const homeHtml = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
+    expect(homeHtml).toContain("wechat-reward.png");
+    expect(homeHtml).toContain('href="/desktop/"');
+    expect(homeHtml).toContain('href="/obsidian/"');
   });
 });
