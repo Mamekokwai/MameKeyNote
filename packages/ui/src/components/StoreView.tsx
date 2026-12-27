@@ -113,11 +113,25 @@ export function StoreView({
     return defaultClientRef.current;
   }, [injectedClient]);
 
+  const initialCachedIndex = useMemo(() => client.readCachedIndex(), [client]);
   const [indexResult, setIndexResult] = useState<StoreIndexFetchResult | null>(
-    null,
+    () =>
+      initialCachedIndex
+        ? {
+            index: initialCachedIndex.index,
+            sourceId: initialCachedIndex.sourceId,
+            fromCache: true,
+            isStaleCache: false,
+            cachedAt: initialCachedIndex.cachedAt,
+            attempts: [],
+          }
+        : null,
   );
-  const [indexData, setIndexData] = useState<StoreIndex | null>(null);
-  const [indexLoading, setIndexLoading] = useState(true);
+  const [indexData, setIndexData] = useState<StoreIndex | null>(
+    () => initialCachedIndex?.index ?? null,
+  );
+  const [indexLoading, setIndexLoading] = useState(!initialCachedIndex);
+  const [indexRefreshing, setIndexRefreshing] = useState(false);
   const [indexError, setIndexError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -163,7 +177,9 @@ export function StoreView({
     return availableLayouts[0]?.id ?? "ansi-87";
   }, [availableLayouts, defaultLayoutId, selectedLayoutId]);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => initialCachedIndex?.index.keymaps[0]?.id ?? null,
+  );
   const [keymapResult, setKeymapResult] =
     useState<StoreKeymapFetchResult | null>(null);
   const [keymapLoading, setKeymapLoading] = useState(false);
@@ -172,7 +188,11 @@ export function StoreView({
 
   const loadIndex = useCallback(
     async (forceRefresh = false) => {
-      setIndexLoading(true);
+      const hasExistingData = Boolean(client.readCachedIndex());
+      if (!hasExistingData) {
+        setIndexLoading(true);
+      }
+      setIndexRefreshing(true);
       setIndexError(null);
       try {
         const res = await client.fetchIndex({ forceRefresh });
@@ -185,10 +205,13 @@ export function StoreView({
           return res.index.keymaps[0]?.id ?? null;
         });
       } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        setIndexError(detail);
+        if (!hasExistingData) {
+          const detail = error instanceof Error ? error.message : String(error);
+          setIndexError(detail);
+        }
       } finally {
         setIndexLoading(false);
+        setIndexRefreshing(false);
       }
     },
     [client],
@@ -341,11 +364,17 @@ export function StoreView({
           <QuietButton
             size="sm"
             variant="secondary"
-            disabled={indexLoading}
-            icon={<RefreshCw size={13} aria-hidden="true" />}
+            disabled={indexLoading || indexRefreshing}
+            icon={
+              <RefreshCw
+                size={13}
+                aria-hidden="true"
+                className={indexRefreshing ? "animate-spin" : undefined}
+              />
+            }
             onClick={() => void loadIndex(true)}
           >
-            {indexLoading
+            {indexLoading || indexRefreshing
               ? t("刷新中...", "Refreshing...")
               : t("刷新商店", "Refresh")}
           </QuietButton>
