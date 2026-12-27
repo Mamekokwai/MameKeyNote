@@ -23,10 +23,12 @@ import {
   X,
 } from "lucide-react";
 import {
+  APP_BRAND_NAME,
   DEFAULT_SEARCH_BINDING_SCOPES,
   type SearchBindingScopes,
   type SearchMatch,
 } from "@mamekeynote/core";
+import { isBuiltinSelfApp } from "../utils/shortcutStore.js";
 import {
   QuietButton,
   QuietInput,
@@ -182,28 +184,28 @@ export function TopBar({
     readonly descZh: string;
     readonly descEn: string;
   }> = [
-    {
-      key: "description",
-      labelZh: "描述",
-      labelEn: "Descriptions",
-      descZh: "操作名、简称、说明",
-      descEn: "Action, short label, note",
-    },
-    {
-      key: "category",
-      labelZh: "分类",
-      labelEn: "Categories",
-      descZh: "分类名称与译名",
-      descEn: "Category names & labels",
-    },
-    {
-      key: "key",
-      labelZh: "键值",
-      labelEn: "Keys",
-      descZh: "键帽、键码、换层路径",
-      descEn: "Keycaps, codes, layer paths",
-    },
-  ];
+      {
+        key: "description",
+        labelZh: "描述",
+        labelEn: "Descriptions",
+        descZh: "操作名、简称、说明",
+        descEn: "Action, short label, note",
+      },
+      {
+        key: "category",
+        labelZh: "分类",
+        labelEn: "Categories",
+        descZh: "分类名称与译名",
+        descEn: "Category names & labels",
+      },
+      {
+        key: "key",
+        labelZh: "键值",
+        labelEn: "Keys",
+        descZh: "键帽、键码、换层路径",
+        descEn: "Keycaps, codes, layer paths",
+      },
+    ];
 
   const activeScopeCount = searchScopeItems.reduce(
     (sum, item) => sum + (searchScopes[item.key] ? 1 : 0),
@@ -278,7 +280,10 @@ export function TopBar({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const appOptions = apps.map((appFile) => ({ value: appFile, label: appFile }));
+  const appOptions = apps.map((appFile) => ({
+    value: appFile,
+    label: isBuiltinSelfApp(appFile) ? APP_BRAND_NAME : appFile,
+  }));
   const hasQuery = searchQuery.trim().length > 0;
 
   async function handleCreateSubmit(event: SyntheticEvent<HTMLFormElement>) {
@@ -337,369 +342,375 @@ export function TopBar({
       {/* Compact responsive top row: wraps main controls cleanly while keeping inspector toggle pinned top-right */}
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-        <QuietSelect
-          ariaLabel={t("选择软件", "Select software")}
-          value={currentAppFile ?? ""}
-          options={appOptions}
-          placeholder={t("暂无软件", "No apps")}
-          searchable
-          searchPlaceholder={t("筛选软件...", "Filter apps...")}
-          onChange={(value) => {
-            if (value) onSelectApp(value);
-          }}
-          renderOptionActions={
-            canRenameApp || canDuplicateApp || canDeleteApp
-              ? (opt, closeMenu) => (
-                <>
-                  {canRenameApp ? (
-                    <button
-                      type="button"
-                      aria-label={t(`重命名软件：${opt.label}`, `Rename app: ${opt.label}`)}
-                      title={t("重命名软件", "Rename app")}
-                      className="qp-select-action-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        closeMenu();
-                        onToggleCreating(false);
-                        setDeletingFile(null);
-                        setDeleteError(null);
-                        setRenamingFile(opt.value);
-                        setRenameInput(opt.label);
-                        setRenameError(null);
-                      }}
-                    >
-                      <Pencil size={12} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                  {canDuplicateApp && onDuplicateApp ? (
-                    <button
-                      type="button"
-                      aria-label={t(`复制软件：${opt.label}`, `Duplicate app: ${opt.label}`)}
-                      title={t("复制软件", "Duplicate app")}
-                      className="qp-select-action-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        closeMenu();
-                        void onDuplicateApp(opt.value);
-                      }}
-                    >
-                      <CopyPlus size={12} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                  {canDeleteApp ? (
-                    <button
-                      type="button"
-                      aria-label={t(`删除软件：${opt.label}`, `Delete app: ${opt.label}`)}
-                      title={t("移入回收站", "Move to Trash")}
-                      className="qp-select-action-btn qp-select-action-btn-danger"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        closeMenu();
-                        onToggleCreating(false);
-                        setRenamingFile(null);
-                        setRenameError(null);
-                        setDeletingFile(opt.value);
-                        setDeleteError(null);
-                      }}
-                    >
-                      <Trash2 size={12} aria-hidden="true" />
-                    </button>
-                  ) : null}
-                </>
-              )
-              : undefined
-          }
-          className="qp-app-select shrink-0"
-        />
-
-        <QuietTooltip
-          label={
-            isCreating
-              ? t("关闭新建表单", "Close form")
-              : t("新建软件档案", "Create new app profile")
-          }
-          actionId="app.newSoftware"
-        >
-          <QuietButton
-            variant={isCreating ? "secondary" : "primary"}
-            size="md"
-            icon={isCreating ? <X size={15} /> : <Plus size={15} />}
-            aria-label={
-              isCreating ? t("取消", "Cancel") : t("新建软件", "New App")
-            }
-            onClick={() => {
-              onToggleCreating(!isCreating);
-              setCreateError(null);
-              setRenamingFile(null);
-              setDeletingFile(null);
+          <QuietSelect
+            ariaLabel={t("选择软件", "Select software")}
+            value={currentAppFile ?? ""}
+            options={appOptions}
+            placeholder={t("暂无软件", "No apps")}
+            searchable
+            searchPlaceholder={t("筛选软件...", "Filter apps...")}
+            onChange={(value) => {
+              if (value) onSelectApp(value);
             }}
-            className="qp-btn-icon"
-          />
-        </QuietTooltip>
-
-        <div
-          ref={scopeMenuRef}
-          className="relative min-w-[200px] flex-1"
-        >
-          <Search
-            size={15}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 opacity-55"
-            aria-hidden="true"
-          />
-          <input
-            ref={searchInputRef}
-            type="text"
-            role="searchbox"
-            disabled={searchDisabled}
-            value={searchQuery}
-            onChange={(e) => onSearchQueryChange(e.target.value)}
-            placeholder={t("搜索操作名、分类或按键...", "Search actions, categories, or keys...")}
-            aria-label={t("搜索快捷键", "Search shortcuts")}
-            className="qp-input qp-input-with-icon"
-            style={{
-              paddingRight: hasQuery
-                ? onToggleSearchScope
-                  ? "116px"
-                  : "84px"
-                : onToggleSearchScope
-                  ? "42px"
-                  : undefined,
-            }}
-          />
-          <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
-            {hasQuery ? (
-              <>
-                <span
-                  data-testid="search-match-count"
-                  className="qp-caption qp-mono pointer-events-none select-none whitespace-nowrap px-1 text-[11px]"
-                  style={{
-                    color:
-                      searchMatches.length > 0
-                        ? "var(--qp-status-warning)"
-                        : "var(--qp-text-tertiary)",
-                  }}
-                >
-                  {locale === "en"
-                    ? `${searchMatches.length}`
-                    : `${searchMatches.length} 项`}
-                </span>
-                <button
-                  type="button"
-                  aria-label={t("清空搜索", "Clear search")}
-                  onClick={() => onSearchQueryChange("")}
-                  className="qp-btn qp-btn-ghost h-6 w-6 shrink-0 p-0"
-                >
-                  <X size={13} />
-                </button>
-              </>
-            ) : null}
-            {onToggleSearchScope ? (
-              <QuietTooltip
-                label={
-                  isScopeNarrowed
-                    ? t(
-                        `搜索范围（已选 ${activeScopeCount}/${searchScopeItems.length} 项）`,
-                        `Search scope (${activeScopeCount}/${searchScopeItems.length} active)`,
-                      )
-                    : t("搜索范围（全部）", "Search scope (All)")
-                }
-              >
-                <button
-                  ref={scopeTriggerRef}
-                  type="button"
-                  disabled={searchDisabled}
-                  aria-label={t("搜索范围", "Search scope")}
-                  aria-haspopup="menu"
-                  aria-expanded={scopeMenuOpen}
-                  data-testid="search-scope-trigger"
-                  data-scope-narrowed={isScopeNarrowed ? "true" : "false"}
-                  onClick={() => {
-                    if (scopeMenuOpen) {
-                      setScopeMenuOpen(false);
-                    } else {
-                      openScopeMenuAndFocus(0);
-                    }
-                  }}
-                  onKeyDown={handleScopeTriggerKeyDown}
-                  className={`qp-search-scope-btn ${
-                    isScopeNarrowed ? "qp-search-scope-btn-filtered" : ""
-                  }`}
-                >
-                  <SlidersHorizontal size={14} aria-hidden="true" />
-                  {isScopeNarrowed ? (
+            renderOptionActions={
+              canRenameApp || canDuplicateApp || canDeleteApp
+                ? (opt, closeMenu) =>
+                  isBuiltinSelfApp(opt.value) ? (
                     <span
-                      data-testid="search-scope-dot"
-                      className="qp-search-scope-dot"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </button>
-              </QuietTooltip>
-            ) : null}
-          </div>
-
-          {scopeMenuOpen && onToggleSearchScope ? (
-            <div
-              ref={scopePopoverRef}
-              role="menu"
-              aria-label={t("搜索范围", "Search scope")}
-              data-testid="search-scope-popover"
-              className="qp-search-scope-popover"
-            >
-              <div className="mb-1 flex items-center justify-between gap-2 px-2 py-0.5">
-                <span className="qp-caption text-[11px] font-semibold">
-                  {t("搜索范围", "Search scope")}
-                </span>
-                {isScopeNarrowed ? (
-                  <button
-                    type="button"
-                    data-testid="search-scope-reset-all"
-                    onClick={handleResetAllScopes}
-                    className="qp-btn qp-btn-ghost h-5 whitespace-nowrap px-1.5 text-[11px]"
-                  >
-                    {t("全部", "All")}
-                  </button>
-                ) : null}
-              </div>
-              <div className="flex flex-col gap-0.5">
-                {searchScopeItems.map((item, idx) => {
-                  const active = searchScopes[item.key];
-                  return (
-                    <button
-                      key={item.key}
-                      ref={(el) => {
-                        scopeItemRefs.current[idx] = el;
-                      }}
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={active}
-                      disabled={searchDisabled}
-                      data-testid={`search-scope-${item.key}`}
-                      onClick={() => onToggleSearchScope(item.key)}
-                      onKeyDown={(e) => handleScopeItemKeyDown(idx, e)}
-                      className="qp-search-scope-option"
+                      className="qp-caption shrink-0 px-1 text-[10px]"
+                      data-testid="builtin-self-app-badge"
                     >
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-xs font-medium">
-                          {t(item.labelZh, item.labelEn)}
-                        </span>
-                        <span className="qp-caption truncate text-[11px]">
-                          {t(item.descZh, item.descEn)}
-                        </span>
-                      </span>
-                      <span
-                        className={`qp-search-scope-check ${
-                          active ? "qp-search-scope-check-active" : ""
-                        }`}
-                        aria-hidden="true"
-                      >
-                        {active ? <Check size={11} strokeWidth={2.6} /> : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-        </div>
+                      {t("内置", "Built-in")}
+                    </span>
+                  ) : (
+                    <>
+                      {canRenameApp ? (
+                        <button
+                          type="button"
+                          aria-label={t(`重命名软件：${opt.label}`, `Rename app: ${opt.label}`)}
+                          title={t("重命名软件", "Rename app")}
+                          className="qp-select-action-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            closeMenu();
+                            onToggleCreating(false);
+                            setDeletingFile(null);
+                            setDeleteError(null);
+                            setRenamingFile(opt.value);
+                            setRenameInput(opt.label);
+                            setRenameError(null);
+                          }}
+                        >
+                          <Pencil size={12} aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      {canDuplicateApp && onDuplicateApp ? (
+                        <button
+                          type="button"
+                          aria-label={t(`复制软件：${opt.label}`, `Duplicate app: ${opt.label}`)}
+                          title={t("复制软件", "Duplicate app")}
+                          className="qp-select-action-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            closeMenu();
+                            void onDuplicateApp(opt.value);
+                          }}
+                        >
+                          <CopyPlus size={12} aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      {canDeleteApp ? (
+                        <button
+                          type="button"
+                          aria-label={t(`删除软件：${opt.label}`, `Delete app: ${opt.label}`)}
+                          title={t("移入回收站", "Move to Trash")}
+                          className="qp-select-action-btn qp-select-action-btn-danger"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            closeMenu();
+                            onToggleCreating(false);
+                            setRenamingFile(null);
+                            setRenameError(null);
+                            setDeletingFile(opt.value);
+                            setDeleteError(null);
+                          }}
+                        >
+                          <Trash2 size={12} aria-hidden="true" />
+                        </button>
+                      ) : null}
+                    </>
+                  )
+                : undefined
+            }
+            className="qp-app-select shrink-0"
+          />
 
-        {onUndo || onRedo ? (
-          <div className="flex shrink-0 items-center gap-1.5">
-            {onUndo ? (
-              <QuietTooltip
-                label={t("撤销上一步修改", "Undo last change")}
-                actionId="app.undo"
-              >
-                <QuietButton
-                  variant="secondary"
-                  size="md"
-                  icon={<Undo2 size={14} />}
-                  aria-label={t("撤销上一步修改", "Undo last change")}
-                  disabled={searchDisabled || !canUndo}
-                  onClick={onUndo}
-                  className="qp-btn-icon"
-                />
-              </QuietTooltip>
-            ) : null}
-            {onRedo ? (
-              <QuietTooltip
-                label={t("重做上一步修改", "Redo last change")}
-                actionId="app.redo"
-              >
-                <QuietButton
-                  variant="secondary"
-                  size="md"
-                  icon={<Redo2 size={14} />}
-                  aria-label={t("重做上一步修改", "Redo last change")}
-                  disabled={searchDisabled || !canRedo}
-                  onClick={onRedo}
-                  className="qp-btn-icon"
-                />
-              </QuietTooltip>
-            ) : null}
-          </div>
-        ) : null}
-
-        {canCopyCodeBlock && onQuickCopyImage ? (
           <QuietTooltip
-            label={t(
-              "按默认参数复制图片键位图",
-              "Copy image to clipboard with default settings",
-            )}
+            label={
+              isCreating
+                ? t("关闭新建表单", "Close form")
+                : t("新建软件档案", "Create new app profile")
+            }
+            actionId="app.newSoftware"
           >
             <QuietButton
-              variant="secondary"
+              variant={isCreating ? "secondary" : "primary"}
               size="md"
-              icon={<Copy size={14} />}
-              aria-label={t("复制键位图", "Copy image")}
-              disabled={searchDisabled}
+              icon={isCreating ? <X size={15} /> : <Plus size={15} />}
+              aria-label={
+                isCreating ? t("取消", "Cancel") : t("新建软件", "New App")
+              }
               onClick={() => {
-                setCopyMenuOpen(false);
-                onQuickCopyImage();
+                onToggleCreating(!isCreating);
+                setCreateError(null);
+                setRenamingFile(null);
+                setDeletingFile(null);
               }}
               className="qp-btn-icon"
             />
           </QuietTooltip>
-        ) : null}
 
-        {canCopyCodeBlock && onOpenExportImage ? (
-          <QuietTooltip label={t("导出图片", "Export Image")}>
-            <QuietButton
-              variant="secondary"
-              size="md"
-              icon={<ImageIcon size={14} />}
-              aria-label={t("导出图片", "Export Image")}
-              disabled={searchDisabled}
-              onClick={onOpenExportImage}
-              className="qp-btn-icon"
+          <div
+            ref={scopeMenuRef}
+            className="relative min-w-[200px] flex-1"
+          >
+            <Search
+              size={15}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 opacity-55"
+              aria-hidden="true"
             />
-          </QuietTooltip>
-        ) : null}
+            <input
+              ref={searchInputRef}
+              type="text"
+              role="searchbox"
+              disabled={searchDisabled}
+              value={searchQuery}
+              onChange={(e) => onSearchQueryChange(e.target.value)}
+              placeholder={t("搜索操作名、分类或按键...", "Search actions, categories, or keys...")}
+              aria-label={t("搜索快捷键", "Search shortcuts")}
+              className="qp-input qp-input-with-icon"
+              style={{
+                paddingRight: hasQuery
+                  ? onToggleSearchScope
+                    ? "116px"
+                    : "84px"
+                  : onToggleSearchScope
+                    ? "42px"
+                    : undefined,
+              }}
+            />
+            <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-1">
+              {hasQuery ? (
+                <>
+                  <span
+                    data-testid="search-match-count"
+                    className="qp-caption qp-mono pointer-events-none select-none whitespace-nowrap px-1 text-[11px]"
+                    style={{
+                      color:
+                        searchMatches.length > 0
+                          ? "var(--qp-status-warning)"
+                          : "var(--qp-text-tertiary)",
+                    }}
+                  >
+                    {locale === "en"
+                      ? `${searchMatches.length}`
+                      : `${searchMatches.length} 项`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t("清空搜索", "Clear search")}
+                    onClick={() => onSearchQueryChange("")}
+                    className="qp-btn qp-btn-ghost h-6 w-6 shrink-0 p-0"
+                  >
+                    <X size={13} />
+                  </button>
+                </>
+              ) : null}
+              {onToggleSearchScope ? (
+                <QuietTooltip
+                  label={
+                    isScopeNarrowed
+                      ? t(
+                        `搜索范围（已选 ${activeScopeCount}/${searchScopeItems.length} 项）`,
+                        `Search scope (${activeScopeCount}/${searchScopeItems.length} active)`,
+                      )
+                      : t("搜索范围（全部）", "Search scope (All)")
+                  }
+                >
+                  <button
+                    ref={scopeTriggerRef}
+                    type="button"
+                    disabled={searchDisabled}
+                    aria-label={t("搜索范围", "Search scope")}
+                    aria-haspopup="menu"
+                    aria-expanded={scopeMenuOpen}
+                    data-testid="search-scope-trigger"
+                    data-scope-narrowed={isScopeNarrowed ? "true" : "false"}
+                    onClick={() => {
+                      if (scopeMenuOpen) {
+                        setScopeMenuOpen(false);
+                      } else {
+                        openScopeMenuAndFocus(0);
+                      }
+                    }}
+                    onKeyDown={handleScopeTriggerKeyDown}
+                    className={`qp-search-scope-btn ${isScopeNarrowed ? "qp-search-scope-btn-filtered" : ""
+                      }`}
+                  >
+                    <SlidersHorizontal size={14} aria-hidden="true" />
+                    {isScopeNarrowed ? (
+                      <span
+                        data-testid="search-scope-dot"
+                        className="qp-search-scope-dot"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </button>
+                </QuietTooltip>
+              ) : null}
+            </div>
 
-        {canCopyCodeBlock && (onCopyCodeBlock || onOpenHistorySnapshots) ? (
-          <div ref={copyMenuRef} className="relative flex shrink-0 items-center">
-            <QuietTooltip label={t("更多选项", "More options")}>
+            {scopeMenuOpen && onToggleSearchScope ? (
+              <div
+                ref={scopePopoverRef}
+                role="menu"
+                aria-label={t("搜索范围", "Search scope")}
+                data-testid="search-scope-popover"
+                className="qp-search-scope-popover"
+              >
+                <div className="mb-1 flex items-center justify-between gap-2 px-2 py-0.5">
+                  <span className="qp-caption text-[11px] font-semibold">
+                    {t("搜索范围", "Search scope")}
+                  </span>
+                  {isScopeNarrowed ? (
+                    <button
+                      type="button"
+                      data-testid="search-scope-reset-all"
+                      onClick={handleResetAllScopes}
+                      className="qp-btn qp-btn-ghost h-5 whitespace-nowrap px-1.5 text-[11px]"
+                    >
+                      {t("全部", "All")}
+                    </button>
+                  ) : null}
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  {searchScopeItems.map((item, idx) => {
+                    const active = searchScopes[item.key];
+                    return (
+                      <button
+                        key={item.key}
+                        ref={(el) => {
+                          scopeItemRefs.current[idx] = el;
+                        }}
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={active}
+                        disabled={searchDisabled}
+                        data-testid={`search-scope-${item.key}`}
+                        onClick={() => onToggleSearchScope(item.key)}
+                        onKeyDown={(e) => handleScopeItemKeyDown(idx, e)}
+                        className="qp-search-scope-option"
+                      >
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate text-xs font-medium">
+                            {t(item.labelZh, item.labelEn)}
+                          </span>
+                          <span className="qp-caption truncate text-[11px]">
+                            {t(item.descZh, item.descEn)}
+                          </span>
+                        </span>
+                        <span
+                          className={`qp-search-scope-check ${active ? "qp-search-scope-check-active" : ""
+                            }`}
+                          aria-hidden="true"
+                        >
+                          {active ? <Check size={11} strokeWidth={2.6} /> : null}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          {onUndo || onRedo ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onUndo ? (
+                <QuietTooltip
+                  label={t("撤销上一步修改", "Undo last change")}
+                  actionId="app.undo"
+                >
+                  <QuietButton
+                    variant="secondary"
+                    size="md"
+                    icon={<Undo2 size={14} />}
+                    aria-label={t("撤销上一步修改", "Undo last change")}
+                    disabled={searchDisabled || !canUndo}
+                    onClick={onUndo}
+                    className="qp-btn-icon"
+                  />
+                </QuietTooltip>
+              ) : null}
+              {onRedo ? (
+                <QuietTooltip
+                  label={t("重做上一步修改", "Redo last change")}
+                  actionId="app.redo"
+                >
+                  <QuietButton
+                    variant="secondary"
+                    size="md"
+                    icon={<Redo2 size={14} />}
+                    aria-label={t("重做上一步修改", "Redo last change")}
+                    disabled={searchDisabled || !canRedo}
+                    onClick={onRedo}
+                    className="qp-btn-icon"
+                  />
+                </QuietTooltip>
+              ) : null}
+            </div>
+          ) : null}
+
+          {canCopyCodeBlock && onQuickCopyImage ? (
+            <QuietTooltip
+              label={t(
+                "按默认参数复制图片键位图",
+                "Copy image to clipboard with default settings",
+              )}
+            >
               <QuietButton
                 variant="secondary"
                 size="md"
-                icon={<MoreHorizontal size={15} />}
-                aria-label={t("更多选项", "More options")}
-                aria-expanded={copyMenuOpen}
-                aria-haspopup="menu"
+                icon={<Copy size={14} />}
+                aria-label={t("复制键位图", "Copy image")}
                 disabled={searchDisabled}
-                onClick={() => setCopyMenuOpen((prev) => !prev)}
+                onClick={() => {
+                  setCopyMenuOpen(false);
+                  onQuickCopyImage();
+                }}
                 className="qp-btn-icon"
               />
             </QuietTooltip>
+          ) : null}
 
-            {copyMenuOpen ? (
-              <QuietMenu
-                ariaLabel={t("更多选项", "More options")}
-                className="qp-menu-popover top-full right-0 left-auto mt-1"
-                onClose={() => setCopyMenuOpen(false)}
-                items={[
-                  ...(onCopyCodeBlock
-                    ? [
+          {canCopyCodeBlock && onOpenExportImage ? (
+            <QuietTooltip label={t("导出图片", "Export Image")}>
+              <QuietButton
+                variant="secondary"
+                size="md"
+                icon={<ImageIcon size={14} />}
+                aria-label={t("导出图片", "Export Image")}
+                disabled={searchDisabled}
+                onClick={onOpenExportImage}
+                className="qp-btn-icon"
+              />
+            </QuietTooltip>
+          ) : null}
+
+          {canCopyCodeBlock && (onCopyCodeBlock || onOpenHistorySnapshots) ? (
+            <div ref={copyMenuRef} className="relative flex shrink-0 items-center">
+              <QuietTooltip label={t("更多选项", "More options")}>
+                <QuietButton
+                  variant="secondary"
+                  size="md"
+                  icon={<MoreHorizontal size={15} />}
+                  aria-label={t("更多选项", "More options")}
+                  aria-expanded={copyMenuOpen}
+                  aria-haspopup="menu"
+                  disabled={searchDisabled}
+                  onClick={() => setCopyMenuOpen((prev) => !prev)}
+                  className="qp-btn-icon"
+                />
+              </QuietTooltip>
+
+              {copyMenuOpen ? (
+                <QuietMenu
+                  ariaLabel={t("更多选项", "More options")}
+                  className="qp-menu-popover top-full right-0 left-auto mt-1"
+                  onClose={() => setCopyMenuOpen(false)}
+                  items={[
+                    ...(onCopyCodeBlock
+                      ? [
                         {
                           key: "all-layers",
                           label: t(
@@ -717,21 +728,21 @@ export function TopBar({
                           onSelect: () => void onCopyCodeBlock("inline", true),
                         },
                       ]
-                    : []),
-                  ...(onOpenHistorySnapshots
-                    ? [
+                      : []),
+                    ...(onOpenHistorySnapshots
+                      ? [
                         {
                           key: "history-snapshots",
                           label: t("历史版本…", "Version History…"),
                           onSelect: () => onOpenHistorySnapshots(),
                         },
                       ]
-                    : []),
-                ]}
-              />
-            ) : null}
-          </div>
-        ) : null}
+                      : []),
+                  ]}
+                />
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {!inspectorOpen && onToggleInspector ? (

@@ -159,7 +159,12 @@ import {
   type SettingsSection,
 } from "../utils/settingsCatalog.js";
 import { allocateCategorySlots } from "../utils/categoryColor.js";
-import { useShortcuts } from "../utils/shortcutStore.js";
+import {
+  buildBuiltinSelfKeymap,
+  BUILTIN_SELF_APP_ID,
+  isBuiltinSelfApp,
+  useShortcuts,
+} from "../utils/shortcutStore.js";
 import { useAppShortcuts } from "../hooks/useAppShortcuts.js";
 import { usePracticeSession } from "../hooks/usePracticeSession.js";
 import {
@@ -534,7 +539,7 @@ export function AppShell({
     setApps,
     currentAppFile,
     setCurrentAppFile,
-    keymap,
+    keymap: persistedKeymap,
     setKeymap,
     isLoadingFile,
     dataDir,
@@ -570,9 +575,27 @@ export function AppShell({
     locale: resolvedLocale,
   });
 
+  const [selfAppLayoutId, setSelfAppLayoutId] = useState<string>("ansi-87");
+  const isViewingSelfApp = isBuiltinSelfApp(currentAppFile);
+  const keymap = useMemo(
+    () =>
+      isViewingSelfApp
+        ? buildBuiltinSelfKeymap(shortcuts, selfAppLayoutId)
+        : persistedKeymap,
+    [isViewingSelfApp, shortcuts, selfAppLayoutId, persistedKeymap],
+  );
+  const topBarApps = useMemo(
+    () => [BUILTIN_SELF_APP_ID, ...apps],
+    [apps],
+  );
+  const handleOpenBuiltinShortcutSettings = useCallback(() => {
+    setActiveTab("settings");
+    setGlobalSearchSection("shortcuts");
+  }, []);
+
   snapshotContextRef.current = {
-    fileName: currentAppFile,
-    keymap,
+    fileName: isViewingSelfApp ? null : currentAppFile,
+    keymap: isViewingSelfApp ? null : persistedKeymap,
     enabled: deviceSettings.autoSnapshotEnabled,
     maxCount: deviceSettings.autoSnapshotMaxCount,
     maxTotalMb: deviceSettings.autoSnapshotMaxTotalMb,
@@ -993,7 +1016,12 @@ export function AppShell({
       if (nextFileName === currentAppFile) {
         return;
       }
-      if (hasUnsnapshottedChangesRef.current && currentAppFile && keymap) {
+      if (
+        !isViewingSelfApp &&
+        hasUnsnapshottedChangesRef.current &&
+        currentAppFile &&
+        keymap
+      ) {
         await saveSnapshotSafe(currentAppFile, keymap, "before-switch");
       }
       const ok = await flushPendingSave();
@@ -1001,9 +1029,29 @@ export function AppShell({
         return;
       }
       hasUnsnapshottedChangesRef.current = false;
+      if (isBuiltinSelfApp(nextFileName)) {
+        setCurrentAppFile(BUILTIN_SELF_APP_ID);
+        setActiveMods([]);
+        setSelectedCode(null);
+        setSelectedPhysicalKeyId(null);
+        setSearchQuery("");
+        setLoadError(null);
+        setSaveError(null);
+        return;
+      }
       await loadAppFile(nextFileName);
     },
-    [currentAppFile, flushPendingSave, keymap, loadAppFile, saveSnapshotSafe],
+    [
+      currentAppFile,
+      flushPendingSave,
+      isViewingSelfApp,
+      keymap,
+      loadAppFile,
+      saveSnapshotSafe,
+      setCurrentAppFile,
+      setLoadError,
+      setSaveError,
+    ],
   );
 
   const handleLoadAppForStore = useCallback(
@@ -1146,6 +1194,9 @@ export function AppShell({
 
   const handleRenameApp = useCallback(
     async (oldFileName: string, rawNewName: string): Promise<string | null> => {
+      if (isBuiltinSelfApp(oldFileName)) {
+        return "内置软件档案不可重命名";
+      }
       if (!storage.rename) {
         return "当前存储不支持重命名软件";
       }
@@ -1267,6 +1318,9 @@ export function AppShell({
 
   const handleDeleteApp = useCallback(
     async (fileName: string): Promise<string | null> => {
+      if (isBuiltinSelfApp(fileName)) {
+        return "内置软件档案不可删除";
+      }
       if (!storage.remove) {
         return "当前存储不支持删除软件";
       }
@@ -1425,7 +1479,13 @@ export function AppShell({
 
   const handleChangeBinding = useCallback(
     (patch: BindingLocaleEditPatch) => {
-      if (!keymap || !currentAppFile || !selectedCode || isCorruptedRef.current) {
+      if (
+        isViewingSelfApp ||
+        !keymap ||
+        !currentAppFile ||
+        !selectedCode ||
+        isCorruptedRef.current
+      ) {
         return;
       }
       const existing = findBinding(keymap, activeMods, selectedCode);
@@ -1558,6 +1618,10 @@ export function AppShell({
 
   const handleSwitchLayout = useCallback(
     (nextLayoutId: string) => {
+      if (isViewingSelfApp) {
+        setSelfAppLayoutId(nextLayoutId);
+        return;
+      }
       if (!keymap || !currentAppFile || isCorruptedRef.current) return;
       if (keymap.layout === nextLayoutId) return;
       const nextKeymap: Keymap = {
@@ -1566,7 +1630,7 @@ export function AppShell({
       };
       commitKeymapMutation(nextKeymap);
     },
-    [commitKeymapMutation, currentAppFile, isCorruptedRef, keymap],
+    [commitKeymapMutation, currentAppFile, isCorruptedRef, isViewingSelfApp, keymap],
   );
 
   const layerBindings = useMemo(
@@ -2997,7 +3061,7 @@ export function AppShell({
             {/* Center Adaptive Workbench Column */}
             <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-3.5">
               <TopBar
-                apps={apps}
+                apps={topBarApps}
                 currentAppFile={currentAppFile}
                 searchQuery={searchQuery}
                 searchMatches={searchMatches}
@@ -3029,7 +3093,9 @@ export function AppShell({
                 onDeleteApp={handleDeleteApp}
                 onCopyCodeBlock={handleCopyCodeBlock}
                 onOpenHistorySnapshots={
-                  typeof storage.listSnapshots === "function" && currentAppFile
+                  typeof storage.listSnapshots === "function" &&
+                  currentAppFile &&
+                  !isViewingSelfApp
                     ? () => void handleOpenHistorySnapshots()
                     : undefined
                 }
@@ -3594,7 +3660,8 @@ export function AppShell({
                 existingCategories={existingCategories}
                 saveStatus={saveStatus}
                 disabled={
-                  isInteractionDisabled || Boolean(pendingLegacyLocaleEdit)
+                  isInteractionDisabled ||
+                  Boolean(pendingLegacyLocaleEdit)
                 }
                 categoryColors={keymap?.categoryColors}
                 categorySlots={categorySlotMap}
@@ -3606,6 +3673,11 @@ export function AppShell({
                 onRemoveManualMapping={handleRemoveManualMapping}
                 onAssignLayerKeyOutput={handleAssignLayerKeyOutput}
                 onCollapseInspector={handleToggleInspector}
+                onOpenBuiltinShortcutSettings={
+                  isViewingSelfApp
+                    ? handleOpenBuiltinShortcutSettings
+                    : undefined
+                }
               />
             ) : null}
           </>

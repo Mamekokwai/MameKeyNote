@@ -101,6 +101,8 @@ export interface BindingSidebarProps {
     readonly label?: string;
   }) => Promise<void> | void;
   onCollapseInspector?: () => void;
+  /** 查看内置软件「MameKeyNote」时穿透跳转到「设置 → 快捷键」。 */
+  onOpenBuiltinShortcutSettings?: () => void;
 }
 
 function getSaveStatusView(
@@ -175,6 +177,7 @@ export function BindingSidebar({
   onRemoveManualMapping,
   onAssignLayerKeyOutput,
   onCollapseInspector,
+  onOpenBuiltinShortcutSettings,
 }: BindingSidebarProps) {
   const locale = useLocale();
   const otherLocale = getOtherLocale(locale);
@@ -395,6 +398,20 @@ export function BindingSidebar({
               <PanelRight size={15} aria-hidden="true" />
             </button>
           </QuietTooltip>
+        </div>
+      ) : null}
+      {onOpenBuiltinShortcutSettings ? (
+        <div
+          role="status"
+          data-testid="builtin-self-app-banner"
+          className="qp-subpanel-inset mb-2 shrink-0 px-3 py-2 text-xs"
+        >
+          <p className="qp-caption m-0 leading-relaxed">
+            {t(
+              "内置软件「MameKeyNote」实时同步自「设置 → 快捷键」，不可在此直接编辑或删除。",
+              'Built-in "MameKeyNote" mirrors Settings → Shortcuts in real time and is read-only here.',
+            )}
+          </p>
         </div>
       ) : null}
       {unrecognizedKeySelection && !effectiveSelectedCode ? (
@@ -972,7 +989,14 @@ export function BindingSidebar({
           </div>
 
           {!keyOutputOpen ? (
-            <>
+            <fieldset
+              disabled={Boolean(disabled || onOpenBuiltinShortcutSettings)}
+              className={
+                onOpenBuiltinShortcutSettings
+                  ? "pointer-events-none m-0 flex flex-col gap-3 border-0 p-0 opacity-55 select-none"
+                  : "m-0 flex flex-col gap-3 border-0 p-0"
+              }
+            >
           <div className="flex flex-col gap-1">
             <QuietInput
               label={t("操作名", "Action")}
@@ -1174,7 +1198,7 @@ export function BindingSidebar({
               </div>
             ) : null}
           </div>
-            </>
+            </fieldset>
           ) : null}
         </div>
       )}
@@ -1203,7 +1227,16 @@ export function BindingSidebar({
           <span>{statusView.text}</span>
         </div>
 
-        {effectiveSelectedCode && binding && !keyOutputOpen ? (
+        {onOpenBuiltinShortcutSettings ? (
+          <QuietButton
+            size="sm"
+            variant="primary"
+            onClick={onOpenBuiltinShortcutSettings}
+            className="w-full"
+          >
+            {t("在「设置 → 快捷键」中修改", "Edit in Settings → Shortcuts")}
+          </QuietButton>
+        ) : effectiveSelectedCode && binding && !keyOutputOpen ? (
           <QuietTooltip label={t("删除此绑定", "Delete binding")}>
             <QuietButton
               size="sm"
