@@ -91,3 +91,8 @@
 5. **发布前强制三道门禁 + 预审 + 发布后必验**：
    - 打 Tag 前必须依次通过 `pnpm run check:all`（已内置官方同款 `eslint-plugin-obsidianmd` 门禁 `pnpm run lint:obsidian`）、`pnpm run check:ssot:release` 与 `pnpm run pack:obsidian` 零报错；大版本打 Tag 前建议在 Obsidian 插件管理页先执行 **`Review branch`** 预扫；
    - 推送 Tag 后必须确认 `.github/workflows/release.yml` 全绿、GitHub Release 仅含三件套，并复核 Obsidian 社区插件页（`community.obsidian.md/plugins/mamekeynote`）最新 Review 状态为 `Completed`（若出现 `Failed`，立即停发并优先修复至重新 `Completed`）。
+6. **GitHub Release 说明正文硬性要求（每次发版必做，不得只留自动生成的单行 Changelog）**：
+   - 每次 `.github/workflows/release.yml` 创建 Release 后，**必须**通过 `gh release edit <version> --notes-file ...` 补全完整的 Release Notes（仅编辑正文文案，绝不改动 Release 附件资产），且正文**必须包含**：
+     1. 官网主页地址（`https://mamekeynote.nywerya.xyz/`）及各端明确下载位置（Windows 安装包 `.exe` 官网直链、Windows 便携免安装版 `.zip` 官网直链、Obsidian 社区插件市场入口，并注明 GitHub Releases 附件仅含 Obsidian 插件三件套）；
+     2. 当次版本的 Windows 安装包（`.exe`）与便携免安装版（`.zip`）完整 64 位 **SHA-256 校验值**及核对命令；
+     3. 分类整理的新功能、体验优化与修复摘要，以及 `Full Changelog` 链接。
