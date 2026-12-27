@@ -85,7 +85,7 @@ export function ExportImageModal({
           <div>
             <h2 className="qp-section-title m-0">{t("复制与导出图片", "Copy & export image")}</h2>
             <p className="qp-caption mt-1 mb-0">
-              {t("直接由快捷键数据生成纯净矢量图（", "Generate a clean vector image from shortcut data (")}
+              {t("直接由快捷键数据生成纯净键位图，支持 PNG 与 SVG（", "Generate a clean shortcut image in PNG or SVG (")}
               {appName}
               {t("），不包含按钮与搜索栏。", "), without buttons or search bars.")}
             </p>
