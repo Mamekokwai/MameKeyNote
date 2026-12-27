@@ -11,7 +11,7 @@ import {
   type StoreIndex,
 } from "@mamekeynote/core";
 import { pickText, useLocale } from "../i18n/index.js";
-import { QuietButton } from "../shared/index.js";
+import { QuietButton, QuietSelect } from "../shared/index.js";
 import {
   clearActivityHistory,
   exportActivityHistoryJson,
@@ -256,16 +256,22 @@ export function HistoryView({
                 <QuietButton size="sm" variant="secondary" onClick={() => { setSelectedDate(todayKey); setDateScoped(false); }}>{dateScoped ? t("全部日期", "All days") : t("今天", "Today")}</QuietButton>
               </div>
               <span className="qp-history-summary" data-testid="history-day-summary">{daySummaryText}</span>
-              <label className="flex items-center gap-1.5">
-                <span className="qp-caption">{t("筛选", "Filter")}</span>
-                <select aria-label={t("事件类型筛选", "Filter event type")} value={filter} onChange={(e) => setFilter(e.target.value as ActFilter)} className="qp-input h-7 px-2 text-xs">
-                  <option value="all">{t("全部动态", "All activity")}</option>
-                  <option value="keymap_edit">{t("键位变更", "Keymap edits")}</option>
-                  <option value="practice">{t("练习记录", "Practice sessions")}</option>
-                  <option value="store_import">{t("商店导入", "Store imports")}</option>
-                  <option value="layout_snap">{t("快照与配列", "Snapshots & layouts")}</option>
-                </select>
-              </label>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="qp-caption shrink-0 whitespace-nowrap">{t("筛选", "Filter")}</span>
+                <QuietSelect<ActFilter>
+                  ariaLabel={t("事件类型筛选", "Filter event type")}
+                  value={filter}
+                  onChange={setFilter}
+                  className="w-[124px]"
+                  options={[
+                    { value: "all", label: t("全部动态", "All activity") },
+                    { value: "keymap_edit", label: t("键位变更", "Keymap edits") },
+                    { value: "practice", label: t("练习记录", "Practice sessions") },
+                    { value: "store_import", label: t("商店导入", "Store imports") },
+                    { value: "layout_snap", label: t("快照与配列", "Snapshots & layouts") },
+                  ]}
+                />
+              </div>
             </div>
             {groupedByDay.length === 0 ? (
               <div className="qp-panel p-8 text-center"><p className="qp-caption m-0">{t("当前筛选下暂无记录", "No matching events")}</p></div>
