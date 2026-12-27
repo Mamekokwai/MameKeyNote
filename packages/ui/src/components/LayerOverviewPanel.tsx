@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import {
   clampListColumns,
+  DEFAULT_LAYER_LIST_VIEW_OPTIONS,
   DEFAULT_LIST_COLUMNS,
   findKeyDef,
   formatAccessPathLabel,
@@ -10,14 +11,19 @@ import {
   formatMouseActionLabel,
   formatShortcut,
   isMouseActionCode,
+  LAYER_LIST_FLAT_GROUP_KEY,
+  LAYER_LIST_ORPHAN_GROUP_KEY,
+  LAYER_LIST_UNCATEGORIZED_GROUP_KEY,
+  normalizeLayerListViewOptions,
+  organizeLayerBindings,
   resolveBindingDisplayAction,
   resolveBindingFullAction,
-  resolveBindingInLayout,
   resolveBindingNote,
   resolveCategoryLabel,
   type Binding,
   type CategoryLabelsMap,
   type KeyboardLayout,
+  type LayerListViewOptions,
   type ListItemVisualStyle,
   type Modifier,
   type ResolvedLocale,
@@ -29,7 +35,7 @@ import {
   type FontSetting,
 } from "../utils/deviceSettings.js";
 import { pickText, useLocale } from "../i18n/index.js";
-import { MouseActionIcon } from "../shared/index.js";
+import { ListViewOptionsMenu, MouseActionIcon } from "../shared/index.js";
 
 export interface LayerOverviewPanelProps {
   layout: KeyboardLayout;
@@ -41,6 +47,8 @@ export interface LayerOverviewPanelProps {
   defaultLocale?: ResolvedLocale;
   categoryLabels?: Readonly<CategoryLabelsMap>;
   listColumns?: number;
+  listViewOptions?: LayerListViewOptions;
+  onChangeListViewOptions?: (next: LayerListViewOptions) => void;
   omitModifierPrefix?: boolean;
   listItemStyle?: ListItemVisualStyle;
   showCategoryDot?: boolean;
@@ -61,8 +69,9 @@ export interface LayerOverviewPanelProps {
   onCleanupOrphans?: (orphanCodes: readonly string[]) => void;
 }
 
-const ORPHAN_GROUP_KEY = "__orphan_warning__";
-const UNCATEGORIZED_GROUP_KEY = "__uncategorized__";
+const ORPHAN_GROUP_KEY = LAYER_LIST_ORPHAN_GROUP_KEY;
+const UNCATEGORIZED_GROUP_KEY = LAYER_LIST_UNCATEGORIZED_GROUP_KEY;
+const FLAT_GROUP_KEY = LAYER_LIST_FLAT_GROUP_KEY;
 
 interface PreparedOverviewItem {
   readonly code: string;
@@ -254,6 +263,8 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   defaultLocale,
   categoryLabels,
   listColumns = DEFAULT_LIST_COLUMNS,
+  listViewOptions = DEFAULT_LAYER_LIST_VIEW_OPTIONS,
+  onChangeListViewOptions,
   omitModifierPrefix = true,
   listItemStyle = "card",
   showCategoryDot = true,
@@ -306,22 +317,26 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   );
   const hasCategoryFilter = selectedCategorySet.size > 0;
 
-  // 单次遍历完成 resolveBindingInLayout、分组与展示文本预计算，避免选中态/筛选态变化时重算整层列表。
+  const effectiveListViewOptions = useMemo(
+    () => normalizeLayerListViewOptions(listViewOptions),
+    [listViewOptions],
+  );
+
+  // 通过 core 纯函数完成分组与排序，再映射为视图所需的展示文本，保证与内嵌/导出完全一致。
   const groupedItems = useMemo(() => {
     const tr = (zh: string, en: string) => pickText(locale, zh, en);
-    const orphanItems: PreparedOverviewItem[] = [];
-    const uncategorizedItems: PreparedOverviewItem[] = [];
-    const categorizedGroups = new Map<string, PreparedOverviewItem[]>();
+    const organized = organizeLayerBindings({
+      bindings: layerBindings,
+      layout,
+      activeMods,
+      options: effectiveListViewOptions,
+      locale,
+    });
 
-    for (const binding of layerBindings) {
-      const isMouse = isMouseActionCode(binding.code);
-      const resolution = isMouse
-        ? ({ status: "direct" } as const)
-        : resolveBindingInLayout(
-            layout,
-            binding.code,
-            binding.mods,
-          );
+    const toPrepared = (
+      entry: (typeof organized.orphanItems)[number],
+    ): PreparedOverviewItem => {
+      const { binding, isMouse, resolution, categoryKey } = entry;
       const isMissing = !isMouse && resolution.status === "missing";
       const isModUnavailable = !isMouse && resolution.status === "modifier-unavailable";
       const isLayered = !isMouse && resolution.status === "layered";
@@ -345,7 +360,6 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
         omitModifierPrefix,
         layout,
       );
-      const categoryKey = binding.category.trim();
       const catColors = getCategoryColorVars(
         binding.category,
         categoryColors,
@@ -412,7 +426,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
             ? "+"
             : `${formatLayerLabel(binding.mods, locale, layout)} +`
         : "";
-      const prepared: PreparedOverviewItem = {
+      return {
         code: binding.code,
         isMouse,
         mousePrefixText,
@@ -428,36 +442,23 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
         targetLayer,
         dotColor,
       };
-
-      if (isMissing || isModUnavailable) {
-        orphanItems.push(prepared);
-        continue;
-      }
-      if (!categoryKey) {
-        uncategorizedItems.push(prepared);
-        continue;
-      }
-      const list = categorizedGroups.get(categoryKey) ?? [];
-      list.push(prepared);
-      categorizedGroups.set(categoryKey, list);
-    }
+    };
 
     const ordered: Array<[string, PreparedOverviewItem[]]> = [];
-    if (orphanItems.length > 0) {
-      ordered.push([ORPHAN_GROUP_KEY, orphanItems]);
+    if (organized.orphanItems.length > 0) {
+      ordered.push([ORPHAN_GROUP_KEY, organized.orphanItems.map(toPrepared)]);
     }
-    if (uncategorizedItems.length > 0) {
-      ordered.push([UNCATEGORIZED_GROUP_KEY, uncategorizedItems]);
-    }
-    for (const entry of categorizedGroups.entries()) {
-      ordered.push(entry);
+    for (const group of organized.groups) {
+      ordered.push([group.key, group.items.map(toPrepared)]);
     }
     return ordered;
   }, [
+    activeMods,
     categoryColors,
     categoryLabels,
     categorySlots,
     defaultLocale,
+    effectiveListViewOptions,
     fourCharMode,
     layerBindings,
     layout,
@@ -555,22 +556,31 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
 
         return (
           <>
-      <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-        <h2 className="qp-group-title m-0 text-sm">
-          {t(`本层快捷键（${layerLabel}）`, `Shortcuts (${layerLabel})`)}
-        </h2>
-        {showLayerCounts ? (
-          <span className="qp-caption qp-mono">
-            {searchActive
-              ? t(
-                  `匹配 ${visibleCount} 条`,
-                  `${visibleCount} ${visibleCount === 1 ? "match" : "matches"}`,
-                )
-              : t(
-                  `共 ${layerBindings.length} 条`,
-                  `${layerBindings.length} ${layerBindings.length === 1 ? "shortcut" : "shortcuts"}`,
-                )}
-          </span>
+      <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="qp-group-title m-0 truncate text-sm">
+            {t(`本层快捷键（${layerLabel}）`, `Shortcuts (${layerLabel})`)}
+          </h2>
+          {showLayerCounts ? (
+            <span className="qp-caption qp-mono shrink-0">
+              {searchActive
+                ? t(
+                    `匹配 ${visibleCount} 条`,
+                    `${visibleCount} ${visibleCount === 1 ? "match" : "matches"}`,
+                  )
+                : t(
+                    `共 ${layerBindings.length} 条`,
+                    `${layerBindings.length} ${layerBindings.length === 1 ? "shortcut" : "shortcuts"}`,
+                  )}
+            </span>
+          ) : null}
+        </div>
+        {onChangeListViewOptions ? (
+          <ListViewOptionsMenu
+            value={effectiveListViewOptions}
+            locale={locale}
+            onChange={onChangeListViewOptions}
+          />
         ) : null}
       </div>
 
@@ -594,6 +604,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
             {visibleGroupedItems.map(([groupKey, groupItems]) => {
               const isOrphanGroup = groupKey === ORPHAN_GROUP_KEY;
               const isUncategorizedGroup = groupKey === UNCATEGORIZED_GROUP_KEY;
+              const isFlatGroup = groupKey === FLAT_GROUP_KEY;
               const groupLabel = isOrphanGroup
                 ? t("需要处理", "Needs Attention")
                 : isUncategorizedGroup
@@ -601,7 +612,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                   : resolveCategoryLabel(groupKey, locale, categoryLabels);
               const groupCategoryMatches =
                 !hasCategoryFilter ||
-                (isOrphanGroup
+                (isOrphanGroup || isFlatGroup
                   ? groupItems.some((item) =>
                       selectedCategorySet.has(item.categoryKey),
                     )
@@ -609,7 +620,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
               const groupMatches = groupCategoryMatches;
               const groupDotColor = isOrphanGroup
                 ? "var(--qp-status-danger)"
-                : isUncategorizedGroup
+                : isUncategorizedGroup || isFlatGroup
                   ? null
                   : getCategoryColorVars(
                       groupKey,
@@ -625,46 +636,48 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                   className="flex flex-col gap-1.5"
                   style={{ opacity: groupMatches ? 1 : 0.45 }}
                 >
-                  <div className="flex items-center gap-1.5">
-                    {groupDotColor ? (
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: groupDotColor }}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    <h3
-                      className="qp-caption m-0 text-[11px] font-medium"
-                      style={
-                        isOrphanGroup
-                          ? { color: "var(--qp-status-danger)" }
-                          : undefined
-                      }
-                    >
-                      {groupLabel}
-                    </h3>
-                    <span
-                      className="qp-caption qp-mono text-[11px]"
-                      style={
-                        isOrphanGroup
-                          ? { color: "var(--qp-status-danger)" }
-                          : undefined
-                      }
-                    >
-                      {groupItems.length}
-                    </span>
-                    {isOrphanGroup && onCleanupOrphans ? (
-                      <button
-                        type="button"
-                        data-testid="cleanup-orphan-bindings-btn"
-                        className="qp-btn qp-btn-ghost qp-btn-sm ml-auto h-5 px-1.5 text-[11px]"
-                        style={{ color: "var(--qp-status-danger)" }}
-                        onClick={() => onCleanupOrphans(groupItems.map((it) => it.code))}
+                  {!isFlatGroup ? (
+                    <div className="flex items-center gap-1.5">
+                      {groupDotColor ? (
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: groupDotColor }}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      <h3
+                        className="qp-caption m-0 text-[11px] font-medium"
+                        style={
+                          isOrphanGroup
+                            ? { color: "var(--qp-status-danger)" }
+                            : undefined
+                        }
                       >
-                        {t("一键清理", "Clean Up")}
-                      </button>
-                    ) : null}
-                  </div>
+                        {groupLabel}
+                      </h3>
+                      <span
+                        className="qp-caption qp-mono text-[11px]"
+                        style={
+                          isOrphanGroup
+                            ? { color: "var(--qp-status-danger)" }
+                            : undefined
+                        }
+                      >
+                        {groupItems.length}
+                      </span>
+                      {isOrphanGroup && onCleanupOrphans ? (
+                        <button
+                          type="button"
+                          data-testid="cleanup-orphan-bindings-btn"
+                          className="qp-btn qp-btn-ghost qp-btn-sm ml-auto h-5 px-1.5 text-[11px]"
+                          style={{ color: "var(--qp-status-danger)" }}
+                          onClick={() => onCleanupOrphans(groupItems.map((it) => it.code))}
+                        >
+                          {t("一键清理", "Clean Up")}
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <div
                     className={
                       compactList

@@ -11,6 +11,7 @@ export * from "./pinyin.js";
 export * from "./search.js";
 export * from "./layers.js";
 export * from "./layerDisplay.js";
+export * from "./layerListSort.js";
 export * from "./keycapTypography.js";
 export * from "./codeblock.js";
 export * from "./merge.js";

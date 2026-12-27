@@ -6,16 +6,19 @@ import {
   DEFAULT_KEYCAP_GRID_CONFIG,
   DEFAULT_KEYCAP_RADIUS,
   DEFAULT_KEY_GAP,
+  DEFAULT_LAYER_LIST_VIEW_OPTIONS,
   DEFAULT_LIST_COLUMNS,
   DEFAULT_SEARCH_BINDING_SCOPES,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   normalizeKeycapGridConfig,
+  normalizeLayerListViewOptions,
   type AppLocale,
   type BoundKeyVisualStyle,
   type ExportSvgTheme,
   type KeycapGridConfig,
   type KeyboardScalePreset,
   type KeycapVisualStyle,
+  type LayerListViewOptions,
   type ListItemVisualStyle,
   type SearchBindingScopes,
 } from "@mamekeynote/core";
@@ -235,6 +238,8 @@ export interface DeviceSettings {
   readonly compactList: boolean;
   /** 列对齐模式下的列表列数（1–6，默认 2） */
   readonly listColumns: number;
+  /** 本层快捷键列表分组与排序设置（按设备持久化，同步到工作台、内嵌/商店预览与导出图片） */
+  readonly listViewOptions: LayerListViewOptions;
   readonly showNotes: boolean;
   /** 双排模式：键帽展示前 4 中文字（上2下2）或两词英文（一上一下）；关闭恢复单行 */
   readonly fourCharMode: boolean;
@@ -305,6 +310,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   sparseLayerThreshold: DEFAULT_SPARSE_LAYER_THRESHOLD,
   compactList: true,
   listColumns: DEFAULT_LIST_COLUMNS,
+  listViewOptions: DEFAULT_LAYER_LIST_VIEW_OPTIONS,
   showNotes: true,
   fourCharMode: true,
   showSubLabels: false,
@@ -518,6 +524,7 @@ export function normalizeDeviceSettings(
         ? parsed.compactList
         : DEFAULT_DEVICE_SETTINGS.compactList,
     listColumns: clampListColumns(parsed.listColumns),
+    listViewOptions: normalizeLayerListViewOptions(parsed.listViewOptions),
     showNotes:
       typeof parsed.showNotes === "boolean"
         ? parsed.showNotes

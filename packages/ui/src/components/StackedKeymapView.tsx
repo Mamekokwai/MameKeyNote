@@ -31,6 +31,7 @@ import {
   collectReachableLayoutLayers,
   collectSortedLayers,
   DEFAULT_KEYCAP_GRID_CONFIG,
+  DEFAULT_LAYER_LIST_VIEW_OPTIONS,
   DEFAULT_LIST_COLUMNS,
   DEFAULT_SPARSE_LAYER_THRESHOLD,
   findBinding,
@@ -51,6 +52,7 @@ import {
   isMouseActionCode,
   isValidHexColor,
   normalizeModifiers,
+  organizeLayerBindings,
   projectLayoutForLayer,
   renderKeymapSvg,
   resolveBindingDisplayAction,
@@ -77,6 +79,7 @@ import {
   type KeycapVisualStyle,
   type KeyDef,
   type Keymap,
+  type LayerListViewOptions,
   type ListItemVisualStyle,
   type Modifier,
   type ResolvedLocale,
@@ -155,6 +158,8 @@ export interface StackedKeymapViewProps {
   readonly compactList?: boolean;
   /** 列对齐模式下的列数（1–6，默认 2） */
   readonly listColumns?: number;
+  /** 列表分组与排序设置（同步设备设置，默认按分类 + 添加顺序正序） */
+  readonly listViewOptions?: LayerListViewOptions;
   /** 默认导出倍率 */
   readonly defaultExportScale?: ExportImageScale;
   /** 默认导出背景 */
@@ -228,6 +233,7 @@ export function StackedKeymapView({
   sparseLayerThreshold = DEFAULT_SPARSE_LAYER_THRESHOLD,
   compactList = true,
   listColumns = DEFAULT_LIST_COLUMNS,
+  listViewOptions = DEFAULT_LAYER_LIST_VIEW_OPTIONS,
   defaultExportScale = 2,
   defaultExportTheme = "auto",
   showNotes = true,
@@ -633,6 +639,7 @@ export function StackedKeymapView({
         includeList: showList,
         compactList,
         listColumns: clampListColumns(listColumns),
+        listViewOptions,
         showNotes,
         fourCharMode,
         showSubLabels,
@@ -2058,11 +2065,18 @@ export function StackedKeymapView({
 
                   {/* Per-layer full shortcut list below keyboard: hidden during practice so answers stay secret */}
                     {(() => {
+                      const orderedLayerBindings = organizeLayerBindings({
+                        bindings: layerBindings,
+                        layout,
+                        activeMods: layer,
+                        options: listViewOptions,
+                        locale,
+                      }).orderedAllBindings;
                       const visibleListBindings = hasQuery
-                        ? layerBindings.filter((b) =>
+                        ? orderedLayerBindings.filter((b) =>
                             matchedCodes?.has(b.code),
                           )
-                        : layerBindings;
+                        : orderedLayerBindings;
                       return showList && !practice.active && visibleListBindings.length > 0 ? (
                       <div
                         className={`mkn-embed-layer-list ${

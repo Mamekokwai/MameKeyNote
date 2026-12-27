@@ -4357,6 +4357,10 @@ export function AppShell({
                       defaultLocale={keymap.defaultLocale}
                       categoryLabels={keymap.categoryLabels}
                       listColumns={deviceSettings.listColumns}
+                      listViewOptions={deviceSettings.listViewOptions}
+                      onChangeListViewOptions={(listViewOptions) =>
+                        handleUpdateDeviceSettings({ listViewOptions })
+                      }
                       omitModifierPrefix={deviceSettings.omitModifierPrefix}
                       listItemStyle={deviceSettings.listItemStyle}
                       showCategoryDot={deviceSettings.showCategoryDot}
@@ -4768,6 +4772,7 @@ export function AppShell({
               boundKeyStyle: deviceSettings.boundKeyStyle, keycapRadius: deviceSettings.keycapRadius,
               keyGap: deviceSettings.keyGap, keyboardScale: deviceSettings.keyboardScale,
               keycapGrid: deviceSettings.keycapGrid, showSubLabels: deviceSettings.showSubLabels,
+              listViewOptions: deviceSettings.listViewOptions,
             }).svg}
           />
         </Suspense>

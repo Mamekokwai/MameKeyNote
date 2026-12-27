@@ -3860,6 +3860,98 @@
   }
 }
 
+/* 本层快捷键列表分组与排序菜单 */
+.qp-list-sort-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: var(--qp-radius-button);
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-control);
+  color: var(--qp-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color var(--qp-motion-fast) var(--qp-motion-ease),
+    background-color var(--qp-motion-fast) var(--qp-motion-ease),
+    color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-list-sort-trigger:hover {
+  border-color: var(--qp-border-strong);
+  background-color: var(--qp-bg-control-hover);
+  color: var(--qp-text-primary);
+}
+
+.qp-list-sort-trigger:focus-visible {
+  outline: 2px solid var(--qp-border-focus);
+  outline-offset: 1px;
+}
+
+.qp-list-sort-popover {
+  width: 210px;
+  padding: 6px;
+}
+
+.qp-list-sort-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qp-list-sort-heading {
+  padding: 2px 8px 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--qp-text-tertiary);
+}
+
+.qp-list-sort-divider {
+  height: 1px;
+  margin: 5px 4px;
+  background-color: var(--qp-border-subtle);
+}
+
+.qp-list-sort-item-active {
+  color: var(--qp-accent-default);
+  font-weight: 600;
+}
+
+.qp-list-dir-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  border-radius: var(--qp-radius-button);
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-panel);
+  color: var(--qp-text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color var(--qp-motion-fast) var(--qp-motion-ease),
+    background-color var(--qp-motion-fast) var(--qp-motion-ease),
+    color var(--qp-motion-fast) var(--qp-motion-ease);
+}
+
+.qp-list-dir-btn:hover {
+  border-color: var(--qp-border-strong);
+  color: var(--qp-text-primary);
+}
+
+.qp-list-dir-btn-active {
+  border-color: var(--qp-accent-default);
+  background-color: var(--qp-accent-muted);
+  color: var(--qp-accent-default);
+  font-weight: 600;
+}
+
 
 /* 稀疏层紧凑显示（工作台）：统一高度、可比标准键宽、自动换行不截断 */
 .qp-sparse-strip {
