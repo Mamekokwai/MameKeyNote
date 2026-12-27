@@ -1,0 +1,16 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { WebEditorIsland } from "../components/islands/WebEditorIsland.js";
+---
+
+<BaseLayout
+  title="在线快捷键编辑器 — MameKeyNote"
+  description="免安装在线编辑和可视化软件快捷键键位图，支持修饰键分层、KLE/VIA 自定义配列与 PNG/SVG 导出。"
+  locale="zh"
+  canonicalPath="/editor/"
+  alternateZhPath="/editor/"
+  alternateEnPath="/en/editor/"
+  activeNav="editor"
+>
+  <WebEditorIsland client:only="react" initialLocale="zh" />
+</BaseLayout>

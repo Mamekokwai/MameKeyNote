@@ -1,0 +1,19 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import HomePageContent from "../../components/astro/HomePageContent.astro";
+import { getSyncManifest } from "../../lib/keymapsData.js";
+
+const manifest = getSyncManifest();
+---
+
+<BaseLayout
+  title="MameKeyNote — Open Keyboard Shortcut Knowledge Platform & Interactive Keymaps"
+  description={`Search ${manifest.actionCount} keyboard shortcuts across ${manifest.count} actively maintained apps with interactive keyboard visualization, Desktop trainer, and Obsidian plugin.`}
+  locale="en"
+  canonicalPath="/en/"
+  alternateZhPath="/"
+  alternateEnPath="/en/"
+  activeNav="home"
+>
+  <HomePageContent locale="en" />
+</BaseLayout>

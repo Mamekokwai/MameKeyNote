@@ -1,0 +1,19 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import AppsDirectoryContent from "../../components/astro/AppsDirectoryContent.astro";
+import { getSyncManifest } from "../../lib/keymapsData.js";
+
+const manifest = getSyncManifest();
+---
+
+<BaseLayout
+  title={`全部软件快捷键库（${manifest.count} 款软件）— MameKeyNote`}
+  description={`按视频剪辑、平面设计、3D/CAD、开发工具、笔记办公与音频制作浏览 ${manifest.count} 款活跃软件的完整快捷键大全。`}
+  locale="zh"
+  canonicalPath="/apps/"
+  alternateZhPath="/apps/"
+  alternateEnPath="/en/apps/"
+  activeNav="apps"
+>
+  <AppsDirectoryContent locale="zh" />
+</BaseLayout>

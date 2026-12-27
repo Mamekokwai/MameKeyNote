@@ -1,0 +1,19 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import AppsDirectoryContent from "../../../components/astro/AppsDirectoryContent.astro";
+import { getSyncManifest } from "../../../lib/keymapsData.js";
+
+const manifest = getSyncManifest();
+---
+
+<BaseLayout
+  title={`All Software Keyboard Shortcuts (${manifest.count} Apps) — MameKeyNote`}
+  description={`Browse ${manifest.count} actively maintained software shortcut libraries across video, design, 3D/CAD, dev tools, notes, office, and audio.`}
+  locale="en"
+  canonicalPath="/en/apps/"
+  alternateZhPath="/apps/"
+  alternateEnPath="/en/apps/"
+  activeNav="apps"
+>
+  <AppsDirectoryContent locale="en" />
+</BaseLayout>

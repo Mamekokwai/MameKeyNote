@@ -1,0 +1,19 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import DocsArticleContent from "../../../components/astro/DocsArticleContent.astro";
+import { DEFAULT_GUIDE_SLUG, getGuideDoc } from "../../../docs/guideData.js";
+
+const doc = getGuideDoc(DEFAULT_GUIDE_SLUG);
+---
+
+<BaseLayout
+  title={`${doc.title.en} — MameKeyNote User Guide`}
+  description={`MameKeyNote User Guide: ${doc.title.en}`}
+  locale="en"
+  canonicalPath="/en/docs/"
+  alternateZhPath="/docs/"
+  alternateEnPath="/en/docs/"
+  activeNav="docs"
+>
+  <DocsArticleContent locale="en" slug={DEFAULT_GUIDE_SLUG} />
+</BaseLayout>

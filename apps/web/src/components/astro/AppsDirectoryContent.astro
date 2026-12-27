@@ -1,0 +1,72 @@
+---
+import type { ResolvedLocale } from "@mamekeynote/core";
+import {
+  getAppUrl,
+  getKeymapIndex,
+  WEB_CATEGORIES,
+} from "../../lib/keymapsData.js";
+import { AppDirectoryIsland } from "../islands/AppDirectoryIsland.js";
+
+interface Props {
+  locale: ResolvedLocale;
+}
+
+const { locale } = Astro.props;
+const isEn = locale === "en";
+const index = getKeymapIndex();
+
+const directoryApps = index.keymaps.map((k) => ({
+  id: k.id,
+  name: k.name,
+  nameEn: k.nameEn,
+  appVersion: k.appVersion,
+  category: k.category,
+  categoryTags: k.categoryTags ?? [k.category],
+  aliases: k.aliases ?? [],
+  platforms: k.platforms ?? [],
+  entryCount: k.entryCount,
+}));
+
+const categories = WEB_CATEGORIES.map((c) => ({
+  id: c.id,
+  label: isEn ? c.en : c.zh,
+}));
+---
+
+<div class="mkn-web-container py-10">
+  <div class="mb-6 space-y-2">
+    <h1 class="text-2xl font-bold tracking-tight md:text-3xl" style="color: var(--qp-text-primary);">
+      {isEn ? "All Software Shortcuts Library" : "全部软件快捷键库"}
+    </h1>
+    <p class="text-sm" style="color: var(--qp-text-secondary);">
+      {isEn
+        ? `Browse ${directoryApps.length} actively maintained software keymaps across 8 categories. Powered by the open MameKeyNote-Keymaps repository.`
+        : `共收录 ${directoryApps.length} 款活跃维护软件的标准化快捷键，覆盖 8 大领域，与桌面端商店共用同一份开源数据源。`}
+    </p>
+  </div>
+
+  <AppDirectoryIsland
+    client:load
+    locale={locale}
+    apps={directoryApps}
+    categories={categories}
+  />
+
+  <!-- 无 JS 静态目录兜底，确保搜索引擎与禁用脚本环境可遍历全部软件详情链接 -->
+  <noscript>
+    <div class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {directoryApps.map((app) => (
+        <a
+          href={getAppUrl(app.id, locale)}
+          class="block rounded-lg border p-4 no-underline"
+          style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel); color: var(--qp-text-primary);"
+        >
+          <div class="font-semibold">{isEn ? app.nameEn : app.name}</div>
+          <div class="mt-1 text-xs" style="color: var(--qp-text-secondary);">
+            {app.appVersion} · {app.entryCount} {isEn ? "shortcuts" : "条快捷键"}
+          </div>
+        </a>
+      ))}
+    </div>
+  </noscript>
+</div>

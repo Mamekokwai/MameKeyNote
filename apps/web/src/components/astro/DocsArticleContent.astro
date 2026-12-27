@@ -1,0 +1,57 @@
+---
+import type { ResolvedLocale } from "@mamekeynote/core";
+import {
+  getGuideDoc,
+  GUIDE_DOCS,
+  type GuideSlug,
+} from "../../docs/guideData.js";
+import { MarkdownRenderer } from "../MarkdownRenderer.js";
+
+interface Props {
+  locale: ResolvedLocale;
+  slug: GuideSlug;
+}
+
+const { locale, slug } = Astro.props;
+const isEn = locale === "en";
+const currentDoc = getGuideDoc(slug);
+const docHref = (s: GuideSlug) => (isEn ? `/en/docs/${s}/` : `/docs/${s}/`);
+---
+
+<div class="mkn-web-container py-8 md:py-10">
+  <div class="grid gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
+    <aside class="min-w-0">
+      <div
+        class="sticky top-20 rounded-lg border p-3"
+        style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+      >
+        <div
+          class="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider"
+          style="color: var(--qp-text-secondary);"
+        >
+          {isEn ? "User Guide" : "使用指南"}
+        </div>
+        <nav class="space-y-1">
+          {GUIDE_DOCS.map((doc) => {
+            const active = doc.slug === slug;
+            return (
+              <a
+                href={docHref(doc.slug)}
+                class={`mkn-web-docs-nav-item no-underline ${active ? "mkn-web-docs-nav-item-active" : ""}`}
+              >
+                <span class="truncate">{doc.title[locale]}</span>
+              </a>
+            );
+          })}
+        </nav>
+      </div>
+    </aside>
+
+    <article
+      class="min-w-0 rounded-xl border p-6 md:p-8"
+      style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+    >
+      <MarkdownRenderer markdown={currentDoc.content[locale]} />
+    </article>
+  </div>
+</div>

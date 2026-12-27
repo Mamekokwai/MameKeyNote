@@ -1,0 +1,230 @@
+---
+import {
+  APP_VERSION,
+  DESKTOP_INSTALLER,
+  OFFICIAL_DOWNLOAD_BASE_URL,
+  type ResolvedLocale,
+} from "@mamekeynote/core";
+import {
+  getAppUrl,
+  getAppsIndexUrl,
+  getKeymapIndex,
+  getSyncManifest,
+  POPULAR_APP_IDS,
+  WEB_CATEGORIES,
+} from "../../lib/keymapsData.js";
+import { GlobalSearchIsland } from "../islands/GlobalSearchIsland.js";
+
+interface Props {
+  locale: ResolvedLocale;
+}
+
+const { locale } = Astro.props;
+const isEn = locale === "en";
+const index = getKeymapIndex();
+const manifest = getSyncManifest();
+
+const popularApps = POPULAR_APP_IDS
+  .map((id) => index.keymaps.find((k) => k.id === id))
+  .filter((k): k is NonNullable<typeof k> => Boolean(k));
+
+const catCounts = new Map<string, number>();
+for (const app of index.keymaps) {
+  const tags = new Set([app.category, ...(app.categoryTags ?? [])]);
+  for (const t of tags) {
+    catCounts.set(t, (catCounts.get(t) ?? 0) + 1);
+  }
+}
+
+const desktopUrl = `${OFFICIAL_DOWNLOAD_BASE_URL}/${DESKTOP_INSTALLER.windowsFileName}`;
+const appsHref = getAppsIndexUrl(locale);
+const editorHref = isEn ? "/en/editor/" : "/editor/";
+const docsHref = isEn ? "/en/docs/01-getting-started/" : "/docs/01-getting-started/";
+---
+
+<!-- Hero: 全局搜索中心 -->
+<section class="mkn-web-grid-bg border-b py-14 md:py-20" style="border-color: var(--qp-border-subtle);">
+  <div class="mkn-web-container text-center">
+    <div
+      class="mb-3 inline-flex items-center gap-2 rounded-full border px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider"
+      style="border-color: var(--qp-border-default); background-color: var(--qp-bg-panel); color: var(--qp-accent-default);"
+    >
+      KEYBOARD KNOWLEDGE BASE · {manifest.count} {isEn ? "APPS" : "款软件"} · {manifest.actionCount.toLocaleString()} {isEn ? "SHORTCUTS" : "条快捷键"}
+    </div>
+
+    <h1
+      class="mx-auto max-w-3xl text-3xl font-bold tracking-tight md:text-5xl"
+      style="color: var(--qp-text-primary); line-height: 1.18;"
+    >
+      {isEn
+        ? "Every app's shortcuts, instantly searchable."
+        : "所有软件的快捷键，一搜即得。"}
+    </h1>
+
+    <p
+      class="mx-auto mt-4 max-w-2xl text-sm leading-relaxed md:text-base"
+      style="color: var(--qp-text-secondary);"
+    >
+      {isEn
+        ? "Search by software, action, or key combination across design, video editing, 3D/CAD, dev tools, audio, and office suites — with interactive keyboard visualization."
+        : "覆盖视频剪辑、平面设计、3D / CAD、开发工具、笔记办公与音频制作。支持软件名、功能描述、中文拼音与按键组合反查。"}
+    </p>
+
+    <div class="mt-8">
+      <GlobalSearchIsland
+        client:load
+        locale={locale}
+        appCount={manifest.count}
+        actionCount={manifest.actionCount}
+      />
+    </div>
+  </div>
+</section>
+
+<!-- 热门软件 -->
+<section class="mkn-web-container py-12">
+  <div class="mb-5 flex items-center justify-between gap-4">
+    <div>
+      <h2 class="text-lg font-bold" style="color: var(--qp-text-primary);">
+        {isEn ? "Popular Software" : "热门软件快捷键"}
+      </h2>
+      <p class="mt-0.5 text-xs" style="color: var(--qp-text-secondary);">
+        {isEn
+          ? "Jump straight to full searchable tables and interactive keyboard maps."
+          : "点击进入软件详情页，查看完整快捷键表、交互式键盘反查与 Win/Mac 对照。"}
+      </p>
+    </div>
+    <a
+      href={appsHref}
+      class="shrink-0 text-xs font-semibold no-underline hover:underline"
+      style="color: var(--qp-accent-default);"
+    >
+      {isEn ? `View all ${manifest.count} apps →` : `查看全部 ${manifest.count} 款软件 →`}
+    </a>
+  </div>
+
+  <div class="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+    {popularApps.map((app) => (
+      <a
+        href={getAppUrl(app.id, locale)}
+        class="flex min-w-0 flex-col justify-between gap-2 rounded-lg border p-4 no-underline transition-colors"
+        style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel); color: var(--qp-text-primary);"
+      >
+        <div class="min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <span class="min-w-0 truncate text-sm font-semibold">
+              {isEn ? app.nameEn : app.name}
+            </span>
+            <span
+              class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px]"
+              style="background-color: var(--qp-bg-subpanel); color: var(--qp-text-secondary);"
+            >
+              {app.entryCount}
+            </span>
+          </div>
+          <div class="mt-1 truncate text-xs" style="color: var(--qp-text-secondary);">
+            {app.appVersion} · {app.platforms.map((p) => p.toUpperCase()).join(" / ")}
+          </div>
+        </div>
+      </a>
+    ))}
+  </div>
+</section>
+
+<!-- 按类别发现 -->
+<section class="mkn-web-container py-6">
+  <div class="mb-5">
+    <h2 class="text-lg font-bold" style="color: var(--qp-text-primary);">
+      {isEn ? "Browse by Category" : "按领域发现快捷键"}
+    </h2>
+    <p class="mt-0.5 text-xs" style="color: var(--qp-text-secondary);">
+      {isEn
+        ? "All active software organized across 8 creative and engineering domains."
+        : "全部活跃维护软件按 8 大专业与办公领域归类，支持跨领域多标签检索。"}
+    </p>
+  </div>
+
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {WEB_CATEGORIES.map((cat) => (
+      <a
+        href={getAppsIndexUrl(locale, cat.id)}
+        class="flex min-w-0 flex-col justify-between gap-2 rounded-lg border p-4 no-underline transition-colors"
+        style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel); color: var(--qp-text-primary);"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="truncate text-sm font-semibold">{isEn ? cat.en : cat.zh}</span>
+          <span
+            class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px]"
+            style="background-color: var(--qp-bg-subpanel); color: var(--qp-text-secondary);"
+          >
+            {catCounts.get(cat.id) ?? 0}
+          </span>
+        </div>
+        <p class="line-clamp-2 text-xs leading-relaxed" style="color: var(--qp-text-secondary);">
+          {isEn ? cat.descEn : cat.descZh}
+        </p>
+      </a>
+    ))}
+  </div>
+</section>
+
+<!-- 桌面端 & Obsidian 生态转化区 -->
+<section class="mkn-web-container py-12">
+  <div
+    class="grid gap-6 rounded-xl border p-6 md:grid-cols-2 md:p-8"
+    style="border-color: var(--qp-border-default); background-color: var(--qp-bg-panel);"
+  >
+    <div class="min-w-0 space-y-3">
+      <div
+        class="inline-block rounded px-2 py-0.5 font-mono text-[11px] font-semibold"
+        style="background-color: var(--qp-accent-muted); color: var(--qp-accent-default);"
+      >
+        {isEn ? "DESKTOP + OBSIDIAN ECOSYSTEM" : "网站 + 桌面端 + Obsidian 统一生态"}
+      </div>
+      <h2 class="text-xl font-bold" style="color: var(--qp-text-primary);">
+        {isEn
+          ? "Turn shortcuts into muscle memory."
+          : "查完即用，让快捷键成为肌肉记忆"}
+      </h2>
+      <p class="text-sm leading-relaxed" style="color: var(--qp-text-secondary);">
+        {isEn
+          ? "MameKeyNote Desktop shares the exact same open Keymap library. Auto-detect your active app, practice shortcuts interactively, visualize QMK/VIA layers, or embed maps directly in Obsidian."
+          : "MameKeyNote 桌面端与本网站共享同一份开源 Keymap 数据：自动识别当前前台软件、肌肉记忆跟练、QMK/VIA 多层配列可视化，还可一键嵌入 Obsidian 笔记。"}
+      </p>
+      <div class="flex flex-wrap items-center gap-3 pt-2">
+        <a
+          href={desktopUrl}
+          class="rounded px-4 py-2 text-xs font-semibold no-underline"
+          style="background-color: var(--qp-accent-default); color: var(--qp-text-on-accent);"
+        >
+          {isEn
+            ? `Download Desktop v${APP_VERSION} (Windows)`
+            : `下载 Windows 桌面端 v${APP_VERSION}`}
+        </a>
+        <a
+          href={editorHref}
+          class="rounded border px-4 py-2 text-xs font-semibold no-underline"
+          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+        >
+          {isEn ? "Open Web Editor" : "打开在线编辑器"}
+        </a>
+        <a
+          href={docsHref}
+          class="rounded border px-4 py-2 text-xs font-semibold no-underline"
+          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+        >
+          {isEn ? "Read Guides" : "查看使用指南"}
+        </a>
+      </div>
+    </div>
+
+    <div class="min-w-0 overflow-hidden rounded-lg border" style="border-color: var(--qp-border-subtle);">
+      <img
+        src="/screenshots/desktop-workbench-light.png"
+        alt={isEn ? "MameKeyNote Desktop workbench screenshot" : "MameKeyNote 桌面端界面截图"}
+        class="h-full w-full object-cover"
+        loading="lazy"
+      />
+    </div>
+  </div>
+</section>

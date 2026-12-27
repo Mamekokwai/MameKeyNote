@@ -1,0 +1,259 @@
+---
+import {
+  APP_VERSION,
+  DESKTOP_INSTALLER,
+  OFFICIAL_DOWNLOAD_BASE_URL,
+  STORE_REPOSITORY_URL,
+  type ResolvedLocale,
+} from "@mamekeynote/core";
+import {
+  formatShortcutTokens,
+  getAppsIndexUrl,
+  getCategoryMeta,
+  getKeymapDoc,
+  resolveBindingCategoryLabel,
+  resolveBindingText,
+  resolveLocalizedText,
+} from "../../lib/keymapsData.js";
+import { AppDetailInteractiveIsland } from "../islands/AppDetailInteractiveIsland.js";
+
+interface Props {
+  locale: ResolvedLocale;
+  appId: string;
+}
+
+const { locale, appId } = Astro.props;
+const isEn = locale === "en";
+const doc = getKeymapDoc(appId);
+const { meta, ...pureKeymap } = doc;
+const catMeta = getCategoryMeta(meta.category);
+
+const titleName = resolveLocalizedText(meta.name, meta.nameEn, locale);
+const sourceNote = resolveLocalizedText(meta.sourceNote, meta.sourceNoteEn, locale);
+const supportsMac = meta.platforms.includes("mac");
+const supportsWin = meta.platforms.includes("win");
+
+const homeHref = isEn ? "/en/" : "/";
+const appsHref = getAppsIndexUrl(locale);
+const catHref = getAppsIndexUrl(locale, meta.category);
+const githubFileUrl = `${STORE_REPOSITORY_URL}/blob/main/keymaps/${meta.category}/${meta.id}.json`;
+const desktopUrl = `${OFFICIAL_DOWNLOAD_BASE_URL}/${DESKTOP_INSTALLER.windowsFileName}`;
+---
+
+<div class="mkn-web-container py-8 md:py-10">
+  <!-- 面包屑 -->
+  <nav
+    class="mb-4 flex flex-wrap items-center gap-1.5 text-xs"
+    style="color: var(--qp-text-secondary);"
+    aria-label="Breadcrumb"
+  >
+    <a href={homeHref} class="no-underline hover:underline" style="color: var(--qp-text-secondary);">
+      {isEn ? "Home" : "首页"}
+    </a>
+    <span>/</span>
+    <a href={appsHref} class="no-underline hover:underline" style="color: var(--qp-text-secondary);">
+      {isEn ? "Shortcuts Library" : "快捷键库"}
+    </a>
+    <span>/</span>
+    <a href={catHref} class="no-underline hover:underline" style="color: var(--qp-text-secondary);">
+      {isEn ? catMeta.en : catMeta.zh}
+    </a>
+    <span>/</span>
+    <span style="color: var(--qp-text-primary);">{titleName.text}</span>
+  </nav>
+
+  <!-- 软件头部信息 -->
+  <header
+    class="mb-6 flex flex-wrap items-start justify-between gap-4 rounded-xl border p-5"
+    style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+  >
+    <div class="min-w-0 space-y-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="text-2xl font-bold tracking-tight md:text-3xl" style="color: var(--qp-text-primary);">
+          {isEn
+            ? `${titleName.text} Keyboard Shortcuts`
+            : `${titleName.text} 快捷键大全`}
+        </h1>
+        <span
+          class="rounded border px-2 py-0.5 font-mono text-xs"
+          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-subpanel); color: var(--qp-text-secondary);"
+        >
+          {meta.appVersion}
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3 text-xs" style="color: var(--qp-text-secondary);">
+        <span>{isEn ? `${doc.bindings.length} shortcuts` : `共 ${doc.bindings.length} 条快捷键`}</span>
+        <span>·</span>
+        <span>{meta.platforms.map((p) => p.toUpperCase()).join(" / ")}</span>
+        <span>·</span>
+        <span>{isEn ? `Updated ${meta.updatedAt.slice(0, 10)}` : `更新于 ${meta.updatedAt.slice(0, 10)}`}</span>
+        <span>·</span>
+        <span>{meta.license}</span>
+      </div>
+
+      {sourceNote.text && (
+        <p class="text-xs leading-relaxed" style="color: var(--qp-text-secondary);">
+          {isEn ? "Source: " : "数据来源："}
+          {sourceNote.text}
+        </p>
+      )}
+    </div>
+
+    <div class="flex shrink-0 flex-wrap items-center gap-2">
+      {meta.homepage && (
+        <a
+          href={meta.homepage}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="rounded border px-3 py-1.5 text-xs font-medium no-underline"
+          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+        >
+          {isEn ? "Official Website ↗" : "软件官网 ↗"}
+        </a>
+      )}
+      <a
+        href={githubFileUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="rounded border px-3 py-1.5 text-xs font-medium no-underline"
+        style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+      >
+        {isEn ? "Suggest Edit on GitHub" : "在 GitHub 纠错"}
+      </a>
+    </div>
+  </header>
+
+  <!-- 交互式键盘（复用 @mamekeynote/ui KeyboardView）+ 实时筛选 + 复制导出 -->
+  <div class="mb-8">
+    <AppDetailInteractiveIsland
+      client:visible
+      locale={locale}
+      keymap={pureKeymap}
+      meta={meta}
+    />
+  </div>
+
+  <!-- 完整静态 HTML 快捷键表（无 JS 可直接阅读与被搜索引擎完整收录） -->
+  <section
+    class="rounded-xl border p-5"
+    style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+  >
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-base font-bold" style="color: var(--qp-text-primary);">
+        {isEn
+          ? `Complete ${titleName.text} Shortcut Reference (${doc.bindings.length})`
+          : `${titleName.text} 完整快捷键清单（共 ${doc.bindings.length} 条）`}
+      </h2>
+      <span class="text-xs" style="color: var(--qp-text-secondary);">
+        {isEn
+          ? "Static HTML table · Printable & SEO indexable"
+          : "完整静态对照表 · 支持离线阅读与打印"}
+      </span>
+    </div>
+
+    <div class="mkn-web-md-table-wrap">
+      <table class="mkn-web-md-table">
+        <thead>
+          <tr>
+            <th>{isEn ? (supportsWin ? "Windows / Default" : "Shortcut") : (supportsWin ? "Windows / 默认快捷键" : "快捷键")}</th>
+            {supportsWin && supportsMac && <th>macOS</th>}
+            <th>{isEn ? "Action" : "功能操作"}</th>
+            <th>{isEn ? "Category" : "功能分类"}</th>
+            <th>{isEn ? "Description" : "详细说明"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {doc.bindings.map((binding) => {
+            const winTokens = formatShortcutTokens(
+              binding.mods,
+              binding.code,
+              meta.basePlatform === "mac" && !supportsWin ? "mac" : "win",
+              meta.macEquivalents,
+            );
+            const macTokens =
+              supportsWin && supportsMac
+                ? formatShortcutTokens(
+                    binding.mods,
+                    binding.code,
+                    "mac",
+                    meta.macEquivalents,
+                  )
+                : null;
+            const text = resolveBindingText(binding, locale);
+            const cat = resolveBindingCategoryLabel(doc, binding.category, locale);
+            return (
+              <tr>
+                <td class="whitespace-nowrap">
+                  <div class="flex flex-wrap items-center gap-1">
+                    {winTokens.map((tok) => (
+                      <kbd
+                        class="rounded border px-1.5 py-0.5 font-mono text-[11px]"
+                        style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control);"
+                      >
+                        {tok}
+                      </kbd>
+                    ))}
+                  </div>
+                </td>
+                {macTokens && (
+                  <td class="whitespace-nowrap">
+                    <div class="flex flex-wrap items-center gap-1">
+                      {macTokens.map((tok) => (
+                        <kbd
+                          class="rounded border px-1.5 py-0.5 font-mono text-[11px]"
+                          style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control);"
+                        >
+                          {tok}
+                        </kbd>
+                      ))}
+                    </div>
+                  </td>
+                )}
+                <td class="font-medium">
+                  {text.action.text}
+                  {text.action.isFallback && (
+                    <span
+                      class="ml-1.5 rounded px-1 py-0.5 text-[10px]"
+                      style="background-color: var(--qp-bg-subpanel); color: var(--qp-text-secondary);"
+                    >
+                      {isEn ? "orig" : "原文"}
+                    </span>
+                  )}
+                </td>
+                <td style="color: var(--qp-text-secondary);">{cat.text}</td>
+                <td style="color: var(--qp-text-secondary);">{text.note.text}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 桌面端转化卡片 -->
+  <section
+    class="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border p-5"
+    style="border-color: var(--qp-border-default); background-color: var(--qp-bg-panel);"
+  >
+    <div class="min-w-0 space-y-1">
+      <h2 class="text-sm font-bold" style="color: var(--qp-text-primary);">
+        {isEn
+          ? `Practice ${titleName.text} shortcuts in MameKeyNote Desktop`
+          : `在 MameKeyNote 桌面端一键导入并练习 ${titleName.text} 快捷键`}
+      </h2>
+      <p class="text-xs" style="color: var(--qp-text-secondary);">
+        {isEn
+          ? "Auto-switch when you focus the app, drill with muscle-memory practice mode, and export PNG/SVG cheat sheets."
+          : "打开桌面端快捷键商店即可一键导入本配置，支持前台窗口自动切换、肌肉记忆跟练与高清 PNG/SVG 出图。"}
+      </p>
+    </div>
+    <a
+      href={desktopUrl}
+      class="shrink-0 rounded px-4 py-2 text-xs font-semibold no-underline"
+      style="background-color: var(--qp-accent-default); color: var(--qp-text-on-accent);"
+    >
+      {isEn ? `Download Desktop v${APP_VERSION}` : `下载桌面端 v${APP_VERSION}`}
+    </a>
+  </section>
+</div>

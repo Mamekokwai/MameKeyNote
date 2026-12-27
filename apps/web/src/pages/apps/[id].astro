@@ -1,0 +1,42 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import AppDetailContent from "../../components/astro/AppDetailContent.astro";
+import { getKeymapIndex, resolveLocalizedText } from "../../lib/keymapsData.js";
+
+export function getStaticPaths() {
+  const index = getKeymapIndex();
+  return index.keymaps.map((entry) => ({
+    params: { id: entry.id },
+    props: { entry },
+  }));
+}
+
+const { id } = Astro.params;
+const { entry } = Astro.props;
+const displayName = resolveLocalizedText(entry.name, entry.nameEn, "zh").text;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  headline: `${displayName} 快捷键大全（${entry.appVersion}）`,
+  description: `完整收录 ${displayName}（${entry.appVersion}）共 ${entry.entryCount} 条快捷键，支持交互式键盘按键反查与 Windows / macOS 切换。`,
+  inLanguage: "zh-CN",
+  about: {
+    "@type": "SoftwareApplication",
+    name: displayName,
+    softwareVersion: entry.appVersion,
+  },
+};
+---
+
+<BaseLayout
+  title={`${displayName} 快捷键大全（${entry.appVersion}）— MameKeyNote`}
+  description={`完整收录 ${displayName}（${entry.appVersion}）共 ${entry.entryCount} 条常用快捷键，支持功能搜索、交互式键盘按键反查、Windows/macOS 切换与 Markdown/Obsidian 导出。`}
+  locale="zh"
+  canonicalPath={`/apps/${id}/`}
+  alternateZhPath={`/apps/${id}/`}
+  alternateEnPath={`/en/apps/${id}/`}
+  activeNav="apps"
+  jsonLd={jsonLd}
+>
+  <AppDetailContent locale="zh" appId={id!} />
+</BaseLayout>

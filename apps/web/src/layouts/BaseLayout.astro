@@ -1,0 +1,306 @@
+---
+import {
+  APP_BRAND_NAME,
+  APP_VERSION,
+  DESKTOP_INSTALLER,
+  OBSIDIAN_COMMUNITY_URL,
+  OFFICIAL_DOWNLOAD_BASE_URL,
+  PROJECT_REPOSITORY_URL,
+  STORE_REPOSITORY_URL,
+  WEBSITE_URL,
+  type ResolvedLocale,
+} from "@mamekeynote/core";
+import "../styles.css";
+
+interface Props {
+  title: string;
+  description: string;
+  locale: ResolvedLocale;
+  canonicalPath: string;
+  alternateZhPath: string;
+  alternateEnPath: string;
+  activeNav?: "home" | "apps" | "docs" | "editor";
+  jsonLd?: Record<string, unknown>;
+}
+
+const {
+  title,
+  description,
+  locale,
+  canonicalPath,
+  alternateZhPath,
+  alternateEnPath,
+  activeNav = "home",
+  jsonLd,
+} = Astro.props;
+
+const siteUrl = WEBSITE_URL.replace(/\/+$/, "");
+const canonicalUrl = `${siteUrl}${canonicalPath}`;
+const zhUrl = `${siteUrl}${alternateZhPath}`;
+const enUrl = `${siteUrl}${alternateEnPath}`;
+const isEn = locale === "en";
+const switchLocaleHref = isEn ? alternateZhPath : alternateEnPath;
+
+const homeHref = isEn ? "/en/" : "/";
+const appsHref = isEn ? "/en/apps/" : "/apps/";
+const docsHref = isEn ? "/en/docs/01-getting-started/" : "/docs/01-getting-started/";
+const editorHref = isEn ? "/en/editor/" : "/editor/";
+---
+
+<!doctype html>
+<html lang={isEn ? "en" : "zh-CN"} data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="alternate" hreflang="zh-CN" href={zhUrl} />
+    <link rel="alternate" hreflang="en" href={enUrl} />
+    <link rel="alternate" hreflang="x-default" href={zhUrl} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={APP_BRAND_NAME} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    {jsonLd && (
+      <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    )}
+    <script is:inline>
+      (function () {
+        try {
+          // 兼容旧版 Hash 路由（#/docs/<slug> 与 #/editor）平滑跳转至新静态页面
+          if (window.location.pathname === "/" && window.location.hash) {
+            var h = window.location.hash;
+            if (/^#\/editor/i.test(h)) {
+              window.location.replace("/editor/");
+              return;
+            }
+            var m = h.match(/^#\/docs\/([^/?#]+)/i);
+            if (m && m[1]) {
+              window.location.replace("/docs/" + m[1].replace(/\.md$/i, "") + "/");
+              return;
+            }
+            if (/^#\/docs\/?$/i.test(h)) {
+              window.location.replace("/docs/01-getting-started/");
+              return;
+            }
+          }
+          var raw = localStorage.getItem("mkn_theme_prefs");
+          var variant = "auto";
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && (parsed.variant === "light" || parsed.variant === "dark" || parsed.variant === "auto")) {
+              variant = parsed.variant;
+            }
+          }
+          var resolved =
+            variant === "auto"
+              ? window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light"
+              : variant;
+          document.documentElement.setAttribute("data-theme", resolved);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="mkn-root mkn-web-shell">
+    <header class="mkn-web-nav">
+      <div class="mkn-web-container flex h-14 items-center justify-between gap-4">
+        <div class="flex min-w-0 items-center gap-6">
+          <a
+            href={homeHref}
+            class="flex shrink-0 items-center gap-2 text-sm font-semibold tracking-tight no-underline"
+            style="color: var(--qp-text-primary);"
+          >
+            <img src="/mamekeynote-icon.svg" alt="MameKeyNote" width="22" height="22" class="rounded" />
+            <span>MameKeyNote</span>
+          </a>
+          <nav class="hidden items-center gap-1 md:flex" aria-label={isEn ? "Primary navigation" : "主导航"}>
+            <a
+              href={homeHref}
+              class="rounded px-2.5 py-1.5 text-xs font-medium no-underline transition-colors"
+              style={activeNav === "home"
+                ? "background-color: var(--qp-accent-muted); color: var(--qp-accent-default);"
+                : "color: var(--qp-text-secondary);"}
+            >
+              {isEn ? "Search" : "首页搜索"}
+            </a>
+            <a
+              href={appsHref}
+              class="rounded px-2.5 py-1.5 text-xs font-medium no-underline transition-colors"
+              style={activeNav === "apps"
+                ? "background-color: var(--qp-accent-muted); color: var(--qp-accent-default);"
+                : "color: var(--qp-text-secondary);"}
+            >
+              {isEn ? "Shortcuts Library" : "快捷键库"}
+            </a>
+            <a
+              href={docsHref}
+              class="rounded px-2.5 py-1.5 text-xs font-medium no-underline transition-colors"
+              style={activeNav === "docs"
+                ? "background-color: var(--qp-accent-muted); color: var(--qp-accent-default);"
+                : "color: var(--qp-text-secondary);"}
+            >
+              {isEn ? "Guide" : "使用指南"}
+            </a>
+            <a
+              href={editorHref}
+              class="rounded px-2.5 py-1.5 text-xs font-medium no-underline transition-colors"
+              style={activeNav === "editor"
+                ? "background-color: var(--qp-accent-muted); color: var(--qp-accent-default);"
+                : "color: var(--qp-text-secondary);"}
+            >
+              {isEn ? "Web Editor" : "在线编辑器"}
+            </a>
+          </nav>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-2">
+          <a
+            href={switchLocaleHref}
+            class="rounded border px-2 py-1 text-xs font-medium no-underline transition-colors"
+            style="border-color: var(--qp-border-default); color: var(--qp-text-secondary); background-color: var(--qp-bg-control);"
+            title={isEn ? "切换到中文" : "Switch to English"}
+          >
+            {isEn ? "中文" : "EN"}
+          </a>
+          <button
+            type="button"
+            id="mkn-theme-toggle"
+            class="cursor-pointer rounded border px-2 py-1 text-xs font-medium transition-colors"
+            style="border-color: var(--qp-border-default); color: var(--qp-text-secondary); background-color: var(--qp-bg-control);"
+            aria-label={isEn ? "Toggle light or dark theme" : "切换浅色或深色主题"}
+          >
+            {isEn ? "Theme" : "主题"}
+          </button>
+          <a
+            href={`${OFFICIAL_DOWNLOAD_BASE_URL}/${DESKTOP_INSTALLER.windowsFileName}`}
+            class="hidden rounded px-3 py-1.5 text-xs font-medium no-underline sm:inline-flex"
+            style="background-color: var(--qp-accent-default); color: var(--qp-text-on-accent);"
+          >
+            {isEn ? "Desktop App" : "下载桌面端"}
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer
+      class="mt-16 border-t py-10 text-xs"
+      style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel); color: var(--qp-text-secondary);"
+    >
+      <div class="mkn-web-container grid gap-6 md:grid-cols-3">
+        <div class="min-w-0 space-y-2">
+          <div class="text-sm font-semibold" style="color: var(--qp-text-primary);">
+            MameKeyNote
+          </div>
+          <p class="leading-relaxed">
+            {isEn
+              ? "Open keyboard shortcut knowledge platform, desktop trainer, and Obsidian plugin powered by one unified Keymap schema."
+              : "开放快捷键知识平台、桌面端肌肉记忆练习工具与 Obsidian 插件，共用同一套标准化 Keymap 数据源。"}
+          </p>
+        </div>
+
+        <div class="min-w-0 space-y-2">
+          <div class="font-semibold" style="color: var(--qp-text-primary);">
+            {isEn ? "Ecosystem" : "产品生态"}
+          </div>
+          <ul class="space-y-1.5">
+            <li>
+              <a href={appsHref} class="no-underline hover:underline" style="color: var(--qp-text-secondary);">
+                {isEn ? "All Software Shortcuts" : "全部软件快捷键库"}
+              </a>
+            </li>
+            <li>
+              <a
+                href={`${OFFICIAL_DOWNLOAD_BASE_URL}/${DESKTOP_INSTALLER.windowsFileName}`}
+                class="no-underline hover:underline"
+                style="color: var(--qp-text-secondary);"
+              >
+                {isEn
+                  ? `Windows Desktop v${APP_VERSION}`
+                  : `Windows 桌面端 v${APP_VERSION}`}
+              </a>
+            </li>
+            <li>
+              <a
+                href={OBSIDIAN_COMMUNITY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="no-underline hover:underline"
+                style="color: var(--qp-text-secondary);"
+              >
+                {isEn ? "Obsidian Community Plugin" : "Obsidian 社区插件"}
+              </a>
+            </li>
+            <li>
+              <a href={editorHref} class="no-underline hover:underline" style="color: var(--qp-text-secondary);">
+                {isEn ? "Online Keymap Editor" : "在线可视化编辑器"}
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div class="min-w-0 space-y-2">
+          <div class="font-semibold" style="color: var(--qp-text-primary);">
+            {isEn ? "Open Knowledge & Contribution" : "开放数据与共建"}
+          </div>
+          <ul class="space-y-1.5">
+            <li>
+              <a
+                href={STORE_REPOSITORY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="no-underline hover:underline"
+                style="color: var(--qp-text-secondary);"
+              >
+                MameKeyNote-Keymaps (CC-BY-4.0)
+              </a>
+            </li>
+            <li>
+              <a
+                href={PROJECT_REPOSITORY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="no-underline hover:underline"
+                style="color: var(--qp-text-secondary);"
+              >
+                {isEn ? "GitHub Repository" : "主程序 GitHub 仓库"}
+              </a>
+            </li>
+            <li>
+              <a href={docsHref} class="no-underline hover:underline" style="color: var(--qp-text-secondary);">
+                {isEn ? "Documentation & Guides" : "使用指南与教程"}
+              </a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </footer>
+
+    <script is:inline>
+      (function () {
+        var btn = document.getElementById("mkn-theme-toggle");
+        if (!btn) return;
+        btn.addEventListener("click", function () {
+          var current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+          var next = current === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          try {
+            var raw = localStorage.getItem("mkn_theme_prefs");
+            var obj = raw ? JSON.parse(raw) : {};
+            obj.variant = next;
+            localStorage.setItem("mkn_theme_prefs", JSON.stringify(obj));
+          } catch (e) {}
+          window.dispatchEvent(new CustomEvent("mkn-theme-change", { detail: { variant: next } }));
+        });
+      })();
+    </script>
+  </body>
+</html>

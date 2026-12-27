@@ -1,0 +1,19 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import HomePageContent from "../components/astro/HomePageContent.astro";
+import { getSyncManifest } from "../lib/keymapsData.js";
+
+const manifest = getSyncManifest();
+---
+
+<BaseLayout
+  title="MameKeyNote — 快捷键知识平台（全软件快捷键查询 · 交互式键盘 · 桌面端与 Obsidian 插件）"
+  description={`覆盖 ${manifest.count} 款活跃软件、${manifest.actionCount} 条标准化快捷键的开放知识平台。支持软件、功能、中文拼音与按键组合反查，提供交互式键盘、Windows 桌面端与 Obsidian 插件。`}
+  locale="zh"
+  canonicalPath="/"
+  alternateZhPath="/"
+  alternateEnPath="/en/"
+  activeNav="home"
+>
+  <HomePageContent locale="zh" />
+</BaseLayout>

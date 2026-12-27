@@ -1,0 +1,42 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import AppDetailContent from "../../../components/astro/AppDetailContent.astro";
+import { getKeymapIndex, resolveLocalizedText } from "../../../lib/keymapsData.js";
+
+export function getStaticPaths() {
+  const index = getKeymapIndex();
+  return index.keymaps.map((entry) => ({
+    params: { id: entry.id },
+    props: { entry },
+  }));
+}
+
+const { id } = Astro.params;
+const { entry } = Astro.props;
+const displayName = resolveLocalizedText(entry.name, entry.nameEn, "en").text;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  headline: `${displayName} Keyboard Shortcuts (${entry.appVersion})`,
+  description: `Complete ${displayName} (${entry.appVersion}) keyboard shortcut reference with ${entry.entryCount} shortcuts, interactive keyboard reverse lookup, and Windows/macOS toggle.`,
+  inLanguage: "en",
+  about: {
+    "@type": "SoftwareApplication",
+    name: displayName,
+    softwareVersion: entry.appVersion,
+  },
+};
+---
+
+<BaseLayout
+  title={`${displayName} Keyboard Shortcuts (${entry.appVersion}) — MameKeyNote`}
+  description={`Browse ${entry.entryCount} keyboard shortcuts for ${displayName} (${entry.appVersion}) with interactive keyboard reverse lookup, Windows/macOS switch, and Markdown/Obsidian export.`}
+  locale="en"
+  canonicalPath={`/en/apps/${id}/`}
+  alternateZhPath={`/apps/${id}/`}
+  alternateEnPath={`/en/apps/${id}/`}
+  activeNav="apps"
+  jsonLd={jsonLd}
+>
+  <AppDetailContent locale="en" appId={id!} />
+</BaseLayout>

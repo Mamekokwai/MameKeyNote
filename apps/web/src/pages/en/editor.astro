@@ -1,0 +1,16 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { WebEditorIsland } from "../../components/islands/WebEditorIsland.js";
+---
+
+<BaseLayout
+  title="Online Keymap Editor — MameKeyNote"
+  description="Edit and visualize keyboard shortcut maps directly in your browser with modifier layers, KLE/VIA custom layouts, and PNG/SVG export."
+  locale="en"
+  canonicalPath="/en/editor/"
+  alternateZhPath="/editor/"
+  alternateEnPath="/en/editor/"
+  activeNav="editor"
+>
+  <WebEditorIsland client:only="react" initialLocale="en" />
+</BaseLayout>

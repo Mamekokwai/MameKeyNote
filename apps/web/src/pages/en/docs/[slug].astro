@@ -1,0 +1,27 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import DocsArticleContent from "../../../components/astro/DocsArticleContent.astro";
+import { GUIDE_DOCS, type GuideSlug } from "../../../docs/guideData.js";
+
+export function getStaticPaths() {
+  return GUIDE_DOCS.map((doc) => ({
+    params: { slug: doc.slug },
+    props: { doc },
+  }));
+}
+
+const { doc } = Astro.props;
+const slug = Astro.params.slug as GuideSlug;
+---
+
+<BaseLayout
+  title={`${doc.title.en} — MameKeyNote User Guide`}
+  description={`MameKeyNote User Guide: ${doc.title.en}`}
+  locale="en"
+  canonicalPath={`/en/docs/${slug}/`}
+  alternateZhPath={`/docs/${slug}/`}
+  alternateEnPath={`/en/docs/${slug}/`}
+  activeNav="docs"
+>
+  <DocsArticleContent locale="en" slug={slug} />
+</BaseLayout>
