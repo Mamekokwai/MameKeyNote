@@ -9,111 +9,76 @@ const { locale } = Astro.props;
 const isEn = locale === "en";
 ---
 
-<section
-  id="sponsor"
-  class="border-t py-14 md:py-16"
-  style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
->
-  <div class="mkn-web-container">
-    <div class="mkn-sponsor-wrap flex flex-col items-center gap-5 text-center">
-      <h2 class="m-0 text-xl font-bold" style="color: var(--qp-text-primary);">
-        {isEn ? "Sponsor MameKeyNote" : "赞助项目"}
-      </h2>
-      <p class="qp-caption m-0 max-w-lg">
-        {isEn
-          ? "MameKeyNote is free and open-source. Sponsorship is completely optional and never gates any feature."
-          : "MameKeyNote 是免费的开源工具，赞助完全自愿，不影响任何功能。"}
-      </p>
-
-      <div class="mkn-sponsor-grid">
-        {isEn ? (
-          <>
-            <article class="mkn-sponsor-card">
-              <h3 class="m-0 text-sm font-semibold">Ko-fi</h3>
-              <img
-                src="/kofi-mark.avif"
-                alt=""
-                aria-hidden="true"
-                draggable="false"
-                class="mkn-sponsor-kofi-icon"
-              />
-              <p class="qp-caption m-0">Buy the author a coffee on Ko-fi</p>
-              <a
-                href={KOFI_SUPPORT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="mkn-sponsor-kofi-btn"
-              >
-                <span>Support on Ko-fi ↗</span>
-              </a>
-            </article>
-            <article class="mkn-sponsor-card">
-              <div class="flex items-center justify-center gap-2">
-                <img
-                  src="/wechat-mark.png"
-                  alt=""
-                  aria-hidden="true"
-                  draggable="false"
-                  class="h-4 w-4 object-contain"
-                />
-                <h3 class="m-0 text-sm font-semibold">WeChat Reward</h3>
-              </div>
-              <div class="mkn-sponsor-qr-frame">
-                <img
-                  src="/wechat-reward.png"
-                  alt="WeChat Reward QR Code"
-                  draggable="false"
-                  class="mkn-sponsor-qr"
-                />
-              </div>
-              <p class="qp-caption m-0">Scan with WeChat</p>
-            </article>
-          </>
-        ) : (
-          <>
-            <article class="mkn-sponsor-card">
-              <div class="flex items-center justify-center gap-2">
-                <img
-                  src="/wechat-mark.png"
-                  alt=""
-                  aria-hidden="true"
-                  draggable="false"
-                  class="h-4 w-4 object-contain"
-                />
-                <h3 class="m-0 text-sm font-semibold">微信赞赏</h3>
-              </div>
-              <div class="mkn-sponsor-qr-frame">
-                <img
-                  src="/wechat-reward.png"
-                  alt="微信赞赏码"
-                  draggable="false"
-                  class="mkn-sponsor-qr"
-                />
-              </div>
-              <p class="qp-caption m-0">微信扫码赞赏</p>
-            </article>
-            <article class="mkn-sponsor-card">
-              <h3 class="m-0 text-sm font-semibold">Ko-fi</h3>
-              <img
-                src="/kofi-mark.avif"
-                alt=""
-                aria-hidden="true"
-                draggable="false"
-                class="mkn-sponsor-kofi-icon"
-              />
-              <p class="qp-caption m-0">在 Ko-fi 上请作者喝一杯咖啡</p>
-              <a
-                href={KOFI_SUPPORT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="mkn-sponsor-kofi-btn"
-              >
-                <span>前往 Ko-fi 支持 ↗</span>
-              </a>
-            </article>
-          </>
-        )}
+<section id="sponsor" class="mkn-web-container py-10">
+  <div
+    class="flex flex-wrap items-center justify-between gap-4 rounded-xl border px-5 py-4"
+    style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+  >
+    <div class="min-w-0 space-y-1">
+      <div class="flex items-center gap-2">
+        <span class="text-sm font-semibold" style="color: var(--qp-text-primary);">
+          {isEn ? "Support MameKeyNote" : "支持开源项目"}
+        </span>
+        <span
+          class="rounded px-1.5 py-0.5 font-mono text-[10px]"
+          style="background-color: var(--qp-bg-subpanel); color: var(--qp-text-secondary);"
+        >
+          MIT · CC-BY-4.0
+        </span>
       </div>
+      <p class="m-0 text-xs leading-relaxed" style="color: var(--qp-text-secondary);">
+        {isEn
+          ? "100% free & open-source. Optional sponsorships help cover mirror server hosting and ongoing cross-platform maintenance."
+          : "MameKeyNote 永久免费开源，赞助完全自愿，将用于国内高速镜像服务器续费与跨平台长期维护。"}
+      </p>
+    </div>
+
+    <div class="flex shrink-0 flex-wrap items-center gap-2">
+      {isEn ? (
+        <>
+          <a
+            href={KOFI_SUPPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-medium no-underline transition-colors"
+            style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+          >
+            <img src="/kofi-mark.avif" alt="" aria-hidden="true" class="h-3.5 w-3.5 object-contain" />
+            <span>Ko-fi ↗</span>
+          </a>
+          <button
+            type="button"
+            data-open-wechat-sponsor
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-medium transition-colors"
+            style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+          >
+            <img src="/wechat-mark.png" alt="" aria-hidden="true" class="h-3.5 w-3.5 object-contain" />
+            <span>WeChat Reward</span>
+          </button>
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            data-open-wechat-sponsor
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-medium transition-colors"
+            style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+          >
+            <img src="/wechat-mark.png" alt="" aria-hidden="true" class="h-3.5 w-3.5 object-contain" />
+            <span>微信赞赏</span>
+          </button>
+          <a
+            href={KOFI_SUPPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-medium no-underline transition-colors"
+            style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+          >
+            <img src="/kofi-mark.avif" alt="" aria-hidden="true" class="h-3.5 w-3.5 object-contain" />
+            <span>Ko-fi 支持 ↗</span>
+          </a>
+        </>
+      )}
     </div>
   </div>
 </section>

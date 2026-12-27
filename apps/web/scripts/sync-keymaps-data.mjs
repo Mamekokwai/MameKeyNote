@@ -379,9 +379,19 @@ async function main() {
     "utf8",
   );
 
-  // 替换目标目录
-  fs.rmSync(OUT_DIR, { recursive: true, force: true });
-  fs.renameSync(TMP_DIR, OUT_DIR);
+  // 替换目标目录（Windows 下若开发服务器持有目录句柄，降级为原地覆写避免 EPERM）
+  try {
+    fs.rmSync(OUT_DIR, { recursive: true, force: true });
+    fs.renameSync(TMP_DIR, OUT_DIR);
+  } catch (err) {
+    if (err && (err.code === "EPERM" || err.code === "EBUSY" || err.code === "EXDEV")) {
+      fs.mkdirSync(OUT_DIR, { recursive: true });
+      fs.cpSync(TMP_DIR, OUT_DIR, { recursive: true, force: true });
+      fs.rmSync(TMP_DIR, { recursive: true, force: true });
+    } else {
+      throw err;
+    }
+  }
 
   // 原子写入 public/search-index.json
   const tmpPublicIndex = `${PUBLIC_INDEX_PATH}.tmp`;

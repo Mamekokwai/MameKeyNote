@@ -5,7 +5,6 @@ import {
   PROJECT_REPOSITORY_URL,
   type ResolvedLocale,
 } from "@mamekeynote/core";
-import SponsorSection from "./SponsorSection.astro";
 
 interface Props {
   locale: ResolvedLocale;
@@ -155,7 +154,7 @@ const demos = [
     <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
       {demos.map((demo) => (
         <article
-          class="flex min-w-0 flex-col gap-3 rounded-xl border p-4"
+          class="mkn-web-card flex min-w-0 flex-col gap-3 rounded-xl border p-4"
           style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
         >
           <div
@@ -185,5 +184,3 @@ const demos = [
     </div>
   </div>
 </section>
-
-<SponsorSection locale={locale} />

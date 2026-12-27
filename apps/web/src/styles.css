@@ -46,6 +46,53 @@
   display: none;
 }
 
+/* Quiet Pro 质感微动效：克制的悬停上浮与边框高亮（零毛玻璃、全语义 Token） */
+.mkn-web-shell {
+  transition:
+    background-color 0.22s ease,
+    color 0.22s ease;
+}
+
+.mkn-web-card {
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.mkn-web-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--qp-border-strong);
+  box-shadow: var(--qp-shadow-overlay);
+}
+
+.mkn-web-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background-color: var(--qp-backdrop);
+}
+
+.mkn-web-modal-backdrop[data-open="true"] {
+  display: flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mkn-web-shell,
+  .mkn-web-card {
+    transition: none;
+  }
+
+  .mkn-web-card:hover {
+    transform: none;
+  }
+}
+
 .mkn-web-grid-bg {
   background-image:
     linear-gradient(to right, var(--qp-border-subtle) 1px, transparent 1px),

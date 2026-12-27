@@ -1,7 +1,6 @@
 ---
 import { APP_VERSION, PROJECT_REPOSITORY_URL, type ResolvedLocale } from "@mamekeynote/core";
 import { DesktopDownloadCardIsland } from "../islands/DesktopDownloadCardIsland.js";
-import SponsorSection from "./SponsorSection.astro";
 
 interface Props {
   locale: ResolvedLocale;
@@ -157,7 +156,7 @@ const features = [
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {features.map((item) => (
         <article
-          class="flex min-w-0 flex-col gap-2 rounded-lg border p-5"
+          class="mkn-web-card flex min-w-0 flex-col gap-2 rounded-lg border p-5"
           style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
         >
           <h3 class="m-0 text-sm font-semibold" style="color: var(--qp-text-primary);">
@@ -171,5 +170,3 @@ const features = [
     </div>
   </div>
 </section>
-
-<SponsorSection locale={locale} />

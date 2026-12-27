@@ -109,7 +109,7 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
     {popularApps.map((app) => (
       <a
         href={getAppUrl(app.id, locale)}
-        class="flex min-w-0 flex-col justify-between gap-2 rounded-lg border p-4 no-underline transition-colors"
+        class="mkn-web-card flex min-w-0 flex-col justify-between gap-2 rounded-lg border p-4 no-underline"
         style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel); color: var(--qp-text-primary);"
       >
         <div class="min-w-0">
@@ -150,7 +150,7 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
     {WEB_CATEGORIES.map((cat) => (
       <a
         href={getAppsIndexUrl(locale, cat.id)}
-        class="flex min-w-0 flex-col justify-between gap-2 rounded-lg border p-4 no-underline transition-colors"
+        class="mkn-web-card flex min-w-0 flex-col justify-between gap-2 rounded-lg border p-4 no-underline"
         style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel); color: var(--qp-text-primary);"
       >
         <div class="flex items-center justify-between gap-2">

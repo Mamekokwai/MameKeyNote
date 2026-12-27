@@ -3,6 +3,7 @@ import {
   APP_BRAND_NAME,
   APP_VERSION,
   DESKTOP_INSTALLER,
+  KOFI_SUPPORT_URL,
   OBSIDIAN_COMMUNITY_URL,
   OFFICIAL_DOWNLOAD_BASE_URL,
   PROJECT_REPOSITORY_URL,
@@ -215,7 +216,7 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
       class="mt-16 border-t py-10 text-xs"
       style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel); color: var(--qp-text-secondary);"
     >
-      <div class="mkn-web-container grid gap-6 md:grid-cols-3">
+      <div class="mkn-web-container grid gap-6 sm:grid-cols-2 md:grid-cols-4">
         <div class="min-w-0 space-y-2">
           <div class="text-sm font-semibold" style="color: var(--qp-text-primary);">
             MameKeyNote
@@ -238,24 +239,14 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
               </a>
             </li>
             <li>
-              <a
-                href={`${OFFICIAL_DOWNLOAD_BASE_URL}/${DESKTOP_INSTALLER.windowsFileName}`}
-                class="no-underline hover:underline"
-                style="color: var(--qp-text-secondary);"
-              >
+              <a href={desktopHref} class="no-underline hover:underline" style="color: var(--qp-text-secondary);">
                 {isEn
                   ? `Windows Desktop v${APP_VERSION}`
                   : `Windows 桌面端 v${APP_VERSION}`}
               </a>
             </li>
             <li>
-              <a
-                href={OBSIDIAN_COMMUNITY_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="no-underline hover:underline"
-                style="color: var(--qp-text-secondary);"
-              >
+              <a href={obsidianHref} class="no-underline hover:underline" style="color: var(--qp-text-secondary);">
                 {isEn ? "Obsidian Community Plugin" : "Obsidian 社区插件"}
               </a>
             </li>
@@ -301,26 +292,137 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
             </li>
           </ul>
         </div>
+
+        <div class="min-w-0 space-y-2">
+          <div class="font-semibold" style="color: var(--qp-text-primary);">
+            {isEn ? "Support Project" : "支持项目"}
+          </div>
+          <ul class="space-y-1.5">
+            <li>
+              <button
+                type="button"
+                data-open-wechat-sponsor
+                class="cursor-pointer border-0 bg-transparent p-0 text-xs hover:underline"
+                style="color: var(--qp-text-secondary);"
+              >
+                {isEn ? "WeChat Reward (QR)" : "微信赞赏（扫码）"}
+              </button>
+            </li>
+            <li>
+              <a
+                href={KOFI_SUPPORT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="no-underline hover:underline"
+                style="color: var(--qp-text-secondary);"
+              >
+                {isEn ? "Support on Ko-fi ↗" : "Ko-fi 支持 ↗"}
+              </a>
+            </li>
+            <li>
+              <a
+                href={OBSIDIAN_COMMUNITY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="no-underline hover:underline"
+                style="color: var(--qp-text-secondary);"
+              >
+                {isEn ? "Obsidian Directory ↗" : "Obsidian 官方市场 ↗"}
+              </a>
+            </li>
+          </ul>
+        </div>
       </div>
     </footer>
+
+    <!-- 全局极简微信赞赏弹窗（点击首页横幅或页脚入口弹出，不占用正文空间） -->
+    <div
+      id="mkn-wechat-sponsor-modal"
+      class="mkn-web-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEn ? "WeChat Reward QR Code" : "微信赞赏码"}
+      data-open="false"
+    >
+      <div
+        class="w-full max-w-xs rounded-xl border p-5 text-center"
+        style="border-color: var(--qp-border-default); background-color: var(--qp-bg-panel); color: var(--qp-text-primary);"
+      >
+        <div class="mb-3 flex items-center justify-between">
+          <div class="flex items-center gap-2 text-sm font-semibold">
+            <img src="/wechat-mark.png" alt="" aria-hidden="true" class="h-4 w-4 object-contain" />
+            <span>{isEn ? "WeChat Reward" : "微信赞赏"}</span>
+          </div>
+          <button
+            type="button"
+            id="mkn-wechat-sponsor-close"
+            class="cursor-pointer rounded border px-2 py-0.5 text-xs"
+            style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-control); color: var(--qp-text-secondary);"
+            aria-label={isEn ? "Close" : "关闭"}
+          >
+            ✕
+          </button>
+        </div>
+        <div class="mkn-sponsor-qr-frame mx-auto">
+          <img
+            src="/wechat-reward.png"
+            alt={isEn ? "WeChat Reward QR Code" : "微信赞赏码"}
+            loading="lazy"
+            class="mkn-sponsor-qr"
+          />
+        </div>
+        <p class="mt-3 mb-0 text-xs" style="color: var(--qp-text-secondary);">
+          {isEn
+            ? "Scan with WeChat to support server hosting & maintenance."
+            : "微信扫码赞赏，感谢支持镜像服务器续费与持续维护。"}
+        </p>
+      </div>
+    </div>
 
     <script is:inline>
       (function () {
         var btn = document.getElementById("mkn-theme-toggle");
-        if (!btn) return;
-        btn.addEventListener("click", function () {
-          var current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-          var next = current === "dark" ? "light" : "dark";
-          document.documentElement.setAttribute("data-theme", next);
-          try {
-            var raw = localStorage.getItem("mamekeynote.theme.v1");
-            var obj = raw ? JSON.parse(raw) : { scheme: "default" };
-            obj.variant = next;
-            if (!obj.scheme) obj.scheme = "default";
-            localStorage.setItem("mamekeynote.theme.v1", JSON.stringify(obj));
-          } catch (e) {}
-          window.dispatchEvent(new CustomEvent("mkn-theme-change", { detail: { variant: next } }));
-        });
+        if (btn) {
+          btn.addEventListener("click", function () {
+            var current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+            var next = current === "dark" ? "light" : "dark";
+            document.documentElement.setAttribute("data-theme", next);
+            try {
+              var raw = localStorage.getItem("mamekeynote.theme.v1");
+              var obj = raw ? JSON.parse(raw) : { scheme: "default" };
+              obj.variant = next;
+              if (!obj.scheme) obj.scheme = "default";
+              localStorage.setItem("mamekeynote.theme.v1", JSON.stringify(obj));
+            } catch (e) {}
+            window.dispatchEvent(new CustomEvent("mkn-theme-change", { detail: { variant: next } }));
+          });
+        }
+
+        var modal = document.getElementById("mkn-wechat-sponsor-modal");
+        var closeBtn = document.getElementById("mkn-wechat-sponsor-close");
+        if (modal) {
+          var setOpen = function (open) {
+            modal.setAttribute("data-open", open ? "true" : "false");
+          };
+          document.querySelectorAll("[data-open-wechat-sponsor]").forEach(function (el) {
+            el.addEventListener("click", function () {
+              setOpen(true);
+            });
+          });
+          if (closeBtn) {
+            closeBtn.addEventListener("click", function () {
+              setOpen(false);
+            });
+          }
+          modal.addEventListener("click", function (ev) {
+            if (ev.target === modal) setOpen(false);
+          });
+          document.addEventListener("keydown", function (ev) {
+            if (ev.key === "Escape" && modal.getAttribute("data-open") === "true") {
+              setOpen(false);
+            }
+          });
+        }
       })();
     </script>
   </body>
