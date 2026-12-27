@@ -23,7 +23,7 @@ import {
 } from "./types.js";
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-const KNOWN_KEYMAP_KEYS = new Set(["version", "app", "layout", "defaultLocale", "customModifiers", "categoryColors", "categoryLabels", "bindings"]);
+const KNOWN_KEYMAP_KEYS = new Set(["version", "app", "layout", "defaultLocale", "customModifiers", "categoryColors", "categoryLabels", "matchProcesses", "bindings"]);
 const KNOWN_BINDING_KEYS = new Set(["mods", "code", "action", "note", "category", "i18n"]);
 const KNOWN_I18N_LOCALE_KEYS = new Set(["action", "note", "short"]);
 
@@ -197,6 +197,31 @@ export function validateKeymap(input: unknown): Keymap {
     }
   }
 
+  const rawMatchProcesses = input["matchProcesses"];
+  let matchProcesses: string[] | undefined;
+  if (rawMatchProcesses !== undefined) {
+    if (!Array.isArray(rawMatchProcesses)) {
+      issues.push("matchProcesses 必须为字符串数组");
+    } else {
+      const seenProc = new Set<string>();
+      const cleanedProc: string[] = [];
+      for (const item of rawMatchProcesses) {
+        if (typeof item !== "string" || item.trim().length === 0) {
+          issues.push("matchProcesses 中的进程名必须为非空字符串");
+          continue;
+        }
+        const normalized = item.trim().toLowerCase();
+        if (!seenProc.has(normalized)) {
+          seenProc.add(normalized);
+          cleanedProc.push(normalized);
+        }
+      }
+      if (cleanedProc.length > 0) {
+        matchProcesses = cleanedProc;
+      }
+    }
+  }
+
   const rawBindings = input["bindings"];
   if (!Array.isArray(rawBindings)) {
     issues.push("bindings 必须为数组");
@@ -359,6 +384,9 @@ export function validateKeymap(input: unknown): Keymap {
   }
   if (categoryLabels && Object.keys(categoryLabels).length > 0) {
     result.categoryLabels = categoryLabels;
+  }
+  if (matchProcesses && matchProcesses.length > 0) {
+    result.matchProcesses = matchProcesses;
   }
   const topExtra = extractUnknownFields(input, KNOWN_KEYMAP_KEYS);
   if (topExtra) {

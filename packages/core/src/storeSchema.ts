@@ -56,6 +56,10 @@ export interface StoreKeymapMeta {
   readonly name: string;
   readonly nameEn: string;
   readonly category: StoreCategory;
+  /** 可选：跨领域多分类标签（与主分类合并展示和筛选，兼容旧版客户端） */
+  readonly categoryTags?: readonly StoreCategory[];
+  /** 可选：软件官方主页 HTTPS 链接，便于未安装该软件的用户前往了解或下载 */
+  readonly homepage?: string;
   readonly aliases: readonly string[];
   readonly tags?: readonly string[];
   readonly tagsEn?: readonly string[];
@@ -92,6 +96,10 @@ export interface StoreIndexEntry {
   readonly name: string;
   readonly nameEn: string;
   readonly category: StoreCategory;
+  /** 可选：跨领域多分类标签（与主分类合并展示和筛选，兼容旧版客户端） */
+  readonly categoryTags?: readonly StoreCategory[];
+  /** 可选：软件官方主页 HTTPS 链接，便于未安装该软件的用户前往了解或下载 */
+  readonly homepage?: string;
   readonly aliases: readonly string[];
   readonly tags: readonly string[];
   readonly tagsEn?: readonly string[];
@@ -127,6 +135,70 @@ const ISO_DATETIME_RE =
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** 返回商店条目去重后的全部领域分类标签（主分类排在首位）。 */
+export function getStoreEntryCategoryTags(entry: {
+  readonly category: StoreCategory;
+  readonly categoryTags?: readonly StoreCategory[];
+}): readonly StoreCategory[] {
+  const result: StoreCategory[] = [entry.category];
+  if (entry.categoryTags) {
+    for (const tag of entry.categoryTags) {
+      if (!result.includes(tag)) {
+        result.push(tag);
+      }
+    }
+  }
+  return result;
+}
+
+function readOptionalCategoryTags(
+  raw: unknown,
+  fieldName: string,
+  issues: string[],
+): StoreCategory[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    issues.push(`${fieldName} 必须为分类标签数组`);
+    return [];
+  }
+  const seen = new Set<StoreCategory>();
+  const result: StoreCategory[] = [];
+  raw.forEach((item, idx) => {
+    if (!isInEnum(item, STORE_CATEGORIES)) {
+      issues.push(`${fieldName}[${idx}] 不在允许的分类范围内：${String(item)}`);
+    } else if (!seen.has(item)) {
+      seen.add(item);
+      result.push(item);
+    }
+  });
+  return result;
+}
+
+function readOptionalHttpsUrl(
+  raw: unknown,
+  fieldName: string,
+  issues: string[],
+): string | undefined {
+  if (raw === undefined || raw === "") return undefined;
+  if (typeof raw !== "string") {
+    issues.push(`${fieldName} 必须为 HTTPS 网址字符串`);
+    return undefined;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" || !parsed.hostname) {
+      issues.push(`${fieldName} 仅允许合法的 https:// 官方网址`);
+      return undefined;
+    }
+    return trimmed;
+  } catch {
+    issues.push(`${fieldName} 不是合法的 URL：${trimmed}`);
+    return undefined;
+  }
 }
 
 function isInEnum<T extends string>(
@@ -231,6 +303,16 @@ export function validateStoreKeymapFile(input: unknown): StoreKeymapDocument {
   if (!isInEnum(category, STORE_CATEGORIES)) {
     issues.push(`meta.category 不在允许范围内：${String(category)}`);
   }
+  const categoryTags = readOptionalCategoryTags(
+    rawMeta["categoryTags"],
+    "meta.categoryTags",
+    issues,
+  );
+  const homepage = readOptionalHttpsUrl(
+    rawMeta["homepage"],
+    "meta.homepage",
+    issues,
+  );
 
   const aliases = readStringArray(rawMeta["aliases"], "meta.aliases", issues, true);
   const tags = readStringArray(rawMeta["tags"], "meta.tags", issues, false);
@@ -347,6 +429,8 @@ export function validateStoreKeymapFile(input: unknown): StoreKeymapDocument {
     name,
     nameEn,
     category: category as StoreCategory,
+    ...(categoryTags.length > 0 ? { categoryTags } : {}),
+    ...(homepage ? { homepage } : {}),
     aliases,
     ...(tags.length > 0 ? { tags } : {}),
     ...(tagsEn.length > 0 ? { tagsEn } : {}),
@@ -535,6 +619,16 @@ export function validateStoreIndex(input: unknown): StoreIndex {
       if (!isInEnum(category, STORE_CATEGORIES)) {
         issues.push(`${prefix}.category 无效：${String(category)}`);
       }
+      const categoryTags = readOptionalCategoryTags(
+        raw["categoryTags"],
+        `${prefix}.categoryTags`,
+        issues,
+      );
+      const homepage = readOptionalHttpsUrl(
+        raw["homepage"],
+        `${prefix}.homepage`,
+        issues,
+      );
 
       const aliases = readStringArray(
         raw["aliases"],
@@ -672,6 +766,8 @@ export function validateStoreIndex(input: unknown): StoreIndex {
         name,
         nameEn,
         category: category as StoreCategory,
+        ...(categoryTags.length > 0 ? { categoryTags } : {}),
+        ...(homepage ? { homepage } : {}),
         aliases,
         tags,
         ...(tagsEn.length > 0 ? { tagsEn } : {}),

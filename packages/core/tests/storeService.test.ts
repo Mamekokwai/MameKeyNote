@@ -11,6 +11,7 @@ import {
   filterStoreEntries,
   mergeStoreKeymap,
   parseStoreIndexJson,
+  parseStoreKeymapJson,
   sha256Bytes,
   sha256Utf8,
   StoreFetchError,
@@ -736,5 +737,52 @@ describe("StoreClient verification, version-skew refresh, timeout, and cache pol
     const second = await client.fetchIndex({ forceRefresh: true });
     expect(second.sourceId).toBe("source-b");
     expect(requestedUrls).toEqual([`${TEST_SOURCES[1]!.baseUrl}/index.json`]);
+  });
+
+  it("validates categoryTags & HTTPS homepage and supports multi-tag filtering", () => {
+    const baseRaw = JSON.parse(
+      makeStoreFile({
+        id: "blender-demo",
+        app: "Blender",
+        name: "Blender 4",
+        revision: 1,
+        action: "移动",
+      }),
+    ) as Record<string, unknown>;
+    const meta = baseRaw["meta"] as Record<string, unknown>;
+    meta["category"] = "3d-cad";
+    meta["categoryTags"] = ["3d-cad", "video", "design"];
+    meta["homepage"] = "https://www.blender.org/";
+    meta["tags"] = ["3D建模", "开源"];
+
+    const parsed = parseStoreKeymapJson(JSON.stringify(baseRaw));
+    expect(parsed.meta.categoryTags).toEqual(["3d-cad", "video", "design"]);
+    expect(parsed.meta.homepage).toBe("https://www.blender.org/");
+
+    // 非 HTTPS 网址（如 javascript: 或 http:）应被拒绝
+    const badMeta = { ...meta, homepage: "javascript:alert(1)" };
+    expect(() =>
+      parseStoreKeymapJson(JSON.stringify({ ...baseRaw, meta: badMeta })),
+    ).toThrow(/https:\/\//);
+
+    const entry = {
+      ...makeIndexEntry("blender-demo", "Blender", "Blender 4", JSON.stringify(baseRaw), 1),
+      category: "3d-cad" as const,
+      categoryTags: ["3d-cad", "video", "design"] as const,
+      homepage: "https://www.blender.org/",
+      tags: ["3D建模", "开源"],
+    };
+    const audioEntry = {
+      ...makeIndexEntry("reaper-demo", "REAPER", "REAPER", makeStoreFile({ id: "reaper-demo", app: "REAPER", name: "REAPER", revision: 1, action: "播放" }), 1),
+      category: "audio" as const,
+      tags: ["DAW"],
+    };
+
+    // 跨领域标签筛选：筛选 video 也能命中主分类为 3d-cad 的 Blender
+    expect(filterStoreEntries([entry, audioEntry], { categories: ["video"] }).map((e) => e.id)).toEqual(["blender-demo"]);
+    // 多选并集筛选：video + audio 同时命中两者
+    expect(filterStoreEntries([entry, audioEntry], { categories: ["video", "audio"] }).map((e) => e.id)).toEqual(["blender-demo", "reaper-demo"]);
+    // 细分标签筛选
+    expect(filterStoreEntries([entry, audioEntry], { tag: "开源" }).map((e) => e.id)).toEqual(["blender-demo"]);
   });
 });

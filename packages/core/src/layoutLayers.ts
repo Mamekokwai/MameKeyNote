@@ -247,7 +247,10 @@ export function formatLayerSwitchState(
 ): string {
   const zh = locale === "zh";
   if (options.compact) {
-    return zh ? "已激活" : "Active";
+    if (kind === "mo" || kind === "lt") {
+      return zh ? "按住切层" : "Hold";
+    }
+    return zh ? "切层中" : "Layer";
   }
   switch (kind) {
     case "mo":
@@ -954,7 +957,22 @@ export function projectLayoutForLayer(
   const transparentKeyIds = new Set<string>();
   const blockedKeyIds = new Set<string>();
 
+  const activeLayerObj = layerMap.get(activeLayerIndex);
+  const hasExplicitActiveLayerOutput = (keyId: string): boolean => {
+    const action = activeLayerObj?.keys[keyId];
+    if (!action || action.transparent || action.blocked) return false;
+    if (
+      action.layerSwitch &&
+      action.layerSwitch.targetLayer === activeLayerIndex
+    ) {
+      return false;
+    }
+    return Boolean(action.code);
+  };
+
   // 收集基础层或手动映射中指向 activeLayerIndex 的换层键
+  const candidateTriggers: Array<{ keyId: string; kind: LayerSwitchKind }> = [];
+  const seenCandidateIds = new Set<string>();
   for (const keyId of index.orderedIds) {
     const eff0 = resolveEffectiveKeyOnStack(layout, keyId, [0], index, layerMap);
     if (
@@ -962,7 +980,8 @@ export function projectLayoutForLayer(
       STAGE_1A_SUPPORTED_SWITCH_KINDS.has(eff0.layerSwitch.kind) &&
       eff0.layerSwitch.targetLayer === activeLayerIndex
     ) {
-      triggerKeyStates[keyId] = eff0.layerSwitch.kind;
+      seenCandidateIds.add(keyId);
+      candidateTriggers.push({ keyId, kind: eff0.layerSwitch.kind });
     }
   }
   const manualByTargetId = new Map<string, string>();
@@ -970,10 +989,25 @@ export function projectLayoutForLayer(
     if ((m.layerIndex ?? 1) !== activeLayerIndex) continue;
     manualByTargetId.set(m.targetKeyId, m.code);
     for (const t of m.triggers) {
-      if (!triggerKeyStates[t.keyId]) {
-        triggerKeyStates[t.keyId] = t.kind;
+      if (!seenCandidateIds.has(t.keyId)) {
+        seenCandidateIds.add(t.keyId);
+        candidateTriggers.push({ keyId: t.keyId, kind: t.kind });
       }
     }
+  }
+
+  // 1) 若目标层自身为该物理位定义了独立输出（非透明/非阻断/非同层切层），优先允许编辑该输出；
+  // 2) 若存在多个切层入口（例如同时有 MO(1) 与 LT(1, A)），LT/TG/TO 键在经由其他入口进入目标层时仍可正常使用，不再一刀切锁死。
+  const hasMultipleTriggers = candidateTriggers.length > 1;
+  for (const cand of candidateTriggers) {
+    if (hasExplicitActiveLayerOutput(cand.keyId)) continue;
+    if (
+      hasMultipleTriggers &&
+      (cand.kind === "lt" || cand.kind === "tg" || cand.kind === "to")
+    ) {
+      continue;
+    }
+    triggerKeyStates[cand.keyId] = cand.kind;
   }
 
   const hasLayerData = layerMap.has(activeLayerIndex);

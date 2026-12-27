@@ -43,6 +43,8 @@ export interface Keymap {
   categoryColors?: Record<string, string>;
   /** 可选分类多语言显示名映射（分类键 -> { zh?: string, en?: string }） */
   categoryLabels?: CategoryLabelsMap;
+  /** 可选：查阅状态按前台进程自动匹配的可执行文件名列表（小写，如 ["blender.exe", "code.exe"]） */
+  matchProcesses?: string[];
   bindings: Binding[];
 }
 

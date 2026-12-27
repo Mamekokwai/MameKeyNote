@@ -417,8 +417,10 @@ describe("layoutLayers: stable key ids, path-stack penetration, modifier check, 
     expect(formatLayerSwitchState("tg", "zh")).toBe("已切换");
     expect(formatLayerSwitchState("tt", "zh")).toBe("按住 / 已切换");
     expect(formatLayerSwitchState("tt", "en")).toBe("Held / Toggled");
-    expect(formatLayerSwitchState("tt", "zh", { compact: true })).toBe("已激活");
-    expect(formatLayerSwitchState("tt", "en", { compact: true })).toBe("Active");
+    expect(formatLayerSwitchState("tt", "zh", { compact: true })).toBe("切层中");
+    expect(formatLayerSwitchState("tt", "en", { compact: true })).toBe("Layer");
+    expect(formatLayerSwitchState("mo", "zh", { compact: true })).toBe("按住切层");
+    expect(formatLayerSwitchState("mo", "en", { compact: true })).toBe("Hold");
   });
 
   it("collects reachable layout layers, projects layer views, matches paths in searchBindings, and exports layer title + path tags in SVG", () => {
@@ -487,7 +489,74 @@ describe("layoutLayers: stable key ids, path-stack penetration, modifier check, 
       activeLayoutLayer: 2,
       locale: "zh",
     });
-    expect(l2Svg.svg).toContain("已激活");
+    expect(l2Svg.svg).toContain("按住切层");
+  });
+
+  it("unlocks LT trigger when multiple L1 triggers exist and unlocks any trigger key with an explicit L1 output", () => {
+    const dualEntryBoard: KeyboardLayout = {
+      id: "dual-entry-board",
+      name: "Dual Entry",
+      width: 3,
+      height: 1,
+      keys: [
+        { id: "0,0", code: "KeyA", label: "A", x: 0, y: 0, w: 1, h: 1 },
+        { id: "0,1", code: "MO1", label: "MO(1)", x: 1, y: 0, w: 1, h: 1 },
+        { id: "0,2", code: "KeyS", label: "S", x: 2, y: 0, w: 1, h: 1 },
+      ],
+      layers: [
+        {
+          index: 0,
+          name: "Base",
+          keys: {
+            "0,0": {
+              code: "KeyA",
+              label: "A",
+              layerSwitch: { kind: "lt", targetLayer: 1 },
+            },
+            "0,1": {
+              code: "MO1",
+              label: "MO(1)",
+              layerSwitch: { kind: "mo", targetLayer: 1 },
+            },
+            "0,2": { code: "KeyS", label: "S" },
+          },
+        },
+        {
+          index: 1,
+          name: "L1",
+          keys: {
+            "0,0": { transparent: true },
+            "0,1": { transparent: true },
+            "0,2": { code: "F2", label: "F2" },
+          },
+        },
+      ],
+    };
+
+    const projected = projectLayoutForLayer(dualEntryBoard, 1);
+    // 多入口下 LT(1, A) 不再锁死，仅 MO(1) 标记为按住切层键
+    expect(projected.triggerKeyStates["0,0"]).toBeUndefined();
+    expect(projected.triggerKeyStates["0,1"]).toBe("mo");
+
+    // 若 L1 为 MO(1) 所在物理位指定了独立输出，则也解锁为可编辑键
+    const overriddenBoard: KeyboardLayout = {
+      ...dualEntryBoard,
+      layers: [
+        dualEntryBoard.layers![0]!,
+        {
+          index: 1,
+          name: "L1",
+          keys: {
+            "0,0": { transparent: true },
+            "0,1": { code: "F1", label: "F1" },
+            "0,2": { code: "F2", label: "F2" },
+          },
+        },
+      ],
+    };
+    const projectedOverridden = projectLayoutForLayer(overriddenBoard, 1);
+    expect(projectedOverridden.triggerKeyStates["0,1"]).toBeUndefined();
+    expect(projectedOverridden.layout.keys.find((k) => k.id === "0,1")?.code).toBe("F1");
   });
 
   it("prefers minimal physical key count for combo-key outputs (e.g. L1 MEH(KC_P) 2 keys vs base 4 keys) and supports subset modifiers", () => {
@@ -550,5 +619,29 @@ describe("layoutLayers: stable key ids, path-stack penetration, modifier check, 
     // 单独 P（无修饰键）：L1 的 MEH(KC_P) 不会误匹配无修饰键绑定，直接走基础层 direct
     const plainP = resolveBindingInLayout(comboBoard, "KeyP", []);
     expect(plainP.status).toBe("direct");
+
+    // 序列化再反序列化自定义配列后，LayerKeyAction 的 mods / unrecognized / rawToken 不得丢失
+    const layoutWithMeta: KeyboardLayout = {
+      ...comboBoard,
+      layers: [
+        comboBoard.layers![0]!,
+        {
+          ...comboBoard.layers![1]!,
+          keys: {
+            ...comboBoard.layers![1]!.keys,
+            k_macro: { unrecognized: true, rawToken: "MACRO(0)", label: "M0" },
+          },
+        },
+      ],
+    };
+    const roundTripped = parseCustomLayoutJson(serializeCustomLayout(layoutWithMeta));
+    const l1 = roundTripped.layers?.find((l) => l.index === 1);
+    expect(l1?.keys["k_p"]?.mods).toEqual(["Ctrl", "Shift", "Alt"]);
+    expect(l1?.keys["k_x"]?.mods).toEqual(["Ctrl"]);
+    expect(l1?.keys["k_macro"]).toEqual({
+      unrecognized: true,
+      rawToken: "MACRO(0)",
+      label: "M0",
+    });
   });
 });

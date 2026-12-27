@@ -10,6 +10,7 @@ import {
   type ManualKeyMapping,
   type ManualKeyTrigger,
   type Modifier,
+  type StandardModifier,
   type ViaLayoutMeta,
 } from "./types.js";
 
@@ -1633,11 +1634,31 @@ function parseOptionalLayers(
           };
         }
       }
+      let parsedMods: StandardModifier[] | undefined;
+      if (Array.isArray(a["mods"])) {
+        const modSet = new Set<StandardModifier>();
+        for (const m of a["mods"]) {
+          if (
+            typeof m === "string" &&
+            (MODIFIER_ORDER as readonly string[]).includes(m)
+          ) {
+            modSet.add(m as StandardModifier);
+          }
+        }
+        if (modSet.size > 0) {
+          parsedMods = MODIFIER_ORDER.filter((m) => modSet.has(m));
+        }
+      }
       keys[keyId] = {
         ...(typeof a["code"] === "string" ? { code: a["code"] } : {}),
+        ...(parsedMods ? { mods: parsedMods } : {}),
         ...(typeof a["label"] === "string" ? { label: a["label"] } : {}),
         ...(a["transparent"] === true ? { transparent: true } : {}),
         ...(a["blocked"] === true ? { blocked: true } : {}),
+        ...(a["unrecognized"] === true ? { unrecognized: true } : {}),
+        ...(typeof a["rawToken"] === "string" && a["rawToken"].length > 0
+          ? { rawToken: a["rawToken"] }
+          : {}),
         ...(layerSwitch ? { layerSwitch } : {}),
       };
     }

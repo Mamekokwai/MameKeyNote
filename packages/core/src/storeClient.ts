@@ -11,6 +11,7 @@ import {
   normalizeContentHash,
 } from "./sha256.js";
 import {
+  getStoreEntryCategoryTags,
   parseStoreIndexJson,
   parseStoreKeymapJson,
   validateStoreIndex,
@@ -994,6 +995,10 @@ export function createStoreClient(options: StoreClientOptions = {}): StoreClient
 export interface StoreFilterCriteria {
   readonly query?: string;
   readonly category?: StoreCategory | "all";
+  /** 可选多选领域标签（非空时覆盖单选 category，命中任意已选领域标签即保留） */
+  readonly categories?: readonly StoreCategory[];
+  /** 可选精确细分标签筛选（匹配 tags 或 tagsEn，不区分大小写） */
+  readonly tag?: string;
   readonly platform?: StorePlatform | "all";
 }
 
@@ -1003,11 +1008,24 @@ export function filterStoreEntries(
 ): StoreIndexEntry[] {
   const q = (criteria.query ?? "").trim().toLowerCase();
   const category = criteria.category ?? "all";
+  const selectedCategories = criteria.categories ?? [];
+  const activeTag = (criteria.tag ?? "").trim().toLowerCase();
   const platform = criteria.platform ?? "all";
 
   return entries.filter((entry) => {
-    if (category !== "all" && entry.category !== category) {
+    const entryCats = getStoreEntryCategoryTags(entry);
+    if (selectedCategories.length > 0) {
+      if (!selectedCategories.some((c) => entryCats.includes(c))) {
+        return false;
+      }
+    } else if (category !== "all" && !entryCats.includes(category)) {
       return false;
+    }
+    if (activeTag) {
+      const allTags = [...entry.tags, ...(entry.tagsEn ?? [])];
+      if (!allTags.some((t) => t.toLowerCase() === activeTag)) {
+        return false;
+      }
     }
     if (platform !== "all" && !entry.platforms.includes(platform)) {
       return false;

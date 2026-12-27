@@ -218,3 +218,84 @@ export function formatLayerShortcut(
   }
   return formatShortcut(normalized, keyLabel, layout);
 }
+
+const COMPACT_MOD_ABBR: Readonly<Record<StandardModifier, string>> = {
+  Ctrl: "c",
+  Shift: "s",
+  Alt: "a",
+  Meta: "m",
+};
+
+const KEY_CODE_SYMBOL_MAP: Readonly<Record<string, string>> = {
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+  Backslash: "\\",
+  IntlBackslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Minus: "-",
+  Equal: "=",
+  Backquote: "`",
+  Space: "Space",
+  Enter: "Enter",
+  Tab: "Tab",
+  Escape: "Esc",
+  Backspace: "Bksp",
+  Delete: "Del",
+  Insert: "Ins",
+  Home: "Home",
+  End: "End",
+  PageUp: "PgUp",
+  PageDown: "PgDn",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  CapsLock: "Caps",
+  NumLock: "Num",
+  ScrollLock: "ScrLk",
+  PrintScreen: "PrtSc",
+  Pause: "Pause",
+  ContextMenu: "Menu",
+  NumpadAdd: "Num+",
+  NumpadSubtract: "Num-",
+  NumpadMultiply: "Num*",
+  NumpadDivide: "Num/",
+  NumpadDecimal: "Num.",
+  NumpadEnter: "Num↵",
+};
+
+/**
+ * 将 DOM KeyboardEvent.code 映射为键帽上紧凑直观的显示符号（如 Comma -> `,`、KeyA -> `A`、ArrowUp -> `↑`）。
+ */
+export function formatKeyCodeSymbol(code: string): string {
+  const trimmed = code.trim();
+  if (!trimmed) return "";
+  if (trimmed in KEY_CODE_SYMBOL_MAP) return KEY_CODE_SYMBOL_MAP[trimmed]!;
+  if (/^Key([A-Z])$/.test(trimmed)) return trimmed.slice(3);
+  if (/^Digit([0-9])$/.test(trimmed)) return trimmed.slice(5);
+  if (/^Numpad([0-9])$/.test(trimmed)) return `Num${trimmed.slice(6)}`;
+  return trimmed;
+}
+
+/**
+ * 推导物理键输出在 1u 键帽上的紧凑显示名：
+ * - 使用小写单字母表示修饰键：Ctrl -> `c`、Shift -> `s`、Alt -> `a`、Meta -> `m`；
+ * - 键码映射为符号（如 `Comma` -> `,`）；
+ * - 示例：`Ctrl+Shift+KeyA` -> `c+s+A`，`Comma` -> `,`。
+ */
+export function formatCompactKeycapLabel(
+  code: string,
+  mods: readonly Modifier[] = [],
+): string {
+  const base = formatKeyCodeSymbol(code);
+  const normalized = normalizeModifiers(mods);
+  if (normalized.length === 0) return base;
+  const modTokens = normalized.map((m) =>
+    isStandardModifier(m) ? COMPACT_MOD_ABBR[m] : formatKeyCodeSymbol(m),
+  );
+  return base ? `${modTokens.join("+")}+${base}` : modTokens.join("+");
+}
