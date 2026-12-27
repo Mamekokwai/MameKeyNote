@@ -44,9 +44,11 @@ export interface ModifierBarProps {
   onAddCustomModifier?: (code: string) => void;
   onRemoveCustomModifier?: (code: string) => void;
   onDeleteLayer?: (mods: Modifier[]) => void;
-  /** 搜索筛选模式：为 true 时，有命中的层高亮，无命中的层暗淡 */
+  /** 搜索或分类筛选模式：为 true 时，各层显示命中数并将无结果层暗淡 */
   searchActive?: boolean;
-  /** 搜索筛选模式下各修饰层（getLayerKey）的命中条数 */
+  /** 命中层是否显示搜索强调边框（搜索态 true；纯分类筛选态 false 以与搜索区分） */
+  emphasizeMatchedLayers?: boolean;
+  /** 搜索或分类筛选模式下各修饰层（getLayerKey）的命中条数 */
   matchedLayerKeys?: ReadonlyMap<string, number>;
   disabled?: boolean;
 }
@@ -93,6 +95,7 @@ export function ModifierBar({
   onRemoveCustomModifier,
   onDeleteLayer,
   searchActive = false,
+  emphasizeMatchedLayers = true,
   matchedLayerKeys,
   disabled = false,
 }: ModifierBarProps) {
@@ -101,7 +104,10 @@ export function ModifierBar({
   const getSearchLayerClass = (layerKey: string): string | undefined => {
     if (!searchActive) return undefined;
     const hitCount = matchedLayerKeys?.get(layerKey) ?? 0;
-    return hitCount > 0 ? "qp-search-hit" : "qp-search-dimmed";
+    if (hitCount > 0) {
+      return emphasizeMatchedLayers ? "qp-search-hit" : undefined;
+    }
+    return "qp-search-dimmed";
   };
   const getDisplayCount = (layerKey: string, totalCount: number): number =>
     searchActive ? (matchedLayerKeys?.get(layerKey) ?? 0) : totalCount;

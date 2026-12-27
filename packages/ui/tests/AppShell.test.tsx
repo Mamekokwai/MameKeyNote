@@ -1177,7 +1177,7 @@ describe("AppShell UI", () => {
     });
   });
 
-  it("mounts CategoryFilterBar in AppShell, dims non-matching keys and overview groups on select, and persists collapsed state", async () => {
+  it("mounts CategoryFilterBar in AppShell, filters across layers without search border emphasis, and persists collapsed state", async () => {
     const user = userEvent.setup();
     const { storage } = createMemoryStorage({
       SolidWorks: {
@@ -1185,6 +1185,7 @@ describe("AppShell UI", () => {
         bindings: [
           ...SOLIDWORKS_KEYMAP.bindings,
           { mods: [], code: "KeyG", action: "草图绘制", note: "", category: "草图" },
+          { mods: ["Ctrl"], code: "KeyH", action: "草图镜像", note: "", category: "草图" },
         ],
       },
     });
@@ -1199,37 +1200,33 @@ describe("AppShell UI", () => {
     const sketchChip = within(bar).getByTestId("category-chip-草图");
     expect(viewChip).toHaveAttribute("aria-pressed", "false");
     expect(sketchChip).toHaveAttribute("aria-pressed", "false");
+    expect(sketchChip.textContent).toContain("2");
 
-    // 选中「草图」分类：未命中的 KeyF（视图）键帽与分组应降淡，命中的 KeyG（草图）保持不透明，并滚动总览列表到目标分组
-    const overviewScroll = document.querySelector(".qp-overview-scroll") as HTMLElement;
-    const sketchGroup = screen.getByTestId("layer-category-group-草图");
-    Object.defineProperty(overviewScroll, "offsetTop", { configurable: true, value: 0 });
-    Object.defineProperty(sketchGroup, "offsetTop", { configurable: true, value: 180 });
-    const scrollToSpy = vi.fn();
-    overviewScroll.scrollTo = scrollToSpy;
-
+    // 选中「草图」分类：未命中的 KeyF（视图）键帽应降淡，修饰键层数量更新且不加搜索强调边框，下方列表展示全层筛选结果
     await user.click(sketchChip);
     expect(sketchChip).toHaveAttribute("aria-pressed", "true");
-    expect(scrollToSpy).toHaveBeenCalledWith({ top: 180, behavior: "smooth" });
     expect(
       document.querySelector('button[data-key-code="KeyF"]'),
     ).toHaveStyle({ opacity: "0.35" });
+    expect(screen.getByTestId("category-layer-group-default")).toBeInTheDocument();
+    expect(screen.getByTestId("category-layer-group-Ctrl")).toBeInTheDocument();
     expect(
-      screen.getByTestId("layer-category-group-视图"),
-    ).toHaveStyle({ opacity: "0.45" });
-    expect(
-      screen.getByTestId("layer-category-group-草图"),
-    ).toHaveStyle({ opacity: "1" });
+      screen.getByTestId("category-layer-group-default").querySelector(".qp-overview-search-hit"),
+    ).toBeNull();
 
-    // 点击「全部」清除筛选后恢复正常
+    // 修饰键栏不应有搜索强调边框，且命中层计数跟随变为 1
+    const modifierRow = screen.getByTestId("workbench-modifier-row");
+    expect(modifierRow.querySelector(".qp-search-hit")).toBeNull();
+
+    // 点击「全部」清除筛选后恢复正常本层列表
     await user.click(within(bar).getByTestId("category-chip-all"));
+    expect(screen.queryByTestId("category-layer-group-default")).not.toBeInTheDocument();
     expect(
       screen.getByTestId("layer-category-group-视图"),
     ).toHaveStyle({ opacity: "1" });
 
     // 旧的纯展示分类图例已移除，展开态的分类筛选栏位于修饰键栏下方
     expect(screen.queryByLabelText("分类图例")).not.toBeInTheDocument();
-    const modifierRow = screen.getByTestId("workbench-modifier-row");
     expect(within(modifierRow).queryByTestId("category-filter-bar")).not.toBeInTheDocument();
 
     // 折叠分类栏：收起后应自动停靠到修饰键栏右侧（配列下拉框左侧）

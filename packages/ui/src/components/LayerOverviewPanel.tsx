@@ -62,6 +62,7 @@ export interface LayerOverviewPanelProps {
   searchActive?: boolean;
   matchedCodes?: ReadonlySet<string>;
   searchMatches?: readonly SearchMatch[];
+  categoryMatches?: readonly SearchMatch[];
   onSelectSearchMatch?: (match: SearchMatch) => void;
   scrollToCategoryRequest?: { readonly key: string; readonly seq: number } | null;
   onSelectKey: (code: string, targetLayoutLayer?: number) => void;
@@ -278,6 +279,7 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
   searchActive = false,
   matchedCodes,
   searchMatches,
+  categoryMatches,
   onSelectSearchMatch,
   scrollToCategoryRequest = null,
   onSelectKey,
@@ -481,42 +483,98 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
 
   const missingBadgeText = t("当前配列没有这个键", "Key not on this layout");
 
-  const crossLayerSearchGroups = useMemo(() => {
-    if (!searchActive || !searchMatches) return null;
-    const byLayer = new Map<string, { readonly layerKey: string; readonly layerLabel: string; readonly items: SearchMatch[] }>();
-    for (const match of searchMatches) {
+  const crossLayerFilterView = useMemo(() => {
+    const isSearch = Boolean(searchActive && searchMatches);
+    const isCategory =
+      !isSearch &&
+      Boolean(categoryMatches) &&
+      selectedCategories.length > 0;
+    if (!isSearch && !isCategory) return null;
+    const source = isSearch ? searchMatches! : categoryMatches!;
+    const byLayer = new Map<
+      string,
+      {
+        readonly layerKey: string;
+        readonly layerLabel: string;
+        readonly items: SearchMatch[];
+      }
+    >();
+    for (const match of source) {
       let g = byLayer.get(match.layerKey);
       if (!g) {
-        g = { layerKey: match.layerKey, layerLabel: formatLayerLabel(match.binding.mods, locale, layout), items: [] };
+        g = {
+          layerKey: match.layerKey,
+          layerLabel: formatLayerLabel(match.binding.mods, locale, layout),
+          items: [],
+        };
         byLayer.set(match.layerKey, g);
       }
       g.items.push(match);
     }
-    return Array.from(byLayer.values());
-  }, [layout, locale, searchActive, searchMatches]);
+    return {
+      mode: isSearch ? ("search" as const) : ("category" as const),
+      total: source.length,
+      groups: Array.from(byLayer.values()),
+    };
+  }, [
+    categoryMatches,
+    layout,
+    locale,
+    searchActive,
+    searchMatches,
+    selectedCategories.length,
+  ]);
 
   return (
     <section
       className={`qp-overview-panel ${
-        (crossLayerSearchGroups ? crossLayerSearchGroups.length === 0 : layerBindings.length === 0) ? "qp-overview-panel-empty" : ""
+        (crossLayerFilterView ? crossLayerFilterView.groups.length === 0 : layerBindings.length === 0) ? "qp-overview-panel-empty" : ""
       }`.trim()}
       data-list-style={listItemStyle}
       style={panelVars}
       aria-label={t("本层快捷键总览", "Shortcuts in current layer")}
     >
-      {crossLayerSearchGroups !== null ? (
+      {crossLayerFilterView !== null ? (
         <>
           <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-            <h2 className="qp-group-title m-0 text-sm">{t("搜索结果", "Search Results")}</h2>
-            {showLayerCounts ? <span className="qp-caption qp-mono">{t(`匹配 ${searchMatches?.length ?? 0} 条`, `${searchMatches?.length ?? 0} ${(searchMatches?.length ?? 0) === 1 ? "match" : "matches"}`)}</span> : null}
+            <h2 className="qp-group-title m-0 text-sm">
+              {crossLayerFilterView.mode === "search"
+                ? t("搜索结果", "Search Results")
+                : t("分类筛选", "Category Filter")}
+            </h2>
+            {showLayerCounts ? (
+              <span className="qp-caption qp-mono">
+                {crossLayerFilterView.mode === "search"
+                  ? t(
+                      `匹配 ${crossLayerFilterView.total} 条`,
+                      `${crossLayerFilterView.total} ${crossLayerFilterView.total === 1 ? "match" : "matches"}`,
+                    )
+                  : t(
+                      `共 ${crossLayerFilterView.total} 条`,
+                      `${crossLayerFilterView.total} ${crossLayerFilterView.total === 1 ? "item" : "items"}`,
+                    )}
+              </span>
+            ) : null}
           </div>
           <div ref={scrollContainerRef} className="qp-overview-scroll">
-            {crossLayerSearchGroups.length === 0 ? (
-              <div className="qp-caption flex min-h-0 items-center justify-center py-1 text-center">{t("未找到匹配的快捷键", "No matching shortcuts")}</div>
+            {crossLayerFilterView.groups.length === 0 ? (
+              <div className="qp-caption flex min-h-0 items-center justify-center py-1 text-center">
+                {crossLayerFilterView.mode === "search"
+                  ? t("未找到匹配的快捷键", "No matching shortcuts")
+                  : t("所选分类下暂无快捷键", "No shortcuts in selected categories")}
+              </div>
             ) : (
               <div className="flex flex-col gap-3">
-                {crossLayerSearchGroups.map((g) => (
-                  <div key={g.layerKey || "default"} data-testid={`search-layer-group-${g.layerKey || "default"}`} className="flex flex-col gap-1.5">
+                {crossLayerFilterView.groups.map((g) => (
+                  <div
+                    key={g.layerKey || "default"}
+                    data-testid={
+                      crossLayerFilterView.mode === "search"
+                        ? `search-layer-group-${g.layerKey || "default"}`
+                        : `category-layer-group-${g.layerKey || "default"}`
+                    }
+                    className="flex flex-col gap-1.5"
+                  >
                     <div className="flex items-center gap-1.5"><h3 className="qp-caption m-0 text-[11px] font-medium">{g.layerLabel}</h3><span className="qp-caption qp-mono text-[11px]">{g.items.length}</span></div>
                     <div className={compactList ? "qp-overview-bubble-list" : "grid gap-x-4 gap-y-1"} style={compactList ? undefined : { gridTemplateColumns: `repeat(${clampListColumns(listColumns)}, minmax(0, 1fr))` }}>
                       {g.items.map((m) => {
@@ -525,8 +583,11 @@ export const LayerOverviewPanel = memo(function LayerOverviewPanel({
                         const kbd = formatLayerShortcut(b.mods, m.keyLabel, omitModifierPrefix, layout);
                         const ck = b.category.trim();
                         const dot = ck ? getCategoryColorVars(ck, categoryColors, themeVariant, categorySlots?.[ck]).fgVar : "var(--qp-accent-default)";
+                        const itemClass = `${compactList ? "qp-overview-bubble" : "qp-overview-row"}${
+                          crossLayerFilterView.mode === "search" ? " qp-overview-search-hit" : ""
+                        }`;
                         return (
-                          <button key={`${m.layerKey}::${b.code}`} type="button" onClick={() => onSelectSearchMatch?.(m)} className={`${compactList ? "qp-overview-bubble" : "qp-overview-row"} qp-overview-search-hit`}>
+                          <button key={`${m.layerKey}::${b.code}`} type="button" onClick={() => onSelectSearchMatch?.(m)} className={itemClass}>
                             {showCategoryDot ? <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: dot }} aria-hidden="true" /> : null}
                             <kbd className="qp-kbd qp-mono shrink-0 text-[11px] font-semibold">{showMouseIcons && isMouseActionCode(b.code) ? <span className="inline-flex items-center gap-1"><MouseActionIcon code={b.code} size={13} /><span>{m.keyLabel}</span></span> : kbd}</kbd>
                             <span className="min-w-0 truncate">{act}</span>

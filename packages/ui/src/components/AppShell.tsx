@@ -46,12 +46,14 @@ import {
   clampReferenceWindowScale,
   collectCustomModifiers,
   collectReachableLayoutLayers,
+  collectSortedLayers,
   countLegacyFirmwarePlaceholderKeys,
   createEmptyKeymap,
   duplicateKeymap,
   ensureLayoutKeyIds,
   findBinding,
   findKeyDef,
+  formatAccessPathLabel,
   formatCompactKeycapLabel,
   formatLayerLabel,
   formatMouseActionLabel,
@@ -2410,19 +2412,73 @@ export function AppShell({
   ]);
 
   const isSearchActive = searchQuery.trim().length > 0 && !practice.active;
+  const isCategoryFilterActive =
+    selectedCategories.length > 0 && !practice.active;
+
+  const effectiveSearchMatches = useMemo(() => {
+    if (!isSearchActive) return searchMatches;
+    if (!isCategoryFilterActive) return searchMatches;
+    const catSet = new Set(selectedCategories);
+    return searchMatches.filter((m) => catSet.has(m.binding.category.trim()));
+  }, [isCategoryFilterActive, isSearchActive, searchMatches, selectedCategories]);
+
+  const categoryMatches = useMemo<SearchMatch[]>(() => {
+    if (!isCategoryFilterActive || !keymap) return [];
+    const catSet = new Set(selectedCategories);
+    const orderedLayers = collectSortedLayers(keymap);
+    const matches: SearchMatch[] = [];
+    for (const layerMods of orderedLayers) {
+      const layerKey = getLayerKey(layerMods);
+      const layerLabel = formatLayerLabel(layerMods, resolvedLocale, layout);
+      const bindingsInLayer = getBindingsForLayer(keymap, layerMods);
+      for (const binding of bindingsInLayer) {
+        if (!catSet.has(binding.category.trim())) continue;
+        const isMouse = isMouseActionCode(binding.code);
+        const keyDef = isMouse ? undefined : findKeyDef(layout, binding.code);
+        const keyLabel = isMouse
+          ? formatMouseActionLabel(binding.code, resolvedLocale)
+          : (keyDef?.label ?? binding.code);
+        let accessPathLabel: string | undefined;
+        let accessLayerIndex: number | undefined;
+        if (!isMouse) {
+          const res = resolveBindingInLayout(layout, binding.code, binding.mods);
+          if (res.status === "layered") {
+            accessPathLabel = formatAccessPathLabel(res.primary);
+            accessLayerIndex = res.primary.targetLayer;
+          }
+        }
+        matches.push({
+          binding,
+          layerKey,
+          layerLabel,
+          keyLabel,
+          matchedFields: ["category"],
+          accessPathLabel,
+          accessLayerIndex,
+        });
+      }
+    }
+    return matches;
+  }, [isCategoryFilterActive, keymap, layout, resolvedLocale, selectedCategories]);
+
   const { matchedLayerKeys, currentLayerMatchCodes, matchedLayoutLayerCounts } =
     useMemo(() => {
       const layerMap = new Map<string, number>();
       const curCodes = new Set<string>();
       const layoutLayerMap = new Map<number, number>();
-      if (!isSearchActive) {
+      const activeMatches = isSearchActive
+        ? effectiveSearchMatches
+        : isCategoryFilterActive
+          ? categoryMatches
+          : null;
+      if (!activeMatches) {
         return {
           matchedLayerKeys: layerMap,
           currentLayerMatchCodes: curCodes,
           matchedLayoutLayerCounts: layoutLayerMap,
         };
       }
-      for (const match of searchMatches) {
+      for (const match of activeMatches) {
         layerMap.set(match.layerKey, (layerMap.get(match.layerKey) ?? 0) + 1);
         if (match.layerKey === activeLayerKeyStr) {
           curCodes.add(match.binding.code);
@@ -2457,7 +2513,14 @@ export function AppShell({
         currentLayerMatchCodes: curCodes,
         matchedLayoutLayerCounts: layoutLayerMap,
       };
-    }, [activeLayerKeyStr, isSearchActive, layout.layers, searchMatches]);
+    }, [
+      activeLayerKeyStr,
+      categoryMatches,
+      effectiveSearchMatches,
+      isCategoryFilterActive,
+      isSearchActive,
+      layout.layers,
+    ]);
 
   // 切换配列后，若当前配列层已不存在于当前配列可用层列表中，自动重置回基础层 0
   useEffect(() => {
@@ -4056,10 +4119,10 @@ export function AppShell({
 
               {(() => {
                 const categoryFilterNode =
-                  keymap && !practice.active && layerBindings.length > 0
+                  keymap && !practice.active && keymap.bindings.length > 0
                     ? (() => {
                         const counts = new Map<string, number>();
-                        for (const b of layerBindings) {
+                        for (const b of keymap.bindings) {
                           const cat = b.category.trim();
                           if (!cat) continue;
                           counts.set(cat, (counts.get(cat) ?? 0) + 1);
@@ -4083,7 +4146,7 @@ export function AppShell({
                             locale={resolvedLocale}
                             themeVariant={resolvedThemeVariant}
                             chips={chips}
-                            totalCount={layerBindings.length}
+                            totalCount={keymap.bindings.length}
                             selectedCategories={selectedCategories}
                             collapsed={deviceSettings.categoryBarCollapsed}
                             disabled={isInteractionDisabled}
@@ -4125,7 +4188,8 @@ export function AppShell({
                           onAddCustomModifier={handleAddCustomModifier}
                           onRemoveCustomModifier={handleRemoveCustomModifier}
                           onDeleteLayer={handleDeleteLayer}
-                          searchActive={isSearchActive}
+                          searchActive={isSearchActive || isCategoryFilterActive}
+                          emphasizeMatchedLayers={isSearchActive}
                           matchedLayerKeys={matchedLayerKeys}
                           disabled={isInteractionDisabled}
                         />
@@ -4258,7 +4322,7 @@ export function AppShell({
                     layerBindings={layerBindings}
                     allBindings={keymap.bindings}
                     selectedCode={practice.active ? null : selectedCode}
-                    searchMatches={practice.active ? [] : searchMatches}
+                    searchMatches={practice.active ? [] : effectiveSearchMatches}
                     searchActive={isSearchActive}
                     onSelectKey={
                       practice.active
@@ -4373,7 +4437,10 @@ export function AppShell({
                       selectedCategories={selectedCategories}
                       searchActive={isSearchActive}
                       matchedCodes={currentLayerMatchCodes}
-                      searchMatches={searchMatches}
+                      searchMatches={effectiveSearchMatches}
+                      categoryMatches={
+                        isCategoryFilterActive ? categoryMatches : undefined
+                      }
                       onSelectSearchMatch={handleSelectSearchMatch}
                       scrollToCategoryRequest={scrollToCategoryRequest}
                       onSelectKey={handleSelectOverviewKey}
