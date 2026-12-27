@@ -1,5 +1,6 @@
 mod generated_meta;
 mod portable;
+mod single_instance;
 mod updater;
 
 use serde::{Deserialize, Serialize};
@@ -1351,6 +1352,10 @@ fn open_external_url(url: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let _single_instance_guard = match single_instance::acquire_or_focus_existing() {
+        Some(guard) => guard,
+        None => return,
+    };
     portable::init_portable_mode();
 
     tauri::Builder::default()
