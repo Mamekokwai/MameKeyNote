@@ -3545,16 +3545,48 @@ export function AppShell({
                   ) : null}
                 </>
               ) : (
-                <div className="qp-panel qp-caption flex flex-1 items-center justify-center p-8">
-                  {loadError
-                    ? t(
+                <div
+                  className="qp-panel flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center"
+                  data-testid={loadError ? undefined : "workbench-empty-state"}
+                >
+                  {loadError ? (
+                    <span className="qp-caption">
+                      {t(
                         "当前文件已损坏，请修复文件或切换到其他软件",
                         "This file is corrupted. Fix it or switch to another app.",
-                      )
-                    : t(
-                        "暂无可显示的软件，点击上方「新建软件」开始记录快捷键",
-                        "No apps yet. Click \"New App\" above to start recording shortcuts.",
                       )}
+                    </span>
+                  ) : (
+                    <>
+                      <p className="qp-section-title m-0">
+                        {t("还没有软件键位表", "No shortcut profiles yet")}
+                      </p>
+                      <p className="qp-caption m-0 max-w-md">
+                        {t(
+                          "商店里有 50+ 常用软件的现成键位，直接导入即可使用；也可以新建空白软件自己记录。",
+                          "Import from 50+ ready-made shortcut packs in the Store, or create a blank app to record your own.",
+                        )}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+                        <QuietButton
+                          variant="primary"
+                          size="md"
+                          icon={<Store size={15} aria-hidden="true" />}
+                          onClick={() => setActiveTab("store")}
+                        >
+                          {t("从商店导入现成键位", "Import from Store")}
+                        </QuietButton>
+                        <QuietButton
+                          variant="secondary"
+                          size="md"
+                          icon={<Plus size={15} aria-hidden="true" />}
+                          onClick={() => setIsCreatingApp(true)}
+                        >
+                          {t("自己新建软件", "Create New App")}
+                        </QuietButton>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </main>

@@ -1436,4 +1436,24 @@ describe("AppShell UI", () => {
       Object.defineProperty(window, "innerWidth", { value: origWidth, configurable: true, writable: true });
     }
   });
+
+  it("guides first-time empty workbench state with primary Import from Store CTA and secondary Create New App CTA", async () => {
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({});
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+
+    const emptyState = await screen.findByTestId("workbench-empty-state");
+    const storeBtn = within(emptyState).getByRole("button", { name: "从商店导入现成键位" });
+    const createBtn = within(emptyState).getByRole("button", { name: "自己新建软件" });
+    expect(storeBtn.className).toContain("qp-btn-primary");
+    expect(createBtn.className).toContain("qp-btn-secondary");
+
+    // 点击「自己新建软件」应展开新建软件表单
+    await user.click(createBtn);
+    expect(screen.getByPlaceholderText(/软件名|App name/i)).toBeInTheDocument();
+
+    // 点击「从商店导入现成键位」应切换到商店页
+    await user.click(storeBtn);
+    expect(await screen.findByTestId("store-view")).toBeInTheDocument();
+  });
 });
