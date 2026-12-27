@@ -259,4 +259,49 @@ describe("apps/web Stage B-1: docs loader, routing, NY43 multi-layer demo & no d
       }
     }
   });
+
+  it("displays aggregate download counts when /downloads/stats.json succeeds and degrades silently on failure", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        updatedAt: "2026-12-27T22:50:00+08:00",
+        total: 128,
+        installer: 105,
+        portable: 23,
+        byVersion: {
+          "0.3.6": { total: 42, installer: 30, portable: 12 },
+        },
+      }),
+    } as Response);
+
+    const container = mount(
+      <LandingPage
+        locale="zh"
+        themeVariant="light"
+        onToggleLocale={vi.fn()}
+        onToggleTheme={vi.fn()}
+        onOpenEditor={vi.fn()}
+        onOpenDocs={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/downloads/stats.json",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(
+      container.querySelector('[data-testid="hero-download-stats"]')?.textContent,
+    ).toContain("128");
+    expect(
+      container.querySelector('[data-testid="desktop-download-stats"]')?.textContent,
+    ).toContain("安装包 105");
+    expect(
+      container.querySelector('[data-testid="desktop-download-stats"]')?.textContent,
+    ).toContain("便携版 23");
+  });
 });

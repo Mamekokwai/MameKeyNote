@@ -68,7 +68,63 @@ const RELEASE_TAG_URL = `${REPO_URL}/releases/tag/${APP_VERSION}`;
 const WIN_DOWNLOAD_URL = officialDownloadUrl(DESKTOP_INSTALLER.windowsFileName);
 const WIN_PORTABLE_FILE_NAME = `MameKeyNote_${DESKTOP_VERSION}_x64-portable.zip`;
 const WIN_PORTABLE_DOWNLOAD_URL = officialDownloadUrl(WIN_PORTABLE_FILE_NAME);
+const DOWNLOAD_STATS_URL = "/downloads/stats.json";
 const KOFI_URL = KOFI_SUPPORT_URL;
+
+interface VersionDownloadStats {
+  readonly total: number;
+  readonly installer: number;
+  readonly portable: number;
+}
+
+interface DownloadStats {
+  readonly updatedAt?: string;
+  readonly total: number;
+  readonly installer: number;
+  readonly portable: number;
+  readonly byVersion?: Readonly<Record<string, VersionDownloadStats>>;
+}
+
+function parseDownloadStats(raw: unknown): DownloadStats | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const total = typeof obj.total === "number" && Number.isFinite(obj.total) ? Math.floor(obj.total) : 0;
+  if (total <= 0) return null;
+  const installer =
+    typeof obj.installer === "number" && Number.isFinite(obj.installer)
+      ? Math.max(0, Math.floor(obj.installer))
+      : total;
+  const portable =
+    typeof obj.portable === "number" && Number.isFinite(obj.portable)
+      ? Math.max(0, Math.floor(obj.portable))
+      : 0;
+  const byVersion: Record<string, VersionDownloadStats> = {};
+  if (obj.byVersion && typeof obj.byVersion === "object") {
+    for (const [ver, entry] of Object.entries(obj.byVersion as Record<string, unknown>)) {
+      if (!entry || typeof entry !== "object") continue;
+      const e = entry as Record<string, unknown>;
+      const vTotal = typeof e.total === "number" && Number.isFinite(e.total) ? Math.max(0, Math.floor(e.total)) : 0;
+      const vInstaller =
+        typeof e.installer === "number" && Number.isFinite(e.installer)
+          ? Math.max(0, Math.floor(e.installer))
+          : 0;
+      const vPortable =
+        typeof e.portable === "number" && Number.isFinite(e.portable)
+          ? Math.max(0, Math.floor(e.portable))
+          : 0;
+      if (vTotal > 0) {
+        byVersion[ver] = { total: vTotal, installer: vInstaller, portable: vPortable };
+      }
+    }
+  }
+  return {
+    updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : undefined,
+    total,
+    installer,
+    portable,
+    byVersion,
+  };
+}
 
 export interface LandingPageProps {
   readonly locale: ResolvedLocale;
@@ -104,10 +160,32 @@ export function LandingPage({
   const [selectedLayerKey, setSelectedLayerKey] = useState<string>("__all__");
   const [activeEdit, setActiveEdit] = useState<ActiveEditState | null>(null);
   const [shaCopied, setShaCopied] = useState(false);
+  const [downloadStats, setDownloadStats] = useState<DownloadStats | null>(null);
   const [lightboxImg, setLightboxImg] = useState<{
     src: string;
     alt: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (typeof fetch !== "function") return;
+    const controller = new AbortController();
+    void fetch(DOWNLOAD_STATS_URL, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: unknown) => {
+        const parsed = parseDownloadStats(data);
+        if (parsed) {
+          setDownloadStats(parsed);
+        }
+      })
+      .catch(() => {
+        // 统计接口不可达时静默降级，不影响主页面渲染
+      });
+    return () => controller.abort();
+  }, []);
+
+  const formatCount = (n: number) =>
+    n.toLocaleString(locale === "zh" ? "zh-CN" : "en-US");
+  const currentVersionDownloads = downloadStats?.byVersion?.[DESKTOP_VERSION]?.total ?? 0;
 
   // 切换示例软件或中英文语言时，重新加载对应语言的完整默认演示数据（不记忆旧编辑）
   useEffect(() => {
@@ -333,6 +411,16 @@ export function LandingPage({
                 {t("已上架 Obsidian 官方社区插件市场", "Official Obsidian Community Plugin")}
               </QuietBadge>
             </a>
+            {downloadStats ? (
+              <span data-testid="hero-download-stats">
+                <QuietBadge tone="neutral">
+                  {t(
+                    `累计下载 ${formatCount(downloadStats.total)} 次`,
+                    `${formatCount(downloadStats.total)} downloads`,
+                  )}
+                </QuietBadge>
+              </span>
+            ) : null}
           </div>
 
           <h1 className="m-0 max-w-3xl text-2xl font-bold tracking-tight md:text-4xl">
@@ -630,6 +718,19 @@ export function LandingPage({
                   <span>SHA256</span>
                   <code className="qp-mono break-all select-all">{DESKTOP_INSTALLER.sha256}</code>
                 </p>
+                {downloadStats ? (
+                  <p className="qp-caption m-0" data-testid="desktop-download-stats">
+                    {currentVersionDownloads > 0
+                      ? t(
+                          `官网直链累计下载 ${formatCount(downloadStats.total)} 次（安装包 ${formatCount(downloadStats.installer)} · 便携版 ${formatCount(downloadStats.portable)} · v${DESKTOP_VERSION} ${formatCount(currentVersionDownloads)} 次）`,
+                          `${formatCount(downloadStats.total)} direct downloads (${formatCount(downloadStats.installer)} installer · ${formatCount(downloadStats.portable)} portable · ${formatCount(currentVersionDownloads)} for v${DESKTOP_VERSION})`,
+                        )
+                      : t(
+                          `官网直链累计下载 ${formatCount(downloadStats.total)} 次（安装包 ${formatCount(downloadStats.installer)} · 便携版 ${formatCount(downloadStats.portable)}）`,
+                          `${formatCount(downloadStats.total)} direct downloads (${formatCount(downloadStats.installer)} installer · ${formatCount(downloadStats.portable)} portable)`,
+                        )}
+                  </p>
+                ) : null}
                 <p className="qp-caption m-0">
                   {t(
                     "Obsidian 端请直接在社区插件市场搜索 MameKeyNote 安装（GitHub Releases 仅限发布 Obsidian 插件三件套）。",
