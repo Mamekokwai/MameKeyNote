@@ -5,6 +5,7 @@ import {
   Maximize2,
   MousePointerClick,
   Search,
+  Store,
   Unlock,
   X,
 } from "lucide-react";
@@ -99,6 +100,8 @@ export interface ReferenceModeViewProps {
   readonly autoSwitch: boolean;
   readonly onDisableAutoSwitch: () => void;
   readonly unmatchedExe: string | null;
+  /** 当前展示的键位表是否来自快捷键商店（自动回退只读预览） */
+  readonly isStorePreview?: boolean;
   readonly focusSearchSignal: number;
   readonly onRequestFocus?: () => void;
   readonly onReleaseFocus: () => void;
@@ -149,6 +152,7 @@ export function ReferenceModeView({
   autoSwitch,
   onDisableAutoSwitch,
   unmatchedExe,
+  isStorePreview = false,
   focusSearchSignal,
   onRequestFocus,
   onReleaseFocus,
@@ -166,7 +170,13 @@ export function ReferenceModeView({
   const [searchFocused, setSearchFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [lockedMods, setLockedMods] = useState<StandardModifier[]>([]);
+  const [activeLayoutLayer, setActiveLayoutLayer] = useState(0);
   const [idleCollapsed, setIdleCollapsed] = useState(false);
+
+  // 切换软件或配列时自动重置回默认层 0
+  useEffect(() => {
+    setActiveLayoutLayer(0);
+  }, [layout.id, keymap?.app]);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const keyboardMeasureRef = useRef<HTMLDivElement>(null);
@@ -405,6 +415,26 @@ export function ReferenceModeView({
             {appDisplayName}
           </span>
 
+          {/* 命中快捷键商店只读预览时仅展示一个小巧的商店 SVG 图标 */}
+          {isStorePreview ? (
+            <QuietTooltip
+              placement="bottom"
+              label={t(
+                "来自快捷键商店（只读预览）",
+                "From Shortcut Store (read-only preview)",
+              )}
+            >
+              <span
+                data-testid="reference-store-badge"
+                className="inline-flex shrink-0 items-center opacity-75"
+                style={{ color: "var(--qp-accent-default)" }}
+                aria-label={t("来自快捷键商店", "From Shortcut Store")}
+              >
+                <Store size={12} aria-hidden="true" />
+              </span>
+            </QuietTooltip>
+          ) : null}
+
           {/* 常驻实体追踪状态小圆点 */}
           <QuietTooltip
             placement="bottom"
@@ -465,6 +495,25 @@ export function ReferenceModeView({
                 </QuietTooltip>
               );
             })}
+            {activeLayoutLayer > 0 ? (
+              <QuietTooltip
+                placement="bottom"
+                label={t(
+                  `当前处于配列层 L${activeLayoutLayer}（点击或再点换层键返回默认层）`,
+                  `Active layout layer L${activeLayoutLayer} (click to return to default layer)`,
+                )}
+              >
+                <button
+                  type="button"
+                  data-testid="ref-active-layout-layer"
+                  aria-pressed
+                  onClick={() => setActiveLayoutLayer(0)}
+                  className="qp-ref-mod-pill qp-ref-mod-pill-active"
+                >
+                  <span>{`L${activeLayoutLayer}`}</span>
+                </button>
+              </QuietTooltip>
+            ) : null}
           </div>
         </div>
 
@@ -739,6 +788,13 @@ export function ReferenceModeView({
                 layout={layout}
                 activeMods={activeMods}
                 layerBindings={layerBindings}
+                allBindings={keymap.bindings}
+                activeLayoutLayer={activeLayoutLayer}
+                onLayerSwitchKeyClick={(targetLayer) =>
+                  setActiveLayoutLayer((prev) =>
+                    prev === targetLayer ? 0 : targetLayer,
+                  )
+                }
                 selectedCode={null}
                 onSelectKey={() => {}}
                 disabled={false}

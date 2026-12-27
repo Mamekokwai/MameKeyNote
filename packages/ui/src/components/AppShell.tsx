@@ -91,6 +91,7 @@ import {
   type StandardModifier,
   type Storage,
   type StoreClient,
+  type StoreIndexEntry,
 } from "@mamekeynote/core";
 import {
   BindingSidebar,
@@ -197,7 +198,9 @@ import type {
   UpdateInstaller,
 } from "../utils/updateService.js";
 import {
-  matchKeymapByProcess,
+  buildAppMatchRulesFromLocalAndStore,
+  matchForegroundApp,
+  normalizeProcessExeName,
   type ProcessMatchCandidate,
 } from "@mamekeynote/core";
 import type { AboutDiagnosticsContext } from "./AboutView.js";
@@ -369,6 +372,13 @@ export function AppShell({
   const [isCreatingApp, setIsCreatingApp] = useState(false);
   const [windowMode, setWindowMode] = useState<"editor" | "reference">("editor");
   const [referenceLocked, setReferenceLocked] = useState(false);
+  const [referenceStoreEntries, setReferenceStoreEntries] = useState<
+    readonly StoreIndexEntry[]
+  >([]);
+  const [referenceStoreKeymap, setReferenceStoreKeymap] = useState<Keymap | null>(
+    null,
+  );
+  const referenceStoreKeymapCacheRef = useRef<Map<string, Keymap>>(new Map());
   const [referenceOpacity, setReferenceOpacity] = useState<number>(() => {
     try {
       const raw = localStorage.getItem("mamekeynote.reference.opacity.v1");
@@ -3260,6 +3270,7 @@ export function AppShell({
     if (windowMode !== "reference") return;
     setReferenceClickThrough(false);
     setReferenceUnmatchedExe(null);
+    setReferenceStoreKeymap(null);
     if (referenceController) {
       const lastBounds = await referenceController.exitReferenceMode();
       if (lastBounds) {
@@ -3332,18 +3343,41 @@ export function AppShell({
     }
   }, [enterReferenceSignal, handleEnterReferenceMode]);
 
+  // 进入查阅模式时懒加载商店索引，供 Foreground App Matcher 本地未命中时只读回退
+  useEffect(() => {
+    if (windowMode !== "reference" || !storeClient) return;
+    if (referenceStoreEntries.length > 0) return;
+    let cancelled = false;
+    void storeClient
+      .fetchIndex()
+      .then((res) => {
+        if (!cancelled && res.index?.keymaps) {
+          setReferenceStoreEntries(res.index.keymaps);
+        }
+      })
+      .catch(() => {
+        // 离线或商店不可达时静默降级，仅使用本地键位表匹配
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [referenceStoreEntries.length, storeClient, windowMode]);
+
   useEffect(() => {
     if (!referenceController) return;
     return referenceController.subscribeEvents({
       onForegroundProcess: (exeName) => {
         if (windowMode !== "reference" || !referenceAutoSwitch) return;
+        if (referenceLocked) return;
+        const normExe = normalizeProcessExeName(exeName);
+        if (!normExe) return;
         const indexedByFile = new Map(
           (globalSearchIndexRef.current?.apps ?? []).map((entry) => [
             entry.fileName,
             entry.keymap,
           ]),
         );
-        const candidates: ProcessMatchCandidate[] = apps.map((fileName) => {
+        const localCandidates: ProcessMatchCandidate[] = apps.map((fileName) => {
           const cached =
             fileName === currentAppFile && keymap
               ? keymap
@@ -3354,18 +3388,49 @@ export function AppShell({
             matchProcesses: cached?.matchProcesses,
           };
         });
-        const match = matchKeymapByProcess(exeName, candidates, {
-          lockedAppFile: referenceLocked ? currentAppFile : null,
-          previousAppFile: currentAppFile,
-        });
-        if (match.matched && match.fileName) {
+        const rules = buildAppMatchRulesFromLocalAndStore(
+          localCandidates,
+          referenceStoreEntries,
+        );
+        const decision = matchForegroundApp({ processName: normExe }, rules);
+
+        if (decision.autoSwitch && decision.rule) {
           setReferenceUnmatchedExe(null);
-          if (match.fileName !== currentAppFile) {
-            void handleSelectApp(match.fileName);
+          if (decision.source === "local" && decision.rule.fileName) {
+            setReferenceStoreKeymap(null);
+            if (decision.rule.fileName !== currentAppFile) {
+              void handleSelectApp(decision.rule.fileName);
+            }
+            return;
           }
-        } else {
-          setReferenceUnmatchedExe(match.exeName || null);
+          if (
+            decision.source === "store" &&
+            decision.rule.storeEntryId &&
+            storeClient
+          ) {
+            const entryId = decision.rule.storeEntryId;
+            const cachedStoreKm = referenceStoreKeymapCacheRef.current.get(entryId);
+            if (cachedStoreKm) {
+              setReferenceStoreKeymap(cachedStoreKm);
+              return;
+            }
+            const entry = referenceStoreEntries.find((e) => e.id === entryId);
+            if (entry) {
+              void storeClient
+                .fetchKeymap(entry)
+                .then((res) => {
+                  const storeKm = res.document.keymap;
+                  referenceStoreKeymapCacheRef.current.set(entryId, storeKm);
+                  setReferenceStoreKeymap(storeKm);
+                })
+                .catch(() => {
+                  setReferenceUnmatchedExe(normExe);
+                });
+              return;
+            }
+          }
         }
+        setReferenceUnmatchedExe(normExe);
       },
       onFocusSearch: () => {
         setReferenceFocusSearchSignal((n) => n + 1);
@@ -3413,6 +3478,8 @@ export function AppShell({
     referenceAutoSwitch,
     referenceController,
     referenceLocked,
+    referenceStoreEntries,
+    storeClient,
     windowMode,
   ]);
 
@@ -3423,11 +3490,12 @@ export function AppShell({
       setReferenceLiveMods([]);
       return;
     }
-    const codes = keymap
-      ? Array.from(new Set(keymap.bindings.map((b) => b.code)))
+    const activeRefKeymap = referenceStoreKeymap ?? keymap;
+    const codes = activeRefKeymap
+      ? Array.from(new Set(activeRefKeymap.bindings.map((b) => b.code)))
       : [];
     void referenceController?.updateTrackingWhitelist?.(codes);
-  }, [keymap, referenceController, windowMode]);
+  }, [keymap, referenceController, referenceStoreKeymap, windowMode]);
 
   useEffect(() => {
     return () => {
@@ -3445,7 +3513,8 @@ export function AppShell({
           data-theme={resolvedThemeVariant}
         >
           <ReferenceModeView
-            keymap={keymap}
+            keymap={referenceStoreKeymap ?? keymap}
+            isStorePreview={Boolean(referenceStoreKeymap)}
             layout={layout}
             activeMods={activeMods}
             liveMods={referenceLiveMods}

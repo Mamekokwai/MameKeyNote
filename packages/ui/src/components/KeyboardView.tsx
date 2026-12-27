@@ -96,6 +96,8 @@ export interface KeyboardViewProps {
   onSelectKey: (code: string, keyId?: string) => void;
   /** 可选：点击带输出修饰键或未识别的配列层按键时回调，优先于 onSelectKey */
   onSelectProjectedKey?: (selection: ProjectedKeySelection) => void;
+  /** 可选：查阅模式下点击换层键（TT/MO/TG/TO/LT 等）直接切换对应配列层 */
+  onLayerSwitchKeyClick?: (targetLayer: number) => void;
   onKeyContextMenu?: (code: string, event: ReactMouseEvent, keyId?: string) => void;
   disabled?: boolean;
   fourCharMode?: boolean;
@@ -152,6 +154,7 @@ export const KeyboardView = memo(function KeyboardView({
   searchActive = false,
   onSelectKey,
   onSelectProjectedKey,
+  onLayerSwitchKeyClick,
   onKeyContextMenu,
   disabled = false,
   fourCharMode = false,
@@ -662,6 +665,15 @@ export const KeyboardView = memo(function KeyboardView({
                 ? projectedView.triggerKeyStates[keyDef.id]
                 : undefined;
               const isLayerTrigger = Boolean(triggerKind);
+              const ownLayerSwitch = keyDef.id
+                ? layout.layers?.[activeLayoutLayer]?.keys[keyDef.id]?.layerSwitch
+                : undefined;
+              const baseLayerSwitch = keyDef.id
+                ? layout.layers?.[0]?.keys[keyDef.id]?.layerSwitch
+                : undefined;
+              const clickSwitchTarget =
+                ownLayerSwitch?.targetLayer ??
+                (isLayerTrigger ? 0 : baseLayerSwitch?.targetLayer);
               const isTransparentKey =
                 Boolean(keyDef.id) &&
                 projectedView.transparentKeyIds.has(keyDef.id!);
@@ -913,6 +925,13 @@ export const KeyboardView = memo(function KeyboardView({
                       onMouseLeave={() => setHoverTip(null)}
                       onBlur={() => setHoverTip(null)}
                       onClick={() => {
+                        if (
+                          onLayerSwitchKeyClick &&
+                          typeof clickSwitchTarget === "number"
+                        ) {
+                          onLayerSwitchKeyClick(clickSwitchTarget);
+                          return;
+                        }
                         if (isLayerTrigger || isBlockedKey) return;
                         if (
                           onSelectProjectedKey &&
