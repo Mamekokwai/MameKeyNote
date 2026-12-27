@@ -1511,4 +1511,28 @@ describe("AppShell UI", () => {
       expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent("BlenderImport");
     });
   });
+
+  it("lists all cross-layer search hits directly in the bottom overview panel and jumps to the target layer on click", async () => {
+    const user = userEvent.setup();
+    const { storage } = createMemoryStorage({ VSCode: VSCODE_KEYMAP });
+    render(<AppShell storage={storage} autoSaveDelayMs={20} />);
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: "选择软件" })).toHaveTextContent("VSCode");
+    });
+
+    // 当前停留在默认层，搜索位于 Ctrl+Shift 层的「命令面板」
+    const searchInput = screen.getByLabelText("搜索快捷键");
+    await user.type(searchInput, "命令面板");
+
+    // 无需手动切层，底部列表直接列出跨层命中项「命令面板」并标注所在层 Ctrl + Shift
+    const overview = screen.getByRole("region", { name: /本层快捷键总览|搜索结果/ });
+    const hitBtn = within(overview).getByRole("button", { name: /命令面板/ });
+    expect(hitBtn).toBeInTheDocument();
+    expect(within(overview).getByText("Ctrl + Shift")).toBeInTheDocument();
+
+    // 点击跨层命中项 -> 自动切到 Ctrl + Shift 层并选中 KeyP
+    await user.click(hitBtn);
+    expect(screen.getByTestId("active-layer-label")).toHaveTextContent("Ctrl + Shift");
+    expect(screen.getByLabelText("操作名")).toHaveValue("命令面板");
+  });
 });

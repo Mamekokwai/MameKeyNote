@@ -3629,6 +3629,8 @@ export function AppShell({
                       selectedCategories={selectedCategories}
                       searchActive={isSearchActive}
                       matchedCodes={currentLayerMatchCodes}
+                      searchMatches={searchMatches}
+                      onSelectSearchMatch={handleSelectSearchMatch}
                       scrollToCategoryRequest={scrollToCategoryRequest}
                       onSelectKey={handleSelectOverviewKey}
                       onKeyContextMenu={handleKeyContextMenu}
