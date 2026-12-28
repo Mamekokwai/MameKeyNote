@@ -60,7 +60,16 @@ function AppearancePopoverContent({
     initial.windowEffect,
   );
   const [frostStrength, setFrostStrength] = useState(
-    initial.frostStrength ?? 45,
+    initial.frostStrength ?? 35,
+  );
+  const [frostStyle, setFrostStyle] = useState<"acrylic" | "blur">(
+    initial.frostStyle ?? "acrylic",
+  );
+  const [frostTint, setFrostTint] = useState<"auto" | "light" | "dark">(
+    initial.frostTint ?? "auto",
+  );
+  const [frostCorner, setFrostCorner] = useState<"round" | "small" | "square">(
+    initial.frostCorner ?? "round",
   );
   const [variant, setVariant] = useState<ThemeVariant>(initial.themeVariant);
   const [scheme, setScheme] = useState<ColorScheme>(initial.colorScheme);
@@ -119,6 +128,18 @@ function AppearancePopoverContent({
     setFrostStrength(v);
     emitScoped({ frostStrength: v });
   };
+  const handleFrostStyle = (v: "acrylic" | "blur") => {
+    setFrostStyle(v);
+    emitScoped({ frostStyle: v });
+  };
+  const handleFrostTint = (v: "auto" | "light" | "dark") => {
+    setFrostTint(v);
+    emitScoped({ frostTint: v });
+  };
+  const handleFrostCorner = (v: "round" | "small" | "square") => {
+    setFrostCorner(v);
+    emitScoped({ frostCorner: v });
+  };
   const handleSwitchScope = (nextScope: "global" | "app") => {
     setScope(nextScope);
     emitPopoverAppearanceDesktop({
@@ -150,7 +171,10 @@ function AppearancePopoverContent({
     setWindowScale(100);
     setShowFrame(true);
     setWindowEffect("none");
-    setFrostStrength(45);
+    setFrostStrength(35);
+    setFrostStyle("acrylic");
+    setFrostTint("auto");
+    setFrostCorner("round");
     emitScoped({
       globalOpacity: 94,
       headerOpacity: 100,
@@ -159,7 +183,10 @@ function AppearancePopoverContent({
       windowScale: 100,
       showFrame: true,
       windowEffect: "none",
-      frostStrength: 45,
+      frostStrength: 35,
+      frostStyle: "acrylic",
+      frostTint: "auto",
+      frostCorner: "round",
     });
   };
 
@@ -370,25 +397,113 @@ function AppearancePopoverContent({
         </div>
 
         {windowEffect === "acrylic" ? (
-          <label className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="shrink-0 text-[var(--qp-text-secondary)]">
-              {t("毛玻璃强度", "Frost")}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={frostStrength}
-                onChange={(e) => handleFrostStrength(Number(e.target.value))}
-                className="qp-range w-24"
-              />
-              <span className="w-8 text-right font-mono text-[10.5px] text-[var(--qp-text-secondary)]">
-                {frostStrength}%
+          <div
+            className="flex flex-col gap-1.5 rounded-md border px-2 py-1.5"
+            style={{
+              borderColor: "var(--qp-border-subtle)",
+              backgroundColor: "var(--qp-bg-panel)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2 text-[10.5px]">
+              <span className="text-[var(--qp-text-secondary)]">
+                {t("模糊风格", "Style")}
               </span>
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  className={`mkn-embed-btn ${frostStyle === "blur" ? "mkn-embed-btn-primary" : ""}`}
+                  onClick={() => handleFrostStyle("blur")}
+                >
+                  {t("柔和", "Soft")}
+                </button>
+                <button
+                  type="button"
+                  className={`mkn-embed-btn ${frostStyle === "acrylic" ? "mkn-embed-btn-primary" : ""}`}
+                  onClick={() => handleFrostStyle("acrylic")}
+                >
+                  {t("亚克力", "Acrylic")}
+                </button>
+              </div>
             </div>
-          </label>
+
+            <label className="flex items-center justify-between gap-2 text-[10.5px]">
+              <span className="shrink-0 text-[var(--qp-text-secondary)]">
+                {t("磨砂浓度", "Density")}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={frostStrength}
+                  onChange={(e) => handleFrostStrength(Number(e.target.value))}
+                  className="qp-range w-24"
+                />
+                <span className="w-8 text-right font-mono text-[10px] text-[var(--qp-text-secondary)]">
+                  {frostStrength}%
+                </span>
+              </div>
+            </label>
+
+            <div className="flex items-center justify-between gap-2 text-[10.5px]">
+              <span className="text-[var(--qp-text-secondary)]">
+                {t("磨砂色调", "Tint")}
+              </span>
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  className={`mkn-embed-btn ${frostTint === "auto" ? "mkn-embed-btn-primary" : ""}`}
+                  onClick={() => handleFrostTint("auto")}
+                >
+                  {t("跟随", "Auto")}
+                </button>
+                <button
+                  type="button"
+                  className={`mkn-embed-btn ${frostTint === "light" ? "mkn-embed-btn-primary" : ""}`}
+                  onClick={() => handleFrostTint("light")}
+                >
+                  {t("浅白", "Light")}
+                </button>
+                <button
+                  type="button"
+                  className={`mkn-embed-btn ${frostTint === "dark" ? "mkn-embed-btn-primary" : ""}`}
+                  onClick={() => handleFrostTint("dark")}
+                >
+                  {t("深烟", "Dark")}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 text-[10.5px]">
+              <span className="text-[var(--qp-text-secondary)]">
+                {t("窗口圆角", "Corner")}
+              </span>
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  className={`mkn-embed-btn ${frostCorner === "round" ? "mkn-embed-btn-primary" : ""}`}
+                  onClick={() => handleFrostCorner("round")}
+                >
+                  {t("大", "Round")}
+                </button>
+                <button
+                  type="button"
+                  className={`mkn-embed-btn ${frostCorner === "small" ? "mkn-embed-btn-primary" : ""}`}
+                  onClick={() => handleFrostCorner("small")}
+                >
+                  {t("小", "Small")}
+                </button>
+                <button
+                  type="button"
+                  className={`mkn-embed-btn ${frostCorner === "square" ? "mkn-embed-btn-primary" : ""}`}
+                  onClick={() => handleFrostCorner("square")}
+                >
+                  {t("直角", "None")}
+                </button>
+              </div>
+            </div>
+          </div>
         ) : null}
       </div>
 

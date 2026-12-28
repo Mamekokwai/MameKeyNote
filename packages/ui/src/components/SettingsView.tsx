@@ -1455,34 +1455,138 @@ export function SettingsView({
                         }
                       />
                       {deviceSettings.referenceWindowEffect === "acrylic" ? (
-                        <QuietSettingRow
-                          dataSettingId="reference.frostStrength"
-                          title={t("毛玻璃强度", "Frosted glass strength")}
-                          description={t(
-                            "调节毛玻璃底色浓度（0% 为高通透纯磨砂，数值越高背景雾度越强、可读性越高）",
-                            "Adjusts frosted glass tint density (0% clearest glass; higher values increase opacity & legibility)",
-                          )}
-                          control={
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="range"
-                                min={0}
-                                max={100}
-                                step={5}
-                                value={deviceSettings.referenceFrostStrength}
-                                onChange={(e) =>
-                                  onChangeDeviceSettings({
-                                    referenceFrostStrength: Number(e.target.value),
-                                  })
-                                }
-                                className="qp-range w-24"
-                              />
-                              <span className="w-9 text-right font-mono text-xs text-[var(--qp-text-secondary)]">
-                                {deviceSettings.referenceFrostStrength}%
-                              </span>
-                            </div>
-                          }
-                        />
+                        <>
+                          <QuietSettingRow
+                            dataSettingId="reference.frostStyle"
+                            title={t("毛玻璃模糊风格", "Frosted glass style")}
+                            description={t(
+                              "柔和为轻盈通透模糊，亚克力为更明显的磨砂质感；失焦时均保持实时模糊",
+                              "Soft uses lighter glass blur; Acrylic uses richer frosted blur; both stay active when unfocused",
+                            )}
+                            control={
+                              <div className="inline-flex items-center gap-1">
+                                <QuietButton
+                                  size="sm"
+                                  variant={
+                                    deviceSettings.referenceFrostStyle === "blur"
+                                      ? "primary"
+                                      : "secondary"
+                                  }
+                                  onClick={() =>
+                                    onChangeDeviceSettings({
+                                      referenceFrostStyle: "blur",
+                                    })
+                                  }
+                                >
+                                  {t("柔和", "Soft")}
+                                </QuietButton>
+                                <QuietButton
+                                  size="sm"
+                                  variant={
+                                    deviceSettings.referenceFrostStyle === "acrylic"
+                                      ? "primary"
+                                      : "secondary"
+                                  }
+                                  onClick={() =>
+                                    onChangeDeviceSettings({
+                                      referenceFrostStyle: "acrylic",
+                                    })
+                                  }
+                                >
+                                  {t("亚克力", "Acrylic")}
+                                </QuietButton>
+                              </div>
+                            }
+                          />
+                          <QuietSettingRow
+                            dataSettingId="reference.frostStrength"
+                            title={t("毛玻璃磨砂浓度", "Frosted glass density")}
+                            description={t(
+                              "0% 为极淡纯透毛玻璃（仍保留实时模糊），数值越高雾度越浓、可读性越强",
+                              "0% keeps ultra-light crystal blur; higher values increase frosted tint & legibility",
+                            )}
+                            control={
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={100}
+                                  step={5}
+                                  value={deviceSettings.referenceFrostStrength}
+                                  onChange={(e) =>
+                                    onChangeDeviceSettings({
+                                      referenceFrostStrength: Number(e.target.value),
+                                    })
+                                  }
+                                  className="qp-range w-24"
+                                />
+                                <span className="w-9 text-right font-mono text-xs text-[var(--qp-text-secondary)]">
+                                  {deviceSettings.referenceFrostStrength}%
+                                </span>
+                              </div>
+                            }
+                          />
+                          <QuietSettingRow
+                            dataSettingId="reference.frostTint"
+                            title={t("毛玻璃色调与圆角", "Frosted tint & corners")}
+                            description={t(
+                              "独立选择浅白 / 深烟 / 跟随主题色调，并调节 Win11 窗口圆角大小",
+                              "Pick light, dark, or auto theme tint and Win11 rounded corner preference",
+                            )}
+                            control={
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="inline-flex items-center gap-1">
+                                  {(["auto", "light", "dark"] as const).map((tintOpt) => (
+                                    <QuietButton
+                                      key={tintOpt}
+                                      size="sm"
+                                      variant={
+                                        deviceSettings.referenceFrostTint === tintOpt
+                                          ? "primary"
+                                          : "secondary"
+                                      }
+                                      onClick={() =>
+                                        onChangeDeviceSettings({
+                                          referenceFrostTint: tintOpt,
+                                        })
+                                      }
+                                    >
+                                      {tintOpt === "auto"
+                                        ? t("跟随", "Auto")
+                                        : tintOpt === "light"
+                                          ? t("浅白", "Light")
+                                          : t("深烟", "Dark")}
+                                    </QuietButton>
+                                  ))}
+                                </div>
+                                <div className="inline-flex items-center gap-1">
+                                  {(["round", "small", "square"] as const).map((cornerOpt) => (
+                                    <QuietButton
+                                      key={cornerOpt}
+                                      size="sm"
+                                      variant={
+                                        deviceSettings.referenceFrostCorner === cornerOpt
+                                          ? "primary"
+                                          : "secondary"
+                                      }
+                                      onClick={() =>
+                                        onChangeDeviceSettings({
+                                          referenceFrostCorner: cornerOpt,
+                                        })
+                                      }
+                                    >
+                                      {cornerOpt === "round"
+                                        ? t("大圆角", "Round")
+                                        : cornerOpt === "small"
+                                          ? t("小圆角", "Small")
+                                          : t("直角", "Square")}
+                                    </QuietButton>
+                                  ))}
+                                </div>
+                              </div>
+                            }
+                          />
+                        </>
                       ) : null}
                     </>
                   ) : null}

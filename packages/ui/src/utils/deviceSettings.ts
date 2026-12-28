@@ -311,10 +311,16 @@ export interface DeviceSettings {
   readonly referenceKeycapOpacity: number;
   /** 查阅窗口：是否显示容器外框与系统阴影（默认开启；底板或顶栏为 0% 时自动收起系统阴影） */
   readonly referenceShowFrame: boolean;
-  /** 查阅窗口：Windows 11 原生毛玻璃模式（none / acrylic，默认关闭；Win10 自动忽略避免拖动卡顿） */
+  /** 查阅窗口：Windows 10/11 原生毛玻璃模式（none / acrylic，默认关闭） */
   readonly referenceWindowEffect: "none" | "acrylic";
-  /** 查阅窗口：毛玻璃磨砂强度（0–100，默认 45；控制毛玻璃底色浓度，仅在毛玻璃开启时生效） */
+  /** 查阅窗口：毛玻璃磨砂浓度（0–100，默认 35；0% 为极淡纯透毛玻璃，不会关闭模糊） */
   readonly referenceFrostStrength: number;
+  /** 查阅窗口：毛玻璃模糊风格（acrylic 亚克力强磨砂 / blur 柔和通透模糊） */
+  readonly referenceFrostStyle: "acrylic" | "blur";
+  /** 查阅窗口：毛玻璃色调（auto 跟随主题 / light 浅白 / dark 深烟） */
+  readonly referenceFrostTint: "auto" | "light" | "dark";
+  /** 查阅窗口：毛玻璃窗口圆角（round 大圆角 / small 小圆角 / square 直角） */
+  readonly referenceFrostCorner: "round" | "small" | "square";
   /** 查阅窗口：按软件名独立的覆盖外观配置（当用户选择「仅当前软件」时写入） */
   readonly referencePerAppAppearance: Readonly<
     Record<string, ReferencePerAppAppearance>
@@ -416,7 +422,10 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referenceKeycapOpacity: 100,
   referenceShowFrame: true,
   referenceWindowEffect: "none",
-  referenceFrostStrength: 45,
+  referenceFrostStrength: 35,
+  referenceFrostStyle: "acrylic",
+  referenceFrostTint: "auto",
+  referenceFrostCorner: "round",
   referencePerAppAppearance: {},
 };
 
@@ -760,6 +769,17 @@ export function normalizeDeviceSettings(
       0,
       DEFAULT_DEVICE_SETTINGS.referenceFrostStrength,
     ),
+    referenceFrostStyle:
+      parsed.referenceFrostStyle === "blur" ? "blur" : "acrylic",
+    referenceFrostTint:
+      parsed.referenceFrostTint === "light" || parsed.referenceFrostTint === "dark"
+        ? parsed.referenceFrostTint
+        : "auto",
+    referenceFrostCorner:
+      parsed.referenceFrostCorner === "small" ||
+      parsed.referenceFrostCorner === "square"
+        ? parsed.referenceFrostCorner
+        : "round",
     referencePerAppAppearance: (() => {
       const raw = parsed.referencePerAppAppearance;
       if (!raw || typeof raw !== "object") return {};

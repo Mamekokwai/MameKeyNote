@@ -32,12 +32,15 @@ export const desktopReferenceController: ReferenceModeController = {
     await invoke<void>("set_reference_shadow", { enabled });
   },
 
-  async setWindowEffect(effect, darkMode, frostStrength) {
+  async setWindowEffect(effect, options) {
     if (!isTauriRuntime()) return;
     await invoke<void>("set_reference_window_effect", {
       effect,
-      darkMode: darkMode ?? false,
-      frostStrength: frostStrength ?? 45,
+      darkMode: options?.darkMode ?? false,
+      frostStrength: options?.frostStrength ?? 35,
+      frostStyle: options?.frostStyle ?? "acrylic",
+      frostCorner: options?.frostCorner ?? "round",
+      frostTint: options?.frostTint ?? "auto",
     });
   },
 

@@ -26,6 +26,9 @@ export interface AppearancePopoverPatch {
   readonly showFrame?: boolean;
   readonly windowEffect?: "none" | "acrylic";
   readonly frostStrength?: number;
+  readonly frostStyle?: "acrylic" | "blur";
+  readonly frostTint?: "auto" | "light" | "dark";
+  readonly frostCorner?: "round" | "small" | "square";
   readonly themeVariant?: ThemeVariant;
   readonly colorScheme?: ColorScheme;
 }
@@ -47,6 +50,9 @@ export interface AppearancePopoverWindowPayload {
   readonly showFrame: boolean;
   readonly windowEffect: "none" | "acrylic";
   readonly frostStrength: number;
+  readonly frostStyle: "acrylic" | "blur";
+  readonly frostTint: "auto" | "light" | "dark";
+  readonly frostCorner: "round" | "small" | "square";
 }
 
 export type PopoverWindowPayload =

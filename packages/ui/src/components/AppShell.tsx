@@ -3937,6 +3937,9 @@ export function AppShell({
       readonly showFrame?: boolean;
       readonly windowEffect?: "none" | "acrylic";
       readonly frostStrength?: number;
+      readonly frostStyle?: "acrylic" | "blur";
+      readonly frostTint?: "auto" | "light" | "dark";
+      readonly frostCorner?: "round" | "small" | "square";
       readonly themeVariant?: "light" | "dark";
       readonly colorScheme?: ColorScheme;
     }) => void;
@@ -4143,6 +4146,9 @@ export function AppShell({
           ...(typeof patch.frostStrength === "number"
             ? { referenceFrostStrength: patch.frostStrength }
             : {}),
+          ...(patch.frostStyle ? { referenceFrostStyle: patch.frostStyle } : {}),
+          ...(patch.frostTint ? { referenceFrostTint: patch.frostTint } : {}),
+          ...(patch.frostCorner ? { referenceFrostCorner: patch.frostCorner } : {}),
         });
       } else {
         const dsPatch: Partial<DeviceSettings> = {
@@ -4164,6 +4170,9 @@ export function AppShell({
           ...(typeof patch.frostStrength === "number"
             ? { referenceFrostStrength: patch.frostStrength }
             : {}),
+          ...(patch.frostStyle ? { referenceFrostStyle: patch.frostStyle } : {}),
+          ...(patch.frostTint ? { referenceFrostTint: patch.frostTint } : {}),
+          ...(patch.frostCorner ? { referenceFrostCorner: patch.frostCorner } : {}),
         };
         if (targetApp && patch.scope === "global" && targetApp in deviceSettings.referencePerAppAppearance) {
           const rest = { ...deviceSettings.referencePerAppAppearance };
@@ -4386,12 +4395,8 @@ export function AppShell({
             onRequestSetShadow={(enabled) => {
               void referenceController?.setShadow?.(enabled);
             }}
-            onRequestSetWindowEffect={(effect, darkMode, frostStrength) => {
-              void referenceController?.setWindowEffect?.(
-                effect,
-                darkMode,
-                frostStrength,
-              );
+            onRequestSetWindowEffect={(effect, options) => {
+              void referenceController?.setWindowEffect?.(effect, options);
             }}
             onToggleClickThrough={() => {
               const next = !referenceClickThrough;

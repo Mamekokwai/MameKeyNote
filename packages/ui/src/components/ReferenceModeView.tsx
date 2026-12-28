@@ -95,6 +95,9 @@ export interface ReferenceEventHandlers {
     readonly showFrame?: boolean;
     readonly windowEffect?: "none" | "acrylic";
     readonly frostStrength?: number;
+    readonly frostStyle?: "acrylic" | "blur";
+    readonly frostTint?: "auto" | "light" | "dark";
+    readonly frostCorner?: "round" | "small" | "square";
     readonly themeVariant?: ThemeVariant;
     readonly colorScheme?: ColorScheme;
   }) => void;
@@ -113,8 +116,13 @@ export interface ReferenceModeController {
   setShadow?(enabled: boolean): Promise<void>;
   setWindowEffect?(
     effect: "none" | "acrylic",
-    darkMode?: boolean,
-    frostStrength?: number,
+    options?: {
+      readonly darkMode?: boolean;
+      readonly frostStrength?: number;
+      readonly frostStyle?: "acrylic" | "blur";
+      readonly frostCorner?: "round" | "small" | "square";
+      readonly frostTint?: "auto" | "light" | "dark";
+    },
   ): Promise<void>;
   resizeWindow?(width: number, height: number): Promise<void>;
   updateTrackingWhitelist?(allowedCodes: readonly string[]): Promise<void>;
@@ -161,6 +169,9 @@ export interface ReferenceModeController {
     readonly showFrame: boolean;
     readonly windowEffect: "none" | "acrylic";
     readonly frostStrength: number;
+    readonly frostStyle: "acrylic" | "blur";
+    readonly frostTint: "auto" | "light" | "dark";
+    readonly frostCorner: "round" | "small" | "square";
     readonly anchor: {
       readonly x: number;
       readonly y: number;
@@ -201,8 +212,13 @@ export interface ReferenceModeViewProps {
   readonly onRequestSetShadow?: (enabled: boolean) => void;
   readonly onRequestSetWindowEffect?: (
     effect: "none" | "acrylic",
-    darkMode?: boolean,
-    frostStrength?: number,
+    options?: {
+      readonly darkMode?: boolean;
+      readonly frostStrength?: number;
+      readonly frostStyle?: "acrylic" | "blur";
+      readonly frostCorner?: "round" | "small" | "square";
+      readonly frostTint?: "auto" | "light" | "dark";
+    },
   ) => void;
   readonly autoSwitch: boolean;
   readonly onEnableAutoSwitch?: () => void;
@@ -569,8 +585,22 @@ export function ReferenceModeView({
   const rawKeycapPct = resolvedAppAppearance.keycapOpacity;
   const showFrame = resolvedAppAppearance.showFrame;
   const windowEffect = deviceSettings.referenceWindowEffect ?? "none";
-  const frostStrength = deviceSettings.referenceFrostStrength ?? 45;
-  const isFrosted = windowEffect === "acrylic" && frostStrength > 0;
+  const frostStrength = deviceSettings.referenceFrostStrength ?? 35;
+  const frostStyle = deviceSettings.referenceFrostStyle ?? "acrylic";
+  const frostTint = deviceSettings.referenceFrostTint ?? "auto";
+  const frostCorner = deviceSettings.referenceFrostCorner ?? "round";
+  const isFrosted = windowEffect === "acrylic";
+  const frostRadiusPx =
+    !isFrosted || frostCorner === "square"
+      ? undefined
+      : frostCorner === "small"
+        ? "4px"
+        : "8px";
+  // 柔和模式（ACCENT_ENABLE_BLURBEHIND）不吃 gradient_color，用轻微语义底色叠加实现 0-100% 浓度渐变
+  const softBlurTintPct =
+    isFrosted && frostStyle === "blur" && frostStrength > 0
+      ? Math.round(frostStrength * 0.55)
+      : 0;
   const headerAutoHidden = rawHeaderPct <= 0 && !showHoverTools;
   const opacityPlan = computeReferenceEffectiveOpacities({
     globalOpacity: effectiveGlobalOpacity,
@@ -588,8 +618,22 @@ export function ReferenceModeView({
   );
 
   useEffect(() => {
-    onRequestSetWindowEffect?.(windowEffect, themeVariant === "dark", frostStrength);
-  }, [onRequestSetWindowEffect, windowEffect, themeVariant, frostStrength]);
+    onRequestSetWindowEffect?.(windowEffect, {
+      darkMode: themeVariant === "dark",
+      frostStrength,
+      frostStyle,
+      frostCorner,
+      frostTint,
+    });
+  }, [
+    onRequestSetWindowEffect,
+    windowEffect,
+    themeVariant,
+    frostStrength,
+    frostStyle,
+    frostCorner,
+    frostTint,
+  ]);
   const miniBadgeLeftPx = useMemo(() => {
     if (keycapCutouts.length === 0) return 5;
     let minX = keycapCutouts[0]!.x;
@@ -671,8 +715,11 @@ export function ReferenceModeView({
       className="qp-ref-shell relative flex h-full min-h-0 w-full flex-col overflow-hidden"
       style={{
         border: outerFrameBorder,
-        borderRadius: isFrosted ? "8px" : undefined,
-        backgroundColor: "transparent",
+        borderRadius: frostRadiusPx,
+        backgroundColor:
+          softBlurTintPct > 0
+            ? `color-mix(in srgb, var(--qp-bg-panel) ${softBlurTintPct}%, transparent)`
+            : "transparent",
       }}
     >
       {/* 顶部栏设为 0% 且未悬停时，在左上角与首列键帽左对齐展示键帽风格的软件名 + 商店图标 + 当前激活修饰键/层 */}
@@ -930,6 +977,9 @@ export function ReferenceModeView({
                     showFrame,
                     windowEffect,
                     frostStrength,
+                    frostStyle,
+                    frostTint,
+                    frostCorner,
                     anchor: {
                       x: rect.left,
                       y: rect.top,

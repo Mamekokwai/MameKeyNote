@@ -981,7 +981,15 @@ pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBoun
     }
 
     WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
-    let _ = set_reference_window_effect(window.clone(), "none".to_string(), None, None);
+    let _ = set_reference_window_effect(
+        window.clone(),
+        "none".to_string(),
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
     let _ = window.set_shadow(true);
     let _ = window.set_always_on_top(false);
     let _ = window.set_skip_taskbar(false);
@@ -1060,18 +1068,22 @@ pub fn set_reference_shadow(window: WebviewWindow, enabled: bool) -> Result<(), 
     Ok(())
 }
 
-/// Windows 10/11 原生毛玻璃（SetWindowCompositionAttribute Acrylic + Win11 原生圆角 + 0–100% 真实透明度渐变）。
+/// Windows 10/11 原生毛玻璃（SetWindowCompositionAttribute + Win11 原生圆角 + 多参数实时可调，失焦不失效）。
 ///
-/// 相比 `DWMWA_SYSTEMBACKDROP_TYPE=3`（系统写死 ~80% 浓白底色、无法调浅），
-/// `ACCENT_ENABLE_ACRYLICBLURBEHIND` 可通过 `gradient_color` 的 Alpha 通道精确控制 0%–100% 磨砂浓度：
-/// - `strength == 0`：完全关闭磨砂（0% 透明）；
-/// - `strength 1..=100`：Alpha 从 `0x02`（极轻通透）线性平滑过渡至 `0xCC`（高浓磨砂）。
+/// - `effect`: `"acrylic"` 开启毛玻璃，`"none"` 关闭；
+/// - `frost_style`: `"acrylic"`（亚克力强磨砂，state 4）或 `"blur"`（柔和通透模糊，state 3）；
+/// - `frost_strength`: `0..=100`（`0%` 为极淡纯透毛玻璃，Alpha=`0x01`，不会关闭模糊）；
+/// - `frost_tint`: `"auto"`（跟随浅/深色）| `"light"`（浅白）| `"dark"`（深烟）；
+/// - `frost_corner`: `"round"`（8px 大圆角）| `"small"`（4px 小圆角）| `"square"`（直角）。
 #[tauri::command]
 pub fn set_reference_window_effect(
     window: WebviewWindow,
     effect: String,
     dark_mode: Option<bool>,
     frost_strength: Option<u8>,
+    frost_style: Option<String>,
+    frost_corner: Option<String>,
+    frost_tint: Option<String>,
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -1081,6 +1093,7 @@ pub fn set_reference_window_effect(
             const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
             const WCA_ACCENT_POLICY: u32 = 19;
             const ACCENT_DISABLED: u32 = 0;
+            const ACCENT_ENABLE_BLURBEHIND: u32 = 3;
             const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
 
             #[repr(C)]
@@ -1122,31 +1135,56 @@ pub fn set_reference_window_effect(
                 *mut WindowCompositionAttribData,
             ) -> i32;
 
-            let strength = frost_strength.unwrap_or(45).min(100);
-            let is_frosted = effect == "acrylic" && strength > 0;
-            let is_dark = dark_mode.unwrap_or(false);
-            let dark_val: u32 = if is_dark { 1 } else { 0 };
-            // 始终关闭 DWMSBT_TRANSIENTWINDOW（避免系统 80% 硬编码浓白底色覆盖可调浓度）
-            let dwm_backdrop_none: u32 = 1;
-            // 毛玻璃开启时启用 Win11 原生 8px 圆角；关闭或强度 0 时复位无圆角裁剪
-            let corner_pref: u32 = if is_frosted { 2 } else { 1 };
+            let is_frosted = effect == "acrylic";
+            let strength = frost_strength.unwrap_or(35).min(100);
+            let style = frost_style.as_deref().unwrap_or("acrylic");
+            let corner = frost_corner.as_deref().unwrap_or("round");
+            let tint = frost_tint.as_deref().unwrap_or("auto");
 
-            // gradient_color 格式为 0xAABBGGRR；非 0 强度最小 alpha 需 >= 0x02（0x00 会触发 Win32 异常黑底）
+            let use_dark_tint = match tint {
+                "dark" => true,
+                "light" => false,
+                _ => dark_mode.unwrap_or(false),
+            };
+            let dark_val: u32 = if use_dark_tint { 1 } else { 0 };
+            // 始终关闭 DWMSBT_TRANSIENTWINDOW（避免系统 80% 浓底色且失焦自动失效）
+            let dwm_backdrop_none: u32 = 1;
+            // Win11 圆角偏好：1 = DONOTROUND, 2 = ROUND (8px), 3 = ROUNDSMALL (4px)
+            let corner_pref: u32 = if !is_frosted {
+                1
+            } else {
+                match corner {
+                    "small" => 3,
+                    "square" => 1,
+                    _ => 2,
+                }
+            };
+
+            // 0% 强度时保留 0x01 极淡纯透毛玻璃，绝不关闭模糊；100% 对应 0xCC (~80%)
             let alpha: u32 = if is_frosted {
-                ((strength as u32) * 202 / 100).max(2)
+                1 + ((strength as u32) * 203 / 100)
             } else {
                 0
             };
-            // 浅色皮肤：柔和暖白纸面 (#F7F5F2 -> BGR 0xF2F5F7)；深色皮肤：中性深灰 (#1E2022 -> BGR 0x22201E)
-            let bgr: u32 = if is_dark { 0x0022_201E } else { 0x00F2_F5F7 };
+            // 浅色：柔和暖白 (#F7F5F2 -> BGR 0xF2F5F7)；深色：深烟灰 (#1E2022 -> BGR 0x22201E)
+            let bgr: u32 = if use_dark_tint { 0x0022_201E } else { 0x00F2_F5F7 };
+
+            let accent_state = if !is_frosted {
+                ACCENT_DISABLED
+            } else if style == "blur" {
+                ACCENT_ENABLE_BLURBEHIND
+            } else {
+                ACCENT_ENABLE_ACRYLICBLURBEHIND
+            };
+
             let mut policy = AccentPolicy {
-                accent_state: if is_frosted {
-                    ACCENT_ENABLE_ACRYLICBLURBEHIND
-                } else {
-                    ACCENT_DISABLED
-                },
+                accent_state,
                 accent_flags: if is_frosted { 2 } else { 0 },
-                gradient_color: if is_frosted { (alpha << 24) | bgr } else { 0 },
+                gradient_color: if is_frosted && style != "blur" {
+                    (alpha << 24) | bgr
+                } else {
+                    0
+                },
                 animation_id: 0,
             };
             let mut data = WindowCompositionAttribData {
@@ -1187,7 +1225,7 @@ pub fn set_reference_window_effect(
         }
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (window, effect, dark_mode, frost_strength);
+    let _ = (window, effect, dark_mode, frost_strength, frost_style, frost_corner, frost_tint);
     Ok(())
 }
 
