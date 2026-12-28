@@ -2,6 +2,7 @@ import {
   clampKeycapRadius,
   clampKeyGap,
   clampListColumns,
+  clampReferenceWindowScale,
   clampSparseLayerThreshold,
   DEFAULT_KEYCAP_GRID_CONFIG,
   DEFAULT_KEYCAP_RADIUS,
@@ -312,6 +313,48 @@ export interface DeviceSettings {
   readonly referenceShowFrame: boolean;
   /** 查阅窗口：Windows 11 原生系统背景特效（none / acrylic，默认关闭；Win10 自动忽略避免拖动卡顿） */
   readonly referenceWindowEffect: "none" | "acrylic";
+  /** 查阅窗口：按软件名独立的覆盖外观配置（当用户选择「仅当前软件」时写入） */
+  readonly referencePerAppAppearance: Readonly<
+    Record<string, ReferencePerAppAppearance>
+  >;
+}
+
+export interface ReferencePerAppAppearance {
+  readonly globalOpacity: number;
+  readonly headerOpacity: number;
+  readonly containerOpacity: number;
+  readonly keycapOpacity: number;
+  readonly windowScale: number;
+  readonly showFrame: boolean;
+}
+
+export interface ResolvedReferenceAppearance extends ReferencePerAppAppearance {
+  readonly isPerAppOverride: boolean;
+}
+
+export function resolveReferenceAppearanceForApp(
+  settings: DeviceSettings,
+  globalOpacity: number,
+  windowScale: number,
+  appName?: string | null,
+): ResolvedReferenceAppearance {
+  const key = appName?.trim() ?? "";
+  const override = key ? settings.referencePerAppAppearance[key] : undefined;
+  if (override) {
+    return {
+      ...override,
+      isPerAppOverride: true,
+    };
+  }
+  return {
+    globalOpacity: clampReferenceLayerOpacity(globalOpacity, 25, 94),
+    headerOpacity: settings.referenceHeaderOpacity,
+    containerOpacity: settings.referenceContainerOpacity,
+    keycapOpacity: settings.referenceKeycapOpacity,
+    windowScale: clampReferenceWindowScale(windowScale),
+    showFrame: settings.referenceShowFrame,
+    isPerAppOverride: false,
+  };
 }
 
 export function clampReferenceLayerOpacity(
@@ -371,6 +414,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referenceKeycapOpacity: 100,
   referenceShowFrame: true,
   referenceWindowEffect: "none",
+  referencePerAppAppearance: {},
 };
 
 export function resolveExportTheme(
@@ -708,6 +752,24 @@ export function normalizeDeviceSettings(
         : DEFAULT_DEVICE_SETTINGS.referenceShowFrame,
     referenceWindowEffect:
       parsed.referenceWindowEffect === "acrylic" ? "acrylic" : "none",
+    referencePerAppAppearance: (() => {
+      const raw = parsed.referencePerAppAppearance;
+      if (!raw || typeof raw !== "object") return {};
+      const out: Record<string, ReferencePerAppAppearance> = {};
+      for (const [k, v] of Object.entries(raw)) {
+        const trimmed = k.trim();
+        if (!trimmed || !v || typeof v !== "object") continue;
+        out[trimmed] = {
+          globalOpacity: clampReferenceLayerOpacity(v.globalOpacity, 25, 94),
+          headerOpacity: clampReferenceLayerOpacity(v.headerOpacity, 0, 100),
+          containerOpacity: clampReferenceLayerOpacity(v.containerOpacity, 0, 100),
+          keycapOpacity: clampReferenceLayerOpacity(v.keycapOpacity, 20, 100),
+          windowScale: clampReferenceWindowScale(v.windowScale),
+          showFrame: typeof v.showFrame === "boolean" ? v.showFrame : true,
+        };
+      }
+      return out;
+    })(),
   };
 }
 

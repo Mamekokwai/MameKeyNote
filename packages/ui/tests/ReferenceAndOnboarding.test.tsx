@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { KeyboardLayout, Keymap, Storage } from "@mamekeynote/core";
 import { AppShell } from "../src/components/AppShell.js";
 import { ReferenceModeView } from "../src/components/ReferenceModeView.js";
-import type { ReferenceModeController } from "../src/components/ReferenceModeView.js";
+import type { ReferenceEventHandlers, ReferenceModeController } from "../src/components/ReferenceModeView.js";
 import { DEFAULT_DEVICE_SETTINGS } from "../src/utils/deviceSettings.js";
 import { loadOnboardingCompleted, markOnboardingCompleted } from "../src/components/OnboardingModal.js";
 
@@ -89,6 +89,9 @@ function createMockReferenceController() {
     emitExitRequested: () => handlers.onExitRequested?.(),
     emitLiveMods: (mods: string[]) => handlers.onLiveMods?.(mods),
     emitLiveLayer: (layer: number) => handlers.onLiveLayer?.(layer),
+    emitPopoverAppearance: (
+      patch: Parameters<NonNullable<ReferenceEventHandlers["onPopoverAppearance"]>>[0],
+    ) => handlers.onPopoverAppearance?.(patch),
   };
 }
 
@@ -217,12 +220,20 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
     fireEvent.click(ctrlDot);
     expect(ctrlDot.getAttribute("aria-pressed")).toBe("false");
 
-    const scaleBtn = screen.getByTestId("ref-scale-btn");
-    expect(scaleBtn.textContent).toBe("100%");
-    fireEvent.click(scaleBtn);
-    expect(scaleBtn.textContent).toBe("85%");
-    fireEvent.click(scaleBtn);
-    expect(scaleBtn.textContent).toBe("70%");
+    // 全局透明度与缩放已整合进「外观与皮肤」子窗，工具栏保持纯图标
+    expect(screen.queryByTestId("ref-scale-btn")).toBeNull();
+    act(() => {
+      mockRef.emitPopoverAppearance({ scope: "global", windowScale: 85 });
+    });
+    expect(
+      screen.getByTestId("reference-mode-view").getAttribute("data-window-scale"),
+    ).toBe("85");
+    act(() => {
+      mockRef.emitPopoverAppearance({ scope: "global", windowScale: 70 });
+    });
+    expect(
+      screen.getByTestId("reference-mode-view").getAttribute("data-window-scale"),
+    ).toBe("70");
 
     // Exit Reference Mode restores editor and original app (Blender)
     fireEvent.click(

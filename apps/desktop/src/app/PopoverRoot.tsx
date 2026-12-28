@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import {
+  computeReferenceEffectiveOpacities,
+  computeScaledMinFontSizePx,
   findBinding,
   type KeyDef,
   type Keymap,
@@ -45,29 +47,83 @@ function AppearancePopoverContent({
   readonly onThemeApplied: (variant: ThemeVariant, scheme: ColorScheme) => void;
 }) {
   const t = (zh: string, en: string) => pickText(initial.locale, zh, en);
+  const [scope, setScope] = useState<"global" | "app">(
+    initial.isPerAppOverride ? "app" : "global",
+  );
+  const [globalOpacity, setGlobalOpacity] = useState(initial.globalOpacity);
   const [headerOpacity, setHeaderOpacity] = useState(initial.headerOpacity);
   const [containerOpacity, setContainerOpacity] = useState(initial.containerOpacity);
   const [keycapOpacity, setKeycapOpacity] = useState(initial.keycapOpacity);
+  const [windowScale, setWindowScale] = useState(initial.windowScale);
   const [showFrame, setShowFrame] = useState(initial.showFrame);
+  const [windowEffect, setWindowEffect] = useState<"none" | "acrylic">(
+    initial.windowEffect,
+  );
   const [variant, setVariant] = useState<ThemeVariant>(initial.themeVariant);
   const [scheme, setScheme] = useState<ColorScheme>(initial.colorScheme);
 
+  const eff = computeReferenceEffectiveOpacities({
+    globalOpacity,
+    headerOpacity,
+    containerOpacity,
+    keycapOpacity,
+  });
+  const fontMetrics = computeScaledMinFontSizePx({
+    baseActionFontPx: initial.baseActionFontPx,
+    baseLabelFontPx: initial.baseLabelFontPx,
+    scalePercent: windowScale,
+  });
+
+  const emitScoped = (patch: Parameters<typeof emitPopoverAppearanceDesktop>[0]) => {
+    emitPopoverAppearanceDesktop({
+      scope,
+      appName: initial.appName,
+      ...patch,
+    });
+  };
+
+  const handleGlobal = (v: number) => {
+    setGlobalOpacity(v);
+    emitScoped({ globalOpacity: v });
+  };
   const handleHeader = (v: number) => {
     setHeaderOpacity(v);
-    emitPopoverAppearanceDesktop({ headerOpacity: v });
+    emitScoped({ headerOpacity: v });
   };
   const handleContainer = (v: number) => {
     setContainerOpacity(v);
-    emitPopoverAppearanceDesktop({ containerOpacity: v });
+    emitScoped({ containerOpacity: v });
   };
   const handleKeycap = (v: number) => {
     setKeycapOpacity(v);
-    emitPopoverAppearanceDesktop({ keycapOpacity: v });
+    emitScoped({ keycapOpacity: v });
+  };
+  const handleScale = (v: number) => {
+    setWindowScale(v);
+    emitScoped({ windowScale: v });
   };
   const handleToggleFrame = () => {
     const next = !showFrame;
     setShowFrame(next);
-    emitPopoverAppearanceDesktop({ showFrame: next });
+    emitScoped({ showFrame: next });
+  };
+  const handleToggleEffect = () => {
+    const next = windowEffect === "acrylic" ? "none" : "acrylic";
+    setWindowEffect(next);
+    emitScoped({ windowEffect: next });
+  };
+  const handleSwitchScope = (nextScope: "global" | "app") => {
+    setScope(nextScope);
+    emitPopoverAppearanceDesktop({
+      scope: nextScope,
+      appName: initial.appName,
+      globalOpacity,
+      headerOpacity,
+      containerOpacity,
+      keycapOpacity,
+      windowScale,
+      showFrame,
+    });
   };
   const handleVariant = (next: ThemeVariant) => {
     setVariant(next);
@@ -80,16 +136,21 @@ function AppearancePopoverContent({
     emitPopoverAppearanceDesktop({ colorScheme: next });
   };
   const handleReset = () => {
+    setGlobalOpacity(94);
     setHeaderOpacity(100);
     setContainerOpacity(100);
     setKeycapOpacity(100);
+    setWindowScale(100);
     setShowFrame(true);
-    emitPopoverAppearanceDesktop({
+    setWindowEffect("none");
+    emitScoped({
+      globalOpacity: 94,
       headerOpacity: 100,
       containerOpacity: 100,
       keycapOpacity: 100,
-      globalOpacity: 94,
+      windowScale: 100,
       showFrame: true,
+      windowEffect: "none",
     });
   };
 
@@ -97,12 +158,12 @@ function AppearancePopoverContent({
     <div className="mkn-popover mkn-popover-standalone mkn-popover-compact">
       <div className="mkn-popover-header" data-tauri-drag-region="">
         <span className="mkn-popover-title" data-tauri-drag-region="">
-          {t("查阅外观", "Appearance")}
+          {t("外观与皮肤", "Appearance")}
         </span>
         <button
           type="button"
           className="mkn-embed-btn"
-          title={t("恢复默认透明度", "Reset opacity defaults")}
+          title={t("恢复默认外观", "Reset appearance defaults")}
           onClick={handleReset}
         >
           <RotateCcw size={11} aria-hidden="true" />
@@ -110,8 +171,85 @@ function AppearancePopoverContent({
         </button>
       </div>
 
-      {/* 三项细分透明度 */}
+      {/* 作用域切换：全部软件 / 仅当前软件 */}
+      <div className="flex items-center justify-between gap-1 text-[10.5px]">
+        <span className="truncate text-[var(--qp-text-secondary)]">
+          {t("应用于", "Apply to")}
+        </span>
+        <div className="inline-flex items-center gap-1">
+          <button
+            type="button"
+            className={`mkn-embed-btn ${scope === "global" ? "mkn-embed-btn-primary" : ""}`}
+            onClick={() => handleSwitchScope("global")}
+          >
+            {t("全部软件", "All apps")}
+          </button>
+          <button
+            type="button"
+            className={`mkn-embed-btn ${scope === "app" ? "mkn-embed-btn-primary" : ""}`}
+            title={initial.appName}
+            onClick={() => handleSwitchScope("app")}
+          >
+            {t("仅当前软件", "This app")}
+          </button>
+        </div>
+      </div>
+
+      {/* 全局透明度 + 窗口缩放 + 三项细分透明度 */}
       <div className="flex flex-col gap-1.5 py-0.5">
+        <label className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="shrink-0 text-[var(--qp-text-secondary)]">
+            {t("全局透明", "Global")}
+          </span>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="range"
+              min={25}
+              max={100}
+              step={5}
+              value={globalOpacity}
+              onChange={(e) => handleGlobal(Number(e.target.value))}
+              className="qp-range w-24"
+            />
+            <span className="w-8 text-right font-mono text-[10.5px] text-[var(--qp-text-secondary)]">
+              {globalOpacity}%
+            </span>
+          </div>
+        </label>
+
+        <div className="flex flex-col gap-0.5">
+          <label className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="shrink-0 text-[var(--qp-text-secondary)]">
+              {t("窗口缩放", "Scale")}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="range"
+                min={70}
+                max={100}
+                step={5}
+                value={windowScale}
+                onChange={(e) => handleScale(Number(e.target.value))}
+                className="qp-range w-24"
+              />
+              <span className="w-8 text-right font-mono text-[10.5px] text-[var(--qp-text-secondary)]">
+                {windowScale}%
+              </span>
+            </div>
+          </label>
+          {fontMetrics.belowNinePx ? (
+            <span
+              className="text-right text-[10px]"
+              style={{ color: "var(--qp-status-warning)" }}
+            >
+              {t(
+                `最小字号 ${fontMetrics.minPx}px（低于 9px）`,
+                `Min font ${fontMetrics.minPx}px (< 9px)`,
+              )}
+            </span>
+          ) : null}
+        </div>
+
         <label className="flex items-center justify-between gap-2 text-[11px]">
           <span className="shrink-0 text-[var(--qp-text-secondary)]">
             {t("顶部栏", "Header")}
@@ -124,7 +262,7 @@ function AppearancePopoverContent({
               step={5}
               value={headerOpacity}
               onChange={(e) => handleHeader(Number(e.target.value))}
-              className="qp-range w-28"
+              className="qp-range w-24"
             />
             <span className="w-8 text-right font-mono text-[10.5px] text-[var(--qp-text-secondary)]">
               {headerOpacity}%
@@ -144,7 +282,7 @@ function AppearancePopoverContent({
               step={5}
               value={containerOpacity}
               onChange={(e) => handleContainer(Number(e.target.value))}
-              className="qp-range w-28"
+              className="qp-range w-24"
             />
             <span className="w-8 text-right font-mono text-[10.5px] text-[var(--qp-text-secondary)]">
               {containerOpacity}%
@@ -152,43 +290,78 @@ function AppearancePopoverContent({
           </div>
         </label>
 
-        <label className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="shrink-0 text-[var(--qp-text-secondary)]">
-            {t("键帽", "Keycaps")}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="range"
-              min={20}
-              max={100}
-              step={5}
-              value={keycapOpacity}
-              onChange={(e) => handleKeycap(Number(e.target.value))}
-              className="qp-range w-28"
-            />
-            <span className="w-8 text-right font-mono text-[10.5px] text-[var(--qp-text-secondary)]">
-              {keycapOpacity}%
+        <div className="flex flex-col gap-0.5">
+          <label className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="shrink-0 text-[var(--qp-text-secondary)]">
+              {t("键帽", "Keycaps")}
             </span>
-          </div>
-        </label>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="range"
+                min={20}
+                max={100}
+                step={5}
+                value={keycapOpacity}
+                onChange={(e) => handleKeycap(Number(e.target.value))}
+                className="qp-range w-24"
+              />
+              <span className="w-8 text-right font-mono text-[10.5px] text-[var(--qp-text-secondary)]">
+                {keycapOpacity}%
+              </span>
+            </div>
+          </label>
+          <span
+            className="text-right text-[10px]"
+            style={
+              eff.readabilityRisk
+                ? { color: "var(--qp-status-warning)" }
+                : { color: "var(--qp-text-tertiary)" }
+            }
+          >
+            {eff.readabilityRisk
+              ? t(
+                  `有效：未绑定 ${eff.effectiveUnboundKeycapPct}% · 已绑定保底 ${eff.effectiveBoundKeycapPct}%（可读性风险）`,
+                  `Eff: ${eff.effectiveUnboundKeycapPct}% / bound ${eff.effectiveBoundKeycapPct}% (low contrast)`,
+                )
+              : t(
+                  `实际有效透明度 ${eff.effectiveBoundKeycapPct}%`,
+                  `Effective ${eff.effectiveBoundKeycapPct}%`,
+                )}
+          </span>
+        </div>
 
         <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
           <span className="text-[var(--qp-text-secondary)]">
             {t("外框与阴影", "Frame & shadow")}
           </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={showFrame}
-            onClick={handleToggleFrame}
-            className={`mkn-embed-btn ${showFrame ? "mkn-embed-btn-primary" : ""}`}
-          >
-            {showFrame ? t("开启", "On") : t("关闭", "Off")}
-          </button>
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showFrame}
+              onClick={handleToggleFrame}
+              className={`mkn-embed-btn ${showFrame ? "mkn-embed-btn-primary" : ""}`}
+            >
+              {showFrame ? t("开", "On") : t("关", "Off")}
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={windowEffect === "acrylic"}
+              title={t(
+                "Windows 11 原生 Acrylic 虚化（默认关闭）",
+                "Windows 11 native Acrylic backdrop (off by default)",
+              )}
+              onClick={handleToggleEffect}
+              className={`mkn-embed-btn ${windowEffect === "acrylic" ? "mkn-embed-btn-primary" : ""}`}
+            >
+              {t("虚化", "Blur")}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* 快捷皮肤切换：浅色 / 深色 + 配色方案色块 */}
+      {/* 快捷皮肤切换：浅色 / 深色 + 12 套配色方案（带名称标签） */}
       <div
         className="flex flex-col gap-1.5 pt-1.5"
         style={{ borderTop: "1px solid var(--qp-border-subtle)" }}
@@ -215,7 +388,7 @@ function AppearancePopoverContent({
           </div>
         </div>
 
-        <div className="grid grid-cols-6 gap-1.5 pt-0.5">
+        <div className="grid grid-cols-4 gap-1 pt-0.5">
           {COLOR_SCHEMES.map((sc) => {
             const preset = THEME_PRESETS[variant][sc];
             const active = sc === scheme;
@@ -227,7 +400,7 @@ function AppearancePopoverContent({
                 aria-label={SCHEME_LABELS[sc]}
                 aria-pressed={active}
                 onClick={() => handleScheme(sc)}
-                className="flex h-6 items-center justify-center rounded-md border transition-transform"
+                className="flex min-w-0 flex-col items-center gap-0.5 rounded-md border px-1 py-1"
                 style={{
                   backgroundColor: preset.surface,
                   borderColor: active
@@ -239,9 +412,15 @@ function AppearancePopoverContent({
                 }}
               >
                 <span
-                  className="h-3 w-3 rounded-full"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: preset.accent }}
                 />
+                <span
+                  className="w-full truncate text-center text-[9px] leading-tight"
+                  style={{ color: preset.ink }}
+                >
+                  {SCHEME_LABELS[sc]}
+                </span>
               </button>
             );
           })}

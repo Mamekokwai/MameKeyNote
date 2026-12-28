@@ -1,10 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  Eye,
   Lock,
   Maximize2,
   MousePointerClick,
-  MoveDiagonal2,
   Search,
   Shirt,
   Store,
@@ -22,9 +20,6 @@ import {
   MODIFIER_ORDER,
   normalizeModifiers,
   REFERENCE_SCALE_DEFAULT,
-  REFERENCE_SCALE_MAX,
-  REFERENCE_SCALE_MIN,
-  REFERENCE_SCALE_STEP,
   resolveKeyboardUnitPx,
   searchBindings,
   type KeyboardLayout,
@@ -37,7 +32,10 @@ import {
 import { pickText, useLocale } from "../i18n/index.js";
 import { QuietButton, QuietTooltip } from "../shared/index.js";
 import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
-import type { DeviceSettings } from "../utils/deviceSettings.js";
+import {
+  resolveReferenceAppearanceForApp,
+  type DeviceSettings,
+} from "../utils/deviceSettings.js";
 import {
   KeyBindingPopover,
   type PopoverSavePayload,
@@ -87,11 +85,15 @@ export interface ReferenceEventHandlers {
   ) => void;
   /** 独立子窗回传：查阅外观与细分透明度变更 */
   readonly onPopoverAppearance?: (patch: {
+    readonly scope?: "global" | "app";
+    readonly appName?: string;
     readonly headerOpacity?: number;
     readonly containerOpacity?: number;
     readonly keycapOpacity?: number;
     readonly globalOpacity?: number;
+    readonly windowScale?: number;
     readonly showFrame?: boolean;
+    readonly windowEffect?: "none" | "acrylic";
     readonly themeVariant?: ThemeVariant;
     readonly colorScheme?: ColorScheme;
   }) => void;
@@ -140,12 +142,19 @@ export interface ReferenceModeController {
   /** 桌面端：打开独立查阅外观/透明度/换肤子窗 */
   openAppearancePopover?(request: {
     readonly locale: ResolvedLocale;
+    readonly appName: string;
+    readonly isPerAppOverride: boolean;
     readonly themeVariant: ThemeVariant;
     readonly colorScheme: ColorScheme;
+    readonly globalOpacity: number;
     readonly headerOpacity: number;
     readonly containerOpacity: number;
     readonly keycapOpacity: number;
+    readonly windowScale: number;
+    readonly baseActionFontPx: number;
+    readonly baseLabelFontPx: number;
     readonly showFrame: boolean;
+    readonly windowEffect: "none" | "acrylic";
     readonly anchor: {
       readonly x: number;
       readonly y: number;
@@ -261,10 +270,10 @@ export function ReferenceModeView({
   locked,
   onToggleLock,
   opacity,
-  onCycleOpacity,
-  onChangeOpacity,
+  onCycleOpacity: _onCycleOpacity,
+  onChangeOpacity: _onChangeOpacity,
   windowScale = REFERENCE_SCALE_DEFAULT,
-  onChangeWindowScale,
+  onChangeWindowScale: _onChangeWindowScale,
   idleCollapse = false,
   clickThrough,
   onToggleClickThrough,
@@ -299,7 +308,13 @@ export function ReferenceModeView({
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
 
-  const safeScale = clampReferenceWindowScale(windowScale);
+  const resolvedAppAppearance = resolveReferenceAppearanceForApp(
+    deviceSettings,
+    opacity,
+    windowScale,
+    keymap?.app,
+  );
+  const safeScale = clampReferenceWindowScale(resolvedAppAppearance.windowScale);
 
   const [query, setQuery] = useState("");
   const [searchExpanded, setSearchExpanded] = useState(false);
@@ -522,30 +537,6 @@ export function ReferenceModeView({
     });
   }, [keymap, query, layout, locale, deviceSettings.searchScopes]);
 
-  const handleOpacityWheel = (e: React.WheelEvent) => {
-    if (!onChangeOpacity) return;
-    e.preventDefault();
-    const step = e.deltaY < 0 ? 5 : -5;
-    const next = Math.min(100, Math.max(25, opacity + step));
-    if (next !== opacity) onChangeOpacity(next);
-  };
-
-  const handleScaleWheel = (e: React.WheelEvent) => {
-    if (!onChangeWindowScale) return;
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? REFERENCE_SCALE_STEP : -REFERENCE_SCALE_STEP;
-    const next = clampReferenceWindowScale(safeScale + delta);
-    if (next !== safeScale) onChangeWindowScale(next);
-  };
-
-  const handleCycleScale = () => {
-    if (!onChangeWindowScale) return;
-    const presets = [100, 85, 70];
-    const idx = presets.indexOf(safeScale);
-    const next = presets[(idx + 1) % presets.length] ?? REFERENCE_SCALE_DEFAULT;
-    onChangeWindowScale(next);
-  };
-
   // 查阅模式下启用根文档透明背景，使「容器底板透明度」能真正透出桌面/背后软件
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -562,14 +553,15 @@ export function ReferenceModeView({
   const showHoverTools = hovered || searchExpanded || searchFocused;
 
   // 全局透明度与三项细分透明度叠乘计算（已绑定键帽强制 >= 60% 有效下限，未绑定键帽可更透）
-  const rawHeaderPct = deviceSettings.referenceHeaderOpacity ?? 100;
-  const rawContainerPct = deviceSettings.referenceContainerOpacity ?? 100;
-  const rawKeycapPct = deviceSettings.referenceKeycapOpacity ?? 100;
-  const showFrame = deviceSettings.referenceShowFrame ?? true;
+  const effectiveGlobalOpacity = resolvedAppAppearance.globalOpacity;
+  const rawHeaderPct = resolvedAppAppearance.headerOpacity;
+  const rawContainerPct = resolvedAppAppearance.containerOpacity;
+  const rawKeycapPct = resolvedAppAppearance.keycapOpacity;
+  const showFrame = resolvedAppAppearance.showFrame;
   const windowEffect = deviceSettings.referenceWindowEffect ?? "none";
   const headerAutoHidden = rawHeaderPct <= 0 && !showHoverTools;
   const opacityPlan = computeReferenceEffectiveOpacities({
-    globalOpacity: opacity,
+    globalOpacity: effectiveGlobalOpacity,
     headerOpacity: rawHeaderPct,
     containerOpacity: rawContainerPct,
     keycapOpacity: rawKeycapPct,
@@ -907,12 +899,19 @@ export function ReferenceModeView({
                   const rect = e.currentTarget.getBoundingClientRect();
                   onOpenAppearancePopover({
                     locale,
+                    appName: appDisplayName,
+                    isPerAppOverride: resolvedAppAppearance.isPerAppOverride,
                     themeVariant,
                     colorScheme,
+                    globalOpacity: effectiveGlobalOpacity,
                     headerOpacity: rawHeaderPct,
                     containerOpacity: rawContainerPct,
                     keycapOpacity: rawKeycapPct,
+                    windowScale: safeScale,
+                    baseActionFontPx: deviceSettings.keyActionFont.sizePx,
+                    baseLabelFontPx: deviceSettings.keyLabelFont.sizePx,
                     showFrame,
+                    windowEffect,
                     anchor: {
                       x: rect.left,
                       y: rect.top,
@@ -1039,47 +1038,6 @@ export function ReferenceModeView({
 
             <QuietTooltip
               placement="bottom"
-              label={t(
-                `全局透明度：${opacity}%（滚轮微调 / 点击切换）`,
-                `Global opacity: ${opacity}% (scroll / click)`,
-              )}
-            >
-              <button
-                type="button"
-                aria-label={t(`调整全局透明度（当前 ${opacity}%）`, `Global opacity (${opacity}%)`)}
-                onClick={onCycleOpacity}
-                onWheel={handleOpacityWheel}
-                className="qp-ref-text-btn"
-              >
-                <Eye size={11} aria-hidden="true" />
-                <span>{opacity}%</span>
-              </button>
-            </QuietTooltip>
-
-            {onChangeWindowScale ? (
-              <QuietTooltip
-                placement="bottom"
-                label={t(
-                  `窗口缩放：${safeScale}%（${REFERENCE_SCALE_MIN}%–${REFERENCE_SCALE_MAX}%，滚轮微调 / 点击切换）`,
-                  `Window scale: ${safeScale}% (${REFERENCE_SCALE_MIN}%–${REFERENCE_SCALE_MAX}%, scroll / click)`,
-                )}
-              >
-                <button
-                  type="button"
-                  data-testid="ref-scale-btn"
-                  aria-label={t(`查阅窗口缩放（当前 ${safeScale}%）`, `Window scale (${safeScale}%)`)}
-                  onClick={handleCycleScale}
-                  onWheel={handleScaleWheel}
-                  className="qp-ref-text-btn"
-                >
-                  <MoveDiagonal2 size={11} aria-hidden="true" />
-                  <span>{safeScale}%</span>
-                </button>
-              </QuietTooltip>
-            ) : null}
-
-            <QuietTooltip
-              placement="bottom"
               label={
                 clickThrough
                   ? hotkeyLabel
@@ -1113,10 +1071,9 @@ export function ReferenceModeView({
                 type="button"
                 aria-label={t("返回编辑状态", "Return to editor")}
                 onClick={onExitReferenceMode}
-                className="qp-ref-text-btn qp-ref-exit-btn"
+                className="qp-ref-icon-btn"
               >
-                <Maximize2 size={11} aria-hidden="true" />
-                <span>{t("编辑", "Edit")}</span>
+                <Maximize2 size={12} aria-hidden="true" />
               </button>
             </QuietTooltip>
           </div>

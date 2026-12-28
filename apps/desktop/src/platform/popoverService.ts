@@ -16,11 +16,15 @@ export interface BindingPopoverWindowPayload {
 }
 
 export interface AppearancePopoverPatch {
+  readonly scope?: "global" | "app";
+  readonly appName?: string;
   readonly headerOpacity?: number;
   readonly containerOpacity?: number;
   readonly keycapOpacity?: number;
   readonly globalOpacity?: number;
+  readonly windowScale?: number;
   readonly showFrame?: boolean;
+  readonly windowEffect?: "none" | "acrylic";
   readonly themeVariant?: ThemeVariant;
   readonly colorScheme?: ColorScheme;
 }
@@ -28,12 +32,19 @@ export interface AppearancePopoverPatch {
 export interface AppearancePopoverWindowPayload {
   readonly kind: "appearance";
   readonly locale: ResolvedLocale;
+  readonly appName: string;
+  readonly isPerAppOverride: boolean;
   readonly themeVariant: ThemeVariant;
   readonly colorScheme: ColorScheme;
+  readonly globalOpacity: number;
   readonly headerOpacity: number;
   readonly containerOpacity: number;
   readonly keycapOpacity: number;
+  readonly windowScale: number;
+  readonly baseActionFontPx: number;
+  readonly baseLabelFontPx: number;
   readonly showFrame: boolean;
+  readonly windowEffect: "none" | "acrylic";
 }
 
 export type PopoverWindowPayload =

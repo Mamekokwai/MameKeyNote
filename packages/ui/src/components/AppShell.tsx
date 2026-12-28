@@ -3867,11 +3867,15 @@ export function AppShell({
       label: string,
     ) => void;
     onPopoverAppearance: (patch: {
+      readonly scope?: "global" | "app";
+      readonly appName?: string;
       readonly headerOpacity?: number;
       readonly containerOpacity?: number;
       readonly keycapOpacity?: number;
       readonly globalOpacity?: number;
+      readonly windowScale?: number;
       readonly showFrame?: boolean;
+      readonly windowEffect?: "none" | "acrylic";
       readonly themeVariant?: "light" | "dark";
       readonly colorScheme?: ColorScheme;
     }) => void;
@@ -4035,32 +4039,94 @@ export function AppShell({
       }
     },
     onPopoverAppearance: (patch) => {
-      const dsPatch: Partial<DeviceSettings> = {
-        ...(typeof patch.headerOpacity === "number"
-          ? { referenceHeaderOpacity: patch.headerOpacity }
-          : {}),
-        ...(typeof patch.containerOpacity === "number"
-          ? { referenceContainerOpacity: patch.containerOpacity }
-          : {}),
-        ...(typeof patch.keycapOpacity === "number"
-          ? { referenceKeycapOpacity: patch.keycapOpacity }
-          : {}),
-        ...(typeof patch.showFrame === "boolean"
-          ? { referenceShowFrame: patch.showFrame }
-          : {}),
-      };
-      if (Object.keys(dsPatch).length > 0) {
-        handleUpdateDeviceSettings(dsPatch);
-      }
-      if (typeof patch.globalOpacity === "number") {
-        const clamped = Math.min(100, Math.max(25, Math.round(patch.globalOpacity)));
-        setReferenceOpacity(clamped);
-        try {
-          localStorage.setItem("mamekeynote.reference.opacity.v1", String(clamped));
-        } catch {
-          // ignore storage quota
+      const targetApp = (patch.appName ?? referenceStoreKeymap?.app ?? keymap?.app ?? "").trim();
+      if (patch.scope === "app" && targetApp) {
+        const cur = deviceSettings.referencePerAppAppearance[targetApp] ?? {
+          globalOpacity: referenceOpacity,
+          headerOpacity: deviceSettings.referenceHeaderOpacity,
+          containerOpacity: deviceSettings.referenceContainerOpacity,
+          keycapOpacity: deviceSettings.referenceKeycapOpacity,
+          windowScale: referenceWindowScale,
+          showFrame: deviceSettings.referenceShowFrame,
+        };
+        const nextOverride = {
+          globalOpacity:
+            typeof patch.globalOpacity === "number"
+              ? Math.min(100, Math.max(25, Math.round(patch.globalOpacity)))
+              : cur.globalOpacity,
+          headerOpacity:
+            typeof patch.headerOpacity === "number"
+              ? patch.headerOpacity
+              : cur.headerOpacity,
+          containerOpacity:
+            typeof patch.containerOpacity === "number"
+              ? patch.containerOpacity
+              : cur.containerOpacity,
+          keycapOpacity:
+            typeof patch.keycapOpacity === "number"
+              ? patch.keycapOpacity
+              : cur.keycapOpacity,
+          windowScale:
+            typeof patch.windowScale === "number"
+              ? clampReferenceWindowScale(patch.windowScale)
+              : cur.windowScale,
+          showFrame:
+            typeof patch.showFrame === "boolean" ? patch.showFrame : cur.showFrame,
+        };
+        handleUpdateDeviceSettings({
+          referencePerAppAppearance: {
+            ...deviceSettings.referencePerAppAppearance,
+            [targetApp]: nextOverride,
+          },
+          ...(patch.windowEffect ? { referenceWindowEffect: patch.windowEffect } : {}),
+        });
+      } else {
+        const dsPatch: Partial<DeviceSettings> = {
+          ...(typeof patch.headerOpacity === "number"
+            ? { referenceHeaderOpacity: patch.headerOpacity }
+            : {}),
+          ...(typeof patch.containerOpacity === "number"
+            ? { referenceContainerOpacity: patch.containerOpacity }
+            : {}),
+          ...(typeof patch.keycapOpacity === "number"
+            ? { referenceKeycapOpacity: patch.keycapOpacity }
+            : {}),
+          ...(typeof patch.showFrame === "boolean"
+            ? { referenceShowFrame: patch.showFrame }
+            : {}),
+          ...(patch.windowEffect
+            ? { referenceWindowEffect: patch.windowEffect }
+            : {}),
+        };
+        if (targetApp && patch.scope === "global" && targetApp in deviceSettings.referencePerAppAppearance) {
+          const rest = { ...deviceSettings.referencePerAppAppearance };
+          delete rest[targetApp];
+          handleUpdateDeviceSettings({
+            ...dsPatch,
+            referencePerAppAppearance: rest,
+          });
+        } else if (Object.keys(dsPatch).length > 0) {
+          handleUpdateDeviceSettings(dsPatch);
         }
-        void referenceController?.setOpacity(clamped);
+        if (typeof patch.globalOpacity === "number") {
+          const clamped = Math.min(100, Math.max(25, Math.round(patch.globalOpacity)));
+          setReferenceOpacity(clamped);
+          try {
+            localStorage.setItem("mamekeynote.reference.opacity.v1", String(clamped));
+          } catch {
+            // ignore storage quota
+          }
+          void referenceController?.setOpacity(clamped);
+        }
+        if (typeof patch.windowScale === "number") {
+          const clampedScale = clampReferenceWindowScale(patch.windowScale);
+          setReferenceWindowScale(clampedScale);
+          try {
+            localStorage.setItem("mamekeynote.reference.scale.v1", String(clampedScale));
+          } catch {
+            // ignore storage quota
+          }
+        }
       }
       if (patch.themeVariant) {
         handleChangeVariant(patch.themeVariant);
