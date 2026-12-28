@@ -6,7 +6,7 @@
 schemaVersion: 1
 
 # 全局发布版本与 Obsidian 最低兼容版本
-version: "0.3.7"
+version: "0.3.8"
 minAppVersion: "1.8.7"
 
 # 品牌信息
@@ -65,6 +65,6 @@ community:
 # 开发期升版尚未出包时 sha256 可留空 ""；正式发版前须回填 64 位 SHA256 并通过 --release 校验。
 desktopInstaller:
   filePattern: "MameKeyNote_{version}_x64-setup.exe"
-  version: "0.3.7"
-  windowsFileName: "MameKeyNote_0.3.7_x64-setup.exe"
-  sha256: "e34d224ccc02586947d3c251aecb35d5ee44cc11737f7730082f3e4de90497b6"
+  version: "0.3.8"
+  windowsFileName: "MameKeyNote_0.3.8_x64-setup.exe"
+  sha256: "0629179ea0d5c590d3f55ad6f81332aaa9e9b62edb2869c7fa24505ca88da288"
