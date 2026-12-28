@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   clampReferenceWindowScale,
+  computeReferenceEffectiveOpacities,
   computeReferenceWindowSize,
+  computeScaledMinFontSizePx,
+  REFERENCE_BOUND_KEYCAP_MIN_EFFECTIVE_OPACITY,
+  REFERENCE_MIN_READABLE_FONT_PX,
   REFERENCE_PILL_HEIGHT,
   REFERENCE_PILL_WIDTH,
+  REFERENCE_READABILITY_WARNING_THRESHOLD,
 } from "../src/index.js";
 
 describe("referenceLayout pure sizing helpers", () => {
@@ -70,5 +75,56 @@ describe("referenceLayout pure sizing helpers", () => {
     });
     expect(withBanner.width).toBe(base.width);
     expect(withBanner.height).toBe(base.height + 24);
+  });
+
+  it("enforces >= 60% effective opacity floor for bound keycaps while allowing unbound keycaps lower", () => {
+    const low = computeReferenceEffectiveOpacities({
+      globalOpacity: 50,
+      headerOpacity: 0,
+      containerOpacity: 0,
+      keycapOpacity: 40,
+      hovered: false,
+    });
+    expect(low.rawKeycapEffectivePct).toBe(20);
+    expect(low.effectiveUnboundKeycapPct).toBe(20);
+    expect(low.effectiveBoundKeycapPct).toBe(
+      REFERENCE_BOUND_KEYCAP_MIN_EFFECTIVE_OPACITY,
+    );
+    expect(low.readabilityRisk).toBe(true);
+    expect(low.rawKeycapEffectivePct).toBeLessThan(
+      REFERENCE_READABILITY_WARNING_THRESHOLD,
+    );
+
+    const high = computeReferenceEffectiveOpacities({
+      globalOpacity: 95,
+      headerOpacity: 100,
+      containerOpacity: 80,
+      keycapOpacity: 90,
+      hovered: false,
+    });
+    expect(high.effectiveBoundKeycapPct).toBe(86);
+    expect(high.effectiveUnboundKeycapPct).toBe(86);
+    expect(high.readabilityRisk).toBe(false);
+  });
+
+  it("computes rendered minimum font size at 70% scale and flags < 9px", () => {
+    const at70 = computeScaledMinFontSizePx({
+      baseActionFontPx: 10,
+      baseLabelFontPx: 14,
+      scalePercent: 70,
+    });
+    expect(at70.scaledActionPx).toBe(7);
+    expect(at70.scaledLabelPx).toBe(9.8);
+    expect(at70.minPx).toBe(7);
+    expect(at70.belowNinePx).toBe(true);
+    expect(at70.minPx).toBeLessThan(REFERENCE_MIN_READABLE_FONT_PX);
+
+    const at100 = computeScaledMinFontSizePx({
+      baseActionFontPx: 10,
+      baseLabelFontPx: 14,
+      scalePercent: 100,
+    });
+    expect(at100.minPx).toBe(10);
+    expect(at100.belowNinePx).toBe(false);
   });
 });

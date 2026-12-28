@@ -1604,6 +1604,7 @@ pub fn run() {
             reference::update_reference_tracking_whitelist,
             reference::set_reference_opacity,
             reference::set_reference_shadow,
+            reference::set_reference_window_effect,
             reference::set_reference_click_through,
             reference::set_reference_auto_switch,
             reference::reference_request_focus,

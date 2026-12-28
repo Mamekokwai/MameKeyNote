@@ -192,7 +192,7 @@ export const THEME_PRESETS: Record<
     },
     solarized: {
       surface: "#fdf6e3",
-      ink: "#657b83",
+      ink: "#4a6068",
       accent: "#b58900",
       contrast: 45,
       borderSubtle: "#e5dfc9",
@@ -362,7 +362,7 @@ export const THEME_PRESETS: Record<
     },
     solarized: {
       surface: "#002b36",
-      ink: "#839496",
+      ink: "#9db0b2",
       accent: "#268bd2",
       contrast: 60,
       borderSubtle: "#1a434d",

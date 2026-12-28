@@ -981,6 +981,7 @@ pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBoun
     }
 
     WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
+    let _ = set_reference_window_effect(window.clone(), "none".to_string());
     let _ = window.set_shadow(true);
     let _ = window.set_always_on_top(false);
     let _ = window.set_skip_taskbar(false);
@@ -1056,6 +1057,43 @@ pub fn set_reference_opacity(window: WebviewWindow, opacity: u8) -> Result<(), S
 #[tauri::command]
 pub fn set_reference_shadow(window: WebviewWindow, enabled: bool) -> Result<(), String> {
     let _ = window.set_shadow(enabled);
+    Ok(())
+}
+
+/// Windows 11 22H2+ 原生 DWM Acrylic 背景特效原型（默认关闭；Windows 10 自动忽略以避免拖动卡顿）。
+#[tauri::command]
+pub fn set_reference_window_effect(
+    window: WebviewWindow,
+    effect: String,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(hwnd) = window.hwnd() {
+            const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+            // 1 = DWMSBT_NONE, 3 = DWMSBT_TRANSIENTWINDOW (Acrylic)
+            let backdrop: u32 = if effect == "acrylic" { 3 } else { 1 };
+            #[link(name = "dwmapi")]
+            extern "system" {
+                fn DwmSetWindowAttribute(
+                    hwnd: *mut core::ffi::c_void,
+                    dw_attribute: u32,
+                    pv_attribute: *const core::ffi::c_void,
+                    cb_attribute: u32,
+                ) -> i32;
+            }
+            unsafe {
+                // DWMWA_SYSTEMBACKDROP_TYPE 仅 Windows 11 22H2+ 支持，Win10 上会安全返回 E_INVALIDARG 并忽略
+                let _ = DwmSetWindowAttribute(
+                    hwnd.0 as *mut core::ffi::c_void,
+                    DWMWA_SYSTEMBACKDROP_TYPE,
+                    &backdrop as *const u32 as *const core::ffi::c_void,
+                    std::mem::size_of::<u32>() as u32,
+                );
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (window, effect);
     Ok(())
 }
 

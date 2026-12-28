@@ -310,6 +310,8 @@ export interface DeviceSettings {
   readonly referenceKeycapOpacity: number;
   /** 查阅窗口：是否显示容器外框与系统阴影（默认开启；底板或顶栏为 0% 时自动收起系统阴影） */
   readonly referenceShowFrame: boolean;
+  /** 查阅窗口：Windows 11 原生系统背景特效（none / acrylic，默认关闭；Win10 自动忽略避免拖动卡顿） */
+  readonly referenceWindowEffect: "none" | "acrylic";
 }
 
 export function clampReferenceLayerOpacity(
@@ -368,6 +370,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referenceContainerOpacity: 100,
   referenceKeycapOpacity: 100,
   referenceShowFrame: true,
+  referenceWindowEffect: "none",
 };
 
 export function resolveExportTheme(
@@ -703,6 +706,8 @@ export function normalizeDeviceSettings(
       typeof parsed.referenceShowFrame === "boolean"
         ? parsed.referenceShowFrame
         : DEFAULT_DEVICE_SETTINGS.referenceShowFrame,
+    referenceWindowEffect:
+      parsed.referenceWindowEffect === "acrylic" ? "acrylic" : "none",
   };
 }
 

@@ -14,6 +14,7 @@ import {
 import {
   clampKeycapRadius,
   clampReferenceWindowScale,
+  computeReferenceEffectiveOpacities,
   computeReferenceWindowSize,
   findBinding,
   findKeyDef,
@@ -107,6 +108,7 @@ export interface ReferenceModeController {
   exitReferenceMode(): Promise<ReferenceBounds | null>;
   setOpacity(opacity: number): Promise<void>;
   setShadow?(enabled: boolean): Promise<void>;
+  setWindowEffect?(effect: "none" | "acrylic"): Promise<void>;
   resizeWindow?(width: number, height: number): Promise<void>;
   updateTrackingWhitelist?(allowedCodes: readonly string[]): Promise<void>;
   setClickThrough(enabled: boolean): Promise<void>;
@@ -182,6 +184,7 @@ export interface ReferenceModeViewProps {
   readonly liveHitCode?: string | null;
   readonly onRequestResizeWindow?: (width: number, height: number) => void;
   readonly onRequestSetShadow?: (enabled: boolean) => void;
+  readonly onRequestSetWindowEffect?: (effect: "none" | "acrylic") => void;
   readonly autoSwitch: boolean;
   readonly onEnableAutoSwitch?: () => void;
   readonly onDisableAutoSwitch: () => void;
@@ -269,6 +272,7 @@ export function ReferenceModeView({
   liveHitCode = null,
   onRequestResizeWindow,
   onRequestSetShadow,
+  onRequestSetWindowEffect,
   autoSwitch,
   onEnableAutoSwitch,
   onDisableAutoSwitch,
@@ -557,23 +561,31 @@ export function ReferenceModeView({
   const appMonogram = deriveAppMonogram(appDisplayName);
   const showHoverTools = hovered || searchExpanded || searchFocused;
 
-  // 全局透明度与三项细分透明度叠乘计算
-  const globalFactor = Math.min(1, Math.max(0.25, opacity / 100));
+  // 全局透明度与三项细分透明度叠乘计算（已绑定键帽强制 >= 60% 有效下限，未绑定键帽可更透）
   const rawHeaderPct = deviceSettings.referenceHeaderOpacity ?? 100;
   const rawContainerPct = deviceSettings.referenceContainerOpacity ?? 100;
   const rawKeycapPct = deviceSettings.referenceKeycapOpacity ?? 100;
   const showFrame = deviceSettings.referenceShowFrame ?? true;
+  const windowEffect = deviceSettings.referenceWindowEffect ?? "none";
   const headerAutoHidden = rawHeaderPct <= 0 && !showHoverTools;
-  const effectiveHeaderAlpha =
-    showHoverTools && rawHeaderPct < 40
-      ? Math.max((rawHeaderPct / 100) * globalFactor, 0.85)
-      : (rawHeaderPct / 100) * globalFactor;
-  const effectiveHeaderBgPct = Math.round(effectiveHeaderAlpha * 100);
-  const effectiveContainerBgPct =
-    showHoverTools && rawContainerPct < 20
-      ? Math.max(Math.round(rawContainerPct * globalFactor), 22)
-      : Math.round(rawContainerPct * globalFactor);
-  const effectiveKeycapAlpha = Number(((rawKeycapPct / 100) * globalFactor).toFixed(3));
+  const opacityPlan = computeReferenceEffectiveOpacities({
+    globalOpacity: opacity,
+    headerOpacity: rawHeaderPct,
+    containerOpacity: rawContainerPct,
+    keycapOpacity: rawKeycapPct,
+    hovered: showHoverTools,
+  });
+  const effectiveHeaderAlpha = Number((opacityPlan.effectiveHeaderPct / 100).toFixed(3));
+  const effectiveHeaderBgPct = opacityPlan.effectiveHeaderPct;
+  const effectiveContainerBgPct = opacityPlan.effectiveContainerPct;
+  const effectiveKeycapAlpha = Number((opacityPlan.effectiveUnboundKeycapPct / 100).toFixed(3));
+  const effectiveBoundKeycapAlpha = Number(
+    (opacityPlan.effectiveBoundKeycapPct / 100).toFixed(3),
+  );
+
+  useEffect(() => {
+    onRequestSetWindowEffect?.(windowEffect);
+  }, [onRequestSetWindowEffect, windowEffect]);
   const miniBadgeLeftPx = useMemo(() => {
     if (keycapCutouts.length === 0) return 5;
     let minX = keycapCutouts[0]!.x;
@@ -1167,6 +1179,7 @@ export function ReferenceModeView({
             border: bodyOnlyBorder,
             borderRadius: bodyOnlyBorder ? "var(--qp-radius-control)" : undefined,
             "--qp-ref-keycap-opacity": effectiveKeycapAlpha,
+            "--qp-ref-bound-keycap-opacity": effectiveBoundKeycapAlpha,
           } as React.CSSProperties
         }
       >

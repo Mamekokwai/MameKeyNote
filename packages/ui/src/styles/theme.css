@@ -3890,6 +3890,22 @@ body.qp-popover-host {
   opacity: var(--qp-ref-keycap-opacity, 1);
 }
 
+/* 已绑定/激活键帽执行更高透明度下限（≥60%），未绑定键帽可更透 */
+.qp-ref-body .qp-keycap-bound,
+.qp-ref-body .qp-keycap-mod-active,
+.qp-ref-body .qp-keycap-layer-switch {
+  opacity: var(--qp-ref-bound-keycap-opacity, var(--qp-ref-keycap-opacity, 1));
+}
+
+/* 查阅模式下为键名与动作名增加随皮肤取色的极淡光晕，提升透明叠加复杂背景时的可读性 */
+.qp-ref-body .qp-keycap-label,
+.qp-ref-body .qp-keycap-action,
+.qp-ref-body .qp-keycap-action-text {
+  text-shadow:
+    0 0 2px color-mix(in srgb, var(--qp-bg-panel) 88%, transparent),
+    0 0 1px color-mix(in srgb, var(--qp-bg-panel) 72%, transparent);
+}
+
 /* 查阅模式下：给半透明分类色/高亮/换层键帽垫一层不透明底色，使键帽完全不受容器底板透明度影响 */
 .qp-ref-body .qp-keycap-bound[data-has-category-color="true"] {
   background-image: linear-gradient(var(--qp-key-cat-bg), var(--qp-key-cat-bg));
