@@ -149,9 +149,14 @@ export const desktopReferenceController: ReferenceModeController = {
         .catch(() => {});
     };
 
-    bind<{ exeName: string }>("reference://foreground-process", (p) => {
-      if (p?.exeName) handlers.onForegroundProcess?.(p.exeName);
-    });
+    bind<{ exeName: string; iconDataUrl?: string | null }>(
+      "reference://foreground-process",
+      (p) => {
+        if (p?.exeName) {
+          handlers.onForegroundProcess?.(p.exeName, p.iconDataUrl ?? null);
+        }
+      },
+    );
     bind<void>("reference://focus-search", () => {
       handlers.onFocusSearch?.();
     });

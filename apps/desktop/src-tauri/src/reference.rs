@@ -45,6 +45,8 @@ pub struct HotkeyRegisterResult {
 #[serde(rename_all = "camelCase")]
 struct ForegroundProcessEvent {
     exe_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon_data_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -134,6 +136,7 @@ fn dom_code_to_vk(code: &str) -> Option<i32> {
 
 static SAVED_EDITOR_GEOMETRY: OnceLock<Mutex<Option<SavedWindowGeometry>>> = OnceLock::new();
 static CURRENT_HOTKEY_THREAD_ID: AtomicU8 = AtomicU8::new(0);
+static CLICK_THROUGH_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 fn editor_geometry_slot() -> &'static Mutex<Option<SavedWindowGeometry>> {
     SAVED_EDITOR_GEOMETRY.get_or_init(|| Mutex::new(None))
@@ -252,7 +255,13 @@ mod win32 {
 
     const GWL_EXSTYLE: i32 = -20;
     const WS_EX_TRANSPARENT: u32 = 0x0000_0020;
+    const WS_EX_LAYERED: u32 = 0x0008_0000;
     const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
     const MONITOR_DEFAULTTONULL: u32 = 0;
     const SPI_GETWORKAREA: u32 = 0x0030;
     const FLASHW_ALL: u32 = 0x0000_0003;
@@ -303,8 +312,19 @@ mod win32 {
         fn GetWindowLongPtrW(hwnd: HWND, index: i32) -> isize;
         fn GetAsyncKeyState(vkey: i32) -> i16;
         fn SetWindowLongPtrW(hwnd: HWND, index: i32, new_long: isize) -> isize;
+        fn SetWindowPos(
+            hwnd: HWND,
+            hwnd_insert_after: HWND,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> BOOL;
         fn GetForegroundWindow() -> HWND;
         fn SetForegroundWindow(hwnd: HWND) -> BOOL;
+        fn AttachThreadInput(id_attach: u32, id_attach_to: u32, attach: BOOL) -> BOOL;
+        fn BringWindowToTop(hwnd: HWND) -> BOOL;
         fn FlashWindowEx(pfwi: *const FLASHWINFO) -> BOOL;
         fn MonitorFromRect(lprc: *const RECT, dw_flags: u32) -> HMONITOR;
         fn SystemParametersInfoW(
@@ -355,6 +375,7 @@ mod win32 {
             size: *mut u32,
         ) -> BOOL;
         fn GetLastError() -> u32;
+        fn GetCurrentThreadId() -> u32;
     }
 
     pub fn window_hwnd(window: &WebviewWindow) -> Option<HWND> {
@@ -379,17 +400,36 @@ mod win32 {
     pub fn set_opacity(_window: &WebviewWindow, _percent: u8) {}
 
     pub fn set_click_through(window: &WebviewWindow, enable: bool) {
+        CLICK_THROUGH_ACTIVE.store(enable, Ordering::SeqCst);
+        // 先调用 Tauri/tao API 保持内部 WindowFlags::IGNORE_CURSOR_EVENT 一致；
+        // tao 内部会将样式更新异步投递到主 UI 线程，因此我们也在主 UI 线程顺序执行
+        // GWL_EXSTYLE 补齐与 SetWindowPos(SWP_FRAMECHANGED)，避免线程竞态把 WS_EX_LAYERED 覆盖掉。
         let _ = window.set_ignore_cursor_events(enable);
-        let Some(hwnd) = window_hwnd(window) else { return };
-        unsafe {
-            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-            let next = if enable {
-                ex | WS_EX_TRANSPARENT
-            } else {
-                ex & !WS_EX_TRANSPARENT
+        let win_clone = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            let Some(hwnd) = window_hwnd(&win_clone) else {
+                return;
             };
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize);
-        }
+            unsafe {
+                let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+                let next = if enable {
+                    ex | WS_EX_LAYERED | WS_EX_TRANSPARENT
+                } else {
+                    ex & !WS_EX_TRANSPARENT
+                };
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize);
+                SetWindowPos(
+                    hwnd,
+                    null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+            }
+            crate::frost_glass::sync_position();
+        });
     }
 
     /// 校验窗口矩形是否与任一显示器可见工作区相交；否则回落到主屏右下角安全可见区。
@@ -438,26 +478,41 @@ mod win32 {
 
     pub fn focus_for_search_atomic(window: &WebviewWindow) {
         let Some(hwnd) = window_hwnd(window) else { return };
-        unsafe {
+        let win_clone = window.clone();
+        let _ = window.run_on_main_thread(move || unsafe {
+            let Some(hwnd) = window_hwnd(&win_clone) else { return };
             let cur_fg = GetForegroundWindow();
             if !cur_fg.is_null() && cur_fg != hwnd {
                 PREV_FOREGROUND_HWND.store(cur_fg as isize, Ordering::SeqCst);
             }
-            set_no_activate(window, false);
-            let _ = window.show();
-            let activated = SetForegroundWindow(hwnd) != 0;
-            let _ = window.set_focus();
-            if !activated {
-                let info = FLASHWINFO {
-                    cb_size: core::mem::size_of::<FLASHWINFO>() as u32,
-                    hwnd,
-                    dw_flags: FLASHW_ALL,
-                    u_count: 2,
-                    dw_timeout: 150,
-                };
-                FlashWindowEx(&info);
+            set_no_activate(&win_clone, false);
+
+            let target_tid = GetWindowThreadProcessId(hwnd, std::ptr::null_mut());
+            let fg_tid = if !cur_fg.is_null() && cur_fg != hwnd {
+                GetWindowThreadProcessId(cur_fg, std::ptr::null_mut())
+            } else {
+                0
+            };
+            let cur_tid = GetCurrentThreadId();
+
+            let attached_fg =
+                fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
+            let attached_target = target_tid != 0
+                && target_tid != cur_tid
+                && target_tid != fg_tid
+                && AttachThreadInput(cur_tid, target_tid, 1) != 0;
+
+            let _ = BringWindowToTop(hwnd);
+            let _ = SetForegroundWindow(hwnd);
+            let _ = win_clone.set_focus();
+
+            if attached_target {
+                let _ = AttachThreadInput(cur_tid, target_tid, 0);
             }
-        }
+            if attached_fg {
+                let _ = AttachThreadInput(cur_tid, fg_tid, 0);
+            }
+        });
     }
 
     pub fn release_focus_to_previous(window: &WebviewWindow) {
@@ -483,7 +538,7 @@ mod win32 {
             .into_owned()
     }
 
-    unsafe fn query_exe_name_by_pid(pid: u32) -> Option<String> {
+    unsafe fn query_exe_by_pid(pid: u32) -> Option<(String, String)> {
         if pid == 0 {
             return None;
         }
@@ -501,10 +556,11 @@ mod win32 {
         let full = OsString::from_wide(&buf[..size as usize])
             .to_string_lossy()
             .into_owned();
-        Path::new(&full)
+        let name = Path::new(&full)
             .file_name()
             .and_then(|s| s.to_str())
-            .map(|s| s.to_ascii_lowercase())
+            .map(|s| s.to_ascii_lowercase())?;
+        Some((name, full))
     }
 
     struct UwpProbe {
@@ -545,8 +601,8 @@ mod win32 {
         )
     }
 
-    /// 严格隐私：仅读取进程 exe basename，绝不调用 GetWindowTextW。
-    unsafe fn resolve_foreground_exe(hwnd: HWND, self_pid: u32) -> Option<String> {
+    /// 严格隐私：仅读取进程 exe basename 与可执行文件图标，绝不调用 GetWindowTextW。
+    unsafe fn resolve_foreground_info(hwnd: HWND, self_pid: u32) -> Option<(String, String)> {
         if hwnd.is_null() {
             return None;
         }
@@ -559,7 +615,7 @@ mod win32 {
         if pid == 0 || pid == self_pid {
             return None;
         }
-        let mut exe = query_exe_name_by_pid(pid)?;
+        let (mut exe, mut full_path) = query_exe_by_pid(pid)?;
         if exe == "applicationframehost.exe" {
             let mut probe = UwpProbe {
                 host_pid: pid,
@@ -567,15 +623,16 @@ mod win32 {
             };
             EnumChildWindows(hwnd, uwp_child_cb, (&mut probe as *mut UwpProbe) as LPARAM);
             if let Some(real_pid) = probe.real_pid {
-                if let Some(real_exe) = query_exe_name_by_pid(real_pid) {
+                if let Some((real_exe, real_full)) = query_exe_by_pid(real_pid) {
                     exe = real_exe;
+                    full_path = real_full;
                 }
             }
         }
         if is_ignored_shell_exe(&exe) {
             return None;
         }
-        Some(exe)
+        Some((exe, full_path))
     }
 
     static PENDING_FG_HWND: AtomicIsize = AtomicIsize::new(0);
@@ -614,12 +671,19 @@ mod win32 {
 
             // 首次立即采样一次当前前台进程
             let mut last_emitted = String::new();
-            if let Some(initial_exe) = resolve_foreground_exe(GetForegroundWindow(), self_pid) {
+            let initial_hwnd = GetForegroundWindow();
+            if let Some((initial_exe, initial_full)) = resolve_foreground_info(initial_hwnd, self_pid) {
                 last_emitted = initial_exe.clone();
+                let icon_data_url = crate::win_icon::get_process_icon_data_url(
+                    &initial_exe,
+                    Some(&initial_full),
+                    initial_hwnd,
+                );
                 let _ = app.emit(
                     "reference://foreground-process",
                     ForegroundProcessEvent {
                         exe_name: initial_exe,
+                        icon_data_url,
                     },
                 );
             }
@@ -664,12 +728,20 @@ mod win32 {
                     if since.elapsed() >= Duration::from_millis(120) {
                         pending_since = None;
                         let hwnd = PENDING_FG_HWND.load(Ordering::Relaxed) as HWND;
-                        if let Some(exe) = resolve_foreground_exe(hwnd, self_pid) {
+                        if let Some((exe, full_path)) = resolve_foreground_info(hwnd, self_pid) {
                             if exe != last_emitted {
                                 last_emitted = exe.clone();
+                                let icon_data_url = crate::win_icon::get_process_icon_data_url(
+                                    &exe,
+                                    Some(&full_path),
+                                    hwnd,
+                                );
                                 let _ = app.emit(
                                     "reference://foreground-process",
-                                    ForegroundProcessEvent { exe_name: exe },
+                                    ForegroundProcessEvent {
+                                        exe_name: exe,
+                                        icon_data_url,
+                                    },
                                 );
                             }
                         }
@@ -691,7 +763,7 @@ mod win32 {
 
     #[cfg(test)]
     pub fn probe_current_foreground_exe_for_test() -> Option<String> {
-        unsafe { resolve_foreground_exe(GetForegroundWindow(), 0) }
+        unsafe { resolve_foreground_info(GetForegroundWindow(), 0).map(|(exe, _)| exe) }
     }
 
     pub fn start_key_tracking(app: AppHandle) {
@@ -820,8 +892,13 @@ mod win32 {
                     if msg.message == WM_HOTKEY && msg.wparam == HOTKEY_ID as usize {
                         if let Some(win) = app.get_webview_window("main") {
                             if is_reference_mode() {
-                                focus_for_search_atomic(&win);
-                                let _ = app.emit("reference://focus-search", ());
+                                if CLICK_THROUGH_ACTIVE.load(Ordering::SeqCst) {
+                                    set_click_through(&win, false);
+                                    let _ = app.emit("reference://passthrough-disabled", ());
+                                } else {
+                                    focus_for_search_atomic(&win);
+                                    let _ = app.emit("reference://focus-search", ());
+                                }
                             } else {
                                 let _ = app.emit("reference://toggle-requested", ());
                             }
