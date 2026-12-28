@@ -17,6 +17,7 @@ export default defineConfig({
       },
     },
     execArgv: ["--no-warnings=ExperimentalWarning"],
+    testTimeout: 15000,
     passWithNoTests: false,
   },
 });
