@@ -210,18 +210,76 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
 
     <div class="min-w-0 overflow-hidden rounded-lg border" style="border-color: var(--qp-border-subtle);">
       <img
-        src="/screenshots/desktop-workbench-light.png"
-        alt={isEn ? "MameKeyNote Desktop workbench screenshot (light)" : "MameKeyNote 桌面端界面截图（浅色）"}
-        class="mkn-only-light h-full w-full object-cover"
-        loading="lazy"
-      />
-      <img
-        src="/screenshots/desktop-workbench-dark.png"
-        alt={isEn ? "MameKeyNote Desktop workbench screenshot (dark)" : "MameKeyNote 桌面端界面截图（深色）"}
-        class="mkn-only-dark h-full w-full object-cover"
+        src="https://pic.nywerya.xyz/pic/MameKeyNote/promo/demo-reference-glass.gif"
+        alt={isEn ? "MameKeyNote Desktop reference mode with 3-layer GPU electronic glass" : "MameKeyNote 桌面端悬浮查阅模式与三层 GPU 电子玻璃动态演示"}
+        class="h-full w-full object-cover"
         loading="lazy"
       />
     </div>
+  </div>
+
+  <!-- 桌面端核心亮点速览（GIF + 宣传图） -->
+  <div class="mt-4 grid gap-4 md:grid-cols-3">
+    <a
+      href={desktopPageHref}
+      class="mkn-web-card flex min-w-0 flex-col overflow-hidden rounded-lg border no-underline"
+      style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+    >
+      <img
+        src="https://pic.nywerya.xyz/pic/MameKeyNote/promo/demo-themes-keycaps.gif"
+        alt={isEn ? "12 Quiet Pro themes and 3 independent keycap profiles" : "12 套皮肤与小中大三套独立键帽动态演示"}
+        class="aspect-[16/9] w-full object-cover"
+        loading="lazy"
+      />
+      <div class="p-3">
+        <div class="text-xs font-semibold" style="color: var(--qp-text-primary);">
+          {isEn ? "12 Themes & 3 Keycap Profiles" : "12 套皮肤 · 三档独立键帽档案"}
+        </div>
+        <div class="mt-0.5 text-[11px]" style="color: var(--qp-text-secondary);">
+          {isEn ? "Switch Small / Medium / Large with saved fonts & layouts." : "小 / 中 / 大各自记忆字体字号与排布，一键切换不穿模。"}
+        </div>
+      </div>
+    </a>
+    <a
+      href={desktopPageHref}
+      class="mkn-web-card flex min-w-0 flex-col overflow-hidden rounded-lg border no-underline"
+      style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+    >
+      <img
+        src="https://pic.nywerya.xyz/pic/MameKeyNote/promo/promo-qmk-multilayer.png"
+        alt={isEn ? "QMK and VIA multi-layer visualization" : "QMK / VIA 多层配列与 Raw HID 硬件换层"}
+        class="aspect-[16/9] w-full object-cover"
+        loading="lazy"
+      />
+      <div class="p-3">
+        <div class="text-xs font-semibold" style="color: var(--qp-text-primary);">
+          {isEn ? "QMK / VIA & Raw HID Layer Sync" : "QMK / VIA 多层 + 硬件换层追踪"}
+        </div>
+        <div class="mt-0.5 text-[11px]" style="color: var(--qp-text-secondary);">
+          {isEn ? "Live physical layer tracking & ⟨TT(1)+F5⟩ path hints." : "按住物理换层键实时切层，自动生成换层路径标签。"}
+        </div>
+      </div>
+    </a>
+    <a
+      href={desktopPageHref}
+      class="mkn-web-card flex min-w-0 flex-col overflow-hidden rounded-lg border no-underline"
+      style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+    >
+      <img
+        src="https://pic.nywerya.xyz/pic/MameKeyNote/promo/promo-practice-radar.png"
+        alt={isEn ? "Muscle memory practice mode and live key radar" : "肌肉记忆练习模式与实体键雷达"}
+        class="aspect-[16/9] w-full object-cover"
+        loading="lazy"
+      />
+      <div class="p-3">
+        <div class="text-xs font-semibold" style="color: var(--qp-text-primary);">
+          {isEn ? "Muscle Memory Drill & Key Radar" : "肌肉记忆跟练与实体键跟随"}
+        </div>
+        <div class="mt-0.5 text-[11px]" style="color: var(--qp-text-secondary);">
+          {isEn ? "Spoiler-free speed drills, streaks & automatic snapshots." : "隐藏答案敲击测速、错题复练与自动快照回滚。"}
+        </div>
+      </div>
+    </a>
   </div>
 </section>
 

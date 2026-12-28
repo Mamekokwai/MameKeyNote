@@ -12,14 +12,87 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
 const docsHref = isEn ? "/en/docs/01-getting-started/" : "/docs/01-getting-started/";
 const obsidianHref = isEn ? "/en/obsidian/" : "/obsidian/";
 
+const PROMO_BASE = "https://pic.nywerya.xyz/pic/MameKeyNote/promo";
+
+const showcaseItems = [
+  {
+    src: `${PROMO_BASE}/demo-reference-glass.gif`,
+    tag: isEn ? "LIVE DEMO · GIF" : "动态演示 · GIF",
+    title: isEn
+      ? "Reference Overlay & 3-Layer GPU Electronic Glass"
+      : "悬浮查阅模式 · 三层独立 GPU 电子玻璃",
+    desc: isEn
+      ? "Native WinRT HostBackdropBrush Gaussian blur (0–30px) with independent Backdrop, Header, and Keycap glass layers. Stays blurred while unfocused, with click-through and foreground auto-switch."
+      : "基于 WinRT HostBackdropBrush 与原生高斯模糊（0–30px 连续可调），背景底板、菜单栏与独立键帽各自可调毛玻璃与透明度；失焦持续模糊，支持点击穿透与前台软件自动切表。",
+  },
+  {
+    src: `${PROMO_BASE}/demo-themes-keycaps.gif`,
+    tag: isEn ? "LIVE DEMO · GIF" : "动态演示 · GIF",
+    title: isEn
+      ? "12 Quiet Pro Themes & 3 Independent Keycap Profiles"
+      : "12 套 Quiet Pro 皮肤 · 小/中/大三套独立键帽档案",
+    desc: isEn
+      ? "All 24 light/dark themes pass WCAG AA >= 4.5:1 contrast. Small (44px), Medium (54px), and Large (64px) keycaps each store their own font, size, grid layout, radius, and gap."
+      : "24 套浅/深色配色全量通过 WCAG AA ≥ 4.5:1 对比度门禁；小（44px）/ 中（54px）/ 大（64px）三档键帽各自独立保存字体、字号、网格排布、圆角与间距，一键切换零穿模。",
+  },
+  {
+    src: `${PROMO_BASE}/promo-reference-glass.png`,
+    tag: isEn ? "REFERENCE MODE" : "悬浮查阅",
+    title: isEn
+      ? "Always-on-Top Lookup Without Stealing Focus"
+      : "不抢焦点的极简悬浮查阅与独立外观子窗",
+    desc: isEn
+      ? "Press Ctrl+Alt+Shift+K anywhere to toggle. Hold physical Ctrl/Shift/Alt to switch layers live, or click any keycap to quick-edit in a non-occluding floating popover."
+      : "任意界面按 Ctrl+Alt+Shift+K 一键唤起，按住物理修饰键实时切层；点击键帽弹出独立防遮挡子窗快捷微调，编辑与外观调节互不撑大窗口。",
+  },
+  {
+    src: `${PROMO_BASE}/promo-store-256.png`,
+    tag: isEn ? "OPEN STORE · 256+ APPS" : "官方商店 · 256+ 软件",
+    title: isEn
+      ? "256+ Apps & 8,135+ Shortcuts Ready Out of the Box"
+      : "256+ 款主流软件、8,135+ 条快捷键开箱即用",
+    desc: isEn
+      ? "Shared CC-BY-4.0 catalog across Desktop, Web, and Obsidian with domestic high-speed mirror fallback, SHA-256 verification, Win/Mac switching, and non-destructive merge."
+      : "桌面端、官网与 Obsidian 共用同一份开源 Keymap 生态，支持国内高速镜像自动回退、SHA-256 校验、Win/Mac 一键切换与无损合并。",
+  },
+  {
+    src: `${PROMO_BASE}/promo-qmk-multilayer.png`,
+    tag: isEn ? "QMK / VIA / KLE" : "客制化多层键盘",
+    title: isEn
+      ? "Multi-Layer Layouts & Raw HID Hardware Layer Sync"
+      : "QMK / VIA 多层配列 + Raw HID 硬件换层追踪",
+    desc: isEn
+      ? "Import paired KLE + VIA/QMK layouts for 40%/43-key/split boards, auto-generate ⟨TT(1)+F5⟩ access paths, and follow physical layer-switch keys live over Raw HID."
+      : "成对导入 40%/43 键/分体客制化配列，自动计算 ⟨TT(1)+F5⟩ 换层路径并标出缺失键；接入 Raw HID 后按住物理换层键即刻实时切层。",
+  },
+  {
+    src: `${PROMO_BASE}/promo-practice-radar.png`,
+    tag: isEn ? "PRACTICE & RADAR" : "肌肉记忆训练",
+    title: isEn
+      ? "Spoiler-Free Muscle Memory Practice & Live Key Radar"
+      : "隐藏答案敲击跟练 · 实体键雷达与活动历史",
+    desc: isEn
+      ? "Hide keycap labels and drill shortcuts by typing on your physical keyboard. Tracks streaks, reaction speed, accuracy, missed-item retries, and automatic version snapshots."
+      : "隐藏键帽答案直接敲击物理键盘测速，统计连击、反应均速与错题复练；配套活动历史与自动快照，误改随时一键回滚。",
+  },
+];
+
 const features = [
   {
     title: isEn
-      ? "Modifier Layers & QMK / VIA Multi-Layer"
-      : "修饰键分层与 QMK / VIA 多层键盘",
+      ? "3-Layer GPU Electronic Glass & Reference Overlay"
+      : "悬浮查阅模式与三层独立 GPU 电子玻璃",
     desc: isEn
-      ? "Canonical Ctrl / Shift / Alt / Meta & custom modifier layers plus paired VIA/QMK multi-layer import with layer switcher, ⟨TT(1)+T⟩ path badges, modifier-availability checks, and manual mappings."
-      : "规范 Ctrl / Shift / Alt / Meta 与自定义修饰键分层；成对导入 VIA 与 QMK 多层配列，支持配列层切换、⟨TT(1)+T⟩ 路径标签、修饰键不可用校验与手动映射。",
+      ? "Native WinRT HostBackdropBrush Gaussian blur (0–30px) independently configurable for Backdrop, Header, and Keycaps—stays blurred when unfocused, with click-through and foreground auto-switch."
+      : "WinRT HostBackdropBrush 原生高斯模糊（0–30px 连续可调），背景底板、菜单栏与键帽三层独立开关与透明；失焦不失效，支持点击穿透与前台软件自动切表。",
+  },
+  {
+    title: isEn
+      ? "Modifier Layers & QMK / VIA Raw HID Sync"
+      : "修饰键分层与 QMK / VIA Raw HID 实时换层",
+    desc: isEn
+      ? "Canonical Ctrl / Shift / Alt / Meta & custom modifier layers plus paired VIA/QMK multi-layer import with ⟨TT(1)+T⟩ path badges and live Raw HID physical layer-key tracking."
+      : "规范 Ctrl / Shift / Alt / Meta 与自定义修饰键分层；成对导入 VIA 与 QMK 多层配列，自动生成 ⟨TT(1)+T⟩ 路径标签，支持 Raw HID 硬件换层键实时联动。",
   },
   {
     title: isEn
@@ -31,35 +104,27 @@ const features = [
   },
   {
     title: isEn
-      ? "N×N Keycap Grid & Clean SVG/PNG Export"
-      : "N×N 键帽网格排版与纯矢量导出",
+      ? "3 Independent Keycap Profiles & Clean 3x SVG/PNG"
+      : "小/中/大三套独立键帽档案与 3x 纯矢量导出",
     desc: isEn
-      ? "Interactive 2×2–6×6 grid designer with per-width rules, fixed 1u stage, side-by-side sparse layers, and crisp 1x–3x SVG/PNG export including non-base layout layers."
-      : "交互式 2×2–6×6 键帽网格（支持按键宽独立规则）、固定 1u 视口舞台与稀疏层并排；直接生成纯净 1x–3x SVG/PNG，支持导出非基础配列层。",
+      ? "Interactive 2×2–6×6 grid designer with independent Small/Medium/Large font & layout profiles, side-by-side sparse layers, and crisp 1x–3x SVG/PNG export."
+      : "小/中/大三档键帽各自独立保存字体、字号、N×N 网格排布、圆角与间距；一键生成纯净 1x–3x SVG/PNG，支持导出非基础配列层。",
   },
   {
     title: isEn
-      ? "Official Shortcut Store (Win/Mac & Mirrors)"
-      : "官方快捷键商店（Win / Mac 多源镜像）",
+      ? "Official Shortcut Store (256+ Apps & Mirrors)"
+      : "官方快捷键商店（256+ 款软件与多源镜像）",
     desc: isEn
-      ? "Built-in community library with 99+ active apps, Win/Mac whitelist switching, domestic mirror → jsDelivr → GitHub Raw fallback, SHA-256 verification, and non-destructive merge."
-      : "内置官方开放快捷键商店，与本网站共用 99+ 款活跃软件数据，支持 Win / Mac 切换、多源镜像自动回退、SHA-256 校验与非破坏性冲突合并。",
+      ? "Built-in community library with 256+ active apps and 8,135+ shortcuts, Win/Mac whitelist switching, domestic mirror → jsDelivr → GitHub Raw fallback, and SHA-256 verification."
+      : "内置官方开放快捷键商店，与本网站共用 256+ 款活跃软件与 8,135+ 条快捷键，支持 Win / Mac 切换、多源镜像自动回退与 SHA-256 校验。",
   },
   {
     title: isEn
-      ? "Practice Mode & Live Key Radar"
-      : "肌肉记忆练习模式与实体键跟随",
+      ? "12 Quiet Pro Themes & Practice Mode"
+      : "12 套 Quiet Pro 皮肤与肌肉记忆练习",
     desc: isEn
-      ? "Drill muscle memory with hidden answers, spoiler-free layer path hints, and missed-item retry; hold physical modifiers in Key Radar to follow layers live."
-      : "隐藏答案敲击测速、统计连击与错题复练（换层路径防剧透）；实体键跟随按住物理修饰键实时切层预览并瞬间定位键帽。",
-  },
-  {
-    title: isEn
-      ? "11 Quiet Pro Themes & Per-Device Isolation"
-      : "11 套 Quiet Pro 主题与设备设置隔离",
-    desc: isEn
-      ? "11 semantic themes including Argus Fluent, global fonts & 80%–150% UI scale, and EN/ZH switching—stored locally without polluting synced vault files."
-      : "含 Argus Fluent 在内的 11 套语义化主题、全局字体与 80%–150% 界面缩放、中英双语实时切换；设备偏好存于本地，不污染同步仓库。",
+      ? "12 semantic themes (24 light/dark WCAG AA palettes), spoiler-free muscle memory drills with streak/speed metrics, live Key Radar, and automatic history snapshots."
+      : "12 套语义化主题（24 套浅深配色均过 WCAG AA），隐藏答案肌肉记忆跟练与错题复练、实体键实时跟随，外加活动历史与自动快照。",
   },
 ];
 ---
@@ -174,6 +239,54 @@ const features = [
             {item.desc}
           </p>
         </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+<!-- 功能全景图与动态演示 -->
+<section class="border-t py-12 md:py-16" style="border-color: var(--qp-border-subtle);">
+  <div class="mkn-web-container space-y-6">
+    <div>
+      <h2 class="m-0 text-xl font-bold" style="color: var(--qp-text-primary);">
+        {isEn ? "Visual Walkthrough & Live Demos" : "功能全景展示与动态演示"}
+      </h2>
+      <p class="mt-1 text-xs" style="color: var(--qp-text-secondary);">
+        {isEn
+          ? "See the 3-layer GPU electronic glass overlay, 12 Quiet Pro themes, 256+ app store, QMK/VIA layers, and muscle-memory practice in action."
+          : "全面预览三层 GPU 电子玻璃悬浮窗、12 套皮肤与三档独立键帽、256+ 软件商店、QMK/VIA 多层配列与肌肉记忆跟练。"}
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
+      {showcaseItems.map((item) => (
+        <figure
+          class="mkn-web-card m-0 flex min-w-0 flex-col overflow-hidden rounded-xl border"
+          style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel);"
+        >
+          <div class="overflow-hidden border-b" style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-subpanel);">
+            <img
+              src={item.src}
+              alt={item.title}
+              loading="lazy"
+              class="block aspect-[16/9] w-full object-cover"
+            />
+          </div>
+          <figcaption class="flex flex-1 flex-col gap-1.5 p-4">
+            <span
+              class="w-fit rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold"
+              style="background-color: var(--qp-accent-muted); color: var(--qp-accent-default);"
+            >
+              {item.tag}
+            </span>
+            <h3 class="m-0 text-sm font-semibold" style="color: var(--qp-text-primary);">
+              {item.title}
+            </h3>
+            <p class="m-0 text-xs leading-relaxed" style="color: var(--qp-text-secondary);">
+              {item.desc}
+            </p>
+          </figcaption>
+        </figure>
       ))}
     </div>
   </div>
