@@ -989,6 +989,7 @@ pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBoun
         None,
         None,
         None,
+        None,
     );
     let _ = window.set_shadow(true);
     let _ = window.set_always_on_top(false);
@@ -1081,6 +1082,7 @@ pub fn set_reference_window_effect(
     effect: String,
     dark_mode: Option<bool>,
     frost_strength: Option<u8>,
+    frost_opacity: Option<u8>,
     frost_style: Option<String>,
     frost_corner: Option<String>,
     frost_tint: Option<String>,
@@ -1135,7 +1137,8 @@ pub fn set_reference_window_effect(
                 *mut WindowCompositionAttribData,
             ) -> i32;
 
-            let is_frosted = effect == "acrylic";
+            let effective_opacity = frost_opacity.unwrap_or(100).min(100);
+            let is_frosted = effect == "acrylic" && effective_opacity > 0;
             let strength = frost_strength.unwrap_or(35).min(100);
             let style = frost_style.as_deref().unwrap_or("acrylic");
             let corner = frost_corner.as_deref().unwrap_or("round");
@@ -1160,9 +1163,10 @@ pub fn set_reference_window_effect(
                 }
             };
 
-            // 0% 强度时保留 0x01 极淡纯透毛玻璃，绝不关闭模糊；100% 对应 0xCC (~80%)
+            // 0% 磨砂浓度时保留极淡纯透毛玻璃（基础 alpha=12），再与有效毛玻璃透明度（毛玻璃透明 × 全局透明）叠乘
             let alpha: u32 = if is_frosted {
-                1 + ((strength as u32) * 203 / 100)
+                let base_alpha = 12.0 + (strength as f64) * 1.92;
+                ((base_alpha * (effective_opacity as f64) / 100.0).round() as u32).clamp(1, 204)
             } else {
                 0
             };
@@ -1225,7 +1229,16 @@ pub fn set_reference_window_effect(
         }
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (window, effect, dark_mode, frost_strength, frost_style, frost_corner, frost_tint);
+    let _ = (
+        window,
+        effect,
+        dark_mode,
+        frost_strength,
+        frost_opacity,
+        frost_style,
+        frost_corner,
+        frost_tint,
+    );
     Ok(())
 }
 

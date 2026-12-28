@@ -1527,6 +1527,34 @@ export function SettingsView({
                             }
                           />
                           <QuietSettingRow
+                            dataSettingId="reference.frostOpacity"
+                            title={t("毛玻璃透明度", "Frosted glass opacity")}
+                            description={t(
+                              "独立调节毛玻璃整体透明度，并与「全局透明」叠乘生效",
+                              "Independently controls frosted glass opacity, multiplied with global opacity",
+                            )}
+                            control={
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={100}
+                                  step={5}
+                                  value={deviceSettings.referenceFrostOpacity}
+                                  onChange={(e) =>
+                                    onChangeDeviceSettings({
+                                      referenceFrostOpacity: Number(e.target.value),
+                                    })
+                                  }
+                                  className="qp-range w-24"
+                                />
+                                <span className="w-9 text-right font-mono text-xs text-[var(--qp-text-secondary)]">
+                                  {deviceSettings.referenceFrostOpacity}%
+                                </span>
+                              </div>
+                            }
+                          />
+                          <QuietSettingRow
                             dataSettingId="reference.frostTint"
                             title={t("毛玻璃色调与圆角", "Frosted tint & corners")}
                             description={t(

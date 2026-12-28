@@ -3937,6 +3937,7 @@ export function AppShell({
       readonly showFrame?: boolean;
       readonly windowEffect?: "none" | "acrylic";
       readonly frostStrength?: number;
+      readonly frostOpacity?: number;
       readonly frostStyle?: "acrylic" | "blur";
       readonly frostTint?: "auto" | "light" | "dark";
       readonly frostCorner?: "round" | "small" | "square";
@@ -4146,6 +4147,9 @@ export function AppShell({
           ...(typeof patch.frostStrength === "number"
             ? { referenceFrostStrength: patch.frostStrength }
             : {}),
+          ...(typeof patch.frostOpacity === "number"
+            ? { referenceFrostOpacity: patch.frostOpacity }
+            : {}),
           ...(patch.frostStyle ? { referenceFrostStyle: patch.frostStyle } : {}),
           ...(patch.frostTint ? { referenceFrostTint: patch.frostTint } : {}),
           ...(patch.frostCorner ? { referenceFrostCorner: patch.frostCorner } : {}),
@@ -4169,6 +4173,9 @@ export function AppShell({
             : {}),
           ...(typeof patch.frostStrength === "number"
             ? { referenceFrostStrength: patch.frostStrength }
+            : {}),
+          ...(typeof patch.frostOpacity === "number"
+            ? { referenceFrostOpacity: patch.frostOpacity }
             : {}),
           ...(patch.frostStyle ? { referenceFrostStyle: patch.frostStyle } : {}),
           ...(patch.frostTint ? { referenceFrostTint: patch.frostTint } : {}),

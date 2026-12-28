@@ -26,6 +26,7 @@ export interface AppearancePopoverPatch {
   readonly showFrame?: boolean;
   readonly windowEffect?: "none" | "acrylic";
   readonly frostStrength?: number;
+  readonly frostOpacity?: number;
   readonly frostStyle?: "acrylic" | "blur";
   readonly frostTint?: "auto" | "light" | "dark";
   readonly frostCorner?: "round" | "small" | "square";
@@ -50,6 +51,7 @@ export interface AppearancePopoverWindowPayload {
   readonly showFrame: boolean;
   readonly windowEffect: "none" | "acrylic";
   readonly frostStrength: number;
+  readonly frostOpacity: number;
   readonly frostStyle: "acrylic" | "blur";
   readonly frostTint: "auto" | "light" | "dark";
   readonly frostCorner: "round" | "small" | "square";

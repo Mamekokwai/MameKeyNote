@@ -315,6 +315,8 @@ export interface DeviceSettings {
   readonly referenceWindowEffect: "none" | "acrylic";
   /** 查阅窗口：毛玻璃磨砂浓度（0–100，默认 35；0% 为极淡纯透毛玻璃，不会关闭模糊） */
   readonly referenceFrostStrength: number;
+  /** 查阅窗口：毛玻璃独立透明度（0–100，默认 100；与全局透明度叠乘作用于毛玻璃） */
+  readonly referenceFrostOpacity: number;
   /** 查阅窗口：毛玻璃模糊风格（acrylic 亚克力强磨砂 / blur 柔和通透模糊） */
   readonly referenceFrostStyle: "acrylic" | "blur";
   /** 查阅窗口：毛玻璃色调（auto 跟随主题 / light 浅白 / dark 深烟） */
@@ -423,6 +425,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referenceShowFrame: true,
   referenceWindowEffect: "none",
   referenceFrostStrength: 35,
+  referenceFrostOpacity: 100,
   referenceFrostStyle: "acrylic",
   referenceFrostTint: "auto",
   referenceFrostCorner: "round",
@@ -768,6 +771,11 @@ export function normalizeDeviceSettings(
       parsed.referenceFrostStrength,
       0,
       DEFAULT_DEVICE_SETTINGS.referenceFrostStrength,
+    ),
+    referenceFrostOpacity: clampReferenceLayerOpacity(
+      parsed.referenceFrostOpacity,
+      0,
+      DEFAULT_DEVICE_SETTINGS.referenceFrostOpacity,
     ),
     referenceFrostStyle:
       parsed.referenceFrostStyle === "blur" ? "blur" : "acrylic",

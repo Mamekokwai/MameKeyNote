@@ -62,6 +62,9 @@ function AppearancePopoverContent({
   const [frostStrength, setFrostStrength] = useState(
     initial.frostStrength ?? 35,
   );
+  const [frostOpacity, setFrostOpacity] = useState(
+    initial.frostOpacity ?? 100,
+  );
   const [frostStyle, setFrostStyle] = useState<"acrylic" | "blur">(
     initial.frostStyle ?? "acrylic",
   );
@@ -128,6 +131,10 @@ function AppearancePopoverContent({
     setFrostStrength(v);
     emitScoped({ frostStrength: v });
   };
+  const handleFrostOpacity = (v: number) => {
+    setFrostOpacity(v);
+    emitScoped({ frostOpacity: v });
+  };
   const handleFrostStyle = (v: "acrylic" | "blur") => {
     setFrostStyle(v);
     emitScoped({ frostStyle: v });
@@ -172,6 +179,7 @@ function AppearancePopoverContent({
     setShowFrame(true);
     setWindowEffect("none");
     setFrostStrength(35);
+    setFrostOpacity(100);
     setFrostStyle("acrylic");
     setFrostTint("auto");
     setFrostCorner("round");
@@ -184,6 +192,7 @@ function AppearancePopoverContent({
       showFrame: true,
       windowEffect: "none",
       frostStrength: 35,
+      frostOpacity: 100,
       frostStyle: "acrylic",
       frostTint: "auto",
       frostCorner: "round",
@@ -446,6 +455,26 @@ function AppearancePopoverContent({
               </div>
             </label>
 
+            <label className="flex items-center justify-between gap-2 text-[10.5px]">
+              <span className="shrink-0 text-[var(--qp-text-secondary)]">
+                {t("毛玻璃透明", "Glass")}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={frostOpacity}
+                  onChange={(e) => handleFrostOpacity(Number(e.target.value))}
+                  className="qp-range w-24"
+                />
+                <span className="w-8 text-right font-mono text-[10px] text-[var(--qp-text-secondary)]">
+                  {frostOpacity}%
+                </span>
+              </div>
+            </label>
+
             <div className="flex items-center justify-between gap-2 text-[10.5px]">
               <span className="text-[var(--qp-text-secondary)]">
                 {t("磨砂色调", "Tint")}
@@ -507,16 +536,16 @@ function AppearancePopoverContent({
         ) : null}
       </div>
 
-      {/* 快捷皮肤切换：浅色 / 深色 + 12 套配色方案（带名称标签） */}
+      {/* 快捷皮肤切换：浅色 / 深色 + 12 套配色小圆点（2×6 紧凑布局，悬停看名称） */}
       <div
         className="flex flex-col gap-1.5 pt-1.5"
         style={{ borderTop: "1px solid var(--qp-border-subtle)" }}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] text-[var(--qp-text-secondary)]">
-            {t("软件皮肤", "Theme")}
+          <span className="min-w-0 truncate text-[11px] text-[var(--qp-text-secondary)]">
+            {t("软件皮肤", "Theme")} · {SCHEME_LABELS[scheme]}
           </span>
-          <div className="inline-flex items-center gap-1">
+          <div className="inline-flex shrink-0 items-center gap-1">
             <button
               type="button"
               className={`mkn-embed-btn ${variant === "light" ? "mkn-embed-btn-primary" : ""}`}
@@ -534,7 +563,7 @@ function AppearancePopoverContent({
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-1 pt-0.5">
+        <div className="grid grid-cols-6 justify-items-center gap-1.5 pt-0.5">
           {COLOR_SCHEMES.map((sc) => {
             const preset = THEME_PRESETS[variant][sc];
             const active = sc === scheme;
@@ -546,14 +575,14 @@ function AppearancePopoverContent({
                 aria-label={SCHEME_LABELS[sc]}
                 aria-pressed={active}
                 onClick={() => handleScheme(sc)}
-                className="flex min-w-0 flex-col items-center gap-0.5 rounded-md border px-1 py-1"
+                className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border p-0"
                 style={{
                   backgroundColor: preset.surface,
                   borderColor: active
                     ? "var(--qp-accent-default)"
-                    : "var(--qp-border-default)",
+                    : "var(--qp-border-strong)",
                   boxShadow: active
-                    ? "0 0 0 1px var(--qp-accent-default)"
+                    ? "0 0 0 1.5px var(--qp-accent-default)"
                     : undefined,
                 }}
               >
@@ -561,12 +590,6 @@ function AppearancePopoverContent({
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: preset.accent }}
                 />
-                <span
-                  className="w-full truncate text-center text-[9px] leading-tight"
-                  style={{ color: preset.ink }}
-                >
-                  {SCHEME_LABELS[sc]}
-                </span>
               </button>
             );
           })}

@@ -38,6 +38,7 @@ export const desktopReferenceController: ReferenceModeController = {
       effect,
       darkMode: options?.darkMode ?? false,
       frostStrength: options?.frostStrength ?? 35,
+      frostOpacity: options?.frostOpacity ?? 100,
       frostStyle: options?.frostStyle ?? "acrylic",
       frostCorner: options?.frostCorner ?? "round",
       frostTint: options?.frostTint ?? "auto",

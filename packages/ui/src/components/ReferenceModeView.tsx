@@ -95,6 +95,7 @@ export interface ReferenceEventHandlers {
     readonly showFrame?: boolean;
     readonly windowEffect?: "none" | "acrylic";
     readonly frostStrength?: number;
+    readonly frostOpacity?: number;
     readonly frostStyle?: "acrylic" | "blur";
     readonly frostTint?: "auto" | "light" | "dark";
     readonly frostCorner?: "round" | "small" | "square";
@@ -119,6 +120,7 @@ export interface ReferenceModeController {
     options?: {
       readonly darkMode?: boolean;
       readonly frostStrength?: number;
+      readonly frostOpacity?: number;
       readonly frostStyle?: "acrylic" | "blur";
       readonly frostCorner?: "round" | "small" | "square";
       readonly frostTint?: "auto" | "light" | "dark";
@@ -169,6 +171,7 @@ export interface ReferenceModeController {
     readonly showFrame: boolean;
     readonly windowEffect: "none" | "acrylic";
     readonly frostStrength: number;
+    readonly frostOpacity: number;
     readonly frostStyle: "acrylic" | "blur";
     readonly frostTint: "auto" | "light" | "dark";
     readonly frostCorner: "round" | "small" | "square";
@@ -215,6 +218,7 @@ export interface ReferenceModeViewProps {
     options?: {
       readonly darkMode?: boolean;
       readonly frostStrength?: number;
+      readonly frostOpacity?: number;
       readonly frostStyle?: "acrylic" | "blur";
       readonly frostCorner?: "round" | "small" | "square";
       readonly frostTint?: "auto" | "light" | "dark";
@@ -586,20 +590,24 @@ export function ReferenceModeView({
   const showFrame = resolvedAppAppearance.showFrame;
   const windowEffect = deviceSettings.referenceWindowEffect ?? "none";
   const frostStrength = deviceSettings.referenceFrostStrength ?? 35;
+  const frostOpacity = deviceSettings.referenceFrostOpacity ?? 100;
+  const effectiveFrostOpacity = Math.round(
+    (frostOpacity * effectiveGlobalOpacity) / 100,
+  );
   const frostStyle = deviceSettings.referenceFrostStyle ?? "acrylic";
   const frostTint = deviceSettings.referenceFrostTint ?? "auto";
   const frostCorner = deviceSettings.referenceFrostCorner ?? "round";
-  const isFrosted = windowEffect === "acrylic";
+  const isFrosted = windowEffect === "acrylic" && effectiveFrostOpacity > 0;
   const frostRadiusPx =
     !isFrosted || frostCorner === "square"
       ? undefined
       : frostCorner === "small"
         ? "4px"
         : "8px";
-  // 柔和模式（ACCENT_ENABLE_BLURBEHIND）不吃 gradient_color，用轻微语义底色叠加实现 0-100% 浓度渐变
+  // 柔和模式（ACCENT_ENABLE_BLURBEHIND）不吃 gradient_color，用轻微语义底色叠加实现浓度 × 有效透明渐变
   const softBlurTintPct =
     isFrosted && frostStyle === "blur" && frostStrength > 0
-      ? Math.round(frostStrength * 0.55)
+      ? Math.round((frostStrength * 0.55 * effectiveFrostOpacity) / 100)
       : 0;
   const headerAutoHidden = rawHeaderPct <= 0 && !showHoverTools;
   const opacityPlan = computeReferenceEffectiveOpacities({
@@ -621,6 +629,7 @@ export function ReferenceModeView({
     onRequestSetWindowEffect?.(windowEffect, {
       darkMode: themeVariant === "dark",
       frostStrength,
+      frostOpacity: effectiveFrostOpacity,
       frostStyle,
       frostCorner,
       frostTint,
@@ -630,6 +639,7 @@ export function ReferenceModeView({
     windowEffect,
     themeVariant,
     frostStrength,
+    effectiveFrostOpacity,
     frostStyle,
     frostCorner,
     frostTint,
@@ -977,6 +987,7 @@ export function ReferenceModeView({
                     showFrame,
                     windowEffect,
                     frostStrength,
+                    frostOpacity,
                     frostStyle,
                     frostTint,
                     frostCorner,

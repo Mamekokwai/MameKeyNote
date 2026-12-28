@@ -20,7 +20,7 @@ pub const POPOVER_LABEL: &str = "keybinding-popover";
 const POPOVER_WIDTH: f64 = 264.0;
 const POPOVER_HEIGHT: f64 = 178.0;
 const POPOVER_MIN_HEIGHT: f64 = 148.0;
-const POPOVER_MAX_HEIGHT: f64 = 440.0;
+const POPOVER_MAX_HEIGHT: f64 = 640.0;
 const SCREEN_MARGIN: f64 = 8.0;
 const ANCHOR_GAP: f64 = 6.0;
 
