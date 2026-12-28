@@ -1777,7 +1777,6 @@ export function StackedKeymapView({
                             !showTransparentBindings;
                           const binding =
                             isHeldMod ||
-                            isLayerTrigger ||
                             isBlockedKey ||
                             suppressTransparentBinding
                               ? undefined
@@ -1851,12 +1850,15 @@ export function StackedKeymapView({
                           const classes = ["mkn-embed-key"];
                           if (isBlockedKey) {
                             classes.push("mkn-embed-key-layer-blocked");
-                          } else if (isLayerTrigger) {
-                            classes.push("mkn-embed-key-layer-switch");
                           } else if (isHeldMod) {
                             classes.push("mkn-embed-key-held");
                           } else if (binding && !hideActions) {
                             classes.push("mkn-embed-key-bound");
+                            if (isLayerTrigger) {
+                              classes.push("mkn-embed-key-layer-switch");
+                            }
+                          } else if (isLayerTrigger) {
+                            classes.push("mkn-embed-key-layer-switch");
                           }
                           if (
                             isTransparentKey &&
@@ -1916,10 +1918,7 @@ export function StackedKeymapView({
 
                           let actionLines: readonly string[] = [];
                           let actionTwoLine = false;
-                          if (triggerStateText) {
-                            actionLines = [triggerStateText];
-                            actionTwoLine = false;
-                          } else if (binding && !hideActions) {
+                          if (binding && !hideActions) {
                             if (fourCharMode === false) {
                               const la = formatKeycapActionLines(
                                 resolveBindingDisplayAction(binding, locale, false),
@@ -1932,6 +1931,9 @@ export function StackedKeymapView({
                               actionLines = la.lines;
                               actionTwoLine = la.twoLine;
                             }
+                          } else if (triggerStateText) {
+                            actionLines = [triggerStateText];
+                            actionTwoLine = false;
                           }
 
                           const rule = resolveWidthRuleForKey(effectiveGrid, keyDef.w);

@@ -93,7 +93,7 @@ export interface KeyboardViewProps {
   searchMatches: readonly SearchMatch[];
   /** 是否处于搜索筛选模式（开启后仅高亮当前层命中键，其余含未绑定键一律暗淡） */
   searchActive?: boolean;
-  onSelectKey: (code: string, keyId?: string) => void;
+  onSelectKey: (code: string, keyId?: string, anchorEl?: HTMLElement) => void;
   /** 可选：点击带输出修饰键或未识别的配列层按键时回调，优先于 onSelectKey */
   onSelectProjectedKey?: (selection: ProjectedKeySelection) => void;
   /** 可选：查阅模式下点击换层键（TT/MO/TG/TO/LT 等）直接切换对应配列层 */
@@ -665,18 +665,25 @@ export const KeyboardView = memo(function KeyboardView({
                 ? projectedView.triggerKeyStates[keyDef.id]
                 : undefined;
               const isLayerTrigger = Boolean(triggerKind);
+              const isTransparentKey =
+                Boolean(keyDef.id) &&
+                projectedView.transparentKeyIds.has(keyDef.id!);
               const ownLayerSwitch = keyDef.id
                 ? layout.layers?.[activeLayoutLayer]?.keys[keyDef.id]?.layerSwitch
                 : undefined;
               const baseLayerSwitch = keyDef.id
                 ? layout.layers?.[0]?.keys[keyDef.id]?.layerSwitch
                 : undefined;
+              // 非默认层仅在当前层显式定义了换层键、或本键是进入当前层的触发键、
+              // 或当前层为透明穿透（KC_TRNS）时才响应换层；若当前层已覆写为普通键（如 F11），
+              // 严禁穿透触发默认层同位置的 TT/MO 换层键。
               const clickSwitchTarget =
                 ownLayerSwitch?.targetLayer ??
-                (isLayerTrigger ? 0 : baseLayerSwitch?.targetLayer);
-              const isTransparentKey =
-                Boolean(keyDef.id) &&
-                projectedView.transparentKeyIds.has(keyDef.id!);
+                (isLayerTrigger
+                  ? 0
+                  : activeLayoutLayer === 0 || isTransparentKey
+                    ? baseLayerSwitch?.targetLayer
+                    : undefined);
               const isBlockedKey =
                 Boolean(keyDef.id) &&
                 projectedView.blockedKeyIds.has(keyDef.id!);
@@ -697,7 +704,6 @@ export const KeyboardView = memo(function KeyboardView({
                 isTransparentKey &&
                 !showTransparentBindings;
               const binding =
-                isLayerTrigger ||
                 isBlockedKey ||
                 isUnrecognizedKey ||
                 suppressTransparentBinding
@@ -733,10 +739,13 @@ export const KeyboardView = memo(function KeyboardView({
               const stateClasses: string[] = ["qp-keycap"];
               if (isBlockedKey) {
                 stateClasses.push("qp-keycap-layer-blocked");
-              } else if (isLayerTrigger) {
-                stateClasses.push("qp-keycap-layer-switch");
               } else if (binding && !hideBindingActions) {
                 stateClasses.push("qp-keycap-bound");
+                if (isLayerTrigger) {
+                  stateClasses.push("qp-keycap-layer-switch");
+                }
+              } else if (isLayerTrigger) {
+                stateClasses.push("qp-keycap-layer-switch");
               }
               if (
                 isTransparentKey &&
@@ -796,10 +805,7 @@ export const KeyboardView = memo(function KeyboardView({
 
               let actionLines: readonly string[] = [];
               let actionTwoLine = false;
-              if (triggerStateText) {
-                actionLines = [triggerStateText];
-                actionTwoLine = false;
-              } else if (binding && !hideBindingActions) {
+              if (binding && !hideBindingActions) {
                 if (fourCharMode === false) {
                   const la = formatKeycapActionLines(
                     resolveBindingDisplayAction(binding, locale, false),
@@ -812,6 +818,9 @@ export const KeyboardView = memo(function KeyboardView({
                   actionLines = la.lines;
                   actionTwoLine = la.twoLine;
                 }
+              } else if (triggerStateText) {
+                actionLines = [triggerStateText];
+                actionTwoLine = false;
               }
 
               const rule = resolveWidthRuleForKey(effectiveGrid, keyDef.w);
@@ -924,7 +933,7 @@ export const KeyboardView = memo(function KeyboardView({
                       }
                       onMouseLeave={() => setHoverTip(null)}
                       onBlur={() => setHoverTip(null)}
-                      onClick={() => {
+                      onClick={(event) => {
                         if (
                           onLayerSwitchKeyClick &&
                           typeof clickSwitchTarget === "number"
@@ -948,7 +957,7 @@ export const KeyboardView = memo(function KeyboardView({
                           });
                           return;
                         }
-                        onSelectKey(keyDef.code, keyDef.id);
+                        onSelectKey(keyDef.code, keyDef.id, event.currentTarget);
                       }}
                       onContextMenu={
                         onKeyContextMenu && !isBlockedKey

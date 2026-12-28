@@ -124,6 +124,9 @@ export interface SettingsViewProps {
   onResetDataDir: () => void;
   deviceSettings?: DeviceSettings;
   onChangeDeviceSettings?: (patch: Partial<DeviceSettings>) => void;
+  /** 查阅窗口全局透明度（25–100，默认 94） */
+  referenceOpacity?: number;
+  onChangeReferenceOpacity?: (nextOpacity: number) => void;
   /** 查阅窗口整体缩放百分比（70–100，步长 5，默认 100） */
   referenceWindowScale?: number;
   onChangeReferenceWindowScale?: (nextScale: number) => void;
@@ -214,6 +217,8 @@ export function SettingsView({
   onResetDataDir,
   deviceSettings,
   onChangeDeviceSettings,
+  referenceOpacity = 94,
+  onChangeReferenceOpacity,
   referenceWindowScale = 100,
   onChangeReferenceWindowScale,
   referenceIdleCollapse = false,
@@ -1167,6 +1172,148 @@ export function SettingsView({
                         </div>
                       }
                     />
+                  ) : null}
+
+                  {onChangeReferenceOpacity ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.globalOpacity"
+                      title={t("全局透明度", "Global opacity")}
+                      description={t(
+                        "作用于整个查阅窗口（25%–100%），与下方三项细分透明度叠乘生效；查阅窗内可用眼睛图标滚轮快调",
+                        "Applies to the entire Reference Mode window (25%–100%), multiplied with layer opacities below",
+                      )}
+                      control={
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="range"
+                            min={25}
+                            max={100}
+                            step={5}
+                            aria-label={t("查阅窗口全局透明度", "Reference global opacity")}
+                            value={referenceOpacity}
+                            onChange={(e) =>
+                              onChangeReferenceOpacity(Number(e.target.value))
+                            }
+                            className="qp-range w-32"
+                          />
+                          <span className="qp-caption w-10 text-right font-mono">
+                            {referenceOpacity}%
+                          </span>
+                        </div>
+                      }
+                    />
+                  ) : null}
+
+                  {deviceSettings && onChangeDeviceSettings ? (
+                    <>
+                      <QuietSettingRow
+                        dataSettingId="reference.headerOpacity"
+                        title={t("顶部菜单栏透明度", "Header bar opacity")}
+                        description={t(
+                          "仅作用于查阅窗口顶部工具栏（0%–100%）；设为 0% 时悬停顶栏仍自动临时提亮",
+                          "Controls only the top header bar (0%–100%); hovering briefly reveals it even at 0%",
+                        )}
+                        control={
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              aria-label={t("顶部菜单栏透明度", "Header bar opacity")}
+                              value={deviceSettings.referenceHeaderOpacity}
+                              onChange={(e) =>
+                                onChangeDeviceSettings({
+                                  referenceHeaderOpacity: Number(e.target.value),
+                                })
+                              }
+                              className="qp-range w-32"
+                            />
+                            <span className="qp-caption w-10 text-right font-mono">
+                              {deviceSettings.referenceHeaderOpacity}%
+                            </span>
+                          </div>
+                        }
+                      />
+
+                      <QuietSettingRow
+                        dataSettingId="reference.containerOpacity"
+                        title={t("容器底板透明度", "Container backdrop opacity")}
+                        description={t(
+                          "仅作用于除顶栏与键帽外的背景底板（0%–100%），不作用于键帽；设为 0% 可呈现无框悬浮键帽",
+                          "Controls only the window backdrop behind keycaps (0%–100%); 0% yields floating frameless keycaps",
+                        )}
+                        control={
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              aria-label={t("容器底板透明度", "Container backdrop opacity")}
+                              value={deviceSettings.referenceContainerOpacity}
+                              onChange={(e) =>
+                                onChangeDeviceSettings({
+                                  referenceContainerOpacity: Number(e.target.value),
+                                })
+                              }
+                              className="qp-range w-32"
+                            />
+                            <span className="qp-caption w-10 text-right font-mono">
+                              {deviceSettings.referenceContainerOpacity}%
+                            </span>
+                          </div>
+                        }
+                      />
+
+                      <QuietSettingRow
+                        dataSettingId="reference.keycapOpacity"
+                        title={t("键帽透明度", "Keycap opacity")}
+                        description={t(
+                          "仅作用于查阅窗口内的键帽本体（20%–100%），保留下限避免窗口彻底隐身",
+                          "Controls only keycap opacity inside Reference Mode (20%–100%)",
+                        )}
+                        control={
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="range"
+                              min={20}
+                              max={100}
+                              step={5}
+                              aria-label={t("键帽透明度", "Keycap opacity")}
+                              value={deviceSettings.referenceKeycapOpacity}
+                              onChange={(e) =>
+                                onChangeDeviceSettings({
+                                  referenceKeycapOpacity: Number(e.target.value),
+                                })
+                              }
+                              className="qp-range w-32"
+                            />
+                            <span className="qp-caption w-10 text-right font-mono">
+                              {deviceSettings.referenceKeycapOpacity}%
+                            </span>
+                          </div>
+                        }
+                      />
+
+                      <QuietSettingRow
+                        dataSettingId="reference.showFrame"
+                        title={t("外框与窗口阴影", "Frame & window shadow")}
+                        description={t(
+                          "开启时显示容器外描边与系统阴影；当底板或顶栏设为 0% 时会自动收起多余阴影",
+                          "Shows container border and system drop shadow; auto-hides excess shadow when backdrop or header is 0%",
+                        )}
+                        control={
+                          <QuietSwitch
+                            label={t("外框与窗口阴影", "Frame & window shadow")}
+                            checked={deviceSettings.referenceShowFrame}
+                            onChange={(next) =>
+                              onChangeDeviceSettings({ referenceShowFrame: next })
+                            }
+                          />
+                        }
+                      />
+                    </>
                   ) : null}
 
                   {onChangeReferenceIdleCollapse ? (

@@ -75,6 +75,12 @@ export interface CategoryPickerProps {
   readonly disabled?: boolean;
   /** 视觉变体：desktop 使用工作台 qp-* 样式，obsidian 使用弹窗 mkn-popover-* 样式 */
   readonly variant?: "desktop" | "obsidian";
+  /** 隐藏上方「分类」文字标签（用于极致紧凑模式） */
+  readonly hideLabel?: boolean;
+  /** 下拉候选仅显示当前语言分类名，不附加另一语种副标题 */
+  readonly hideSecondaryLocale?: boolean;
+  /** 自定义占位文案 */
+  readonly placeholder?: string;
   /** 选中或新建分类归属（传出 category key；清空时传 ""） */
   readonly onSelectCategory: (categoryKey: string) => void;
   /** 修改分类某语言显示名（仅写 categoryLabels，不迁移主键） */
@@ -102,6 +108,9 @@ export function CategoryPicker({
   themeVariant = "light",
   disabled = false,
   variant = "desktop",
+  hideLabel = false,
+  hideSecondaryLocale = false,
+  placeholder,
   onSelectCategory,
   onChangeCategoryLabel,
   onChangeCategoryColor,
@@ -174,10 +183,10 @@ export function CategoryPicker({
         setHexError(null);
       }
     };
-    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("mousedown", onPointerDown, true);
     window.addEventListener("keydown", onKeyDown, true);
     return () => {
-      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("mousedown", onPointerDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
     };
   }, [customPopoverOpen]);
@@ -191,8 +200,8 @@ export function CategoryPicker({
         setDraftQuery(null);
       }
     };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
+    document.addEventListener("mousedown", onPointerDown, true);
+    return () => document.removeEventListener("mousedown", onPointerDown, true);
   }, [dropdownOpen]);
 
   const queryText = (draftQuery ?? "").trim();
@@ -478,9 +487,11 @@ export function CategoryPicker({
           : "qp-field relative flex flex-col gap-1"
       }
     >
-      <label htmlFor={inputId} className={labelClass}>
-        {t("分类", "Category")}
-      </label>
+      {hideLabel ? null : (
+        <label htmlFor={inputId} className={labelClass}>
+          {t("分类", "Category")}
+        </label>
+      )}
 
       <div className="relative flex items-center gap-1.5">
         <div className="relative min-w-0 flex-1">
@@ -493,7 +504,10 @@ export function CategoryPicker({
             disabled={disabled}
             value={draftQuery !== null ? draftQuery : displayValue}
             autoComplete="off"
-            placeholder={t("选择或输入新分类...", "Select or create category...")}
+            placeholder={
+              placeholder ??
+              t("选择或输入新分类...", "Select or create category...")
+            }
             onFocus={() => {
               setDropdownOpen(true);
             }}
@@ -561,6 +575,7 @@ export function CategoryPicker({
                 categoryLabels,
               );
               const showSecondary =
+                !hideSecondaryLocale &&
                 secondary.trim().length > 0 &&
                 secondary.trim().toLocaleLowerCase() !==
                   primary.trim().toLocaleLowerCase();

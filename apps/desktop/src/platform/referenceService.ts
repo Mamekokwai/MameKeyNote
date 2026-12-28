@@ -27,6 +27,11 @@ export const desktopReferenceController: ReferenceModeController = {
     await invoke<void>("set_reference_opacity", { opacity });
   },
 
+  async setShadow(enabled) {
+    if (!isTauriRuntime()) return;
+    await invoke<void>("set_reference_shadow", { enabled });
+  },
+
   async resizeWindow(width, height) {
     if (!isTauriRuntime()) return;
     await invoke<void>("resize_reference_window", { width, height });
@@ -69,6 +74,44 @@ export const desktopReferenceController: ReferenceModeController = {
     return invoke<ReferenceHotkeyResult>("register_reference_hotkey", { combo });
   },
 
+  async importNewKeymap(fileName, content) {
+    if (!isTauriRuntime()) return;
+    await invoke<string>("import_store_keymap_in_reference", {
+      name: fileName,
+      content,
+    });
+  },
+
+  async saveKeymapEdit(fileName, content) {
+    if (!isTauriRuntime()) return;
+    await invoke<string>("save_keymap_in_reference", {
+      name: fileName,
+      content,
+    });
+  },
+
+  openBindingPopover(request) {
+    if (!isTauriRuntime()) return;
+    const { anchor, ...payload } = request;
+    void invoke<void>("open_keybinding_popover", {
+      payload: { kind: "binding", ...payload },
+      anchor,
+    }).catch((err) => {
+      console.error("[MameKeyNote] 打开按键编辑子窗失败:", err);
+    });
+  },
+
+  openAppearancePopover(request) {
+    if (!isTauriRuntime()) return;
+    const { anchor, ...payload } = request;
+    void invoke<void>("open_keybinding_popover", {
+      payload: { kind: "appearance", ...payload },
+      anchor,
+    }).catch((err) => {
+      console.error("[MameKeyNote] 打开查阅外观子窗失败:", err);
+    });
+  },
+
   subscribeEvents(handlers) {
     if (!isTauriRuntime()) return () => {};
     let disposed = false;
@@ -108,6 +151,54 @@ export const desktopReferenceController: ReferenceModeController = {
     });
     bind<{ mods: string[]; code: string }>("reference://live-key-hit", (p) => {
       if (p?.code) handlers.onLiveKeyHit?.(p.code, Array.isArray(p.mods) ? p.mods : []);
+    });
+    bind<{ layer: number }>("reference://live-layer", (p) => {
+      if (typeof p?.layer === "number") handlers.onLiveLayer?.(p.layer);
+    });
+    bind<{
+      layer: Parameters<NonNullable<typeof handlers.onPopoverSave>>[0];
+      code: string;
+      payload: Parameters<NonNullable<typeof handlers.onPopoverSave>>[2];
+    }>("popover://save", (p) => {
+      if (p?.code && p?.payload) {
+        handlers.onPopoverSave?.(Array.isArray(p.layer) ? p.layer : [], p.code, p.payload);
+      }
+    });
+    bind<{
+      layer: Parameters<NonNullable<typeof handlers.onPopoverDelete>>[0];
+      code: string;
+    }>("popover://delete", (p) => {
+      if (p?.code) {
+        handlers.onPopoverDelete?.(Array.isArray(p.layer) ? p.layer : [], p.code);
+      }
+    });
+    bind<{ category: string; hexColor: string | null }>(
+      "popover://category-color",
+      (p) => {
+        if (typeof p?.category === "string") {
+          handlers.onPopoverCategoryColor?.(p.category, p.hexColor ?? null);
+        }
+      },
+    );
+    bind<{
+      category: string;
+      targetLocale: Parameters<NonNullable<typeof handlers.onPopoverCategoryLabel>>[1];
+      label: string;
+    }>("popover://category-label", (p) => {
+      if (typeof p?.category === "string" && p?.targetLocale) {
+        handlers.onPopoverCategoryLabel?.(p.category, p.targetLocale, p.label ?? "");
+      }
+    });
+    bind<Parameters<NonNullable<typeof handlers.onPopoverAppearance>>[0]>(
+      "popover://appearance",
+      (p) => {
+        if (p && typeof p === "object") {
+          handlers.onPopoverAppearance?.(p);
+        }
+      },
+    );
+    bind<void>("popover://close", () => {
+      handlers.onPopoverClose?.();
     });
 
     return () => {

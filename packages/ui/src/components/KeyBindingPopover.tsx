@@ -81,6 +81,10 @@ export interface KeyBindingPopoverProps {
   readonly onDelete: (options: { force?: boolean }) => Promise<PopoverSaveResult>;
   readonly onClose: () => void;
   readonly onDiscardAndRefresh: () => void;
+  /** 独立子窗模式：不 createPortal、不 fixed 定位，直接填充承载子窗。 */
+  readonly standalone?: boolean;
+  /** 极致紧凑模式（查阅模式独立子窗）：无右上角 ×、提示内嵌 placeholder、隐藏多语言区、单语分类下拉。 */
+  readonly compact?: boolean;
 }
 
 const VIEWPORT_MARGIN = 10;
@@ -103,6 +107,8 @@ export function KeyBindingPopover({
   onDelete,
   onClose,
   onDiscardAndRefresh,
+  standalone,
+  compact,
 }: KeyBindingPopoverProps) {
   const otherLocale = getOtherLocale(locale);
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -227,19 +233,16 @@ export function KeyBindingPopover({
     const rect = anchorEl.getBoundingClientRect();
     const popRect = popoverRef.current.getBoundingClientRect();
 
-    let top = rect.top - popRect.height - 8;
-    if (top < VIEWPORT_MARGIN) {
-      top = Math.min(
-        window.innerHeight - popRect.height - VIEWPORT_MARGIN,
-        rect.bottom + 8,
-      );
+    // 简单上下翻转：键帽下方优先，窗口底部放不下则翻到上方（查阅窗已向下扩窗预留空间）
+    let top = rect.bottom + 8;
+    if (top + popRect.height > window.innerHeight - VIEWPORT_MARGIN) {
+      top = rect.top - popRect.height - 8;
     }
     const centeredLeft = rect.left + rect.width / 2 - popRect.width / 2;
-    const maxLeft = Math.max(
-      VIEWPORT_MARGIN,
+    const left = Math.min(
       window.innerWidth - popRect.width - VIEWPORT_MARGIN,
+      Math.max(VIEWPORT_MARGIN, centeredLeft),
     );
-    const left = Math.min(maxLeft, Math.max(VIEWPORT_MARGIN, centeredLeft));
 
     setCoords({
       left: Math.round(left),
@@ -348,12 +351,18 @@ export function KeyBindingPopover({
     };
 
     window.addEventListener("keydown", onKeyDown, true);
+    if (standalone) {
+      // 子窗模式：不监听「点击外部关闭」——子窗是独立窗口，点查阅窗不应立即关闭
+      return () => {
+        window.removeEventListener("keydown", onKeyDown, true);
+      };
+    }
     window.addEventListener("mousedown", onPointerDown, true);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("mousedown", onPointerDown, true);
     };
-  }, [anchorEl, onClose, performSave]);
+  }, [anchorEl, onClose, performSave, standalone]);
 
   const handleFieldKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && !e.nativeEvent.isComposing) {
@@ -372,7 +381,11 @@ export function KeyBindingPopover({
   const otherShortCheck = validateShortLabelInput(otherShort, otherLocale);
   const trimmedCat = category.trim();
 
-  return createPortal(
+  const popoverClassName = `mkn-popover ${isSheet ? "mkn-popover-sheet" : ""} ${standalone ? "mkn-popover-standalone" : ""} ${compact ? "mkn-popover-compact" : ""}`.trim();
+  const popoverStyle =
+    standalone || isSheet ? undefined : { left: coords.left, top: coords.top };
+
+  const popoverContent = (
     <div
       ref={popoverRef}
       role="dialog"
@@ -380,23 +393,62 @@ export function KeyBindingPopover({
         `编辑快捷键：${formatShortcut(layer, keyDef.label)}`,
         `Edit shortcut: ${formatShortcut(layer, keyDef.label)}`,
       )}
-      className={`mkn-popover ${isSheet ? "mkn-popover-sheet" : ""}`.trim()}
-      style={isSheet ? undefined : { left: coords.left, top: coords.top }}
-      onMouseDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
+      className={popoverClassName}
+      style={popoverStyle}
+      onMouseDown={standalone ? undefined : (e) => e.stopPropagation()}
+      onClick={standalone ? undefined : (e) => e.stopPropagation()}
     >
-      <div className="mkn-popover-header">
-        <span className="mkn-popover-title">
+      <div
+        className="mkn-popover-header"
+        data-tauri-drag-region={standalone ? "" : undefined}
+      >
+        <span
+          className="mkn-popover-title"
+          data-tauri-drag-region={standalone ? "" : undefined}
+        >
           {formatShortcut(layer, keyDef.label)}
         </span>
-        <button
-          type="button"
-          aria-label={t("关闭编辑弹窗", "Close editor")}
-          className="mkn-embed-icon-btn"
-          onClick={onClose}
-        >
-          <X size={14} />
-        </button>
+        {compact ? (
+          <div className="mkn-popover-actions">
+            {initialBinding ? (
+              <button
+                type="button"
+                disabled={saving}
+                aria-label={t("删除", "Delete")}
+                title={t("删除绑定", "Delete binding")}
+                onClick={() => void performDelete(false)}
+                className="mkn-embed-btn mkn-embed-btn-danger"
+              >
+                <Trash2 size={12} aria-hidden="true" />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onClose}
+              className="mkn-embed-btn"
+            >
+              {t("取消", "Cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void performSave(false)}
+              className="mkn-embed-btn mkn-embed-btn-primary"
+            >
+              {saving ? t("保存中...", "Saving...") : t("保存", "Save")}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            aria-label={t("关闭编辑弹窗", "Close editor")}
+            className="mkn-embed-icon-btn"
+            onClick={onClose}
+          >
+            <X size={14} />
+          </button>
+        )}
       </div>
 
       {conflict ? (
@@ -490,13 +542,20 @@ export function KeyBindingPopover({
       ) : null}
 
       <label className="mkn-popover-field">
-        <span className="mkn-popover-label">{t("操作名", "Action")}</span>
+        {compact ? null : (
+          <span className="mkn-popover-label">{t("操作名", "Action")}</span>
+        )}
         <input
           ref={actionInputRef}
           type="text"
           value={action}
           disabled={saving}
-          placeholder={t("例如：保存、重建模型", "e.g. Save, Extrude")}
+          aria-label={t("操作名", "Action")}
+          placeholder={
+            compact
+              ? t("操作名", "Action")
+              : t("例如：保存、重建模型", "e.g. Save, Extrude")
+          }
           onChange={(e) => setAction(e.target.value)}
           onKeyDown={handleFieldKeyDown}
           className="mkn-popover-input"
@@ -504,17 +563,30 @@ export function KeyBindingPopover({
       </label>
 
       <label className="mkn-popover-field">
-        <span className="mkn-popover-label">
-          {locale === "zh"
-            ? "简化描述（最多 4 字）"
-            : "Short label (max 2 words)"}
-        </span>
+        {compact ? null : (
+          <span className="mkn-popover-label">
+            {locale === "zh"
+              ? "简化描述（最多 4 字）"
+              : "Short label (max 2 words)"}
+          </span>
+        )}
         <input
           type="text"
           value={shortLabel}
           disabled={saving}
+          aria-label={
+            locale === "zh"
+              ? "简化描述（最多 4 字）"
+              : "Short label (max 2 words)"
+          }
           placeholder={
-            locale === "zh" ? "例如：启动调试" : "e.g. Debug Run"
+            compact
+              ? locale === "zh"
+                ? "简化描述（最多 4 字）"
+                : "Short label (max 2 words)"
+              : locale === "zh"
+                ? "例如：启动调试"
+                : "e.g. Debug Run"
           }
           onChange={(e) => setShortLabel(e.target.value)}
           onKeyDown={handleFieldKeyDown}
@@ -536,6 +608,11 @@ export function KeyBindingPopover({
         categorySlots={categorySlots}
         disabled={saving}
         variant="obsidian"
+        hideLabel={compact}
+        hideSecondaryLocale={compact}
+        placeholder={
+          compact ? t("分类（选择或输入）", "Category") : undefined
+        }
         onSelectCategory={(catKey) => setCategory(catKey)}
         onChangeCategoryLabel={
           onChangeCategoryLabel
@@ -552,22 +629,30 @@ export function KeyBindingPopover({
       />
 
       <label className="mkn-popover-field">
-        <span className="mkn-popover-label">{t("说明", "Note")}</span>
+        {compact ? null : (
+          <span className="mkn-popover-label">{t("说明", "Note")}</span>
+        )}
         <textarea
-          rows={3}
+          rows={compact ? 2 : 3}
           value={note}
           disabled={saving}
-          placeholder={t(
-            "触发条件、使用技巧（Enter 换行）",
-            "Usage context or tips (Enter for newline)",
-          )}
+          aria-label={t("说明", "Note")}
+          placeholder={
+            compact
+              ? t("说明（触发条件、使用技巧）", "Note (context or tips)")
+              : t(
+                  "触发条件、使用技巧（Enter 换行）",
+                  "Usage context or tips (Enter for newline)",
+                )
+          }
           onChange={(e) => setNote(e.target.value)}
           className="mkn-popover-textarea"
         />
       </label>
 
-      {/* 默认折叠的「其他语言」 */}
-      <div className="mkn-popover-details">
+      {/* 默认折叠的「其他语言」（极致紧凑模式不显示） */}
+      {compact ? null : (
+        <div className="mkn-popover-details">
         <button
           type="button"
           aria-expanded={otherOpen}
@@ -657,43 +742,82 @@ export function KeyBindingPopover({
           </div>
         ) : null}
       </div>
+      )}
 
-      <div className="mkn-popover-footer">
-        {initialBinding ? (
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void performDelete(false)}
-            className="mkn-embed-btn mkn-embed-btn-danger"
+      {compact ? (
+        confirmDiscard ? (
+          <div
+            className="mkn-embed-popover-conflict"
+            role="alert"
+            data-testid="popover-discard-confirm"
           >
-            <Trash2 size={12} aria-hidden="true" />
-            {t("删除", "Delete")}
-          </button>
-        ) : (
-          <span />
-        )}
+            <span>
+              {t(
+                "有未保存的修改，再按一次 Esc 或点击放弃。",
+                "Unsaved changes. Press Esc again or click Discard.",
+              )}
+            </span>
+            <button type="button" className="mkn-embed-btn" onClick={onClose}>
+              {t("放弃修改", "Discard")}
+            </button>
+          </div>
+        ) : null
+      ) : (
+        <div className="mkn-popover-footer">
+          {initialBinding ? (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void performDelete(false)}
+              className="mkn-embed-btn mkn-embed-btn-danger"
+            >
+              <Trash2 size={12} aria-hidden="true" />
+              {t("删除", "Delete")}
+            </button>
+          ) : (
+            <span />
+          )}
 
-        {confirmDiscard ? (<div className="mkn-embed-popover-conflict" role="alert" data-testid="popover-discard-confirm"><span>{t("有未保存的修改，再按一次 Esc 或点击放弃。", "Unsaved changes. Press Esc again or click Discard.")}</span><button type="button" className="mkn-embed-btn" onClick={onClose}>{t("放弃修改", "Discard")}</button></div>) : null}
-<div className="mkn-popover-actions">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onClose}
-            className="mkn-embed-btn"
-          >
-            {t("取消", "Cancel")}
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void performSave(false)}
-            className="mkn-embed-btn mkn-embed-btn-primary"
-          >
-            {saving ? t("保存中...", "Saving...") : t("保存", "Save")}
-          </button>
+          {confirmDiscard ? (
+            <div
+              className="mkn-embed-popover-conflict"
+              role="alert"
+              data-testid="popover-discard-confirm"
+            >
+              <span>
+                {t(
+                  "有未保存的修改，再按一次 Esc 或点击放弃。",
+                  "Unsaved changes. Press Esc again or click Discard.",
+                )}
+              </span>
+              <button type="button" className="mkn-embed-btn" onClick={onClose}>
+                {t("放弃修改", "Discard")}
+              </button>
+            </div>
+          ) : null}
+          <div className="mkn-popover-actions">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onClose}
+              className="mkn-embed-btn"
+            >
+              {t("取消", "Cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void performSave(false)}
+              className="mkn-embed-btn mkn-embed-btn-primary"
+            >
+              {saving ? t("保存中...", "Saving...") : t("保存", "Save")}
+            </button>
+          </div>
         </div>
-      </div>
-    </div>,
-    document.body,
+      )}
+    </div>
   );
+
+  if (standalone) return popoverContent;
+  return createPortal(popoverContent, document.body);
 }

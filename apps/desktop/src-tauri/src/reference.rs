@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
@@ -8,7 +8,7 @@ const MODE_REFERENCE: u8 = 1;
 
 static WINDOW_MODE: AtomicU8 = AtomicU8::new(MODE_EDITOR);
 static ALLOW_EXIT: AtomicBool = AtomicBool::new(false);
-static WATCHER_RUNNING: AtomicBool = AtomicBool::new(false);
+static WATCHER_GEN: AtomicU32 = AtomicU32::new(0);
 static KEY_TRACKING_RUNNING: AtomicBool = AtomicBool::new(false);
 static HOTKEY_THREAD_STOP: AtomicBool = AtomicBool::new(false);
 static PREV_FOREGROUND_HWND: AtomicIsize = AtomicIsize::new(0);
@@ -252,9 +252,7 @@ mod win32 {
 
     const GWL_EXSTYLE: i32 = -20;
     const WS_EX_TRANSPARENT: u32 = 0x0000_0020;
-    const WS_EX_LAYERED: u32 = 0x0008_0000;
     const WS_EX_NOACTIVATE: u32 = 0x0800_0000;
-    const LWA_ALPHA: u32 = 0x0000_0002;
     const MONITOR_DEFAULTTONULL: u32 = 0;
     const SPI_GETWORKAREA: u32 = 0x0030;
     const FLASHW_ALL: u32 = 0x0000_0003;
@@ -305,7 +303,6 @@ mod win32 {
         fn GetWindowLongPtrW(hwnd: HWND, index: i32) -> isize;
         fn GetAsyncKeyState(vkey: i32) -> i16;
         fn SetWindowLongPtrW(hwnd: HWND, index: i32, new_long: isize) -> isize;
-        fn SetLayeredWindowAttributes(hwnd: HWND, cr_key: u32, alpha: u8, flags: u32) -> BOOL;
         fn GetForegroundWindow() -> HWND;
         fn SetForegroundWindow(hwnd: HWND) -> BOOL;
         fn FlashWindowEx(pfwi: *const FLASHWINFO) -> BOOL;
@@ -377,20 +374,9 @@ mod win32 {
         }
     }
 
-    pub fn set_opacity(window: &WebviewWindow, percent: u8) {
-        let Some(hwnd) = window_hwnd(window) else { return };
-        let clamped = percent.clamp(50, 100);
-        let alpha = ((clamped as u16 * 255) / 100) as u8;
-        unsafe {
-            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-            if clamped < 100 {
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_LAYERED) as isize);
-                SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
-            } else if (ex & WS_EX_LAYERED) != 0 {
-                SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
-            }
-        }
-    }
+    /// 主窗已开启每像素透明（`transparent: true`），全局与细分透明度由前端 CSS
+    /// 按像素叠乘渲染，此处不再叠加 `LWA_ALPHA` 以免与 DWM 每像素 Alpha 冲突。
+    pub fn set_opacity(_window: &WebviewWindow, _percent: u8) {}
 
     pub fn set_click_through(window: &WebviewWindow, enable: bool) {
         let _ = window.set_ignore_cursor_events(enable);
@@ -609,9 +595,11 @@ mod win32 {
     }
 
     pub fn start_foreground_watcher(app: AppHandle) {
-        if WATCHER_RUNNING.swap(true, Ordering::SeqCst) {
-            return;
+        let my_gen = WATCHER_GEN.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+        if my_gen == 0 {
+            let _ = WATCHER_GEN.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst);
         }
+        let active_gen = WATCHER_GEN.load(Ordering::SeqCst);
         std::thread::spawn(move || unsafe {
             let self_pid = GetCurrentProcessId();
             let hook = SetWinEventHook(
@@ -649,14 +637,14 @@ mod win32 {
                 pt: POINT { x: 0, y: 0 },
             };
 
-            while WATCHER_RUNNING.load(Ordering::SeqCst) {
+            while WATCHER_GEN.load(Ordering::SeqCst) == active_gen {
                 while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
                     TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
 
-                // 兜底轮询 GetForegroundWindow（200ms 一次），防止部分 Windows 环境或非 GUI 线程未收到 WinEvent 回调
-                if last_poll_at.elapsed() >= Duration::from_millis(200) {
+                // 兜底轮询 GetForegroundWindow（180ms 一次），防止部分 Windows 环境或非 GUI 线程未收到 WinEvent 回调
+                if last_poll_at.elapsed() >= Duration::from_millis(180) {
                     last_poll_at = Instant::now();
                     let cur_hwnd = GetForegroundWindow() as isize;
                     if cur_hwnd != 0 && cur_hwnd != last_polled_hwnd {
@@ -698,7 +686,12 @@ mod win32 {
     }
 
     pub fn stop_foreground_watcher() {
-        WATCHER_RUNNING.store(false, Ordering::SeqCst);
+        WATCHER_GEN.store(0, Ordering::SeqCst);
+    }
+
+    #[cfg(test)]
+    pub fn probe_current_foreground_exe_for_test() -> Option<String> {
+        unsafe { resolve_foreground_exe(GetForegroundWindow(), 0) }
     }
 
     pub fn start_key_tracking(app: AppHandle) {
@@ -948,6 +941,7 @@ pub fn enter_reference_mode(
         if auto_switch.unwrap_or(true) {
             win32::start_foreground_watcher(app.clone());
         }
+        crate::keyboard_hid::start(app.clone());
         win32::start_key_tracking(app);
     }
     #[cfg(not(target_os = "windows"))]
@@ -974,8 +968,11 @@ pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBoun
         None
     };
 
+    crate::popover::destroy(window.app_handle());
+
     #[cfg(target_os = "windows")]
     {
+        crate::keyboard_hid::stop();
         win32::stop_key_tracking();
         win32::stop_foreground_watcher();
         win32::set_click_through(&window, false);
@@ -984,6 +981,7 @@ pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBoun
     }
 
     WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
+    let _ = window.set_shadow(true);
     let _ = window.set_always_on_top(false);
     let _ = window.set_skip_taskbar(false);
     let _ = window.set_resizable(true);
@@ -1052,6 +1050,12 @@ pub fn set_reference_opacity(window: WebviewWindow, opacity: u8) -> Result<(), S
     win32::set_opacity(&window, opacity);
     #[cfg(not(target_os = "windows"))]
     let _ = (window, opacity);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_reference_shadow(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    let _ = window.set_shadow(enabled);
     Ok(())
 }
 
@@ -1154,6 +1158,7 @@ pub fn register_reference_hotkey(app: AppHandle, combo: String) -> HotkeyRegiste
 
 pub fn cleanup_on_exit() {
     HOTKEY_THREAD_STOP.store(true, Ordering::SeqCst);
+    crate::keyboard_hid::stop();
     #[cfg(target_os = "windows")]
     win32::stop_foreground_watcher();
 }
@@ -1187,5 +1192,15 @@ mod tests {
         assert!(err.starts_with("ERR_REFERENCE_READ_ONLY"));
 
         WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn probe_foreground_exe_works_on_windows() {
+        let exe = win32::probe_current_foreground_exe_for_test();
+        println!("PROBED_FOREGROUND_EXE={:?}", exe);
+        if let Some(name) = exe {
+            assert!(name.ends_with(".exe"));
+        }
     }
 }

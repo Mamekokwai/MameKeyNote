@@ -302,6 +302,23 @@ export interface DeviceSettings {
   readonly autoSnapshotMaxCount: number;
   /** 历史快照目录总容量上限（MB，5–200，默认 20） */
   readonly autoSnapshotMaxTotalMb: number;
+  /** 查阅窗口：顶部菜单栏透明度（0–100，默认 100） */
+  readonly referenceHeaderOpacity: number;
+  /** 查阅窗口：键盘底板/容器透明度（0–100，默认 100；不作用于键帽） */
+  readonly referenceContainerOpacity: number;
+  /** 查阅窗口：键帽透明度（20–100，默认 100） */
+  readonly referenceKeycapOpacity: number;
+  /** 查阅窗口：是否显示容器外框与系统阴影（默认开启；底板或顶栏为 0% 时自动收起系统阴影） */
+  readonly referenceShowFrame: boolean;
+}
+
+export function clampReferenceLayerOpacity(
+  v: unknown,
+  min = 0,
+  fallback = 100,
+): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return fallback;
+  return Math.min(100, Math.max(min, Math.round(v)));
 }
 
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
@@ -347,6 +364,10 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   autoSnapshotEnabled: true,
   autoSnapshotMaxCount: 20,
   autoSnapshotMaxTotalMb: 20,
+  referenceHeaderOpacity: 100,
+  referenceContainerOpacity: 100,
+  referenceKeycapOpacity: 100,
+  referenceShowFrame: true,
 };
 
 export function resolveExportTheme(
@@ -663,6 +684,25 @@ export function normalizeDeviceSettings(
       Number.isFinite(parsed.autoSnapshotMaxTotalMb)
         ? Math.min(200, Math.max(5, Math.round(parsed.autoSnapshotMaxTotalMb)))
         : DEFAULT_DEVICE_SETTINGS.autoSnapshotMaxTotalMb,
+    referenceHeaderOpacity: clampReferenceLayerOpacity(
+      parsed.referenceHeaderOpacity,
+      0,
+      DEFAULT_DEVICE_SETTINGS.referenceHeaderOpacity,
+    ),
+    referenceContainerOpacity: clampReferenceLayerOpacity(
+      parsed.referenceContainerOpacity,
+      0,
+      DEFAULT_DEVICE_SETTINGS.referenceContainerOpacity,
+    ),
+    referenceKeycapOpacity: clampReferenceLayerOpacity(
+      parsed.referenceKeycapOpacity,
+      20,
+      DEFAULT_DEVICE_SETTINGS.referenceKeycapOpacity,
+    ),
+    referenceShowFrame:
+      typeof parsed.referenceShowFrame === "boolean"
+        ? parsed.referenceShowFrame
+        : DEFAULT_DEVICE_SETTINGS.referenceShowFrame,
   };
 }
 

@@ -108,15 +108,11 @@ import {
 import { HistorySnapshotModal } from "./HistorySnapshotModal.js";
 import { KeyboardView, type ProjectedKeySelection } from "./KeyboardView.js";
 import { LayerOverviewPanel } from "./LayerOverviewPanel.js";
-import {
-  KeyBindingPopover,
-  type PopoverSavePayload,
-  type PopoverSaveResult,
+import type {
+  PopoverSavePayload,
+  PopoverSaveResult,
 } from "./KeyBindingPopover.js";
-import {
-  StackedKeymapView,
-  type StackedKeyClickContext,
-} from "./StackedKeymapView.js";
+import { StackedKeymapView } from "./StackedKeymapView.js";
 import { ModifierBar } from "./ModifierBar.js";
 import { MouseActionStrip } from "./MouseActionStrip.js";
 import { PracticeSessionBar } from "./PracticeSessionBar.js";
@@ -168,7 +164,7 @@ import {
   subscribeSystemThemeChange,
   type ThemePreferences,
 } from "../theme/themeController.js";
-import { hoverIcons } from "../utils/iconMotion.js";
+import { hoverIcons, isUiMotionReduced } from "../utils/iconMotion.js";
 import { useSlidingIndicator } from "../hooks/useSlidingIndicator.js";
 import type {
   ColorScheme,
@@ -424,6 +420,7 @@ export function AppShell({
   const [referenceClickThrough, setReferenceClickThrough] = useState(false);
   const [referenceLiveMods, setReferenceLiveMods] = useState<Modifier[]>([]);
   const [referenceLiveHitCode, setReferenceLiveHitCode] = useState<string | null>(null);
+  const [referenceLiveLayer, setReferenceLiveLayer] = useState<number | null>(null);
   const referenceLiveHitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [referenceWindowScale, setReferenceWindowScale] = useState<number>(() => {
     try {
@@ -532,14 +529,6 @@ export function AppShell({
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [showOverviewList, setShowOverviewList] = useState(true);
   const [expandAllLayers, setExpandAllLayers] = useState(false);
-  const [expandedPopover, setExpandedPopover] =
-    useState<StackedKeyClickContext | null>(null);
-
-  useEffect(() => {
-    if (!expandAllLayers) {
-      setExpandedPopover(null);
-    }
-  }, [expandAllLayers]);
   const [scrollToCategoryRequest, setScrollToCategoryRequest] = useState<{
     readonly key: string;
     readonly seq: number;
@@ -1095,6 +1084,27 @@ export function AppShell({
 
   const navRailRef = useRef<HTMLElement | null>(null);
   useSlidingIndicator(navRailRef, activeTab, "y", ".qp-nav-btn-active");
+
+  // 方向感知页面切换动效（对标 Argus widgets.rs PAGE_ENTER = 250ms ease_enter，不淡入、按导航方向纯位移）
+  const pageStageRef = useRef<HTMLDivElement | null>(null);
+  const prevTabRef = useRef<AppViewTab>(activeTab);
+  useEffect(() => {
+    const prev = prevTabRef.current;
+    prevTabRef.current = activeTab;
+    if (prev === activeTab || isUiMotionReduced()) return;
+    const el = pageStageRef.current;
+    if (!el || typeof el.animate !== "function") return;
+    const order: readonly AppViewTab[] = ["workbench", "store", "history", "settings", "about"];
+    const dir = order.indexOf(activeTab) >= order.indexOf(prev) ? 1 : -1;
+    const fromTransform =
+      deviceSettings.navPosition === "top"
+        ? `translateX(${dir * 32}px)`
+        : `translateY(${dir * 24}px)`;
+    el.animate(
+      [{ transform: fromTransform }, { transform: "translate(0px, 0px)" }],
+      { duration: 250, easing: "cubic-bezier(0.33, 1, 0.68, 1)" },
+    );
+  }, [activeTab, deviceSettings.navPosition]);
 
   const handleChangeVariant = useCallback((variant: ThemeVariantPreference) => {
     setThemePrefs((prev) => ({ ...prev, variant }));
@@ -3692,6 +3702,116 @@ export function AppShell({
     };
   }, [effectiveStoreClient, referenceStoreEntries.length, windowMode]);
 
+  const handleReferenceSaveBinding = useCallback(
+    async (
+      layer: readonly Modifier[],
+      code: string,
+      payload: PopoverSavePayload,
+    ): Promise<PopoverSaveResult> => {
+      if (!keymap || !currentAppFile || isViewingSelfApp) {
+        return { ok: false, kind: "error", message: "当前软件不可编辑" };
+      }
+      const targetDefaultLocale =
+        payload.defaultLocaleChoice ??
+        keymap.defaultLocale ??
+        payload.locale;
+      let workingKeymap: Keymap = keymap.defaultLocale
+        ? keymap
+        : { ...keymap, defaultLocale: targetDefaultLocale };
+      if (
+        payload.otherCategoryLabel &&
+        payload.otherLocale &&
+        payload.category.trim()
+      ) {
+        workingKeymap = setCategoryLabel(
+          workingKeymap,
+          payload.category.trim(),
+          payload.otherLocale,
+          payload.otherCategoryLabel,
+        );
+      }
+      const mods = normalizeModifiers(layer);
+      const prevBinding = findBinding(workingKeymap, mods, code);
+      let updatedBinding = applyBindingLocalePatch(
+        workingKeymap,
+        prevBinding,
+        mods,
+        code,
+        {
+          locale: payload.locale,
+          action: payload.action,
+          short: payload.short,
+          category: payload.category,
+          note: payload.note,
+        },
+      );
+      if (payload.otherEdited && payload.otherLocale) {
+        updatedBinding = applyBindingLocalePatch(
+          workingKeymap,
+          updatedBinding,
+          mods,
+          code,
+          {
+            locale: payload.otherLocale,
+            action: payload.otherAction ?? "",
+            short: payload.otherShort ?? "",
+            category: payload.category,
+            note: payload.otherNote ?? "",
+          },
+        );
+      }
+      const nextKm = upsertBinding(workingKeymap, updatedBinding);
+      const serialized = `${JSON.stringify(nextKm, null, 2)}\n`;
+      try {
+        if (referenceController?.saveKeymapEdit) {
+          await referenceController.saveKeymapEdit(currentAppFile, serialized);
+        } else {
+          await storage.save(currentAppFile, nextKm);
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          kind: "error",
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+      setKeymap(nextKm);
+      globalSearchIndexRef.current?.upsertApp(currentAppFile, nextKm);
+      return { ok: true };
+    },
+    [keymap, currentAppFile, isViewingSelfApp, referenceController, storage],
+  );
+
+  const handleReferenceDeleteBinding = useCallback(
+    async (
+      layer: readonly Modifier[],
+      code: string,
+    ): Promise<PopoverSaveResult> => {
+      if (!keymap || !currentAppFile || isViewingSelfApp) {
+        return { ok: false, kind: "error", message: "当前软件不可编辑" };
+      }
+      const nextKm = removeBinding(keymap, layer, code);
+      const serialized = `${JSON.stringify(nextKm, null, 2)}\n`;
+      try {
+        if (referenceController?.saveKeymapEdit) {
+          await referenceController.saveKeymapEdit(currentAppFile, serialized);
+        } else {
+          await storage.save(currentAppFile, nextKm);
+        }
+      } catch (error) {
+        return {
+          ok: false,
+          kind: "error",
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+      setKeymap(nextKm);
+      globalSearchIndexRef.current?.upsertApp(currentAppFile, nextKm);
+      return { ok: true };
+    },
+    [keymap, currentAppFile, isViewingSelfApp, referenceController, storage],
+  );
+
   const referenceHandlersRef = useRef<{
     onForegroundProcess: (exeName: string) => void;
     onFocusSearch: () => void;
@@ -3700,6 +3820,29 @@ export function AppShell({
     onPassthroughDisabled: () => void;
     onLiveMods: (mods: string[]) => void;
     onLiveKeyHit: (code: string, mods: string[]) => void;
+    onLiveLayer: (layer: number) => void;
+    onPopoverSave: (
+      layer: readonly Modifier[],
+      code: string,
+      payload: PopoverSavePayload,
+    ) => void;
+    onPopoverDelete: (layer: readonly Modifier[], code: string) => void;
+    onPopoverCategoryColor: (category: string, hexColor: string | null) => void;
+    onPopoverCategoryLabel: (
+      category: string,
+      targetLocale: ResolvedLocale,
+      label: string,
+    ) => void;
+    onPopoverAppearance: (patch: {
+      readonly headerOpacity?: number;
+      readonly containerOpacity?: number;
+      readonly keycapOpacity?: number;
+      readonly globalOpacity?: number;
+      readonly showFrame?: boolean;
+      readonly themeVariant?: "light" | "dark";
+      readonly colorScheme?: ColorScheme;
+    }) => void;
+    onPopoverClose: () => void;
   }>({
     onForegroundProcess: () => {},
     onFocusSearch: () => {},
@@ -3708,6 +3851,13 @@ export function AppShell({
     onPassthroughDisabled: () => {},
     onLiveMods: () => {},
     onLiveKeyHit: () => {},
+    onLiveLayer: () => {},
+    onPopoverSave: () => {},
+    onPopoverDelete: () => {},
+    onPopoverCategoryColor: () => {},
+    onPopoverCategoryLabel: () => {},
+    onPopoverAppearance: () => {},
+    onPopoverClose: () => {},
   });
 
   referenceHandlersRef.current = {
@@ -3815,6 +3965,78 @@ export function AppShell({
         referenceLiveHitTimerRef.current = null;
       }, 850);
     },
+    onLiveLayer: (layer) => {
+      if (windowMode !== "reference") return;
+      setReferenceLiveLayer(layer);
+    },
+    onPopoverSave: (layer, code, payload) => {
+      if (windowMode !== "reference") return;
+      void handleReferenceSaveBinding(layer, code, payload);
+    },
+    onPopoverDelete: (layer, code) => {
+      if (windowMode !== "reference") return;
+      void handleReferenceDeleteBinding(layer, code);
+    },
+    onPopoverCategoryColor: (category, hexColor) => {
+      if (windowMode !== "reference" || !keymap || !currentAppFile || isViewingSelfApp) return;
+      const nextKm = setCategoryColor(keymap, category, hexColor);
+      setKeymap(nextKm);
+      globalSearchIndexRef.current?.upsertApp(currentAppFile, nextKm);
+      const serialized = `${JSON.stringify(nextKm, null, 2)}\n`;
+      if (referenceController?.saveKeymapEdit) {
+        void referenceController.saveKeymapEdit(currentAppFile, serialized);
+      } else {
+        void storage.save(currentAppFile, nextKm);
+      }
+    },
+    onPopoverCategoryLabel: (category, targetLocale, label) => {
+      if (windowMode !== "reference" || !keymap || !currentAppFile || isViewingSelfApp) return;
+      const nextKm = setCategoryLabel(keymap, category, targetLocale, label);
+      setKeymap(nextKm);
+      globalSearchIndexRef.current?.upsertApp(currentAppFile, nextKm);
+      const serialized = `${JSON.stringify(nextKm, null, 2)}\n`;
+      if (referenceController?.saveKeymapEdit) {
+        void referenceController.saveKeymapEdit(currentAppFile, serialized);
+      } else {
+        void storage.save(currentAppFile, nextKm);
+      }
+    },
+    onPopoverAppearance: (patch) => {
+      const dsPatch: Partial<DeviceSettings> = {
+        ...(typeof patch.headerOpacity === "number"
+          ? { referenceHeaderOpacity: patch.headerOpacity }
+          : {}),
+        ...(typeof patch.containerOpacity === "number"
+          ? { referenceContainerOpacity: patch.containerOpacity }
+          : {}),
+        ...(typeof patch.keycapOpacity === "number"
+          ? { referenceKeycapOpacity: patch.keycapOpacity }
+          : {}),
+        ...(typeof patch.showFrame === "boolean"
+          ? { referenceShowFrame: patch.showFrame }
+          : {}),
+      };
+      if (Object.keys(dsPatch).length > 0) {
+        handleUpdateDeviceSettings(dsPatch);
+      }
+      if (typeof patch.globalOpacity === "number") {
+        const clamped = Math.min(100, Math.max(25, Math.round(patch.globalOpacity)));
+        setReferenceOpacity(clamped);
+        try {
+          localStorage.setItem("mamekeynote.reference.opacity.v1", String(clamped));
+        } catch {
+          // ignore storage quota
+        }
+        void referenceController?.setOpacity(clamped);
+      }
+      if (patch.themeVariant) {
+        handleChangeVariant(patch.themeVariant);
+      }
+      if (patch.colorScheme) {
+        handleChangeScheme(patch.colorScheme);
+      }
+    },
+    onPopoverClose: () => {},
   };
 
   useEffect(() => {
@@ -3830,6 +4052,22 @@ export function AppShell({
       onLiveMods: (mods) => referenceHandlersRef.current.onLiveMods(mods),
       onLiveKeyHit: (code, mods) =>
         referenceHandlersRef.current.onLiveKeyHit(code, mods),
+      onLiveLayer: (layer) => referenceHandlersRef.current.onLiveLayer(layer),
+      onPopoverSave: (layer, code, payload) =>
+        referenceHandlersRef.current.onPopoverSave(layer, code, payload),
+      onPopoverDelete: (layer, code) =>
+        referenceHandlersRef.current.onPopoverDelete(layer, code),
+      onPopoverCategoryColor: (category, hexColor) =>
+        referenceHandlersRef.current.onPopoverCategoryColor(category, hexColor),
+      onPopoverCategoryLabel: (category, targetLocale, label) =>
+        referenceHandlersRef.current.onPopoverCategoryLabel(
+          category,
+          targetLocale,
+          label,
+        ),
+      onPopoverAppearance: (patch) =>
+        referenceHandlersRef.current.onPopoverAppearance(patch),
+      onPopoverClose: () => referenceHandlersRef.current.onPopoverClose(),
     });
   }, [referenceController]);
 
@@ -3838,6 +4076,7 @@ export function AppShell({
     if (windowMode !== "reference") {
       setReferenceLiveHitCode(null);
       setReferenceLiveMods([]);
+      setReferenceLiveLayer(null);
       return;
     }
     const activeRefKeymap = referenceStoreKeymap ?? keymap;
@@ -3861,6 +4100,7 @@ export function AppShell({
         <div
           className="mkn-root flex h-screen flex-col overflow-hidden"
           data-theme={resolvedThemeVariant}
+          style={{ backgroundColor: "transparent" }}
         >
           <ReferenceModeView
             keymap={referenceStoreKeymap ?? keymap}
@@ -3906,11 +4146,51 @@ export function AppShell({
                   }
                 : undefined
             }
+            readOnlyEditing={isViewingSelfApp}
+            existingCategories={existingCategories}
+            onChangeCategoryColor={(category, hexColor) => {
+              if (!keymap || !currentAppFile || isViewingSelfApp) return;
+              const nextKm = setCategoryColor(keymap, category, hexColor);
+              setKeymap(nextKm);
+              globalSearchIndexRef.current?.upsertApp(currentAppFile, nextKm);
+              const serialized = `${JSON.stringify(nextKm, null, 2)}\n`;
+              if (referenceController?.saveKeymapEdit) {
+                void referenceController.saveKeymapEdit(currentAppFile, serialized);
+              } else {
+                void storage.save(currentAppFile, nextKm);
+              }
+            }}
+            onChangeCategoryLabel={(category, targetLocale, label) => {
+              if (!keymap || !currentAppFile || isViewingSelfApp) return;
+              const nextKm = setCategoryLabel(keymap, category, targetLocale, label);
+              setKeymap(nextKm);
+              globalSearchIndexRef.current?.upsertApp(currentAppFile, nextKm);
+              const serialized = `${JSON.stringify(nextKm, null, 2)}\n`;
+              if (referenceController?.saveKeymapEdit) {
+                void referenceController.saveKeymapEdit(currentAppFile, serialized);
+              } else {
+                void storage.save(currentAppFile, nextKm);
+              }
+            }}
+            onSaveBinding={handleReferenceSaveBinding}
+            onDeleteBinding={handleReferenceDeleteBinding}
+            onEditBindingViaPopover={
+              referenceController?.openBindingPopover
+                ? (req) => referenceController.openBindingPopover?.(req)
+                : undefined
+            }
+            onOpenAppearancePopover={
+              referenceController?.openAppearancePopover
+                ? (req) => referenceController.openAppearancePopover?.(req)
+                : undefined
+            }
             layout={layout}
             activeMods={activeMods}
             liveMods={referenceLiveMods}
+            liveLayoutLayer={referenceLiveLayer}
             onChangeMods={(mods) => setActiveMods(normalizeModifiers(mods))}
             themeVariant={resolvedThemeVariant}
+            colorScheme={themePrefs.scheme}
             deviceSettings={deviceSettings}
             categorySlots={categorySlotMap}
             locked={referenceLocked}
@@ -3963,6 +4243,9 @@ export function AppShell({
             liveHitCode={referenceLiveHitCode}
             onRequestResizeWindow={(w, h) => {
               void referenceController?.resizeWindow?.(w, h);
+            }}
+            onRequestSetShadow={(enabled) => {
+              void referenceController?.setShadow?.(enabled);
             }}
             onToggleClickThrough={() => {
               const next = !referenceClickThrough;
@@ -4844,11 +5127,9 @@ export function AppShell({
                               defaultMaxExpandedLayers={99}
                               fitContainerWidth
                               onKeyClick={(ctx) => {
-                                if (isViewingSelfApp) {
-                                  handleAttemptEditBuiltinApp();
-                                  return;
-                                }
-                                setExpandedPopover(ctx);
+                                setActiveMods(normalizeModifiers(ctx.layer));
+                                setSelectedCode(ctx.keyDef.code);
+                                setExpandAllLayers(false);
                               }}
                             />
                           </div>
@@ -5132,6 +5413,20 @@ export function AppShell({
                 onChooseDataDir={() => void handleChooseDataDir()}
                 onResetDataDir={() => void handleResetDataDir()}
                 deviceSettings={deviceSettings}
+                referenceOpacity={referenceOpacity}
+                onChangeReferenceOpacity={(nextOpacity) => {
+                  const clamped = Math.min(100, Math.max(25, Math.round(nextOpacity)));
+                  setReferenceOpacity(clamped);
+                  try {
+                    localStorage.setItem(
+                      "mamekeynote.reference.opacity.v1",
+                      String(clamped),
+                    );
+                  } catch {
+                    // ignore storage quota
+                  }
+                  void referenceController?.setOpacity(clamped);
+                }}
                 referenceWindowScale={referenceWindowScale}
                 onChangeReferenceWindowScale={(nextScale) => {
                   const clamped = clampReferenceWindowScale(nextScale);
@@ -5585,102 +5880,6 @@ export function AppShell({
         onRestore={handleRestoreSnapshot}
         onClose={() => setHistoryModalOpen(false)}
       />
-
-      {expandedPopover && keymap && expandAllLayers && !practice.active ? (
-        <KeyBindingPopover
-          anchorEl={expandedPopover.anchorEl}
-          layer={expandedPopover.layer}
-          keyDef={expandedPopover.keyDef}
-          initialBinding={findBinding(
-            keymap,
-            expandedPopover.layer,
-            expandedPopover.keyDef.code,
-          )}
-          defaultLocale={keymap.defaultLocale}
-          categoryLabels={keymap.categoryLabels}
-          existingCategories={existingCategories}
-          locale={resolvedLocale}
-          categoryColors={keymap.categoryColors}
-          categorySlots={categorySlotMap}
-          onChangeCategoryColor={handleChangeCategoryColor}
-          onChangeCategoryLabel={(category, targetLocale, label) => {
-            if (!keymap) return;
-            commitKeymapMutation(
-              setCategoryLabel(keymap, category, targetLocale, label),
-            );
-          }}
-          onSave={async (payload: PopoverSavePayload): Promise<PopoverSaveResult> => {
-            if (!keymap) return { ok: false, kind: "error", message: "未加载键位表" };
-            const targetDefaultLocale =
-              payload.defaultLocaleChoice ??
-              keymap.defaultLocale ??
-              payload.locale;
-            let workingKeymap: Keymap = keymap.defaultLocale
-              ? keymap
-              : { ...keymap, defaultLocale: targetDefaultLocale };
-            if (
-              payload.otherCategoryLabel &&
-              payload.otherLocale &&
-              payload.category.trim()
-            ) {
-              workingKeymap = setCategoryLabel(
-                workingKeymap,
-                payload.category.trim(),
-                payload.otherLocale,
-                payload.otherCategoryLabel,
-              );
-            }
-            const mods = normalizeModifiers(expandedPopover.layer);
-            const code = expandedPopover.keyDef.code;
-            const prevBinding = findBinding(workingKeymap, mods, code);
-            let updatedBinding = applyBindingLocalePatch(
-              workingKeymap,
-              prevBinding,
-              mods,
-              code,
-              {
-                locale: payload.locale,
-                action: payload.action,
-                short: payload.short,
-                category: payload.category,
-                note: payload.note,
-              },
-            );
-            if (payload.otherEdited && payload.otherLocale) {
-              updatedBinding = applyBindingLocalePatch(
-                workingKeymap,
-                updatedBinding,
-                mods,
-                code,
-                {
-                  locale: payload.otherLocale,
-                  action: payload.otherAction ?? "",
-                  short: payload.otherShort ?? "",
-                  category: payload.category,
-                  note: payload.otherNote ?? "",
-                },
-              );
-            }
-            const nextKm = upsertBinding(workingKeymap, updatedBinding);
-            commitKeymapMutation(nextKm);
-            setExpandedPopover(null);
-            return { ok: true };
-          }}
-          onDelete={async (): Promise<PopoverSaveResult> => {
-            if (!keymap) return { ok: false, kind: "error", message: "未加载键位表" };
-            const nextKm = removeBinding(
-              keymap,
-              expandedPopover.layer,
-              expandedPopover.keyDef.code,
-            );
-            commitKeymapMutation(nextKm);
-            setExpandedPopover(null);
-            return { ok: true };
-          }}
-          onClose={() => setExpandedPopover(null)}
-          onDiscardAndRefresh={() => setExpandedPopover(null)}
-        />
-      ) : null}
 
       {copyNotice ? (
         <div
