@@ -59,3 +59,105 @@ MameKeyNote 内置标准 ANSI-87（TKL）配列，同时完整支持 **KLE 自�
 1. 在工作台点击该警告条目，右侧编辑栏会出现 **添加到当前配列映射** 按钮。
 2. 选择换层键、换层方式（`TT` / `MO` / `TG` / `LT` / `TO`）与目标物理键位并保存。
 3. 该映射仅写入当前配列文件 `layouts/<id>.json` 的 `manualMappings` 字段，**不会改动软件快捷键 JSON**；随时可在右侧编辑栏点击 **移除该配列映射** 撤销。
+
+## 5. 换层键适配自动换层（QMK / VIA Raw HID）
+
+普通 USB 键盘的换层键（如 `MO(1)`、`TT(1)`、`TG(1)`、`TO(1)`、`LT(1, ...)`）完全在键盘固件内部结算，**不会向操作系统发送任何按键事件**，因此电脑端常规按键监听无法感知物理换层。
+
+如果你的键盘使用 QMK / VIA 固件，可以通过 **Raw HID（Usage Page `0xFF60`）** 主动向宿主端上报当前生效层。适配后，进入桌面端 **查阅模式** 时，按住或切换物理换层键，悬浮键盘会实时自动切换到对应的配列层（如默认层 / L1 / L2）。
+
+### 通信协议规范
+
+- **传输通道**：QMK Raw HID（`Usage Page: 0xFF60`，32 字节报告；Windows 写报告时缓冲区首字节为 Report ID `0x00`，后接 32 字节负载）。
+- **订阅握手**：进入查阅模式时，MameKeyNote 会向键盘发送一条 32 字节查询包 `[0x20, 0x00, ...]` 触发订阅。**无人订阅时固件不会主动推包**，完全不干扰 VIA 改键工具。
+- **上报格式**（查询应答与后续主动推送格式一致，大端序，与 VIA 协议保持一致）：
+
+| 字节位置 | 含义 | 说明 |
+| --- | --- | --- |
+| `[0]` | `0x20` | 换层状态命令号 |
+| `[1]` | 当前生效层号 | `get_highest_layer(layer_state \| default_layer_state)`，如 `0`、`1`、`2` |
+| `[2..5]` | `layer_state` | 32 位大端无符号整数 |
+| `[6..9]` | `default_layer_state` | 32 位大端无符号整数 |
+| `[10..31]` | 保留位 | 全部补 `0x00` |
+
+### QMK 固件接入示例（以 Ny-43 为例）
+
+1. 在键盘或 keymap 的 `rules.mk` 中确保启用 VIA（自动开启 `0xFF60` Raw HID）：
+
+```makefile
+VIA_ENABLE = yes
+```
+
+2. 在键盘源码（如 `kb.c`，并在 `rules.mk` 中添加 `SRC += kb.c`）或 `keymap.c` 中加入以下上报逻辑：
+
+```c
+#include "raw_hid.h"
+#if defined(VIA_ENABLE)
+#    include "action_layer.h"
+#    include "via.h"
+
+#    define MKN_CMD_LAYER_STATE 0x20
+#    define MKN_RAW_REPORT_LEN 32
+
+static bool          layer_report_enabled = false;
+static layer_state_t layer_report_sent_state;
+static layer_state_t layer_report_sent_default_state;
+
+static void mkn_fill_layer_report(uint8_t *report) {
+    uint32_t active = (uint32_t)layer_state;
+    uint32_t dflt   = (uint32_t)default_layer_state;
+
+    for (uint8_t i = 0; i < MKN_RAW_REPORT_LEN; i++) {
+        report[i] = 0;
+    }
+    report[0] = MKN_CMD_LAYER_STATE;
+    report[1] = get_highest_layer(layer_state | default_layer_state);
+    report[2] = (active >> 24) & 0xFF;
+    report[3] = (active >> 16) & 0xFF;
+    report[4] = (active >> 8) & 0xFF;
+    report[5] = active & 0xFF;
+    report[6] = (dflt >> 24) & 0xFF;
+    report[7] = (dflt >> 16) & 0xFF;
+    report[8] = (dflt >> 8) & 0xFF;
+    report[9] = dflt & 0xFF;
+}
+
+// 仅拦截 0x20 命令并立即回传当前层，其余命令返回 false 交回 VIA 处理
+bool via_command_kb(uint8_t *data, uint8_t length) {
+    if (data[0] != MKN_CMD_LAYER_STATE) {
+        return false;
+    }
+
+    layer_report_enabled            = true;
+    layer_report_sent_state         = layer_state;
+    layer_report_sent_default_state = default_layer_state;
+    mkn_fill_layer_report(data);
+    raw_hid_send(data, length);
+    return true;
+}
+
+// 在 housekeeping 中比对状态而非挂在 layer_state_set_kb，避免换层瞬间拿到半更新值
+void housekeeping_task_kb(void) {
+    if (!layer_report_enabled) {
+        return;
+    }
+    if (layer_state == layer_report_sent_state &&
+        default_layer_state == layer_report_sent_default_state) {
+        return;
+    }
+
+    layer_report_sent_state         = layer_state;
+    layer_report_sent_default_state = default_layer_state;
+    uint8_t report[MKN_RAW_REPORT_LEN];
+    mkn_fill_layer_report(report);
+    raw_hid_send(report, MKN_RAW_REPORT_LEN);
+}
+#endif
+```
+
+> 若放在 `keymap.c` 而非键盘级 `kb.c` 中，请将 `housekeeping_task_kb` 改为 `housekeeping_task_user`，或确认键盘级未重复定义 `via_command_kb`。
+
+### 当前桌面端适配说明
+
+- 刷入上述固件并重新插拔键盘后，打开 MameKeyNote 桌面端并进入 **查阅模式**，按下物理换层键即可看到悬浮键盘同步切层。
+- 桌面端 Windows Raw HID 监听模块（`keyboard_hid.rs`）当前已内置验证通过 **Ny-43（`VID 0xAAAA` / `PID 0xAADA`）**；其他 QMK 键盘可按上述 `0xFF60` / `0x20` 协议完成固件适配。

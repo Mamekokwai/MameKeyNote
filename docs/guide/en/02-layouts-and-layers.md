@@ -59,3 +59,105 @@ If you have not imported firmware layers yet and a key shows as **Not in layout*
 1. Click the warning item in the workbench and click **Add to layout mapping** in the right inspector.
 2. Choose the layer trigger key, switch mode (`TT` / `MO` / `TG` / `LT` / `TO`), and target physical key.
 3. The mapping is saved only to `manualMappings` inside `layouts/<id>.json`—never touching your app shortcut JSON—and can be removed anytime via **Remove layout mapping**.
+
+## 5. Real-Time Hardware Layer Switching (QMK / VIA Raw HID)
+
+Standard USB keyboards process layer keys (`MO(1)`, `TT(1)`, `TG(1)`, `TO(1)`, `LT(1, ...)`) entirely inside keyboard firmware and **never emit OS key events** for them. As a result, regular OS-level key listeners cannot detect when you hold or toggle a hardware layer key.
+
+If your keyboard runs QMK / VIA firmware, you can report the active layer to MameKeyNote in real time over **Raw HID (Usage Page `0xFF60`)**. Once enabled, entering **Reference Mode** on desktop automatically switches the floating keyboard to match your physical layer (such as Base / L1 / L2).
+
+### Protocol Specification
+
+- **Transport**: QMK Raw HID (`Usage Page: 0xFF60`, 32-byte report; on Windows, the output buffer starts with Report ID `0x00` followed by the 32-byte payload).
+- **Subscription Handshake**: When entering Reference Mode, MameKeyNote sends a 32-byte query packet `[0x20, 0x00, ...]` to subscribe. **The firmware stays silent until subscribed**, so VIA and other tools continue working with zero interference.
+- **Report Format** (identical for initial reply and subsequent pushes, big-endian to match VIA):
+
+| Byte Offset | Field | Description |
+| --- | --- | --- |
+| `[0]` | `0x20` | Layer-state command ID |
+| `[1]` | Active layer | `get_highest_layer(layer_state \| default_layer_state)`, e.g. `0`, `1`, `2` |
+| `[2..5]` | `layer_state` | 32-bit big-endian unsigned integer |
+| `[6..9]` | `default_layer_state` | 32-bit big-endian unsigned integer |
+| `[10..31]` | Reserved | Zero-padded (`0x00`) |
+
+### QMK Firmware Integration (Ny-43 Reference)
+
+1. Enable VIA in your keyboard or keymap `rules.mk` (which automatically enables Raw HID on `0xFF60`):
+
+```makefile
+VIA_ENABLE = yes
+```
+
+2. Add the reporter to your keyboard source (e.g. `kb.c` with `SRC += kb.c` in `rules.mk`) or `keymap.c`:
+
+```c
+#include "raw_hid.h"
+#if defined(VIA_ENABLE)
+#    include "action_layer.h"
+#    include "via.h"
+
+#    define MKN_CMD_LAYER_STATE 0x20
+#    define MKN_RAW_REPORT_LEN 32
+
+static bool          layer_report_enabled = false;
+static layer_state_t layer_report_sent_state;
+static layer_state_t layer_report_sent_default_state;
+
+static void mkn_fill_layer_report(uint8_t *report) {
+    uint32_t active = (uint32_t)layer_state;
+    uint32_t dflt   = (uint32_t)default_layer_state;
+
+    for (uint8_t i = 0; i < MKN_RAW_REPORT_LEN; i++) {
+        report[i] = 0;
+    }
+    report[0] = MKN_CMD_LAYER_STATE;
+    report[1] = get_highest_layer(layer_state | default_layer_state);
+    report[2] = (active >> 24) & 0xFF;
+    report[3] = (active >> 16) & 0xFF;
+    report[4] = (active >> 8) & 0xFF;
+    report[5] = active & 0xFF;
+    report[6] = (dflt >> 24) & 0xFF;
+    report[7] = (dflt >> 16) & 0xFF;
+    report[8] = (dflt >> 8) & 0xFF;
+    report[9] = dflt & 0xFF;
+}
+
+// Handle only 0x20 and return false for all other VIA commands
+bool via_command_kb(uint8_t *data, uint8_t length) {
+    if (data[0] != MKN_CMD_LAYER_STATE) {
+        return false;
+    }
+
+    layer_report_enabled            = true;
+    layer_report_sent_state         = layer_state;
+    layer_report_sent_default_state = default_layer_state;
+    mkn_fill_layer_report(data);
+    raw_hid_send(data, length);
+    return true;
+}
+
+// Poll in housekeeping rather than layer_state_set_kb to avoid transient partial updates
+void housekeeping_task_kb(void) {
+    if (!layer_report_enabled) {
+        return;
+    }
+    if (layer_state == layer_report_sent_state &&
+        default_layer_state == layer_report_sent_default_state) {
+        return;
+    }
+
+    layer_report_sent_state         = layer_state;
+    layer_report_sent_default_state = default_layer_state;
+    uint8_t report[MKN_RAW_REPORT_LEN];
+    mkn_fill_layer_report(report);
+    raw_hid_send(report, MKN_RAW_REPORT_LEN);
+}
+#endif
+```
+
+> If you place this code in `keymap.c` instead of keyboard-level `kb.c`, rename `housekeeping_task_kb` to `housekeeping_task_user` and ensure `via_command_kb` is not duplicated.
+
+### Desktop Support Note
+
+- After flashing the firmware and reconnecting the keyboard, enter **Reference Mode** in MameKeyNote Desktop and press any hardware layer key to see the overlay switch layers automatically.
+- The Windows Raw HID listener (`keyboard_hid.rs`) currently ships pre-verified for **Ny-43 (`VID 0xAAAA` / `PID 0xAADA`)**; other QMK boards can implement the same `0xFF60` / `0x20` protocol.
