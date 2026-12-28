@@ -25,6 +25,7 @@ export interface AppearancePopoverPatch {
   readonly windowScale?: number;
   readonly showFrame?: boolean;
   readonly windowEffect?: "none" | "acrylic";
+  readonly frostStrength?: number;
   readonly themeVariant?: ThemeVariant;
   readonly colorScheme?: ColorScheme;
 }
@@ -45,6 +46,7 @@ export interface AppearancePopoverWindowPayload {
   readonly baseLabelFontPx: number;
   readonly showFrame: boolean;
   readonly windowEffect: "none" | "acrylic";
+  readonly frostStrength: number;
 }
 
 export type PopoverWindowPayload =

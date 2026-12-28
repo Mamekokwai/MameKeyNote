@@ -32,9 +32,12 @@ export const desktopReferenceController: ReferenceModeController = {
     await invoke<void>("set_reference_shadow", { enabled });
   },
 
-  async setWindowEffect(effect) {
+  async setWindowEffect(effect, darkMode) {
     if (!isTauriRuntime()) return;
-    await invoke<void>("set_reference_window_effect", { effect });
+    await invoke<void>("set_reference_window_effect", {
+      effect,
+      darkMode: darkMode ?? false,
+    });
   },
 
   async resizeWindow(width, height) {

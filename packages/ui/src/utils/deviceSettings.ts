@@ -311,8 +311,10 @@ export interface DeviceSettings {
   readonly referenceKeycapOpacity: number;
   /** 查阅窗口：是否显示容器外框与系统阴影（默认开启；底板或顶栏为 0% 时自动收起系统阴影） */
   readonly referenceShowFrame: boolean;
-  /** 查阅窗口：Windows 11 原生系统背景特效（none / acrylic，默认关闭；Win10 自动忽略避免拖动卡顿） */
+  /** 查阅窗口：Windows 11 原生毛玻璃模式（none / acrylic，默认关闭；Win10 自动忽略避免拖动卡顿） */
   readonly referenceWindowEffect: "none" | "acrylic";
+  /** 查阅窗口：毛玻璃磨砂强度（0–100，默认 45；控制毛玻璃底色浓度，仅在毛玻璃开启时生效） */
+  readonly referenceFrostStrength: number;
   /** 查阅窗口：按软件名独立的覆盖外观配置（当用户选择「仅当前软件」时写入） */
   readonly referencePerAppAppearance: Readonly<
     Record<string, ReferencePerAppAppearance>
@@ -414,6 +416,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referenceKeycapOpacity: 100,
   referenceShowFrame: true,
   referenceWindowEffect: "none",
+  referenceFrostStrength: 45,
   referencePerAppAppearance: {},
 };
 
@@ -752,6 +755,11 @@ export function normalizeDeviceSettings(
         : DEFAULT_DEVICE_SETTINGS.referenceShowFrame,
     referenceWindowEffect:
       parsed.referenceWindowEffect === "acrylic" ? "acrylic" : "none",
+    referenceFrostStrength: clampReferenceLayerOpacity(
+      parsed.referenceFrostStrength,
+      0,
+      DEFAULT_DEVICE_SETTINGS.referenceFrostStrength,
+    ),
     referencePerAppAppearance: (() => {
       const raw = parsed.referencePerAppAppearance;
       if (!raw || typeof raw !== "object") return {};

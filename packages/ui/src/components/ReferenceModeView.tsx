@@ -94,6 +94,7 @@ export interface ReferenceEventHandlers {
     readonly windowScale?: number;
     readonly showFrame?: boolean;
     readonly windowEffect?: "none" | "acrylic";
+    readonly frostStrength?: number;
     readonly themeVariant?: ThemeVariant;
     readonly colorScheme?: ColorScheme;
   }) => void;
@@ -110,7 +111,7 @@ export interface ReferenceModeController {
   exitReferenceMode(): Promise<ReferenceBounds | null>;
   setOpacity(opacity: number): Promise<void>;
   setShadow?(enabled: boolean): Promise<void>;
-  setWindowEffect?(effect: "none" | "acrylic"): Promise<void>;
+  setWindowEffect?(effect: "none" | "acrylic", darkMode?: boolean): Promise<void>;
   resizeWindow?(width: number, height: number): Promise<void>;
   updateTrackingWhitelist?(allowedCodes: readonly string[]): Promise<void>;
   setClickThrough(enabled: boolean): Promise<void>;
@@ -155,6 +156,7 @@ export interface ReferenceModeController {
     readonly baseLabelFontPx: number;
     readonly showFrame: boolean;
     readonly windowEffect: "none" | "acrylic";
+    readonly frostStrength: number;
     readonly anchor: {
       readonly x: number;
       readonly y: number;
@@ -193,7 +195,10 @@ export interface ReferenceModeViewProps {
   readonly liveHitCode?: string | null;
   readonly onRequestResizeWindow?: (width: number, height: number) => void;
   readonly onRequestSetShadow?: (enabled: boolean) => void;
-  readonly onRequestSetWindowEffect?: (effect: "none" | "acrylic") => void;
+  readonly onRequestSetWindowEffect?: (
+    effect: "none" | "acrylic",
+    darkMode?: boolean,
+  ) => void;
   readonly autoSwitch: boolean;
   readonly onEnableAutoSwitch?: () => void;
   readonly onDisableAutoSwitch: () => void;
@@ -559,6 +564,9 @@ export function ReferenceModeView({
   const rawKeycapPct = resolvedAppAppearance.keycapOpacity;
   const showFrame = resolvedAppAppearance.showFrame;
   const windowEffect = deviceSettings.referenceWindowEffect ?? "none";
+  const frostStrength = deviceSettings.referenceFrostStrength ?? 45;
+  const isFrosted = windowEffect === "acrylic";
+  const frostTintPct = isFrosted ? Math.round(frostStrength * 0.65) : 0;
   const headerAutoHidden = rawHeaderPct <= 0 && !showHoverTools;
   const opacityPlan = computeReferenceEffectiveOpacities({
     globalOpacity: effectiveGlobalOpacity,
@@ -576,8 +584,8 @@ export function ReferenceModeView({
   );
 
   useEffect(() => {
-    onRequestSetWindowEffect?.(windowEffect);
-  }, [onRequestSetWindowEffect, windowEffect]);
+    onRequestSetWindowEffect?.(windowEffect, themeVariant === "dark");
+  }, [onRequestSetWindowEffect, windowEffect, themeVariant]);
   const miniBadgeLeftPx = useMemo(() => {
     if (keycapCutouts.length === 0) return 5;
     let minX = keycapCutouts[0]!.x;
@@ -604,9 +612,13 @@ export function ReferenceModeView({
     ? "2px solid var(--qp-accent-default)"
     : clickThrough
       ? "2px solid var(--qp-status-warning)"
-      : !showFrame || rawContainerPct <= 0 || headerAutoHidden
-        ? "1px solid transparent"
-        : `1px solid color-mix(in srgb, var(--qp-border-strong) ${effectiveContainerBgPct}%, transparent)`;
+      : isFrosted
+        ? showFrame
+          ? "1px solid color-mix(in srgb, var(--qp-border-strong) 55%, transparent)"
+          : "1px solid transparent"
+        : !showFrame || rawContainerPct <= 0 || headerAutoHidden
+          ? "1px solid transparent"
+          : `1px solid color-mix(in srgb, var(--qp-border-strong) ${effectiveContainerBgPct}%, transparent)`;
   const bodyOnlyBorder =
     headerAutoHidden && showFrame && rawContainerPct > 0 && !searchFocused && !clickThrough
       ? `1px solid color-mix(in srgb, var(--qp-border-strong) ${effectiveContainerBgPct}%, transparent)`
@@ -655,7 +667,10 @@ export function ReferenceModeView({
       className="qp-ref-shell relative flex h-full min-h-0 w-full flex-col overflow-hidden"
       style={{
         border: outerFrameBorder,
-        backgroundColor: "transparent",
+        borderRadius: isFrosted ? "8px" : undefined,
+        backgroundColor: isFrosted
+          ? `color-mix(in srgb, var(--qp-bg-panel) ${frostTintPct}%, transparent)`
+          : "transparent",
       }}
     >
       {/* 顶部栏设为 0% 且未悬停时，在左上角与首列键帽左对齐展示键帽风格的软件名 + 商店图标 + 当前激活修饰键/层 */}
@@ -912,6 +927,7 @@ export function ReferenceModeView({
                     baseLabelFontPx: deviceSettings.keyLabelFont.sizePx,
                     showFrame,
                     windowEffect,
+                    frostStrength,
                     anchor: {
                       x: rect.left,
                       y: rect.top,

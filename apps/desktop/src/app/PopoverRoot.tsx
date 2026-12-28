@@ -59,6 +59,9 @@ function AppearancePopoverContent({
   const [windowEffect, setWindowEffect] = useState<"none" | "acrylic">(
     initial.windowEffect,
   );
+  const [frostStrength, setFrostStrength] = useState(
+    initial.frostStrength ?? 45,
+  );
   const [variant, setVariant] = useState<ThemeVariant>(initial.themeVariant);
   const [scheme, setScheme] = useState<ColorScheme>(initial.colorScheme);
 
@@ -112,6 +115,10 @@ function AppearancePopoverContent({
     setWindowEffect(next);
     emitScoped({ windowEffect: next });
   };
+  const handleFrostStrength = (v: number) => {
+    setFrostStrength(v);
+    emitScoped({ frostStrength: v });
+  };
   const handleSwitchScope = (nextScope: "global" | "app") => {
     setScope(nextScope);
     emitPopoverAppearanceDesktop({
@@ -143,6 +150,7 @@ function AppearancePopoverContent({
     setWindowScale(100);
     setShowFrame(true);
     setWindowEffect("none");
+    setFrostStrength(45);
     emitScoped({
       globalOpacity: 94,
       headerOpacity: 100,
@@ -151,6 +159,7 @@ function AppearancePopoverContent({
       windowScale: 100,
       showFrame: true,
       windowEffect: "none",
+      frostStrength: 45,
     });
   };
 
@@ -349,16 +358,38 @@ function AppearancePopoverContent({
               role="switch"
               aria-checked={windowEffect === "acrylic"}
               title={t(
-                "Windows 11 原生 Acrylic 虚化（默认关闭）",
-                "Windows 11 native Acrylic backdrop (off by default)",
+                "Windows 11 原生圆角毛玻璃背景（默认关闭，随浅深色自适应）",
+                "Windows 11 native rounded frosted glass backdrop (off by default)",
               )}
               onClick={handleToggleEffect}
               className={`mkn-embed-btn ${windowEffect === "acrylic" ? "mkn-embed-btn-primary" : ""}`}
             >
-              {t("虚化", "Blur")}
+              {t("毛玻璃", "Frosted")}
             </button>
           </div>
         </div>
+
+        {windowEffect === "acrylic" ? (
+          <label className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="shrink-0 text-[var(--qp-text-secondary)]">
+              {t("毛玻璃强度", "Frost")}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={frostStrength}
+                onChange={(e) => handleFrostStrength(Number(e.target.value))}
+                className="qp-range w-24"
+              />
+              <span className="w-8 text-right font-mono text-[10.5px] text-[var(--qp-text-secondary)]">
+                {frostStrength}%
+              </span>
+            </div>
+          </label>
+        ) : null}
       </div>
 
       {/* 快捷皮肤切换：浅色 / 深色 + 12 套配色方案（带名称标签） */}

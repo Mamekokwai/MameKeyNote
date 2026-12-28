@@ -3936,6 +3936,7 @@ export function AppShell({
       readonly windowScale?: number;
       readonly showFrame?: boolean;
       readonly windowEffect?: "none" | "acrylic";
+      readonly frostStrength?: number;
       readonly themeVariant?: "light" | "dark";
       readonly colorScheme?: ColorScheme;
     }) => void;
@@ -4139,6 +4140,9 @@ export function AppShell({
             [targetApp]: nextOverride,
           },
           ...(patch.windowEffect ? { referenceWindowEffect: patch.windowEffect } : {}),
+          ...(typeof patch.frostStrength === "number"
+            ? { referenceFrostStrength: patch.frostStrength }
+            : {}),
         });
       } else {
         const dsPatch: Partial<DeviceSettings> = {
@@ -4156,6 +4160,9 @@ export function AppShell({
             : {}),
           ...(patch.windowEffect
             ? { referenceWindowEffect: patch.windowEffect }
+            : {}),
+          ...(typeof patch.frostStrength === "number"
+            ? { referenceFrostStrength: patch.frostStrength }
             : {}),
         };
         if (targetApp && patch.scope === "global" && targetApp in deviceSettings.referencePerAppAppearance) {
@@ -4379,8 +4386,8 @@ export function AppShell({
             onRequestSetShadow={(enabled) => {
               void referenceController?.setShadow?.(enabled);
             }}
-            onRequestSetWindowEffect={(effect) => {
-              void referenceController?.setWindowEffect?.(effect);
+            onRequestSetWindowEffect={(effect, darkMode) => {
+              void referenceController?.setWindowEffect?.(effect, darkMode);
             }}
             onToggleClickThrough={() => {
               const next = !referenceClickThrough;

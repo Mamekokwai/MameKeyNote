@@ -1437,14 +1437,14 @@ export function SettingsView({
                       />
                       <QuietSettingRow
                         dataSettingId="reference.windowEffect"
-                        title={t("系统背景虚化（Win11 实验项）", "System backdrop Acrylic (Win11)")}
+                        title={t("毛玻璃模式（Win11 圆角磨砂）", "Frosted glass mode (Win11)")}
                         description={t(
-                          "默认关闭；仅在 Windows 11 22H2+ 启用原生 DWM Acrylic（Win10 存在拖动卡顿故自动禁用）",
-                          "Off by default; enables native DWM Acrylic on Windows 11 22H2+ only (auto-ignored on Win10)",
+                          "默认关闭；开启后在 Windows 11 22H2+ 启用原生圆角毛玻璃背景，自动随浅/深色皮肤切换磨砂色",
+                          "Off by default; enables native rounded frosted glass on Windows 11 22H2+ matching light/dark theme",
                         )}
                         control={
                           <QuietSwitch
-                            label={t("系统背景虚化", "System backdrop Acrylic")}
+                            label={t("毛玻璃模式", "Frosted glass mode")}
                             checked={deviceSettings.referenceWindowEffect === "acrylic"}
                             onChange={(next) =>
                               onChangeDeviceSettings({
@@ -1454,6 +1454,36 @@ export function SettingsView({
                           />
                         }
                       />
+                      {deviceSettings.referenceWindowEffect === "acrylic" ? (
+                        <QuietSettingRow
+                          dataSettingId="reference.frostStrength"
+                          title={t("毛玻璃强度", "Frosted glass strength")}
+                          description={t(
+                            "调节毛玻璃底色浓度（0% 为高通透纯磨砂，数值越高背景雾度越强、可读性越高）",
+                            "Adjusts frosted glass tint density (0% clearest glass; higher values increase opacity & legibility)",
+                          )}
+                          control={
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="range"
+                                min={0}
+                                max={100}
+                                step={5}
+                                value={deviceSettings.referenceFrostStrength}
+                                onChange={(e) =>
+                                  onChangeDeviceSettings({
+                                    referenceFrostStrength: Number(e.target.value),
+                                  })
+                                }
+                                className="qp-range w-24"
+                              />
+                              <span className="w-9 text-right font-mono text-xs text-[var(--qp-text-secondary)]">
+                                {deviceSettings.referenceFrostStrength}%
+                              </span>
+                            </div>
+                          }
+                        />
+                      ) : null}
                     </>
                   ) : null}
 

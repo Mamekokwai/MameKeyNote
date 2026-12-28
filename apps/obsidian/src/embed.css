@@ -193,7 +193,10 @@
 
 .mkn-embed-root button.mkn-embed-btn-primary:hover:not(:disabled),
 .mkn-popover button.mkn-embed-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
+  background-color: var(--mkn-accent);
+  border-color: var(--mkn-accent);
+  color: var(--mkn-on-accent);
+  filter: brightness(0.93);
 }
 
 .mkn-embed-root button.mkn-embed-btn-danger,

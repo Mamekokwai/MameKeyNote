@@ -981,7 +981,7 @@ pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBoun
     }
 
     WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
-    let _ = set_reference_window_effect(window.clone(), "none".to_string());
+    let _ = set_reference_window_effect(window.clone(), "none".to_string(), None);
     let _ = window.set_shadow(true);
     let _ = window.set_always_on_top(false);
     let _ = window.set_skip_taskbar(false);
@@ -1060,18 +1060,25 @@ pub fn set_reference_shadow(window: WebviewWindow, enabled: bool) -> Result<(), 
     Ok(())
 }
 
-/// Windows 11 22H2+ 原生 DWM Acrylic 背景特效原型（默认关闭；Windows 10 自动忽略以避免拖动卡顿）。
+/// Windows 11 22H2+ 原生 DWM 毛玻璃（Acrylic）背景 + 系统圆角 + 浅深色自适应（默认关闭；Win10 自动忽略避免拖动卡顿）。
 #[tauri::command]
 pub fn set_reference_window_effect(
     window: WebviewWindow,
     effect: String,
+    dark_mode: Option<bool>,
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         if let Ok(hwnd) = window.hwnd() {
+            const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+            const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
             const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
-            // 1 = DWMSBT_NONE, 3 = DWMSBT_TRANSIENTWINDOW (Acrylic)
-            let backdrop: u32 = if effect == "acrylic" { 3 } else { 1 };
+            // Corner: 1 = DWMWCP_DONOTROUND, 2 = DWMWCP_ROUND (Windows 11 原生 8px 圆角)
+            // Backdrop: 1 = DWMSBT_NONE, 3 = DWMSBT_TRANSIENTWINDOW (Acrylic 毛玻璃)
+            let is_frosted = effect == "acrylic";
+            let dark_val: u32 = if dark_mode.unwrap_or(false) { 1 } else { 0 };
+            let corner_pref: u32 = if is_frosted { 2 } else { 1 };
+            let backdrop: u32 = if is_frosted { 3 } else { 1 };
             #[link(name = "dwmapi")]
             extern "system" {
                 fn DwmSetWindowAttribute(
@@ -1082,9 +1089,24 @@ pub fn set_reference_window_effect(
                 ) -> i32;
             }
             unsafe {
+                let raw_hwnd = hwnd.0 as *mut core::ffi::c_void;
+                // 同步浅/深色沉浸模式，让 Win11 毛玻璃在浅色皮肤下呈亮白磨砂、深色皮肤下呈暗色磨砂
+                let _ = DwmSetWindowAttribute(
+                    raw_hwnd,
+                    DWMWA_USE_IMMERSIVE_DARK_MODE,
+                    &dark_val as *const u32 as *const core::ffi::c_void,
+                    std::mem::size_of::<u32>() as u32,
+                );
+                // 毛玻璃开启时启用 Win11 原生圆角；关闭时恢复无圆角裁剪以免透明镂空模式边缘出现伪影
+                let _ = DwmSetWindowAttribute(
+                    raw_hwnd,
+                    DWMWA_WINDOW_CORNER_PREFERENCE,
+                    &corner_pref as *const u32 as *const core::ffi::c_void,
+                    std::mem::size_of::<u32>() as u32,
+                );
                 // DWMWA_SYSTEMBACKDROP_TYPE 仅 Windows 11 22H2+ 支持，Win10 上会安全返回 E_INVALIDARG 并忽略
                 let _ = DwmSetWindowAttribute(
-                    hwnd.0 as *mut core::ffi::c_void,
+                    raw_hwnd,
                     DWMWA_SYSTEMBACKDROP_TYPE,
                     &backdrop as *const u32 as *const core::ffi::c_void,
                     std::mem::size_of::<u32>() as u32,
@@ -1093,7 +1115,7 @@ pub fn set_reference_window_effect(
         }
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (window, effect);
+    let _ = (window, effect, dark_mode);
     Ok(())
 }
 
