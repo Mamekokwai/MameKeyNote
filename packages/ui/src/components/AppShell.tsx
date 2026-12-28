@@ -33,6 +33,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  APP_BRAND_NAME,
   addCustomModifier,
   applyBindingLocalePatch,
   canRedoKeymap,
@@ -428,6 +429,13 @@ export function AppShell({
   const [referenceStoreKeymap, setReferenceStoreKeymap] = useState<Keymap | null>(
     null,
   );
+  const [referenceStoreEntryId, setReferenceStoreEntryId] = useState<string | null>(
+    null,
+  );
+  const [referenceAppIconDataUrl, setReferenceAppIconDataUrl] = useState<string | null>(
+    null,
+  );
+  const referenceIconCacheRef = useRef<Map<string, string>>(new Map());
   const [pendingReferenceStoreImport, setPendingReferenceStoreImport] =
     useState<Keymap | null>(null);
   const referenceStoreKeymapCacheRef = useRef<Map<string, Keymap>>(new Map());
@@ -3738,6 +3746,8 @@ export function AppShell({
     setReferenceUnmatchedExe(null);
     setReferenceUnmatchedStatus(null);
     setReferenceStoreKeymap(null);
+    setReferenceStoreEntryId(null);
+    setReferenceAppIconDataUrl(null);
     if (referenceController) {
       const lastBounds = await referenceController.exitReferenceMode();
       if (lastBounds) {
@@ -4026,7 +4036,7 @@ export function AppShell({
   );
 
   const referenceHandlersRef = useRef<{
-    onForegroundProcess: (exeName: string) => void;
+    onForegroundProcess: (exeName: string, iconDataUrl?: string | null) => void;
     onFocusSearch: () => void;
     onExitRequested: () => void;
     onToggleRequested: () => void;
@@ -4052,6 +4062,8 @@ export function AppShell({
       readonly headerOpacity?: number;
       readonly containerOpacity?: number;
       readonly keycapOpacity?: number;
+      readonly unboundKeycapMinOpacity?: number;
+      readonly boundKeycapMinOpacity?: number;
       readonly globalOpacity?: number;
       readonly windowScale?: number;
       readonly keyboardScale?: KeyboardScalePreset;
@@ -4087,11 +4099,24 @@ export function AppShell({
   });
 
   referenceHandlersRef.current = {
-    onForegroundProcess: (exeName) => {
+    onForegroundProcess: (exeName, iconDataUrl) => {
       if (windowMode !== "reference" || !referenceAutoSwitch) return;
       if (referenceLocked) return;
       const normExe = normalizeProcessExeName(exeName);
       if (!normExe) return;
+      if (
+        normExe === "mamekeynote.exe" ||
+        normExe === "mamekeynote-desktop.exe"
+      ) {
+        setReferenceUnmatchedExe(null);
+        setReferenceUnmatchedStatus(null);
+        return;
+      }
+      if (iconDataUrl) {
+        referenceIconCacheRef.current.set(normExe, iconDataUrl);
+      }
+      const resolvedIcon =
+        iconDataUrl ?? referenceIconCacheRef.current.get(normExe) ?? null;
       setReferenceLastFgExe(normExe);
       const indexedByFile = new Map(
         (globalSearchIndexRef.current?.apps ?? []).map((entry) => [
@@ -4119,6 +4144,7 @@ export function AppShell({
       if (decision.autoSwitch && decision.rule) {
         setReferenceUnmatchedExe(null);
         setReferenceUnmatchedStatus(null);
+        setReferenceAppIconDataUrl(resolvedIcon);
         setReferenceLastMatchReason(
           decision.source === "store"
             ? `${decision.rule.name} · 商店`
@@ -4126,6 +4152,7 @@ export function AppShell({
         );
         if (decision.source === "local" && decision.rule.fileName) {
           setReferenceStoreKeymap(null);
+          setReferenceStoreEntryId(null);
           if (decision.rule.fileName !== currentAppFile) {
             void handleSelectApp(decision.rule.fileName);
           }
@@ -4133,6 +4160,7 @@ export function AppShell({
         }
         if (decision.source === "store" && decision.rule.storeEntryId) {
           const entryId = decision.rule.storeEntryId;
+          setReferenceStoreEntryId(entryId);
           const cachedStoreKm = referenceStoreKeymapCacheRef.current.get(entryId);
           if (cachedStoreKm) {
             setReferenceStoreKeymap(cachedStoreKm);
@@ -4292,6 +4320,12 @@ export function AppShell({
           ...(patch.frostStyle ? { referenceFrostStyle: patch.frostStyle } : {}),
           ...(patch.frostTint ? { referenceFrostTint: patch.frostTint } : {}),
           ...(patch.frostCorner ? { referenceFrostCorner: patch.frostCorner } : {}),
+          ...(typeof patch.unboundKeycapMinOpacity === "number"
+            ? { referenceUnboundKeycapMinOpacity: patch.unboundKeycapMinOpacity }
+            : {}),
+          ...(typeof patch.boundKeycapMinOpacity === "number"
+            ? { referenceBoundKeycapMinOpacity: patch.boundKeycapMinOpacity }
+            : {}),
           ...(patch.headerGlass ? { referenceHeaderGlass: patch.headerGlass } : {}),
           ...(patch.keycapGlass ? { referenceKeycapGlass: patch.keycapGlass } : {}),
         });
@@ -4305,6 +4339,12 @@ export function AppShell({
             : {}),
           ...(typeof patch.keycapOpacity === "number"
             ? { referenceKeycapOpacity: patch.keycapOpacity }
+            : {}),
+          ...(typeof patch.unboundKeycapMinOpacity === "number"
+            ? { referenceUnboundKeycapMinOpacity: patch.unboundKeycapMinOpacity }
+            : {}),
+          ...(typeof patch.boundKeycapMinOpacity === "number"
+            ? { referenceBoundKeycapMinOpacity: patch.boundKeycapMinOpacity }
             : {}),
           ...(typeof patch.showFrame === "boolean"
             ? { referenceShowFrame: patch.showFrame }
@@ -4427,13 +4467,22 @@ export function AppShell({
     return (
       <LocaleContext.Provider value={resolvedLocale}>
         <div
-          className="mkn-root flex h-screen flex-col overflow-hidden"
+          className="mkn-root flex h-screen w-screen max-w-full flex-col overflow-hidden"
           data-theme={resolvedThemeVariant}
           style={{ backgroundColor: "transparent" }}
         >
           <ReferenceModeView
             keymap={referenceStoreKeymap ?? keymap}
             isStorePreview={Boolean(referenceStoreKeymap)}
+            appIconDataUrl={referenceAppIconDataUrl}
+            storeEntryId={referenceStoreEntryId}
+            storeHomepage={
+              referenceStoreEntryId
+                ? (referenceStoreEntries.find((e) => e.id === referenceStoreEntryId)
+                    ?.homepage ?? null)
+                : null
+            }
+            allowOnlineIconFallback={Boolean(referenceController)}
             onImportStorePreview={
               referenceStoreKeymap
                 ? async () => {
@@ -5692,6 +5741,7 @@ export function AppShell({
                 deviceSettings={deviceSettings}
                 customLayouts={customLayouts}
                 defaultLayoutId={layout.id}
+                allowOnlineIconFallback={Boolean(referenceController)}
               />
             </Suspense>
           </div>

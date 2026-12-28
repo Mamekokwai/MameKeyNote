@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type FocusEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -48,6 +49,9 @@ export function QuietTooltip({
 
   const boundCombo = actionId ? shortcuts[actionId] : undefined;
 
+  const [pendingOrVisible, setPendingOrVisible] = useState(false);
+  const activeHoverRef = useRef(false);
+
   const clearTimer = () => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
@@ -58,9 +62,11 @@ export function QuietTooltip({
   useEffect(() => clearTimer, []);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible && !pendingOrVisible) return;
     const dismiss = () => {
+      activeHoverRef.current = false;
       clearTimer();
+      setPendingOrVisible(false);
       setVisible(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -68,15 +74,28 @@ export function QuietTooltip({
         dismiss();
       }
     };
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") {
+        dismiss();
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("scroll", dismiss, true);
     window.addEventListener("resize", dismiss);
+    window.addEventListener("blur", dismiss);
+    window.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    document.documentElement.addEventListener("mouseleave", dismiss);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", dismiss, true);
       window.removeEventListener("resize", dismiss);
+      window.removeEventListener("blur", dismiss);
+      window.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      document.documentElement.removeEventListener("mouseleave", dismiss);
     };
-  }, [visible]);
+  }, [visible, pendingOrVisible]);
 
   useLayoutEffect(() => {
     if (!visible) {
@@ -150,19 +169,53 @@ export function QuietTooltip({
   }, [visible, label, boundCombo, extraHint, placement]);
 
   const show = () => {
+    activeHoverRef.current = true;
     clearTimer();
+    setPendingOrVisible(true);
     if (delayMs <= 0) {
       setVisible(true);
       return;
     }
     timerRef.current = window.setTimeout(() => {
-      setVisible(true);
+      timerRef.current = null;
+      const el = triggerRef.current;
+      if (!el) {
+        setPendingOrVisible(false);
+        return;
+      }
+      const isFocused =
+        typeof document !== "undefined" &&
+        document.activeElement !== null &&
+        el.contains(document.activeElement);
+      if (activeHoverRef.current || isFocused) {
+        setVisible(true);
+      } else {
+        setPendingOrVisible(false);
+      }
     }, delayMs);
   };
 
   const hide = () => {
+    activeHoverRef.current = false;
     clearTimer();
+    setPendingOrVisible(false);
     setVisible(false);
+  };
+
+  const handleFocus = (event: FocusEvent<HTMLSpanElement>) => {
+    // 仅在键盘 Tab 等 :focus-visible 场景下弹出气泡；
+    // 鼠标点击按钮或子窗关闭后系统自动把焦点还回主窗按钮时，绝不误弹气泡。
+    const target = event.target as HTMLElement | null;
+    if (target && typeof target.matches === "function") {
+      try {
+        if (!target.matches(":focus-visible")) {
+          return;
+        }
+      } catch {
+        // 兼容不支持 :focus-visible 选择器的环境
+      }
+    }
+    show();
   };
 
   return (
@@ -172,7 +225,7 @@ export function QuietTooltip({
       onMouseEnter={show}
       onMouseLeave={hide}
       onPointerDown={hide}
-      onFocus={show}
+      onFocus={handleFocus}
       onBlur={hide}
     >
       {children}

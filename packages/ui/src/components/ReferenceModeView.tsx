@@ -34,6 +34,10 @@ import { pickText, useLocale } from "../i18n/index.js";
 import { QuietButton, QuietTooltip } from "../shared/index.js";
 import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
 import {
+  buildOnlineIconCandidates,
+  resolveBuiltinAppIconPath,
+} from "../utils/storeAppIcons.js";
+import {
   DEFAULT_HEADER_GLASS,
   DEFAULT_KEYCAP_GLASS,
   resolveReferenceAppearanceForApp,
@@ -62,7 +66,10 @@ export interface ReferenceHotkeyResult {
 }
 
 export interface ReferenceEventHandlers {
-  readonly onForegroundProcess?: (exeName: string) => void;
+  readonly onForegroundProcess?: (
+    exeName: string,
+    iconDataUrl?: string | null,
+  ) => void;
   readonly onFocusSearch?: () => void;
   readonly onExitRequested?: () => void;
   readonly onToggleRequested?: () => void;
@@ -198,6 +205,8 @@ export interface ReferenceModeController {
     readonly headerOpacity: number;
     readonly containerOpacity: number;
     readonly keycapOpacity: number;
+    readonly unboundKeycapMinOpacity: number;
+    readonly boundKeycapMinOpacity: number;
     readonly windowScale: number;
     readonly keyboardScale: KeyboardScalePreset;
     readonly baseActionFontPx: number;
@@ -296,6 +305,13 @@ export interface ReferenceModeViewProps {
   readonly lastMatchReason?: string | null;
   /** 当前展示的键位表是否来自快捷键商店（自动回退只读预览） */
   readonly isStorePreview?: boolean;
+  /** 桌面端提取的当前前台进程原生图标 data URL（内存缓存，优先展示） */
+  readonly appIconDataUrl?: string | null;
+  /** 可选：商店条目 ID / 官网地址，用于离线矢量与在线 Favicon 回退 */
+  readonly storeEntryId?: string | null;
+  readonly storeHomepage?: string | null;
+  /** 是否允许在线多源图标回退（仅桌面端/Web 开启，Obsidian 保持零外链） */
+  readonly allowOnlineIconFallback?: boolean;
   /** 点击商店图标一键下载到本地（默认新建软件） */
   readonly onImportStorePreview?: () => Promise<void>;
   /** 查阅模式下点击按键弹出气泡卡片快速编辑（仅本地可编辑软件可用） */
@@ -339,9 +355,15 @@ const MOD_SHORT_LABEL: Readonly<Record<StandardModifier, string>> = {
   Meta: "Win",
 };
 
+const CJK_CHAR_RE = /[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/;
+
 function deriveAppMonogram(appName: string): string {
   const trimmed = appName.trim();
   if (!trimmed) return "MK";
+  const firstChar = Array.from(trimmed)[0] ?? "M";
+  if (CJK_CHAR_RE.test(firstChar)) {
+    return firstChar;
+  }
   const words = trimmed.split(/\s+/).filter(Boolean);
   if (words.length >= 2) {
     return `${words[0]![0] ?? ""}${words[1]![0] ?? ""}`.toUpperCase();
@@ -383,6 +405,10 @@ export function ReferenceModeView({
   lastForegroundExe = null,
   lastMatchReason = null,
   isStorePreview = false,
+  appIconDataUrl = null,
+  storeEntryId = null,
+  storeHomepage = null,
+  allowOnlineIconFallback = false,
   onImportStorePreview,
   readOnlyEditing = false,
   existingCategories = [],
@@ -416,7 +442,7 @@ export function ReferenceModeView({
   const [activeLayoutLayer, setActiveLayoutLayer] = useState(0);
   const [idleCollapsed, setIdleCollapsed] = useState(false);
   const [importingStore, setImportingStore] = useState(false);
-  const headerRef = useRef<HTMLElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const cutoutMaskId = useId();
   const [keycapCutouts, setKeycapCutouts] = useState<
@@ -635,6 +661,7 @@ export function ReferenceModeView({
     deviceSettings.keyGap,
     deviceSettings.keyboardScale,
     keymap?.app,
+    clickThrough,
   ]);
 
   const layerBindings = useMemo(
@@ -673,9 +700,74 @@ export function ReferenceModeView({
     };
   }, []);
 
+  // 开启点击穿透时强制清空悬停态，避免窗口忽略鼠标事件后 hovered 卡死导致菜单栏变回实底
+  useEffect(() => {
+    if (clickThrough) {
+      setHovered(false);
+    }
+  }, [clickThrough]);
+
   const appDisplayName = keymap?.app ?? t("未选择软件", "No App");
   const appMonogram = deriveAppMonogram(appDisplayName);
-  const showHoverTools = hovered || searchExpanded || searchFocused;
+  const builtinIconSvgPath = useMemo(
+    () => resolveBuiltinAppIconPath(storeEntryId, appDisplayName),
+    [storeEntryId, appDisplayName],
+  );
+  const onlineIconCandidates = useMemo(
+    () =>
+      !appIconDataUrl && !builtinIconSvgPath && allowOnlineIconFallback
+        ? buildOnlineIconCandidates(storeEntryId, appDisplayName, storeHomepage)
+        : [],
+    [
+      allowOnlineIconFallback,
+      appDisplayName,
+      appIconDataUrl,
+      builtinIconSvgPath,
+      storeEntryId,
+      storeHomepage,
+    ],
+  );
+  const [onlineIconIdx, setOnlineIconIdx] = useState(0);
+  const [nativeIconFailed, setNativeIconFailed] = useState(false);
+  useEffect(() => {
+    setOnlineIconIdx(0);
+    setNativeIconFailed(false);
+  }, [appIconDataUrl, storeEntryId, appDisplayName, storeHomepage]);
+  const effectiveNativeIconUrl = nativeIconFailed ? null : appIconDataUrl;
+  const effectiveOnlineIconUrl = onlineIconCandidates[onlineIconIdx] ?? null;
+  const isImageAppIcon = Boolean(effectiveNativeIconUrl || effectiveOnlineIconUrl);
+  const appIconNode = effectiveNativeIconUrl ? (
+    <img
+      src={effectiveNativeIconUrl}
+      alt=""
+      className="qp-ref-app-icon-img"
+      draggable={false}
+      onError={() => setNativeIconFailed(true)}
+    />
+  ) : builtinIconSvgPath ? (
+    <svg
+      width={12}
+      height={12}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={builtinIconSvgPath} />
+    </svg>
+  ) : effectiveOnlineIconUrl ? (
+    <img
+      src={effectiveOnlineIconUrl}
+      alt=""
+      className="qp-ref-app-icon-img"
+      referrerPolicy="no-referrer"
+      draggable={false}
+      onError={() => setOnlineIconIdx((i) => i + 1)}
+    />
+  ) : (
+    <span className="truncate">{appMonogram}</span>
+  );
+  const showHoverTools = !clickThrough && (hovered || searchExpanded || searchFocused);
 
   // 全局透明度与三项细分透明度叠乘计算（已绑定键帽强制 >= 60% 有效下限，未绑定键帽可更透）
   const effectiveGlobalOpacity = resolvedAppAppearance.globalOpacity;
@@ -725,6 +817,8 @@ export function ReferenceModeView({
     headerOpacity: rawHeaderPct,
     containerOpacity: rawContainerPct,
     keycapOpacity: rawKeycapPct,
+    unboundKeycapMinOpacity: deviceSettings.referenceUnboundKeycapMinOpacity,
+    boundKeycapMinOpacity: deviceSettings.referenceBoundKeycapMinOpacity,
     hovered: showHoverTools,
   });
   const effectiveHeaderAlpha =
@@ -809,11 +903,12 @@ export function ReferenceModeView({
     onRequestSetShadow?.(shouldEnableSystemShadow);
   }, [onRequestSetShadow, shouldEnableSystemShadow]);
 
-  const outerFrameBorder = searchFocused
-    ? "2px solid var(--qp-accent-default)"
+  const isSearchFocusedActive = searchExpanded && searchFocused;
+  const outerFrameRing = isSearchFocusedActive
+    ? "inset 0 0 0 2px var(--qp-accent-default)"
     : clickThrough
-      ? "2px solid var(--qp-status-warning)"
-      : "1px solid transparent";
+      ? "inset 0 0 0 1.5px color-mix(in srgb, var(--qp-accent-default) 82%, var(--qp-border-strong))"
+      : undefined;
   const bodyOnlyBorder = undefined;
 
   // === 闲置折叠胶囊态（约 144×30） ===
@@ -835,8 +930,11 @@ export function ReferenceModeView({
         title={t("移入鼠标或按住修饰键展开查阅键盘", "Hover or hold modifier to expand")}
       >
         <div className="flex min-w-0 items-center gap-1.5" data-tauri-drag-region>
-          <span className="qp-ref-app-icon" aria-hidden="true">
-            {appMonogram}
+          <span
+            className={`qp-ref-app-icon${isImageAppIcon ? " qp-ref-app-icon-native" : ""}`}
+            aria-hidden="true"
+          >
+            {appIconNode}
           </span>
           <span className="truncate text-[11px] font-semibold" data-tauri-drag-region>
             {appDisplayName}
@@ -858,15 +956,19 @@ export function ReferenceModeView({
       onMouseLeave={() => setHovered(false)}
       className="qp-ref-shell relative flex h-full min-h-0 w-full flex-col overflow-hidden"
       style={{
-        border: outerFrameBorder,
         borderRadius: frostRadiusPx,
         backgroundColor:
           frostLayerTintPct > 0
             ? `color-mix(in srgb, ${frostTintBase} ${frostLayerTintPct}%, transparent)`
             : "transparent",
-        boxShadow: isFrosted
-          ? "inset 0 1px 0 color-mix(in srgb, white 24%, transparent)"
-          : undefined,
+        boxShadow: [
+          isFrosted
+            ? "inset 0 1px 0 color-mix(in srgb, white 24%, transparent)"
+            : null,
+          outerFrameRing,
+        ]
+          .filter(Boolean)
+          .join(", ") || undefined,
       }}
     >
       {/* 顶部栏设为 0% 且未悬停时，在左上角与首列键帽左对齐展示键帽风格的软件名 + 商店图标 + 当前激活修饰键/层 */}
@@ -915,11 +1017,11 @@ export function ReferenceModeView({
         </div>
       ) : null}
 
-      {/* 极简单行头部（28px）：软件图标 + 实体追踪圆点 + 修饰键指示点 + 外观 + 搜索 + 悬停工具条 */}
+      {/* 极简单行头部（28px）+ 可选点击穿透提示条：共享同一块 headerRef 毛玻璃测量容器 */}
+      <div ref={headerRef} className="w-full min-w-0 shrink-0 overflow-hidden">
       <header
-        ref={headerRef}
         data-tauri-drag-region
-        className="qp-ref-header flex h-7 shrink-0 items-center justify-between gap-1.5 px-1.5"
+        className="qp-ref-header flex h-7 w-full min-w-0 shrink-0 items-center justify-between gap-1.5 overflow-hidden px-1.5"
         style={{
           opacity: effectiveHeaderAlpha,
           backgroundColor: `color-mix(in srgb, ${headerGlass.enabled ? headerTintBase : "var(--qp-bg-panel)"} ${effectiveHeaderBgPct}%, transparent)`,
@@ -931,11 +1033,11 @@ export function ReferenceModeView({
       >
         <div className="flex min-w-0 items-center gap-1.5" data-tauri-drag-region>
           <span
-            className="qp-ref-app-icon"
+            className={`qp-ref-app-icon${isImageAppIcon ? " qp-ref-app-icon-native" : ""}`}
             aria-hidden="true"
             data-tauri-drag-region
           >
-            {appMonogram}
+            {appIconNode}
           </span>
           <span
             className="max-w-[120px] truncate text-[11px] font-semibold"
@@ -1100,7 +1202,7 @@ export function ReferenceModeView({
                   data-testid="ref-active-layout-layer"
                   aria-pressed
                   onClick={() => setActiveLayoutLayer(0)}
-                  className="qp-ref-mod-pill qp-ref-mod-pill-active"
+                  className="qp-ref-mod-pill qp-ref-mod-pill-active qp-ref-layer-pill"
                 >
                   <span>{`L${effectiveLayoutLayer}`}</span>
                 </button>
@@ -1123,8 +1225,10 @@ export function ReferenceModeView({
                 type="button"
                 data-testid="ref-appearance-trigger"
                 aria-label={t("查阅外观设置", "Reference appearance")}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
+                  e.currentTarget.blur();
                   onOpenAppearancePopover({
                     locale,
                     appName: appDisplayName,
@@ -1135,6 +1239,10 @@ export function ReferenceModeView({
                     headerOpacity: rawHeaderPct,
                     containerOpacity: rawContainerPct,
                     keycapOpacity: rawKeycapPct,
+                    unboundKeycapMinOpacity:
+                      deviceSettings.referenceUnboundKeycapMinOpacity,
+                    boundKeycapMinOpacity:
+                      deviceSettings.referenceBoundKeycapMinOpacity,
                     windowScale: safeScale,
                     keyboardScale: deviceSettings.keyboardScale,
                     baseActionFontPx: deviceSettings.keyActionFont.sizePx,
@@ -1185,8 +1293,15 @@ export function ReferenceModeView({
                     setSearchFocused(true);
                     onRequestFocus?.();
                   }}
-                  onBlur={() => {
+                  onBlur={(e) => {
                     setSearchFocused(false);
+                    const nextTarget = e.relatedTarget as Node | null;
+                    if (
+                      nextTarget &&
+                      searchInputRef.current?.parentElement?.contains(nextTarget)
+                    ) {
+                      return;
+                    }
                     if (!query) setSearchExpanded(false);
                     onReleaseFocus();
                   }}
@@ -1196,6 +1311,7 @@ export function ReferenceModeView({
                       if (query) {
                         setQuery("");
                       } else {
+                        setSearchFocused(false);
                         setSearchExpanded(false);
                         searchInputRef.current?.blur();
                         onReleaseFocus();
@@ -1213,7 +1329,9 @@ export function ReferenceModeView({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   setQuery("");
+                  setSearchFocused(false);
                   setSearchExpanded(false);
+                  searchInputRef.current?.blur();
                   onReleaseFocus();
                 }}
                 className="qp-ref-search-clear"
@@ -1234,7 +1352,9 @@ export function ReferenceModeView({
                 type="button"
                 data-testid="ref-search-trigger"
                 aria-label={t("搜索快捷键", "Search shortcuts")}
-                onClick={() => {
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.currentTarget.blur();
                   setSearchExpanded(true);
                   onRequestFocus?.();
                   setTimeout(() => searchInputRef.current?.focus(), 0);
@@ -1316,18 +1436,24 @@ export function ReferenceModeView({
         </div>
       </header>
 
-      {/* 点击穿透常驻恢复提示条（不依赖悬停与焦点） */}
+      {/* 点击穿透常驻恢复提示条（沿用当前皮肤与顶栏毛玻璃质感，不破坏视觉一体感） */}
       {clickThrough ? (
         <div
           role="status"
           data-testid="reference-clickthrough-banner"
-          className="flex h-6 shrink-0 items-center justify-center px-2 text-[10.5px] font-semibold"
+          className="flex h-6 shrink-0 items-center justify-center gap-1.5 px-2 text-[10.5px] font-medium"
           style={{
-            backgroundColor: "var(--qp-accent-muted)",
-            color: "var(--qp-accent-default)",
-            borderBottom: "1px solid var(--qp-accent-default)",
+            opacity: effectiveHeaderAlpha,
+            backgroundColor: `color-mix(in srgb, ${headerGlass.enabled ? headerTintBase : "var(--qp-bg-panel)"} ${Math.max(effectiveHeaderBgPct, headerGlass.enabled ? 12 : 42)}%, transparent)`,
+            color: "var(--qp-text-secondary)",
+            borderBottom: `1px solid color-mix(in srgb, var(--qp-border-subtle) ${Math.max(effectiveHeaderBgPct, headerGlass.enabled ? 35 : 65)}%, transparent)`,
           }}
         >
+          <span
+            className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: "var(--qp-accent-default)" }}
+            aria-hidden="true"
+          />
           <span className="truncate">
             {hotkeyLabel
               ? t(
@@ -1341,6 +1467,7 @@ export function ReferenceModeView({
           </span>
         </div>
       ) : null}
+      </div>
 
       {/* 无底板、整体等比缩放的只读键盘内容区（容器底板按键帽形状镂空，与键帽透明度完全解耦） */}
       <div
@@ -1353,6 +1480,8 @@ export function ReferenceModeView({
             borderRadius: bodyOnlyBorder ? "var(--qp-radius-control)" : undefined,
             "--qp-ref-keycap-opacity": effectiveKeycapAlpha,
             "--qp-ref-bound-keycap-opacity": effectiveBoundKeycapAlpha,
+            "--qp-ref-keycap-bg-pct": `${Math.round(effectiveKeycapAlpha * 100)}%`,
+            "--qp-ref-bound-keycap-bg-pct": `${Math.round(effectiveBoundKeycapAlpha * 100)}%`,
           } as React.CSSProperties
         }
       >

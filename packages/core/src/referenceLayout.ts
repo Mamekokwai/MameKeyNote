@@ -15,6 +15,8 @@ export interface ReferenceEffectiveOpacityInput {
   readonly headerOpacity: number;
   readonly containerOpacity: number;
   readonly keycapOpacity: number;
+  readonly unboundKeycapMinOpacity?: number;
+  readonly boundKeycapMinOpacity?: number;
   readonly hovered?: boolean;
 }
 
@@ -33,7 +35,15 @@ export function computeReferenceEffectiveOpacities(
   const globalFactor = Math.min(1, Math.max(0.25, input.globalOpacity / 100));
   const rawHeader = Math.min(100, Math.max(0, input.headerOpacity));
   const rawContainer = Math.min(100, Math.max(0, input.containerOpacity));
-  const rawKeycap = Math.min(100, Math.max(20, input.keycapOpacity));
+  const rawKeycap = Math.min(100, Math.max(0, input.keycapOpacity));
+  const unboundMin =
+    input.unboundKeycapMinOpacity === undefined
+      ? 15
+      : Math.min(100, Math.max(0, Math.round(input.unboundKeycapMinOpacity)));
+  const boundMin =
+    input.boundKeycapMinOpacity === undefined
+      ? REFERENCE_BOUND_KEYCAP_MIN_EFFECTIVE_OPACITY
+      : Math.min(100, Math.max(0, Math.round(input.boundKeycapMinOpacity)));
 
   const baseHeaderPct = Math.round(rawHeader * globalFactor);
   const effectiveHeaderPct =
@@ -48,11 +58,8 @@ export function computeReferenceEffectiveOpacities(
       : baseContainerPct;
 
   const rawKeycapEffectivePct = Math.round(rawKeycap * globalFactor);
-  const effectiveUnboundKeycapPct = Math.max(15, rawKeycapEffectivePct);
-  const effectiveBoundKeycapPct = Math.max(
-    REFERENCE_BOUND_KEYCAP_MIN_EFFECTIVE_OPACITY,
-    rawKeycapEffectivePct,
-  );
+  const effectiveUnboundKeycapPct = Math.max(unboundMin, rawKeycapEffectivePct);
+  const effectiveBoundKeycapPct = Math.max(boundMin, rawKeycapEffectivePct);
   const readabilityRisk =
     rawKeycapEffectivePct < REFERENCE_READABILITY_WARNING_THRESHOLD;
 

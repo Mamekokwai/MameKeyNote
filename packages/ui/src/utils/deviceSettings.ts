@@ -312,8 +312,12 @@ export interface DeviceSettings {
   readonly referenceHeaderOpacity: number;
   /** 查阅窗口：键盘底板/容器透明度（0–100，默认 100；不作用于键帽） */
   readonly referenceContainerOpacity: number;
-  /** 查阅窗口：键帽透明度（20–100，默认 100） */
+  /** 查阅窗口：键帽透明度（0–100，默认 100） */
   readonly referenceKeycapOpacity: number;
+  /** 查阅窗口：未绑定键帽有效底色下限（0–100，默认 15） */
+  readonly referenceUnboundKeycapMinOpacity: number;
+  /** 查阅窗口：已绑定键帽有效底色下限（0–100，默认 60） */
+  readonly referenceBoundKeycapMinOpacity: number;
   /** 查阅窗口：是否显示容器外框与系统阴影（默认开启；底板或顶栏为 0% 时自动收起系统阴影） */
   readonly referenceShowFrame: boolean;
   /** 查阅窗口：Windows 10/11 原生毛玻璃模式（none / acrylic，默认关闭） */
@@ -591,6 +595,8 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referenceHeaderOpacity: 100,
   referenceContainerOpacity: 100,
   referenceKeycapOpacity: 100,
+  referenceUnboundKeycapMinOpacity: 15,
+  referenceBoundKeycapMinOpacity: 60,
   referenceShowFrame: false,
   referenceWindowEffect: "none",
   referenceFrostStrength: 35,
@@ -998,8 +1004,18 @@ export function normalizeDeviceSettings(
     ),
     referenceKeycapOpacity: clampReferenceLayerOpacity(
       parsed.referenceKeycapOpacity,
-      20,
+      0,
       DEFAULT_DEVICE_SETTINGS.referenceKeycapOpacity,
+    ),
+    referenceUnboundKeycapMinOpacity: clampReferenceLayerOpacity(
+      parsed.referenceUnboundKeycapMinOpacity,
+      0,
+      DEFAULT_DEVICE_SETTINGS.referenceUnboundKeycapMinOpacity,
+    ),
+    referenceBoundKeycapMinOpacity: clampReferenceLayerOpacity(
+      parsed.referenceBoundKeycapMinOpacity,
+      0,
+      DEFAULT_DEVICE_SETTINGS.referenceBoundKeycapMinOpacity,
     ),
     referenceShowFrame:
       typeof parsed.referenceShowFrame === "boolean"
