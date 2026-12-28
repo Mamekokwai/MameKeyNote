@@ -981,7 +981,7 @@ pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBoun
     }
 
     WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
-    let _ = set_reference_window_effect(window.clone(), "none".to_string(), None);
+    let _ = set_reference_window_effect(window.clone(), "none".to_string(), None, None);
     let _ = window.set_shadow(true);
     let _ = window.set_always_on_top(false);
     let _ = window.set_skip_taskbar(false);
@@ -1060,12 +1060,18 @@ pub fn set_reference_shadow(window: WebviewWindow, enabled: bool) -> Result<(), 
     Ok(())
 }
 
-/// Windows 11 22H2+ 原生 DWM 毛玻璃（Acrylic）背景 + 系统圆角 + 浅深色自适应（默认关闭；Win10 自动忽略避免拖动卡顿）。
+/// Windows 10/11 原生毛玻璃（SetWindowCompositionAttribute Acrylic + Win11 原生圆角 + 0–100% 真实透明度渐变）。
+///
+/// 相比 `DWMWA_SYSTEMBACKDROP_TYPE=3`（系统写死 ~80% 浓白底色、无法调浅），
+/// `ACCENT_ENABLE_ACRYLICBLURBEHIND` 可通过 `gradient_color` 的 Alpha 通道精确控制 0%–100% 磨砂浓度：
+/// - `strength == 0`：完全关闭磨砂（0% 透明）；
+/// - `strength 1..=100`：Alpha 从 `0x02`（极轻通透）线性平滑过渡至 `0xCC`（高浓磨砂）。
 #[tauri::command]
 pub fn set_reference_window_effect(
     window: WebviewWindow,
     effect: String,
     dark_mode: Option<bool>,
+    frost_strength: Option<u8>,
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -1073,12 +1079,25 @@ pub fn set_reference_window_effect(
             const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
             const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
             const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
-            // Corner: 1 = DWMWCP_DONOTROUND, 2 = DWMWCP_ROUND (Windows 11 原生 8px 圆角)
-            // Backdrop: 1 = DWMSBT_NONE, 3 = DWMSBT_TRANSIENTWINDOW (Acrylic 毛玻璃)
-            let is_frosted = effect == "acrylic";
-            let dark_val: u32 = if dark_mode.unwrap_or(false) { 1 } else { 0 };
-            let corner_pref: u32 = if is_frosted { 2 } else { 1 };
-            let backdrop: u32 = if is_frosted { 3 } else { 1 };
+            const WCA_ACCENT_POLICY: u32 = 19;
+            const ACCENT_DISABLED: u32 = 0;
+            const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
+
+            #[repr(C)]
+            struct AccentPolicy {
+                accent_state: u32,
+                accent_flags: u32,
+                gradient_color: u32,
+                animation_id: u32,
+            }
+
+            #[repr(C)]
+            struct WindowCompositionAttribData {
+                attrib: u32,
+                pv_data: *mut core::ffi::c_void,
+                cb_data: usize,
+            }
+
             #[link(name = "dwmapi")]
             extern "system" {
                 fn DwmSetWindowAttribute(
@@ -1088,34 +1107,87 @@ pub fn set_reference_window_effect(
                     cb_attribute: u32,
                 ) -> i32;
             }
+
+            #[link(name = "kernel32")]
+            extern "system" {
+                fn GetModuleHandleA(lp_module_name: *const u8) -> *mut core::ffi::c_void;
+                fn GetProcAddress(
+                    h_module: *mut core::ffi::c_void,
+                    lp_proc_name: *const u8,
+                ) -> *const core::ffi::c_void;
+            }
+
+            type SetWcaFn = unsafe extern "system" fn(
+                *mut core::ffi::c_void,
+                *mut WindowCompositionAttribData,
+            ) -> i32;
+
+            let strength = frost_strength.unwrap_or(45).min(100);
+            let is_frosted = effect == "acrylic" && strength > 0;
+            let is_dark = dark_mode.unwrap_or(false);
+            let dark_val: u32 = if is_dark { 1 } else { 0 };
+            // 始终关闭 DWMSBT_TRANSIENTWINDOW（避免系统 80% 硬编码浓白底色覆盖可调浓度）
+            let dwm_backdrop_none: u32 = 1;
+            // 毛玻璃开启时启用 Win11 原生 8px 圆角；关闭或强度 0 时复位无圆角裁剪
+            let corner_pref: u32 = if is_frosted { 2 } else { 1 };
+
+            // gradient_color 格式为 0xAABBGGRR；非 0 强度最小 alpha 需 >= 0x02（0x00 会触发 Win32 异常黑底）
+            let alpha: u32 = if is_frosted {
+                ((strength as u32) * 202 / 100).max(2)
+            } else {
+                0
+            };
+            // 浅色皮肤：柔和暖白纸面 (#F7F5F2 -> BGR 0xF2F5F7)；深色皮肤：中性深灰 (#1E2022 -> BGR 0x22201E)
+            let bgr: u32 = if is_dark { 0x0022_201E } else { 0x00F2_F5F7 };
+            let mut policy = AccentPolicy {
+                accent_state: if is_frosted {
+                    ACCENT_ENABLE_ACRYLICBLURBEHIND
+                } else {
+                    ACCENT_DISABLED
+                },
+                accent_flags: if is_frosted { 2 } else { 0 },
+                gradient_color: if is_frosted { (alpha << 24) | bgr } else { 0 },
+                animation_id: 0,
+            };
+            let mut data = WindowCompositionAttribData {
+                attrib: WCA_ACCENT_POLICY,
+                pv_data: &mut policy as *mut AccentPolicy as *mut core::ffi::c_void,
+                cb_data: std::mem::size_of::<AccentPolicy>(),
+            };
+
             unsafe {
                 let raw_hwnd = hwnd.0 as *mut core::ffi::c_void;
-                // 同步浅/深色沉浸模式，让 Win11 毛玻璃在浅色皮肤下呈亮白磨砂、深色皮肤下呈暗色磨砂
                 let _ = DwmSetWindowAttribute(
                     raw_hwnd,
                     DWMWA_USE_IMMERSIVE_DARK_MODE,
                     &dark_val as *const u32 as *const core::ffi::c_void,
                     std::mem::size_of::<u32>() as u32,
                 );
-                // 毛玻璃开启时启用 Win11 原生圆角；关闭时恢复无圆角裁剪以免透明镂空模式边缘出现伪影
+                let _ = DwmSetWindowAttribute(
+                    raw_hwnd,
+                    DWMWA_SYSTEMBACKDROP_TYPE,
+                    &dwm_backdrop_none as *const u32 as *const core::ffi::c_void,
+                    std::mem::size_of::<u32>() as u32,
+                );
                 let _ = DwmSetWindowAttribute(
                     raw_hwnd,
                     DWMWA_WINDOW_CORNER_PREFERENCE,
                     &corner_pref as *const u32 as *const core::ffi::c_void,
                     std::mem::size_of::<u32>() as u32,
                 );
-                // DWMWA_SYSTEMBACKDROP_TYPE 仅 Windows 11 22H2+ 支持，Win10 上会安全返回 E_INVALIDARG 并忽略
-                let _ = DwmSetWindowAttribute(
-                    raw_hwnd,
-                    DWMWA_SYSTEMBACKDROP_TYPE,
-                    &backdrop as *const u32 as *const core::ffi::c_void,
-                    std::mem::size_of::<u32>() as u32,
-                );
+                let user32 = GetModuleHandleA(b"user32.dll\0".as_ptr());
+                if !user32.is_null() {
+                    let proc = GetProcAddress(user32, b"SetWindowCompositionAttribute\0".as_ptr());
+                    if !proc.is_null() {
+                        let set_wca: SetWcaFn = core::mem::transmute(proc);
+                        let _ = set_wca(raw_hwnd, &mut data);
+                    }
+                }
             }
         }
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (window, effect, dark_mode);
+    let _ = (window, effect, dark_mode, frost_strength);
     Ok(())
 }
 

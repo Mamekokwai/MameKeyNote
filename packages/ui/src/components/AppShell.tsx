@@ -4386,8 +4386,12 @@ export function AppShell({
             onRequestSetShadow={(enabled) => {
               void referenceController?.setShadow?.(enabled);
             }}
-            onRequestSetWindowEffect={(effect, darkMode) => {
-              void referenceController?.setWindowEffect?.(effect, darkMode);
+            onRequestSetWindowEffect={(effect, darkMode, frostStrength) => {
+              void referenceController?.setWindowEffect?.(
+                effect,
+                darkMode,
+                frostStrength,
+              );
             }}
             onToggleClickThrough={() => {
               const next = !referenceClickThrough;
