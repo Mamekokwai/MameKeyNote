@@ -65,6 +65,12 @@ export {
   type AboutDiagnosticsContext,
 } from "./components/AboutView.js";
 export {
+  ReferenceAppearancePanel,
+  type ReferenceAppearancePanelProps,
+  type ReferenceAppearanceState,
+  type ReferenceAppearancePatch,
+} from "./components/ReferenceAppearancePanel.js";
+export {
   ReleaseNotesModal,
   CURRENT_RELEASE_NOTES,
   type ReleaseNotesModalProps,

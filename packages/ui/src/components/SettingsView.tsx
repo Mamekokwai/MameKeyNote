@@ -25,11 +25,7 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import {
-  computeReferenceEffectiveOpacities,
-  computeScaledMinFontSizePx,
-  REFERENCE_HOTKEY_CANDIDATES,
-} from "@mamekeynote/core";
+import { REFERENCE_HOTKEY_CANDIDATES } from "@mamekeynote/core";
 import {
   COLOR_SCHEMES,
   SCHEME_LABELS,
@@ -57,6 +53,8 @@ import {
   clampUiFontSize,
   clampUiScale,
   DEFAULT_DEVICE_SETTINGS,
+  DEFAULT_HEADER_GLASS,
+  DEFAULT_KEYCAP_GLASS,
   DEFAULT_UI_FONT_SIZE,
   exportPersonalizationJson,
   matchPersonalizationPreset,
@@ -101,6 +99,7 @@ import { pickText, useLocale } from "../i18n/index.js";
 import { FontPickerInput } from "./FontPickerInput.js";
 import { KeycapGridDesigner } from "./KeycapGridDesigner.js";
 import { KeycapStylePreview } from "./KeycapStylePreview.js";
+import { ReferenceAppearancePanel } from "./ReferenceAppearancePanel.js";
 import { resolveKeycapsStickyLayout } from "../utils/settingsStickyLayout.js";
 import { resolveKeyboardUnitPx } from "@mamekeynote/core";
 import { queryBrowserSystemFonts } from "../utils/systemFonts.js";
@@ -1168,63 +1167,123 @@ export function SettingsView({
                     "Applies only to the floating Reference Mode window; does not change editor layout",
                   )}
                 >
-                  {onChangeReferenceWindowScale ? (
-                    <QuietSettingRow
-                      dataSettingId="reference.windowScale"
-                      title={t("窗口缩放", "Window scale")}
-                      description={t(
-                        "整体等比缩放查阅窗口（70%–100%，步长 5%），不改变键帽相对尺寸与间距",
-                        "Uniformly scales the floating window (70%–100%, step 5%) without altering keycap proportions",
-                      )}
-                      control={(() => {
-                        const fontMetrics = computeScaledMinFontSizePx({
-                          baseActionFontPx:
-                            deviceSettings?.keyActionFont.sizePx ?? 10,
-                          baseLabelFontPx:
-                            deviceSettings?.keyLabelFont.sizePx ?? 14,
-                          scalePercent: referenceWindowScale,
-                        });
-                        return (
-                          <div className="flex flex-col items-end gap-1">
-                            <div className="flex items-center gap-2.5">
-                              <input
-                                type="range"
-                                min={70}
-                                max={100}
-                                step={5}
-                                aria-label={t("查阅窗口缩放", "Reference window scale")}
-                                value={referenceWindowScale}
-                                onChange={(e) =>
-                                  onChangeReferenceWindowScale(Number(e.target.value))
+                  {deviceSettings && onChangeDeviceSettings ? (
+                    <div className="py-1">
+                      <ReferenceAppearancePanel
+                        mode="settings"
+                        showHeader={false}
+                        showScope={false}
+                        value={{
+                          scope: "global",
+                          themeVariant: resolveThemeVariant(themePrefs.variant),
+                          colorScheme: themePrefs.scheme,
+                          globalOpacity: referenceOpacity,
+                          headerOpacity: deviceSettings.referenceHeaderOpacity,
+                          containerOpacity: deviceSettings.referenceContainerOpacity,
+                          keycapOpacity: deviceSettings.referenceKeycapOpacity,
+                          unboundKeycapMinOpacity:
+                            deviceSettings.referenceUnboundKeycapMinOpacity,
+                          boundKeycapMinOpacity:
+                            deviceSettings.referenceBoundKeycapMinOpacity,
+                          windowScale: referenceWindowScale,
+                          keyboardScale: deviceSettings.keyboardScale,
+                          baseActionFontPx: deviceSettings.keyActionFont.sizePx,
+                          baseLabelFontPx: deviceSettings.keyLabelFont.sizePx,
+                          windowEffect: deviceSettings.referenceWindowEffect,
+                          blurRadius: deviceSettings.referenceFrostBlurRadius,
+                          frostOpacity: deviceSettings.referenceFrostOpacity,
+                          frostTint: deviceSettings.referenceFrostTint,
+                          frostCorner: deviceSettings.referenceFrostCorner,
+                          headerGlass:
+                            deviceSettings.referenceHeaderGlass ?? DEFAULT_HEADER_GLASS,
+                          keycapGlass:
+                            deviceSettings.referenceKeycapGlass ?? DEFAULT_KEYCAP_GLASS,
+                        }}
+                        onChange={(patch) => {
+                          if (patch.themeVariant !== undefined) {
+                            onChangeVariant(patch.themeVariant);
+                          }
+                          if (patch.colorScheme !== undefined) {
+                            onChangeScheme(patch.colorScheme);
+                          }
+                          if (patch.globalOpacity !== undefined) {
+                            onChangeReferenceOpacity?.(patch.globalOpacity);
+                          }
+                          if (patch.windowScale !== undefined) {
+                            onChangeReferenceWindowScale?.(patch.windowScale);
+                          }
+                          const devPatch: Partial<DeviceSettings> = {
+                            ...(patch.headerOpacity !== undefined
+                              ? { referenceHeaderOpacity: patch.headerOpacity }
+                              : {}),
+                            ...(patch.containerOpacity !== undefined
+                              ? { referenceContainerOpacity: patch.containerOpacity }
+                              : {}),
+                            ...(patch.keycapOpacity !== undefined
+                              ? { referenceKeycapOpacity: patch.keycapOpacity }
+                              : {}),
+                            ...(patch.unboundKeycapMinOpacity !== undefined
+                              ? {
+                                  referenceUnboundKeycapMinOpacity:
+                                    patch.unboundKeycapMinOpacity,
                                 }
-                                className="qp-range w-32"
-                              />
-                              <span className="qp-caption w-10 text-right font-mono">
-                                {referenceWindowScale}%
-                              </span>
-                            </div>
-                            <span
-                              className="qp-caption text-[11px]"
-                              style={
-                                fontMetrics.belowNinePx
-                                  ? { color: "var(--qp-status-warning)" }
-                                  : undefined
-                              }
-                            >
-                              {fontMetrics.belowNinePx
-                                ? t(
-                                  `最小字号 ${fontMetrics.minPx}px（低于 9px，建议调大缩放或基础字号）`,
-                                  `Min font ${fontMetrics.minPx}px (< 9px, may reduce readability)`,
-                                )
-                                : t(
-                                  `最小字号 ${fontMetrics.minPx}px`,
-                                  `Min font ${fontMetrics.minPx}px`,
-                                )}
-                            </span>
-                          </div>
-                        );
-                      })()}
-                    />
+                              : {}),
+                            ...(patch.boundKeycapMinOpacity !== undefined
+                              ? {
+                                  referenceBoundKeycapMinOpacity:
+                                    patch.boundKeycapMinOpacity,
+                                }
+                              : {}),
+                            ...(patch.keyboardScale !== undefined
+                              ? { keyboardScale: patch.keyboardScale }
+                              : {}),
+                            ...(patch.windowEffect !== undefined
+                              ? { referenceWindowEffect: patch.windowEffect }
+                              : {}),
+                            ...(patch.blurRadius !== undefined
+                              ? { referenceFrostBlurRadius: patch.blurRadius }
+                              : {}),
+                            ...(patch.frostOpacity !== undefined
+                              ? { referenceFrostOpacity: patch.frostOpacity }
+                              : {}),
+                            ...(patch.frostTint !== undefined
+                              ? { referenceFrostTint: patch.frostTint }
+                              : {}),
+                            ...(patch.frostCorner !== undefined
+                              ? { referenceFrostCorner: patch.frostCorner }
+                              : {}),
+                            ...(patch.headerGlass !== undefined
+                              ? { referenceHeaderGlass: patch.headerGlass }
+                              : {}),
+                            ...(patch.keycapGlass !== undefined
+                              ? { referenceKeycapGlass: patch.keycapGlass }
+                              : {}),
+                          };
+                          if (Object.keys(devPatch).length > 0) {
+                            onChangeDeviceSettings(devPatch);
+                          }
+                        }}
+                        onReset={() => {
+                          onChangeReferenceOpacity?.(94);
+                          onChangeReferenceWindowScale?.(100);
+                          onChangeDeviceSettings({
+                            referenceHeaderOpacity: 100,
+                            referenceContainerOpacity: 100,
+                            referenceKeycapOpacity: 100,
+                            referenceUnboundKeycapMinOpacity: 15,
+                            referenceBoundKeycapMinOpacity: 60,
+                            referenceWindowEffect: "none",
+                            referenceFrostStrength: 35,
+                            referenceFrostBlurRadius: 14,
+                            referenceFrostOpacity: 100,
+                            referenceFrostTint: "auto",
+                            referenceFrostCorner: "round",
+                            referenceHeaderGlass: DEFAULT_HEADER_GLASS,
+                            referenceKeycapGlass: DEFAULT_KEYCAP_GLASS,
+                          });
+                        }}
+                      />
+                    </div>
                   ) : null}
 
                   {onChangeReferenceHotkey ? (
@@ -1274,327 +1333,6 @@ export function SettingsView({
                         </div>
                       }
                     />
-                  ) : null}
-
-                  {onChangeReferenceOpacity ? (
-                    <QuietSettingRow
-                      dataSettingId="reference.globalOpacity"
-                      title={t("全局透明度", "Global opacity")}
-                      description={t(
-                        "作用于整个查阅窗口（25%–100%），与下方三项细分透明度叠乘生效；查阅窗内可用眼睛图标滚轮快调",
-                        "Applies to the entire Reference Mode window (25%–100%), multiplied with layer opacities below",
-                      )}
-                      control={
-                        <div className="flex items-center gap-2.5">
-                          <input
-                            type="range"
-                            min={25}
-                            max={100}
-                            step={5}
-                            aria-label={t("查阅窗口全局透明度", "Reference global opacity")}
-                            value={referenceOpacity}
-                            onChange={(e) =>
-                              onChangeReferenceOpacity(Number(e.target.value))
-                            }
-                            className="qp-range w-32"
-                          />
-                          <span className="qp-caption w-10 text-right font-mono">
-                            {referenceOpacity}%
-                          </span>
-                        </div>
-                      }
-                    />
-                  ) : null}
-
-                  {deviceSettings && onChangeDeviceSettings ? (
-                    <>
-                      <QuietSettingRow
-                        dataSettingId="reference.headerOpacity"
-                        title={t("顶部菜单栏透明度", "Header bar opacity")}
-                        description={t(
-                          "仅作用于查阅窗口顶部工具栏（0%–100%）；设为 0% 时悬停顶栏仍自动临时提亮",
-                          "Controls only the top header bar (0%–100%); hovering briefly reveals it even at 0%",
-                        )}
-                        control={
-                          <div className="flex items-center gap-2.5">
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              step={5}
-                              aria-label={t("顶部菜单栏透明度", "Header bar opacity")}
-                              value={deviceSettings.referenceHeaderOpacity}
-                              onChange={(e) =>
-                                onChangeDeviceSettings({
-                                  referenceHeaderOpacity: Number(e.target.value),
-                                })
-                              }
-                              className="qp-range w-32"
-                            />
-                            <span className="qp-caption w-10 text-right font-mono">
-                              {deviceSettings.referenceHeaderOpacity}%
-                            </span>
-                          </div>
-                        }
-                      />
-
-                      <QuietSettingRow
-                        dataSettingId="reference.containerOpacity"
-                        title={t("容器底板透明度", "Container backdrop opacity")}
-                        description={t(
-                          "仅作用于除顶栏与键帽外的背景底板（0%–100%），不作用于键帽；设为 0% 可呈现无框悬浮键帽",
-                          "Controls only the window backdrop behind keycaps (0%–100%); 0% yields floating frameless keycaps",
-                        )}
-                        control={
-                          <div className="flex items-center gap-2.5">
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              step={5}
-                              aria-label={t("容器底板透明度", "Container backdrop opacity")}
-                              value={deviceSettings.referenceContainerOpacity}
-                              onChange={(e) =>
-                                onChangeDeviceSettings({
-                                  referenceContainerOpacity: Number(e.target.value),
-                                })
-                              }
-                              className="qp-range w-32"
-                            />
-                            <span className="qp-caption w-10 text-right font-mono">
-                              {deviceSettings.referenceContainerOpacity}%
-                            </span>
-                          </div>
-                        }
-                      />
-
-                      <QuietSettingRow
-                        dataSettingId="reference.keycapOpacity"
-                        title={t("键帽透明度", "Keycap opacity")}
-                        description={t(
-                          "仅作用于查阅窗口内的键帽本体（20%–100%），保留下限避免窗口彻底隐身",
-                          "Controls only keycap opacity inside Reference Mode (20%–100%)",
-                        )}
-                        control={(() => {
-                          const eff = computeReferenceEffectiveOpacities({
-                            globalOpacity: referenceOpacity,
-                            headerOpacity: deviceSettings.referenceHeaderOpacity,
-                            containerOpacity:
-                              deviceSettings.referenceContainerOpacity,
-                            keycapOpacity: deviceSettings.referenceKeycapOpacity,
-                          });
-                          return (
-                            <div className="flex flex-col items-end gap-1">
-                              <div className="flex items-center gap-2.5">
-                                <input
-                                  type="range"
-                                  min={20}
-                                  max={100}
-                                  step={5}
-                                  aria-label={t("键帽透明度", "Keycap opacity")}
-                                  value={deviceSettings.referenceKeycapOpacity}
-                                  onChange={(e) =>
-                                    onChangeDeviceSettings({
-                                      referenceKeycapOpacity: Number(e.target.value),
-                                    })
-                                  }
-                                  className="qp-range w-32"
-                                />
-                                <span className="qp-caption w-10 text-right font-mono">
-                                  {deviceSettings.referenceKeycapOpacity}%
-                                </span>
-                              </div>
-                              <span
-                                className="qp-caption text-[11px]"
-                                style={
-                                  eff.readabilityRisk
-                                    ? { color: "var(--qp-status-warning)" }
-                                    : undefined
-                                }
-                              >
-                                {eff.readabilityRisk
-                                  ? t(
-                                    `实际有效：未绑定 ${eff.effectiveUnboundKeycapPct}% · 已绑定保底 ${eff.effectiveBoundKeycapPct}%（可读性风险）`,
-                                    `Effective: unbound ${eff.effectiveUnboundKeycapPct}% · bound floor ${eff.effectiveBoundKeycapPct}% (low contrast risk)`,
-                                  )
-                                  : t(
-                                    `实际有效：${eff.effectiveBoundKeycapPct}%`,
-                                    `Effective: ${eff.effectiveBoundKeycapPct}%`,
-                                  )}
-                              </span>
-                            </div>
-                          );
-                        })()}
-                      />
-
-                      <QuietSettingRow
-                        dataSettingId="reference.windowEffect"
-                        title={t("毛玻璃模式（Win11 圆角磨砂）", "Frosted glass mode (Win11)")}
-                        description={t(
-                          "默认关闭；开启后在 Windows 11 22H2+ 启用原生圆角毛玻璃背景，自动随浅/深色皮肤切换磨砂色",
-                          "Off by default; enables native rounded frosted glass on Windows 11 22H2+ matching light/dark theme",
-                        )}
-                        control={
-                          <QuietSwitch
-                            label={t("毛玻璃模式", "Frosted glass mode")}
-                            checked={deviceSettings.referenceWindowEffect === "acrylic"}
-                            onChange={(next) =>
-                              onChangeDeviceSettings({
-                                referenceWindowEffect: next ? "acrylic" : "none",
-                              })
-                            }
-                          />
-                        }
-                      />
-                      {deviceSettings.referenceWindowEffect === "acrylic" ? (
-                        <>
-                          <QuietSettingRow
-                            dataSettingId="reference.frostBlurRadius"
-                            title={t("毛玻璃模糊半径", "Frosted blur radius")}
-                            description={t(
-                              "WinRT GPU 原生高斯模糊半径（0px 清晰透视 – 30px 强磨砂），失焦持续生效",
-                              "Native WinRT GPU Gaussian blur radius (0px clear – 30px strong frost), active while unfocused",
-                            )}
-                            control={
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="range"
-                                  min={0}
-                                  max={30}
-                                  step={1}
-                                  value={deviceSettings.referenceFrostBlurRadius}
-                                  onChange={(e) =>
-                                    onChangeDeviceSettings({
-                                      referenceFrostBlurRadius: Number(e.target.value),
-                                    })
-                                  }
-                                  className="qp-range w-24"
-                                />
-                                <span className="w-9 text-right font-mono text-xs text-[var(--qp-text-secondary)]">
-                                  {deviceSettings.referenceFrostBlurRadius}px
-                                </span>
-                              </div>
-                            }
-                          />
-                          <QuietSettingRow
-                            dataSettingId="reference.frostOpacity"
-                            title={t("毛玻璃透明度", "Frosted glass opacity")}
-                            description={t(
-                              "直接调节 GPU 模糊层本身的不透明度（0%–100%），并与「全局透明」叠乘",
-                              "Directly fades the GPU blur layer itself (0%–100%), multiplied by global opacity",
-                            )}
-                            control={
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="range"
-                                  min={0}
-                                  max={100}
-                                  step={5}
-                                  value={deviceSettings.referenceFrostOpacity}
-                                  onChange={(e) =>
-                                    onChangeDeviceSettings({
-                                      referenceFrostOpacity: Number(e.target.value),
-                                    })
-                                  }
-                                  className="qp-range w-24"
-                                />
-                                <span className="w-9 text-right font-mono text-xs text-[var(--qp-text-secondary)]">
-                                  {deviceSettings.referenceFrostOpacity}%
-                                </span>
-                              </div>
-                            }
-                          />
-                          <QuietSettingRow
-                            dataSettingId="reference.frostStrength"
-                            title={t("毛玻璃雾度", "Frosted tint density")}
-                            description={t(
-                              "调节盖在毛玻璃上的雾面底色浓淡（0% 纯透模糊，100% 浓郁磨砂；Windows 系统模糊层本身仅支持开关）",
-                              "Controls frosted tint density (0% crystal blur to 100% dense frost; Windows backdrop blur itself is on/off only)",
-                            )}
-                            control={
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="range"
-                                  min={0}
-                                  max={100}
-                                  step={5}
-                                  value={deviceSettings.referenceFrostStrength}
-                                  onChange={(e) =>
-                                    onChangeDeviceSettings({
-                                      referenceFrostStrength: Number(e.target.value),
-                                    })
-                                  }
-                                  className="qp-range w-24"
-                                />
-                                <span className="w-9 text-right font-mono text-xs text-[var(--qp-text-secondary)]">
-                                  {deviceSettings.referenceFrostStrength}%
-                                </span>
-                              </div>
-                            }
-                          />
-                          <QuietSettingRow
-                            dataSettingId="reference.frostTint"
-                            title={t("毛玻璃色调与圆角", "Frosted tint & corners")}
-                            description={t(
-                              "独立选择浅白 / 深烟 / 跟随主题色调，并调节 Win11 窗口圆角大小",
-                              "Pick light, dark, or auto theme tint and Win11 rounded corner preference",
-                            )}
-                            control={
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <div className="inline-flex items-center gap-1">
-                                  {(["auto", "light", "dark"] as const).map((tintOpt) => (
-                                    <QuietButton
-                                      key={tintOpt}
-                                      size="sm"
-                                      variant={
-                                        deviceSettings.referenceFrostTint === tintOpt
-                                          ? "primary"
-                                          : "secondary"
-                                      }
-                                      onClick={() =>
-                                        onChangeDeviceSettings({
-                                          referenceFrostTint: tintOpt,
-                                        })
-                                      }
-                                    >
-                                      {tintOpt === "auto"
-                                        ? t("跟随", "Auto")
-                                        : tintOpt === "light"
-                                          ? t("浅白", "Light")
-                                          : t("深烟", "Dark")}
-                                    </QuietButton>
-                                  ))}
-                                </div>
-                                <div className="inline-flex items-center gap-1">
-                                  {(["round", "small", "square"] as const).map((cornerOpt) => (
-                                    <QuietButton
-                                      key={cornerOpt}
-                                      size="sm"
-                                      variant={
-                                        deviceSettings.referenceFrostCorner === cornerOpt
-                                          ? "primary"
-                                          : "secondary"
-                                      }
-                                      onClick={() =>
-                                        onChangeDeviceSettings({
-                                          referenceFrostCorner: cornerOpt,
-                                        })
-                                      }
-                                    >
-                                      {cornerOpt === "round"
-                                        ? t("大圆角", "Round")
-                                        : cornerOpt === "small"
-                                          ? t("小圆角", "Small")
-                                          : t("直角", "Square")}
-                                    </QuietButton>
-                                  ))}
-                                </div>
-                              </div>
-                            }
-                          />
-                        </>
-                      ) : null}
-                    </>
                   ) : null}
 
                   {onChangeReferenceIdleCollapse ? (

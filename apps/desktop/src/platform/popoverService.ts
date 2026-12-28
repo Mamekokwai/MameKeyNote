@@ -26,6 +26,8 @@ export interface AppearancePopoverPatch {
   readonly headerOpacity?: number;
   readonly containerOpacity?: number;
   readonly keycapOpacity?: number;
+  readonly unboundKeycapMinOpacity?: number;
+  readonly boundKeycapMinOpacity?: number;
   readonly globalOpacity?: number;
   readonly windowScale?: number;
   readonly keyboardScale?: KeyboardScalePreset;
@@ -54,6 +56,8 @@ export interface AppearancePopoverWindowPayload {
   readonly headerOpacity: number;
   readonly containerOpacity: number;
   readonly keycapOpacity: number;
+  readonly unboundKeycapMinOpacity?: number;
+  readonly boundKeycapMinOpacity?: number;
   readonly windowScale: number;
   readonly keyboardScale: KeyboardScalePreset;
   readonly baseActionFontPx: number;
