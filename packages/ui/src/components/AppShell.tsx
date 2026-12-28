@@ -45,6 +45,9 @@ import {
   type GlobalSearchAppResult,
   type GlobalSearchBindingResult,
   type KeymapHistoryState,
+  DEFAULT_REFERENCE_HOTKEY,
+  findHotkeyConflicts,
+  formatHotkeyConflictMessage,
   clampReferenceWindowScale,
   collectCustomModifiers,
   collectReachableLayoutLayers,
@@ -450,15 +453,19 @@ export function AppShell({
   const [referenceHotkey, setReferenceHotkey] = useState<string>(() => {
     try {
       return (
-        localStorage.getItem("mamekeynote.reference.hotkey.v1") ?? "Alt+Shift+K"
+        localStorage.getItem("mamekeynote.reference.hotkey.v1") ??
+        DEFAULT_REFERENCE_HOTKEY
       );
     } catch {
-      return "Alt+Shift+K";
+      return DEFAULT_REFERENCE_HOTKEY;
     }
   });
   const [referenceHotkeyError, setReferenceHotkeyError] = useState<string | null>(
     null,
   );
+  const [referenceHotkeyConflict, setReferenceHotkeyConflict] = useState<
+    string | null
+  >(null);
   const [referencePrivacyNoticeVisible, setReferencePrivacyNoticeVisible] =
     useState<boolean>(() => {
       try {
@@ -3639,11 +3646,37 @@ export function AppShell({
       } catch {
         // ignore storage quota
       }
+      // 检索当前聚焦软件及所有已导入本地软件的键位冲突（提示但允许继续使用）
+      const sources: { appName: string; keymap: Keymap }[] = [];
+      if (keymap) {
+        sources.push({ appName: keymap.app, keymap });
+      }
+      for (const appFile of apps) {
+        if (appFile === currentAppFile) continue;
+        try {
+          const loaded = await storage.load(appFile);
+          sources.push({ appName: loaded.app || appFile, keymap: loaded });
+        } catch {
+          // 跳过损坏或不可读文件
+        }
+      }
+      const conflicts = findHotkeyConflicts(nextCombo, sources, resolvedLocale);
+      setReferenceHotkeyConflict(
+        formatHotkeyConflictMessage(conflicts, resolvedLocale),
+      );
+
       if (!referenceController) return;
       const res = await referenceController.registerHotkey(nextCombo);
-      setReferenceHotkeyError(res.ok ? null : res.message);
+      setReferenceHotkeyError(
+        res.ok
+          ? null
+          : res.message ||
+              (resolvedLocale === "en"
+                ? `Hotkey ${nextCombo} is already occupied by another program.`
+                : `热键 ${nextCombo} 注册失败（可能已被其他程序占用），请更换组合。`),
+      );
     },
-    [referenceController],
+    [apps, currentAppFile, keymap, referenceController, resolvedLocale, storage],
   );
 
   const handleChangeReferenceAutoSwitch = useCallback(
@@ -5416,6 +5449,12 @@ export function AppShell({
                 onChooseDataDir={() => void handleChooseDataDir()}
                 onResetDataDir={() => void handleResetDataDir()}
                 deviceSettings={deviceSettings}
+                referenceHotkey={referenceHotkey}
+                referenceHotkeyError={referenceHotkeyError}
+                referenceHotkeyConflict={referenceHotkeyConflict}
+                onChangeReferenceHotkey={(combo) =>
+                  void handleChangeReferenceHotkey(combo)
+                }
                 referenceOpacity={referenceOpacity}
                 onChangeReferenceOpacity={(nextOpacity) => {
                   const clamped = Math.min(100, Math.max(25, Math.round(nextOpacity)));

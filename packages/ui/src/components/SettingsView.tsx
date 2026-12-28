@@ -28,6 +28,7 @@ import {
 import {
   computeReferenceEffectiveOpacities,
   computeScaledMinFontSizePx,
+  REFERENCE_HOTKEY_CANDIDATES,
 } from "@mamekeynote/core";
 import {
   COLOR_SCHEMES,
@@ -128,6 +129,11 @@ export interface SettingsViewProps {
   onResetDataDir: () => void;
   deviceSettings?: DeviceSettings;
   onChangeDeviceSettings?: (patch: Partial<DeviceSettings>) => void;
+  /** 查阅窗口全局热键 */
+  referenceHotkey?: string;
+  referenceHotkeyError?: string | null;
+  referenceHotkeyConflict?: string | null;
+  onChangeReferenceHotkey?: (combo: string) => void;
   /** 查阅窗口全局透明度（25–100，默认 94） */
   referenceOpacity?: number;
   onChangeReferenceOpacity?: (nextOpacity: number) => void;
@@ -221,6 +227,10 @@ export function SettingsView({
   onResetDataDir,
   deviceSettings,
   onChangeDeviceSettings,
+  referenceHotkey = "Ctrl+Alt+Shift+K",
+  referenceHotkeyError = null,
+  referenceHotkeyConflict = null,
+  onChangeReferenceHotkey,
   referenceOpacity = 94,
   onChangeReferenceOpacity,
   referenceWindowScale = 100,
@@ -1204,6 +1214,56 @@ export function SettingsView({
                           </div>
                         );
                       })()}
+                    />
+                  ) : null}
+
+                  {onChangeReferenceHotkey ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.hotkey"
+                      title={t("全局唤起热键", "Global toggle hotkey")}
+                      description={t(
+                        "在任意软件中一键切换查阅模式与恢复点击穿透；设置时会自动检测当前与已导入软件的快捷键冲突",
+                        "Toggles Reference Mode & click-through from any app; checks conflicts against imported keymaps",
+                      )}
+                      control={
+                        <div className="flex flex-col items-end gap-1.5">
+                          <div className="flex flex-wrap items-center justify-end gap-1">
+                            {REFERENCE_HOTKEY_CANDIDATES.map((cand) => (
+                              <button
+                                key={cand.combo}
+                                type="button"
+                                title={t(cand.reasonZh, cand.reasonEn)}
+                                onClick={() => onChangeReferenceHotkey(cand.combo)}
+                                className={`qp-btn qp-btn-sm ${
+                                  referenceHotkey === cand.combo
+                                    ? "qp-btn-primary"
+                                    : "qp-btn-secondary"
+                                }`}
+                              >
+                                {cand.combo}
+                              </button>
+                            ))}
+                          </div>
+                          {referenceHotkeyConflict ? (
+                            <span
+                              role="status"
+                              className="qp-caption text-[11px]"
+                              style={{ color: "var(--qp-status-warning)" }}
+                            >
+                              {referenceHotkeyConflict}
+                            </span>
+                          ) : null}
+                          {referenceHotkeyError ? (
+                            <span
+                              role="alert"
+                              className="qp-caption text-[11px]"
+                              style={{ color: "var(--qp-status-danger)" }}
+                            >
+                              {referenceHotkeyError}
+                            </span>
+                          ) : null}
+                        </div>
+                      }
                     />
                   ) : null}
 

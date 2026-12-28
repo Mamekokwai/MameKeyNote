@@ -1082,7 +1082,15 @@ export function ReferenceModeView({
               placement="bottom"
               label={
                 clickThrough
-                  ? t("点击穿透：已开启（托盘或快捷键恢复）", "Click-through: ON (tray or hotkey to restore)")
+                  ? hotkeyLabel
+                    ? t(
+                        `点击穿透：已开启（按 ${hotkeyLabel} 或托盘恢复）`,
+                        `Click-through: ON (press ${hotkeyLabel} or use tray to restore)`,
+                      )
+                    : t(
+                        "点击穿透：已开启（右键托盘恢复）",
+                        "Click-through: ON (use tray to restore)",
+                      )
                   : t("点击穿透：已关闭（点击开启）", "Click-through: OFF (click to enable)")
               }
             >

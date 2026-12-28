@@ -31,6 +31,7 @@ export * from "./storeCatalog.js";
 export * from "./processMatch.js";
 export * from "./appMatcher.js";
 export * from "./referenceLayout.js";
+export * from "./referenceHotkey.js";
 export * from "./generated/appMeta.js";
 export * from "./activityStats.js";
 export * from "./activityDiffAndSync.js";
