@@ -1,0 +1,77 @@
+name: Sync Keymaps & Deploy Website
+
+on:
+  schedule:
+    # 每天 UTC 02:00（北京时间 10:00）自动检查并同步键库
+    - cron: "0 2 * * *"
+  repository_dispatch:
+    types: [keymaps-updated]
+  workflow_dispatch:
+    inputs:
+      keymaps_ref:
+        description: "可选：指定 MameKeyNote-Keymaps Tag/分支/提交 SHA（默认 main）"
+        required: false
+        type: string
+
+concurrency:
+  group: sync-keymaps-web
+  cancel-in-progress: false
+
+jobs:
+  sync-and-deploy:
+    name: Sync Keymaps & Deploy Site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout MameKeyNote
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Sync web keymaps data
+        env:
+          MAMEKEYNOTE_KEYMAPS_REF: ${{ github.event.inputs.keymaps_ref || '' }}
+        run: pnpm --filter @mamekeynote/web sync:keymaps
+
+      - name: Verify local manifest
+        run: |
+          set -e
+          test -f apps/web/src/data/keymaps/manifest.json
+          node -e 'const d = require("./apps/web/src/data/keymaps/manifest.json"); if (!d.indexSha256) process.exit(1); console.log("indexSha256=" + d.indexSha256);'
+
+      - name: Build website
+        env:
+          MAMEKEYNOTE_KEYMAPS_REF: ${{ github.event.inputs.keymaps_ref || '' }}
+        run: pnpm run build:site
+
+      - name: Deploy website via SSH (atomic release)
+        env:
+          DEPLOY_HOST: ${{ secrets.MKN_DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.MKN_DEPLOY_SSH_KEY }}
+          DEPLOY_RELEASES_DIR: ${{ vars.MKN_WEB_RELEASES_DIR || '/opt/mamekeynote/web/releases' }}
+          DEPLOY_CURRENT_LINK: ${{ vars.MKN_WEB_CURRENT_LINK || '/opt/mamekeynote/web/current' }}
+        run: |
+          set -e
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::notice::未配置 MKN_DEPLOY_HOST / MKN_DEPLOY_SSH_KEY，跳过远端原子部署（同步与构建校验已完成）。"
+            exit 0
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${DEPLOY_HOST#*@}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+          REL_ID="$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA::7}"
+          REMOTE_DIR="${DEPLOY_RELEASES_DIR}/${REL_ID}"
+          ssh -i ~/.ssh/id_ed25519 "$DEPLOY_HOST" "mkdir -p '$REMOTE_DIR'"
+          scp -i ~/.ssh/id_ed25519 -r apps/web/dist/. "$DEPLOY_HOST:$REMOTE_DIR/"
+          ssh -i ~/.ssh/id_ed25519 "$DEPLOY_HOST" "ln -sfn '$REMOTE_DIR' '$DEPLOY_CURRENT_LINK' && ls -la '$DEPLOY_CURRENT_LINK'"
