@@ -87,6 +87,16 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     keywords: ["nav", "navigation", "side", "top", "rail", "导航", "侧边栏", "顶栏"],
   },
   {
+    id: "appearance.autoCheckUpdates",
+    group: "settings",
+    section: "appearance",
+    title: "启动时自动检查并下载更新",
+    titleEn: "Auto-check & download updates",
+    description: "进入桌面端后后台静默检查并下载新版本，就绪后在顶栏显示「安装新版本」",
+    descriptionEn: "Silently check and download updates on startup and highlight Install Update in the titlebar",
+    keywords: ["update", "auto", "download", "version", "自动更新", "检查更新", "下载更新", "新版本"],
+  },
+  {
     id: "appearance.uiScale",
     group: "settings",
     section: "appearance",
@@ -205,6 +215,16 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     description: "开启时键帽按简化描述自动两行排布；关闭则单行显示完整操作名",
     descriptionEn: "Wrap short labels onto two lines on keycaps; turn off for single-line full actions",
     keywords: ["fourCharMode", "short", "wrap", "line", "四字", "简化", "断行", "两行", "键帽"],
+  },
+  {
+    id: "fonts.compactModifierBadge",
+    group: "settings",
+    section: "keycaps",
+    title: "修饰键在键帽上简化",
+    titleEn: "Compact modifier badge on keycaps",
+    description: "搜索时键帽右上角的跨层修饰键提示仅取首字母显示；关闭则显示完整修饰键名",
+    descriptionEn: "Show single-letter initials in cross-layer search badges on keycaps; turn off for full names",
+    keywords: ["compactModifierBadge", "modifier", "badge", "修饰键", "简化", "首字母", "圆点", "搜索", "键帽"],
   },
   {
     id: "fonts.showMouseIcons",

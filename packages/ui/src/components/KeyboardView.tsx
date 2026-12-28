@@ -74,6 +74,26 @@ const V_ALIGN: Record<GridVAlign, AlignValue> = {
   bottom: "flex-end",
 };
 
+/**
+ * 将跨层搜索提示中的修饰层标签简化为首字母（如 "Ctrl" -> "C"、"Ctrl + Shift" -> "C+S"、"默认层" -> "默"）。
+ */
+function formatCompactOtherLayerBadge(layerLabel: string): string {
+  const trimmed = layerLabel.trim();
+  if (!trimmed) return "";
+  const parts = trimmed
+    .split("+")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return "";
+  const compactParts = parts.map((part) => {
+    if (part === "默认层" || part === "默认") return "默";
+    if (part.toLowerCase() === "default") return "D";
+    const first = Array.from(part)[0] ?? "";
+    return /[a-z]/i.test(first) ? first.toUpperCase() : first;
+  });
+  return compactParts.join("+");
+}
+
 export interface ProjectedKeySelection {
   readonly code: string;
   readonly mods?: readonly Modifier[];
@@ -101,6 +121,8 @@ export interface KeyboardViewProps {
   onKeyContextMenu?: (code: string, event: ReactMouseEvent, keyId?: string) => void;
   disabled?: boolean;
   fourCharMode?: boolean;
+  /** 搜索时键帽右上角跨层修饰键徽标是否简化为首字母（默认开启 true） */
+  compactModifierBadge?: boolean;
   defaultLocale?: ResolvedLocale;
   categoryColors?: Readonly<Record<string, string>>;
   categorySlots?: Readonly<Record<string, number>>;
@@ -158,6 +180,7 @@ export const KeyboardView = memo(function KeyboardView({
   onKeyContextMenu,
   disabled = false,
   fourCharMode = false,
+  compactModifierBadge = true,
   defaultLocale,
   categoryColors,
   categorySlots,
@@ -564,7 +587,11 @@ export const KeyboardView = memo(function KeyboardView({
               stateClasses.push("qp-keycap-match-other");
             }
             if (searchActive && !isCurrentMatch && !isSelected) {
-              stateClasses.push("qp-keycap-search-dimmed");
+              stateClasses.push(
+                isOtherMatch
+                  ? "qp-keycap-search-other"
+                  : "qp-keycap-search-dimmed",
+              );
             }
 
             const fullAction = resolveBindingFullAction(binding, locale);
@@ -771,7 +798,11 @@ export const KeyboardView = memo(function KeyboardView({
                 stateClasses.push("qp-keycap-mod-active");
               }
               if (searchActive && !isCurrentMatch && !isSelected) {
-                stateClasses.push("qp-keycap-search-dimmed");
+                stateClasses.push(
+                  isOtherMatch
+                    ? "qp-keycap-search-other"
+                    : "qp-keycap-search-dimmed",
+                );
               }
 
               const keyStyle = binding ? computeBoundKeyStyle(binding) : undefined;
@@ -1003,13 +1034,18 @@ export const KeyboardView = memo(function KeyboardView({
                           );
 
                           if (box.kind === "label") {
+                            const displayLabel =
+                              keyDef.code === "Backspace" &&
+                              /^(backspace|bksp)$/i.test(keyDef.label.trim())
+                                ? "Back"
+                                : keyDef.label;
                             return (
                               <span
                                 key={box.id}
                                 className="qp-keycap-label"
                                 style={boxStyle}
                               >
-                                {keyDef.label}
+                                {displayLabel}
                               </span>
                             );
                           }
@@ -1069,10 +1105,12 @@ export const KeyboardView = memo(function KeyboardView({
 
                       {isOtherMatch && otherMatchLayers ? (
                         <span
-                          className="qp-keycap-other-badge"
+                          className={`qp-keycap-other-badge${compactModifierBadge ? " qp-keycap-other-badge-compact" : ""}`}
                           title={otherMatchLayers.join("、")}
                         >
-                          {otherMatchLayers[0]}
+                          {compactModifierBadge
+                            ? formatCompactOtherLayerBadge(otherMatchLayers[0] ?? "")
+                            : otherMatchLayers[0]}
                         </span>
                       ) : null}
                     </button>

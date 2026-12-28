@@ -273,7 +273,7 @@ const COMPACT_KEY_LABELS: Record<string, string> = {
   PageUp: "PgUp",
   PageDown: "PgDn",
   ContextMenu: "Menu",
-  Backspace: "Bksp",
+  Backspace: "Back",
   CapsLock: "Caps",
 };
 

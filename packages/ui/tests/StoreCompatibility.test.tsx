@@ -48,7 +48,7 @@ describe("Stage 0 E2E: Premiere Pro 2022 store JSON -> parse -> StackedKeymapVie
     const defaultSection = screen.getByRole("region", { name: "默认层键盘" });
     expect(
       defaultSection.querySelector('button[data-key-code="KeyC"]'),
-    ).toHaveAttribute("data-search-match", "true");
+    ).toHaveAttribute("data-search-match", expect.stringMatching(/^(true|current)$/));
     await user.clear(searchInput);
 
     // 4. 直接启动肌肉记忆练习引擎并敲击物理键作答

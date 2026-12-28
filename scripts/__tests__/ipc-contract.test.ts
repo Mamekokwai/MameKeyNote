@@ -52,19 +52,20 @@ describe("TS ↔ Rust 桌面更新 IPC 跨语言契约（只读守护）", () =>
     );
     expect(tsEvent).toBe(rsEvent);
 
-    const tsCmd = requireMatch(
-      TS_UPDATE_SERVICE,
-      tsText,
-      /invoke(?:<[^>]+>)?\(\s*"([^"]+)"/,
-      "invoke 命令名",
+    const tsCmds = Array.from(
+      tsText.matchAll(/invoke(?:<[^>]+>)?\(\s*"([^"]+)"/g),
+      (m) => m[1],
     );
-    const rsCmd = requireMatch(
-      RUST_UPDATER,
-      rsText,
-      /#\[tauri::command\]\s*pub\s+async\s+fn\s+([a-zA-Z0-9_]+)/,
-      "tauri::command 函数名",
+    const rsCmds = new Set(
+      Array.from(
+        rsText.matchAll(/#\[tauri::command\]\s*pub\s+async\s+fn\s+([a-zA-Z0-9_]+)/g),
+        (m) => m[1],
+      ),
     );
-    expect(tsCmd).toBe(rsCmd);
+    expect(tsCmds.length).toBeGreaterThan(0);
+    for (const cmd of tsCmds) {
+      expect(rsCmds.has(cmd)).toBe(true);
+    }
 
     const tsPhases = extractQuotedItems(
       TS_UPDATE_SERVICE,
@@ -73,7 +74,7 @@ describe("TS ↔ Rust 桌面更新 IPC 跨语言契约（只读守护）", () =>
       "TS PHASES",
     );
     const rsPhases = Array.from(
-      rsText.matchAll(/emit_progress\(&app,\s*"([^"]+)"/g),
+      rsText.matchAll(/emit_progress\(&?app,\s*"([^"]+)"/g),
       (m) => m[1],
     );
     expect(rsPhases.length).toBeGreaterThan(0);

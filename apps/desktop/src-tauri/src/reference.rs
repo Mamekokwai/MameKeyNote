@@ -701,7 +701,6 @@ mod win32 {
         std::thread::spawn(move || {
             let mut prev_mods: Vec<String> = Vec::new();
             let mut prev_down: std::collections::HashSet<i32> = std::collections::HashSet::new();
-
             while KEY_TRACKING_RUNNING.load(Ordering::SeqCst) && is_reference_mode() {
                 let mut cur_mods: Vec<String> = Vec::with_capacity(4);
                 unsafe {
@@ -730,7 +729,6 @@ mod win32 {
                         },
                     );
                 }
-
                 let snapshot: Vec<(i32, String)> = tracking_whitelist_slot()
                     .lock()
                     .map(|g| g.clone())
@@ -900,6 +898,7 @@ pub fn enter_reference_mode(
     }
 
     WINDOW_MODE.store(MODE_REFERENCE, Ordering::SeqCst);
+    LAST_SHADOW_STATE.store(0, Ordering::SeqCst);
     let _ = window.set_min_size(Some(PhysicalSize {
         width: 120,
         height: 26,
@@ -981,9 +980,15 @@ pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBoun
     }
 
     WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
+    LAST_SHADOW_STATE.store(0, Ordering::SeqCst);
     let _ = set_reference_window_effect(
         window.clone(),
         "none".to_string(),
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
         None,
         None,
@@ -1063,9 +1068,47 @@ pub fn set_reference_opacity(window: WebviewWindow, opacity: u8) -> Result<(), S
     Ok(())
 }
 
+static LAST_SHADOW_STATE: AtomicU8 = AtomicU8::new(0);
+
 #[tauri::command]
 pub fn set_reference_shadow(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    let desired = if enabled { 2 } else { 1 };
+    if LAST_SHADOW_STATE.swap(desired, Ordering::SeqCst) == desired {
+        return Ok(());
+    }
+    let prev_inner = window.inner_size().ok();
     let _ = window.set_shadow(enabled);
+    #[cfg(target_os = "windows")]
+    if let Ok(hwnd) = window.hwnd() {
+        const DWMWA_BORDER_COLOR: u32 = 34;
+        // 0xFFFFFFFF = DWMWA_COLOR_DEFAULT（跟随系统边框），0xFFFFFFFE = DWMWA_COLOR_NONE（彻底隐藏 Win11 1px 灰框）
+        let border_color: u32 = if enabled { 0xFFFF_FFFF } else { 0xFFFF_FFFE };
+        #[link(name = "dwmapi")]
+        extern "system" {
+            fn DwmSetWindowAttribute(
+                hwnd: *mut core::ffi::c_void,
+                dw_attribute: u32,
+                pv_attribute: *const core::ffi::c_void,
+                cb_attribute: u32,
+            ) -> i32;
+        }
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd.0 as *mut core::ffi::c_void,
+                DWMWA_BORDER_COLOR,
+                &border_color as *const u32 as *const core::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
+    // Windows 下切换无边框窗口阴影若引起内区尺寸漂移，仅在实际变化时回填原尺寸，避免无谓重排抽搐
+    if is_reference_mode() {
+        if let Some(size) = prev_inner {
+            if window.inner_size().ok() != Some(size) {
+                let _ = window.set_size(size);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -1077,15 +1120,21 @@ pub fn set_reference_shadow(window: WebviewWindow, enabled: bool) -> Result<(), 
 /// - `frost_tint`: `"auto"`（跟随浅/深色）| `"light"`（浅白）| `"dark"`（深烟）；
 /// - `frost_corner`: `"round"`（8px 大圆角）| `"small"`（4px 小圆角）| `"square"`（直角）。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn set_reference_window_effect(
     window: WebviewWindow,
     effect: String,
     dark_mode: Option<bool>,
     frost_strength: Option<u8>,
     frost_opacity: Option<u8>,
+    blur_radius: Option<f32>,
     frost_style: Option<String>,
     frost_corner: Option<String>,
     frost_tint: Option<String>,
+    header_glass: Option<crate::frost_glass::GlassLayerConfig>,
+    header_rect: Option<crate::frost_glass::GlassRect>,
+    keycap_glass: Option<crate::frost_glass::GlassLayerConfig>,
+    keycap_rects: Option<Vec<crate::frost_glass::GlassRect>>,
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -1132,14 +1181,55 @@ pub fn set_reference_window_effect(
                 ) -> *const core::ffi::c_void;
             }
 
+            #[repr(C)]
+            struct RtlOsVersionInfoW {
+                dw_os_version_info_size: u32,
+                dw_major_version: u32,
+                dw_minor_version: u32,
+                dw_build_number: u32,
+                dw_platform_id: u32,
+                sz_csd_version: [u16; 128],
+            }
+
+            type RtlGetVersionFn = unsafe extern "system" fn(*mut RtlOsVersionInfoW) -> i32;
+
             type SetWcaFn = unsafe extern "system" fn(
                 *mut core::ffi::c_void,
                 *mut WindowCompositionAttribData,
             ) -> i32;
 
+            // 检测 Windows 11（Build >= 22000）；Win10 上 ACCENT_ENABLE_ACRYLICBLURBEHIND 拖动存在系统级卡顿，自动降级为流畅的 BLURBEHIND
+            let is_win11 = unsafe {
+                let ntdll = GetModuleHandleA(b"ntdll.dll\0".as_ptr());
+                if ntdll.is_null() {
+                    true
+                } else {
+                    let proc = GetProcAddress(ntdll, b"RtlGetVersion\0".as_ptr());
+                    if proc.is_null() {
+                        true
+                    } else {
+                        let rtl_get_ver: RtlGetVersionFn = core::mem::transmute(proc);
+                        let mut info = RtlOsVersionInfoW {
+                            dw_os_version_info_size: std::mem::size_of::<RtlOsVersionInfoW>() as u32,
+                            dw_major_version: 0,
+                            dw_minor_version: 0,
+                            dw_build_number: 0,
+                            dw_platform_id: 0,
+                            sz_csd_version: [0u16; 128],
+                        };
+                        if rtl_get_ver(&mut info) == 0 {
+                            info.dw_build_number >= 22000
+                        } else {
+                            true
+                        }
+                    }
+                }
+            };
+
             let effective_opacity = frost_opacity.unwrap_or(100).min(100);
             let is_frosted = effect == "acrylic" && effective_opacity > 0;
-            let strength = frost_strength.unwrap_or(35).min(100);
+            let radius = blur_radius.unwrap_or(14.0).clamp(0.0, 30.0);
+            let _ = frost_strength;
             let style = frost_style.as_deref().unwrap_or("acrylic");
             let corner = frost_corner.as_deref().unwrap_or("round");
             let tint = frost_tint.as_deref().unwrap_or("auto");
@@ -1153,8 +1243,8 @@ pub fn set_reference_window_effect(
             // 始终关闭 DWMSBT_TRANSIENTWINDOW（避免系统 80% 浓底色且失焦自动失效）
             let dwm_backdrop_none: u32 = 1;
             // Win11 圆角偏好：1 = DONOTROUND, 2 = ROUND (8px), 3 = ROUNDSMALL (4px)
-            let corner_pref: u32 = if !is_frosted {
-                1
+            let corner_pref: u32 = if !is_reference_mode() || !is_frosted {
+                2
             } else {
                 match corner {
                     "small" => 3,
@@ -1163,19 +1253,41 @@ pub fn set_reference_window_effect(
                 }
             };
 
-            // 0% 磨砂浓度时保留极淡纯透毛玻璃（基础 alpha=12），再与有效毛玻璃透明度（毛玻璃透明 × 全局透明）叠乘
-            let alpha: u32 = if is_frosted {
-                let base_alpha = 12.0 + (strength as f64) * 1.92;
-                ((base_alpha * (effective_opacity as f64) / 100.0).round() as u32).clamp(1, 204)
-            } else {
-                0
+            let scale_factor = window.scale_factor().unwrap_or(1.0).max(0.5) as f32;
+            let backdrop_layer = crate::frost_glass::GlassLayerConfig {
+                enabled: is_frosted,
+                blur_radius: radius,
+                glass_opacity: (effective_opacity as f32) / 100.0,
             };
-            // 浅色：柔和暖白 (#F7F5F2 -> BGR 0xF2F5F7)；深色：深烟灰 (#1E2022 -> BGR 0x22201E)
-            let bgr: u32 = if use_dark_tint { 0x0022_201E } else { 0x00F2_F5F7 };
+            let header_layer = header_glass.unwrap_or_default();
+            let keycap_layer = keycap_glass.unwrap_or_default();
+            let any_glass = is_reference_mode()
+                && (backdrop_layer.enabled || header_layer.enabled || keycap_layer.enabled);
 
-            let accent_state = if !is_frosted {
+            // 优先使用 WinRT Windows.UI.Composition 三层独立电子玻璃引擎（底板 / 顶栏 / 键帽）
+            let glass_used = crate::frost_glass::apply(
+                hwnd.0 as isize,
+                crate::frost_glass::GlassSceneConfig {
+                    active: any_glass,
+                    corner_pref,
+                    scale_factor,
+                    backdrop: backdrop_layer,
+                    header: header_layer,
+                    header_rect,
+                    keycaps: keycap_layer,
+                    keycap_rects: keycap_rects.unwrap_or_default(),
+                },
+            );
+
+            // 若 HostBackdropBrush 已接管底托，主窗本身关闭 WCA_ACCENT_POLICY，避免双层模糊叠影；
+            // 若在无 GPU 合成的远程桌面（RDP）下降级，则回退到 WCA_ACCENT_POLICY。
+            let bgr: u32 = if use_dark_tint { 0x0022_201E } else { 0x00F2_F5F7 };
+            let _ = style;
+            let use_blur_behind = !is_win11;
+
+            let accent_state = if !is_frosted || glass_used {
                 ACCENT_DISABLED
-            } else if style == "blur" {
+            } else if use_blur_behind {
                 ACCENT_ENABLE_BLURBEHIND
             } else {
                 ACCENT_ENABLE_ACRYLICBLURBEHIND
@@ -1183,9 +1295,9 @@ pub fn set_reference_window_effect(
 
             let mut policy = AccentPolicy {
                 accent_state,
-                accent_flags: if is_frosted { 2 } else { 0 },
-                gradient_color: if is_frosted && style != "blur" {
-                    (alpha << 24) | bgr
+                accent_flags: if is_frosted && !glass_used { 2 } else { 0 },
+                gradient_color: if is_frosted && !glass_used && !use_blur_behind {
+                    (1u32 << 24) | bgr
                 } else {
                     0
                 },
@@ -1235,9 +1347,14 @@ pub fn set_reference_window_effect(
         dark_mode,
         frost_strength,
         frost_opacity,
+        blur_radius,
         frost_style,
         frost_corner,
         frost_tint,
+        header_glass,
+        header_rect,
+        keycap_glass,
+        keycap_rects,
     );
     Ok(())
 }
@@ -1276,6 +1393,7 @@ pub fn resize_reference_window(
         x: clamped.x,
         y: clamped.y,
     });
+    crate::frost_glass::sync_position();
     Ok(())
 }
 

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Keymap } from "@mamekeynote/core";
 import {
   AppShell,
+  checkForAppUpdate,
+  loadDeviceSettings,
+  loadUpdateConfig,
   ReleaseNotesModal,
   type AboutDiagnosticsContext,
   type PortableStatus,
@@ -28,7 +31,12 @@ import {
 } from "./platform/portableService.js";
 import { desktopReferenceController } from "./platform/referenceService.js";
 import { isTauriRuntime, TauriStorage } from "./platform/tauriStorage.js";
-import { desktopUpdateInstaller } from "./platform/updateService.js";
+import {
+  desktopUpdateInstaller,
+  installPreparedUpdateDesktop,
+  prepareUpdateInstallerDesktop,
+  type PreparedUpdateTarget,
+} from "./platform/updateService.js";
 import {
   getRuntimeDiagnosticsDesktop,
   openDataDirDesktop,
@@ -84,6 +92,69 @@ export function App() {
   const [enterReferenceSignal, setEnterReferenceSignal] = useState(0);
   const [diagnosticsContext, setDiagnosticsContext] =
     useState<AboutDiagnosticsContext>({});
+  const [readyUpdate, setReadyUpdate] = useState<PreparedUpdateTarget | null>(
+    null,
+  );
+  const [installingReadyUpdate, setInstallingReadyUpdate] = useState(false);
+
+  // 桌面端启动时后台静默检查并下载新版本（可在「设置 → 界面」关闭，默认开启）
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const settings = loadDeviceSettings();
+          if (!settings.autoCheckUpdates) return;
+          const result = await checkForAppUpdate(loadUpdateConfig());
+          if (cancelled || result.status !== "available") return;
+          if (!result.downloadUrl || !result.installerFileName || !result.latestVersion) {
+            return;
+          }
+          await prepareUpdateInstallerDesktop({
+            url: result.downloadUrl,
+            fallbackUrl: result.fallbackUrl,
+            sha256: result.sha256 ?? "",
+            fileName: result.installerFileName,
+          });
+          if (!cancelled) {
+            setReadyUpdate({
+              version: result.latestVersion,
+              url: result.downloadUrl,
+              fallbackUrl: result.fallbackUrl,
+              sha256: result.sha256 ?? "",
+              fileName: result.installerFileName,
+            });
+          }
+        } catch {
+          // 后台静默更新失败不打扰用户
+        }
+      })();
+    }, 1800);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  const handleInstallReadyUpdate = useCallback(() => {
+    if (!readyUpdate || installingReadyUpdate) return;
+    setInstallingReadyUpdate(true);
+    void (async () => {
+      try {
+        if (flushRef.current) {
+          const ok = await flushRef.current();
+          if (!ok) {
+            setInstallingReadyUpdate(false);
+            return;
+          }
+        }
+        await installPreparedUpdateDesktop(readyUpdate);
+      } catch {
+        setInstallingReadyUpdate(false);
+      }
+    })();
+  }, [installingReadyUpdate, readyUpdate]);
 
   useEffect(() => {
     let active = true;
@@ -158,6 +229,15 @@ export function App() {
             onBeforeClose={handleTitleBarClose}
             onOpenReleaseNotes={() => setReleaseNotesOpen(true)}
             onEnterReferenceMode={() => setEnterReferenceSignal((n) => n + 1)}
+            readyUpdate={
+              readyUpdate
+                ? {
+                    version: readyUpdate.version,
+                    installing: installingReadyUpdate,
+                  }
+                : null
+            }
+            onInstallReadyUpdate={handleInstallReadyUpdate}
           />
         }
         referenceController={desktopReferenceController}

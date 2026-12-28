@@ -1,6 +1,6 @@
 [package]
 name = "mamekeynote-desktop"
-version = "0.3.6"
+version = "0.3.7"
 description = "MameKeyNote 快捷键可视化记录工具"
 authors = ["MameKeyNote"]
 edition = "2021"
@@ -22,3 +22,28 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 sha2 = "0.10"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "time", "rt-multi-thread"] }
 base64 = "0.22"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Foundation_Collections",
+  "Foundation_Numerics",
+  "Graphics_Effects",
+  "System",
+  "UI_Composition",
+  "UI_Composition_Desktop",
+  "Win32_Foundation",
+  "Win32_Graphics_Direct2D",
+  "Win32_Graphics_Dwm",
+  "Win32_System_Com",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  "Win32_System_WinRT",
+  "Win32_System_WinRT_Composition",
+  "Win32_System_WinRT_Graphics_Direct2D",
+  "Win32_UI_Accessibility",
+  "Win32_UI_WindowsAndMessaging",
+] }
+windows-collections = "0.3"
+windows-core = "0.62"
+windows-numerics = "0.3"

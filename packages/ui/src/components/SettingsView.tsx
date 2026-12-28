@@ -170,6 +170,7 @@ const APPEARANCE_KEYS: readonly (keyof DeviceSettings)[] = [
   "monoFontFamily",
   "uiFontSize",
   "uiScale",
+  "autoCheckUpdates",
 ];
 
 const KEYCAPS_KEYS: readonly (keyof DeviceSettings)[] = [
@@ -193,6 +194,7 @@ const KEYCAPS_KEYS: readonly (keyof DeviceSettings)[] = [
   "showCategoryDot",
   "showLayerCounts",
   "fourCharMode",
+  "compactModifierBadge",
   "showMouseIcons",
   "showTransparentBindings",
 ];
@@ -416,8 +418,8 @@ export function SettingsView({
       const root = contentRef.current;
       const target = root
         ? Array.from(root.querySelectorAll<HTMLElement>("[data-setting-id]")).find(
-            (node) => node.dataset.settingId === highlightTarget,
-          )
+          (node) => node.dataset.settingId === highlightTarget,
+        )
         : undefined;
       target?.scrollIntoView?.({ block: "center" });
       target?.classList.add("qp-setting-row-highlight");
@@ -644,13 +646,13 @@ export function SettingsView({
         <span className="min-w-0 flex-1 text-xs font-medium">
           {scope === "all"
             ? t(
-                "确认重置「全部设置」（含界面、键帽与布局、导出及快捷键）为默认值？",
-                "Reset ALL settings (Interface, Keycaps & Layout, Export, and Shortcuts) to defaults?",
-              )
+              "确认重置「全部设置」（含界面、键帽与布局、导出及快捷键）为默认值？",
+              "Reset ALL settings (Interface, Keycaps & Layout, Export, and Shortcuts) to defaults?",
+            )
             : t(
-                `确认将「${scopeLabel}」恢复为默认值？（不影响其他分组）`,
-                `Reset "${scopeLabel}" to defaults? (Other sections remain untouched)`,
-              )}
+              `确认将「${scopeLabel}」恢复为默认值？（不影响其他分组）`,
+              `Reset "${scopeLabel}" to defaults? (Other sections remain untouched)`,
+            )}
         </span>
         <div className="flex shrink-0 items-center gap-2">
           <QuietButton
@@ -806,9 +808,8 @@ export function SettingsView({
               type="button"
               aria-current={section === s.id ? "page" : undefined}
               onClick={() => changeSection(s.id)}
-              className={`qp-settings-nav-item ${
-                section === s.id ? "qp-settings-nav-item-active" : ""
-              }`}
+              className={`qp-settings-nav-item ${section === s.id ? "qp-settings-nav-item-active" : ""
+                }`}
             >
               {s.icon}
               <span className="truncate">{s.label}</span>
@@ -925,11 +926,10 @@ export function SettingsView({
                       <button
                         type="button"
                         aria-expanded={schemesOpen}
-                        aria-label={`${t("主题配色", "Theme colors")}：${
-                          themePrefs.scheme === "default"
-                            ? t(SCHEME_LABELS[themePrefs.scheme], "Default")
-                            : SCHEME_LABELS[themePrefs.scheme]
-                        }`}
+                        aria-label={`${t("主题配色", "Theme colors")}：${themePrefs.scheme === "default"
+                          ? t(SCHEME_LABELS[themePrefs.scheme], "Default")
+                          : SCHEME_LABELS[themePrefs.scheme]
+                          }`}
                         onClick={() => setSchemesOpen((v) => !v)}
                         className="qp-btn qp-btn-secondary qp-btn-sm min-h-[32px] justify-between gap-2 px-3"
                       >
@@ -976,11 +976,10 @@ export function SettingsView({
                             className="flex min-h-[32px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium"
                             style={{
                               backgroundColor: tokens["--qp-bg-control"],
-                              border: `1.5px solid ${
-                                active
-                                  ? tokens["--qp-accent-default"]
-                                  : tokens["--qp-border-default"]
-                              }`,
+                              border: `1.5px solid ${active
+                                ? tokens["--qp-accent-default"]
+                                : tokens["--qp-border-default"]
+                                }`,
                               color: tokens["--qp-text-primary"],
                             }}
                           >
@@ -1004,27 +1003,38 @@ export function SettingsView({
                 </div>
 
                 {deviceSettings && onChangeDeviceSettings ? (
-                  <QuietSettingRow
-                    dataSettingId="appearance.navPosition"
-                    title={t("导航栏位置", "Navigation bar")}
-                    description={t(
-                      "侧边可伸缩导航轨，或横向顶部标签栏",
-                      "Collapsible side rail or horizontal top tab bar",
+                  <>
+                    <QuietSettingRow
+                      dataSettingId="appearance.navPosition"
+                      title={t("导航栏位置", "Navigation bar")}
+                      description={t(
+                        "侧边可伸缩导航轨，或横向顶部标签栏",
+                        "Collapsible side rail or horizontal top tab bar",
+                      )}
+                      control={
+                        <QuietSegmented<NavPosition>
+                          ariaLabel={t("导航栏位置", "Navigation bar")}
+                          value={deviceSettings.navPosition}
+                          onChange={(navPosition) =>
+                            onChangeDeviceSettings({ navPosition })
+                          }
+                          options={[
+                            { value: "side", label: t("侧边", "Side") },
+                            { value: "top", label: t("顶部", "Top") },
+                          ]}
+                        />
+                      }
+                    />
+                    {switchRow(
+                      "autoCheckUpdates",
+                      t("启动时自动检查并下载更新", "Auto-check & download updates"),
+                      t(
+                        "进入桌面端后在后台静默检查并下载新版本安装包；就绪后顶栏版本号变为实色「安装新版本」按钮",
+                        "Silently checks and downloads desktop updates in the background; titlebar pill highlights when ready to install",
+                      ),
+                      "appearance.autoCheckUpdates",
                     )}
-                    control={
-                      <QuietSegmented<NavPosition>
-                        ariaLabel={t("导航栏位置", "Navigation bar")}
-                        value={deviceSettings.navPosition}
-                        onChange={(navPosition) =>
-                          onChangeDeviceSettings({ navPosition })
-                        }
-                        options={[
-                          { value: "side", label: t("侧边", "Side") },
-                          { value: "top", label: t("顶部", "Top") },
-                        ]}
-                      />
-                    }
-                  />
+                  </>
                 ) : null}
               </QuietSection>
 
@@ -1203,13 +1213,13 @@ export function SettingsView({
                             >
                               {fontMetrics.belowNinePx
                                 ? t(
-                                    `最小字号 ${fontMetrics.minPx}px（低于 9px，建议调大缩放或基础字号）`,
-                                    `Min font ${fontMetrics.minPx}px (< 9px, may reduce readability)`,
-                                  )
+                                  `最小字号 ${fontMetrics.minPx}px（低于 9px，建议调大缩放或基础字号）`,
+                                  `Min font ${fontMetrics.minPx}px (< 9px, may reduce readability)`,
+                                )
                                 : t(
-                                    `最小字号 ${fontMetrics.minPx}px`,
-                                    `Min font ${fontMetrics.minPx}px`,
-                                  )}
+                                  `最小字号 ${fontMetrics.minPx}px`,
+                                  `Min font ${fontMetrics.minPx}px`,
+                                )}
                             </span>
                           </div>
                         );
@@ -1234,11 +1244,10 @@ export function SettingsView({
                                 type="button"
                                 title={t(cand.reasonZh, cand.reasonEn)}
                                 onClick={() => onChangeReferenceHotkey(cand.combo)}
-                                className={`qp-btn qp-btn-sm ${
-                                  referenceHotkey === cand.combo
-                                    ? "qp-btn-primary"
-                                    : "qp-btn-secondary"
-                                }`}
+                                className={`qp-btn qp-btn-sm ${referenceHotkey === cand.combo
+                                  ? "qp-btn-primary"
+                                  : "qp-btn-secondary"
+                                  }`}
                               >
                                 {cand.combo}
                               </button>
@@ -1405,36 +1414,19 @@ export function SettingsView({
                               >
                                 {eff.readabilityRisk
                                   ? t(
-                                      `实际有效：未绑定 ${eff.effectiveUnboundKeycapPct}% · 已绑定保底 ${eff.effectiveBoundKeycapPct}%（可读性风险）`,
-                                      `Effective: unbound ${eff.effectiveUnboundKeycapPct}% · bound floor ${eff.effectiveBoundKeycapPct}% (low contrast risk)`,
-                                    )
+                                    `实际有效：未绑定 ${eff.effectiveUnboundKeycapPct}% · 已绑定保底 ${eff.effectiveBoundKeycapPct}%（可读性风险）`,
+                                    `Effective: unbound ${eff.effectiveUnboundKeycapPct}% · bound floor ${eff.effectiveBoundKeycapPct}% (low contrast risk)`,
+                                  )
                                   : t(
-                                      `实际有效：${eff.effectiveBoundKeycapPct}%`,
-                                      `Effective: ${eff.effectiveBoundKeycapPct}%`,
-                                    )}
+                                    `实际有效：${eff.effectiveBoundKeycapPct}%`,
+                                    `Effective: ${eff.effectiveBoundKeycapPct}%`,
+                                  )}
                               </span>
                             </div>
                           );
                         })()}
                       />
 
-                      <QuietSettingRow
-                        dataSettingId="reference.showFrame"
-                        title={t("外框与窗口阴影", "Frame & window shadow")}
-                        description={t(
-                          "开启时显示容器外描边与系统阴影；当底板或顶栏设为 0% 时会自动收起多余阴影",
-                          "Shows container border and system drop shadow; auto-hides excess shadow when backdrop or header is 0%",
-                        )}
-                        control={
-                          <QuietSwitch
-                            label={t("外框与窗口阴影", "Frame & window shadow")}
-                            checked={deviceSettings.referenceShowFrame}
-                            onChange={(next) =>
-                              onChangeDeviceSettings({ referenceShowFrame: next })
-                            }
-                          />
-                        }
-                      />
                       <QuietSettingRow
                         dataSettingId="reference.windowEffect"
                         title={t("毛玻璃模式（Win11 圆角磨砂）", "Frosted glass mode (Win11)")}
@@ -1457,71 +1449,29 @@ export function SettingsView({
                       {deviceSettings.referenceWindowEffect === "acrylic" ? (
                         <>
                           <QuietSettingRow
-                            dataSettingId="reference.frostStyle"
-                            title={t("毛玻璃模糊风格", "Frosted glass style")}
+                            dataSettingId="reference.frostBlurRadius"
+                            title={t("毛玻璃模糊半径", "Frosted blur radius")}
                             description={t(
-                              "柔和为轻盈通透模糊，亚克力为更明显的磨砂质感；失焦时均保持实时模糊",
-                              "Soft uses lighter glass blur; Acrylic uses richer frosted blur; both stay active when unfocused",
-                            )}
-                            control={
-                              <div className="inline-flex items-center gap-1">
-                                <QuietButton
-                                  size="sm"
-                                  variant={
-                                    deviceSettings.referenceFrostStyle === "blur"
-                                      ? "primary"
-                                      : "secondary"
-                                  }
-                                  onClick={() =>
-                                    onChangeDeviceSettings({
-                                      referenceFrostStyle: "blur",
-                                    })
-                                  }
-                                >
-                                  {t("柔和", "Soft")}
-                                </QuietButton>
-                                <QuietButton
-                                  size="sm"
-                                  variant={
-                                    deviceSettings.referenceFrostStyle === "acrylic"
-                                      ? "primary"
-                                      : "secondary"
-                                  }
-                                  onClick={() =>
-                                    onChangeDeviceSettings({
-                                      referenceFrostStyle: "acrylic",
-                                    })
-                                  }
-                                >
-                                  {t("亚克力", "Acrylic")}
-                                </QuietButton>
-                              </div>
-                            }
-                          />
-                          <QuietSettingRow
-                            dataSettingId="reference.frostStrength"
-                            title={t("毛玻璃磨砂浓度", "Frosted glass density")}
-                            description={t(
-                              "0% 为极淡纯透毛玻璃（仍保留实时模糊），数值越高雾度越浓、可读性越强",
-                              "0% keeps ultra-light crystal blur; higher values increase frosted tint & legibility",
+                              "WinRT GPU 原生高斯模糊半径（0px 清晰透视 – 30px 强磨砂），失焦持续生效",
+                              "Native WinRT GPU Gaussian blur radius (0px clear – 30px strong frost), active while unfocused",
                             )}
                             control={
                               <div className="flex items-center gap-2">
                                 <input
                                   type="range"
                                   min={0}
-                                  max={100}
-                                  step={5}
-                                  value={deviceSettings.referenceFrostStrength}
+                                  max={30}
+                                  step={1}
+                                  value={deviceSettings.referenceFrostBlurRadius}
                                   onChange={(e) =>
                                     onChangeDeviceSettings({
-                                      referenceFrostStrength: Number(e.target.value),
+                                      referenceFrostBlurRadius: Number(e.target.value),
                                     })
                                   }
                                   className="qp-range w-24"
                                 />
                                 <span className="w-9 text-right font-mono text-xs text-[var(--qp-text-secondary)]">
-                                  {deviceSettings.referenceFrostStrength}%
+                                  {deviceSettings.referenceFrostBlurRadius}px
                                 </span>
                               </div>
                             }
@@ -1530,8 +1480,8 @@ export function SettingsView({
                             dataSettingId="reference.frostOpacity"
                             title={t("毛玻璃透明度", "Frosted glass opacity")}
                             description={t(
-                              "独立调节毛玻璃整体透明度，并与「全局透明」叠乘生效",
-                              "Independently controls frosted glass opacity, multiplied with global opacity",
+                              "直接调节 GPU 模糊层本身的不透明度（0%–100%），并与「全局透明」叠乘",
+                              "Directly fades the GPU blur layer itself (0%–100%), multiplied by global opacity",
                             )}
                             control={
                               <div className="flex items-center gap-2">
@@ -1550,6 +1500,34 @@ export function SettingsView({
                                 />
                                 <span className="w-9 text-right font-mono text-xs text-[var(--qp-text-secondary)]">
                                   {deviceSettings.referenceFrostOpacity}%
+                                </span>
+                              </div>
+                            }
+                          />
+                          <QuietSettingRow
+                            dataSettingId="reference.frostStrength"
+                            title={t("毛玻璃雾度", "Frosted tint density")}
+                            description={t(
+                              "调节盖在毛玻璃上的雾面底色浓淡（0% 纯透模糊，100% 浓郁磨砂；Windows 系统模糊层本身仅支持开关）",
+                              "Controls frosted tint density (0% crystal blur to 100% dense frost; Windows backdrop blur itself is on/off only)",
+                            )}
+                            control={
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={100}
+                                  step={5}
+                                  value={deviceSettings.referenceFrostStrength}
+                                  onChange={(e) =>
+                                    onChangeDeviceSettings({
+                                      referenceFrostStrength: Number(e.target.value),
+                                    })
+                                  }
+                                  className="qp-range w-24"
+                                />
+                                <span className="w-9 text-right font-mono text-xs text-[var(--qp-text-secondary)]">
+                                  {deviceSettings.referenceFrostStrength}%
                                 </span>
                               </div>
                             }
@@ -1644,772 +1622,778 @@ export function SettingsView({
           {/* 2. 键帽与布局（左设置 + 右侧吸顶多形态实时预览 / 窄屏顶部紧凑固定） */}
           {section === "keycaps" && deviceSettings && onChangeDeviceSettings
             ? (() => {
-                const activePresetId =
-                  matchPersonalizationPreset(deviceSettings);
+              const activePresetId =
+                matchPersonalizationPreset(deviceSettings);
 
-                const handleCopyPortableJson = () => {
-                  const json = exportPersonalizationJson(deviceSettings);
-                  if (
-                    typeof navigator !== "undefined" &&
-                    navigator.clipboard &&
-                    typeof navigator.clipboard.writeText === "function"
-                  ) {
-                    void navigator.clipboard
-                      .writeText(json)
-                      .then(() => {
-                        setPortableNotice({
-                          tone: "ready",
-                          text: t(
-                            "已复制个性化配置 JSON，可直接粘贴导入到 Obsidian 或网页端",
-                            "Copied personalization JSON. Paste into Obsidian or Web to import.",
-                          ),
-                        });
-                      })
-                      .catch(() => {
-                        setPortableNotice({
-                          tone: "danger",
-                          text: t(
-                            "复制失败，请检查剪贴板权限",
-                            "Clipboard write failed",
-                          ),
-                        });
+              const handleCopyPortableJson = () => {
+                const json = exportPersonalizationJson(deviceSettings);
+                if (
+                  typeof navigator !== "undefined" &&
+                  navigator.clipboard &&
+                  typeof navigator.clipboard.writeText === "function"
+                ) {
+                  void navigator.clipboard
+                    .writeText(json)
+                    .then(() => {
+                      setPortableNotice({
+                        tone: "ready",
+                        text: t(
+                          "已复制个性化配置 JSON，可直接粘贴导入到 Obsidian 或网页端",
+                          "Copied personalization JSON. Paste into Obsidian or Web to import.",
+                        ),
                       });
-                  } else {
-                    setImportDraft(json);
-                    setImportBoxOpen(true);
-                    setPortableNotice({
-                      tone: "ready",
-                      text: t(
-                        "已展开配置 JSON，可手动全选复制",
-                        "Config JSON shown below for manual copy",
-                      ),
+                    })
+                    .catch(() => {
+                      setPortableNotice({
+                        tone: "danger",
+                        text: t(
+                          "复制失败，请检查剪贴板权限",
+                          "Clipboard write failed",
+                        ),
+                      });
                     });
-                  }
-                };
-
-                const handleApplyImportJson = () => {
-                  const patch = parsePersonalizationJson(importDraft);
-                  if (!patch) {
-                    setPortableNotice({
-                      tone: "danger",
-                      text: t(
-                        "JSON 格式无效或未包含可识别的个性化字段",
-                        "Invalid JSON or no recognizable personalization fields found",
-                      ),
-                    });
-                    return;
-                  }
-                  onChangeDeviceSettings(patch);
-                  setImportBoxOpen(false);
-                  setImportDraft("");
+                } else {
+                  setImportDraft(json);
+                  setImportBoxOpen(true);
                   setPortableNotice({
                     tone: "ready",
                     text: t(
-                      "已成功导入并应用个性化配置",
-                      "Personalization configuration imported and applied",
+                      "已展开配置 JSON，可手动全选复制",
+                      "Config JSON shown below for manual copy",
                     ),
                   });
-                };
+                }
+              };
 
-                return (
-                  <div
-                    className="qp-keycaps-split"
-                    data-layout-mode={stickyPlan.mode}
-                  >
-                    {/* 宽布局（内容区 >=900px）：右栏整体吸顶且不超可视高度（内部可滚动）；
+              const handleApplyImportJson = () => {
+                const patch = parsePersonalizationJson(importDraft);
+                if (!patch) {
+                  setPortableNotice({
+                    tone: "danger",
+                    text: t(
+                      "JSON 格式无效或未包含可识别的个性化字段",
+                      "Invalid JSON or no recognizable personalization fields found",
+                    ),
+                  });
+                  return;
+                }
+                onChangeDeviceSettings(patch);
+                setImportBoxOpen(false);
+                setImportDraft("");
+                setPortableNotice({
+                  tone: "ready",
+                  text: t(
+                    "已成功导入并应用个性化配置",
+                    "Personalization configuration imported and applied",
+                  ),
+                });
+              };
+
+              return (
+                <div
+                  className="qp-keycaps-split"
+                  data-layout-mode={stickyPlan.mode}
+                >
+                  {/* 宽布局（内容区 >=900px）：右栏整体吸顶且不超可视高度（内部可滚动）；
                         窄布局（内容区 <900px）：默认一行摘要条吸顶（<=30%可视高度），点击临时展开浮层 */}
-                    {stickyPlan.mode === "wide" ? (
-                      <aside
-                        className="qp-keycaps-preview-aside"
-                        data-layout-mode="wide"
-                        aria-label={t("实时预览", "Live Preview")}
-                      >
-                        <div className="qp-preview-sticky-panel">
-                          <div className="flex items-center justify-between gap-2 pb-2">
-                            <span className="qp-section-title">
-                              {t("实时预览", "Live Preview")}
-                            </span>
-                            <QuietButton
-                              size="sm"
-                              variant="ghost"
-                              icon={<RotateCcw size={13} />}
-                              onClick={() =>
-                                setPendingResetScope((prev) =>
-                                  prev === "keycaps" ? null : "keycaps",
-                                )
-                              }
-                              data-testid="reset-section-keycaps"
-                            >
-                              {t("恢复键帽默认", "Reset keycaps")}
-                            </QuietButton>
-                          </div>
-                          <KeycapStylePreview deviceSettings={deviceSettings} />
+                  {stickyPlan.mode === "wide" ? (
+                    <aside
+                      className="qp-keycaps-preview-aside"
+                      data-layout-mode="wide"
+                      aria-label={t("实时预览", "Live Preview")}
+                    >
+                      <div className="qp-preview-sticky-panel">
+                        <div className="flex items-center justify-between gap-2 pb-2">
+                          <span className="qp-section-title">
+                            {t("实时预览", "Live Preview")}
+                          </span>
+                          <QuietButton
+                            size="sm"
+                            variant="ghost"
+                            icon={<RotateCcw size={13} />}
+                            onClick={() =>
+                              setPendingResetScope((prev) =>
+                                prev === "keycaps" ? null : "keycaps",
+                              )
+                            }
+                            data-testid="reset-section-keycaps"
+                          >
+                            {t("恢复键帽默认", "Reset keycaps")}
+                          </QuietButton>
                         </div>
-                        <div
-                          ref={setBoxInspectorHost}
-                          className="qp-box-inspector-slot mt-3 empty:hidden"
-                        />
-                      </aside>
-                    ) : (
+                        <KeycapStylePreview deviceSettings={deviceSettings} />
+                      </div>
                       <div
-                        ref={narrowPreviewRef}
-                        className={`qp-keycaps-preview-aside ${
-                          stickyPlan.narrowStickyEnabled
-                            ? "qp-keycaps-preview-aside-sticky"
-                            : ""
+                        ref={setBoxInspectorHost}
+                        className="qp-box-inspector-slot mt-3 empty:hidden"
+                      />
+                    </aside>
+                  ) : (
+                    <div
+                      ref={narrowPreviewRef}
+                      className={`qp-keycaps-preview-aside ${stickyPlan.narrowStickyEnabled
+                        ? "qp-keycaps-preview-aside-sticky"
+                        : ""
                         }`}
-                        data-layout-mode="narrow"
-                        data-sticky-enabled={
-                          stickyPlan.narrowStickyEnabled ? "true" : "false"
+                      data-layout-mode="narrow"
+                      data-sticky-enabled={
+                        stickyPlan.narrowStickyEnabled ? "true" : "false"
+                      }
+                    >
+                      <div
+                        ref={narrowSummaryBarRef}
+                        className="qp-preview-summary-bar"
+                        data-testid="keycaps-narrow-summary"
+                        data-keycap-style={deviceSettings.keycapStyle}
+                        data-bound-style={deviceSettings.boundKeyStyle}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className="qp-preview-mini-swatch qp-keycap qp-keycap-bound"
+                            style={{
+                              borderRadius: `${clampKeycapRadius(deviceSettings.keycapRadius)}px`,
+                            }}
+                            aria-hidden="true"
+                          >
+                            Q
+                          </span>
+                          <span className="truncate text-xs font-medium">
+                            {t("实时预览", "Preview")}
+                          </span>
+                          <span className="qp-caption qp-mono truncate">
+                            {resolveKeyboardUnitPx(deviceSettings.keyboardScale)}px ·{" "}
+                            {clampKeycapRadius(deviceSettings.keycapRadius)}px ·{" "}
+                            {t("间距", "Gap")} {clampKeyGap(deviceSettings.keyGap)}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <QuietButton
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              setNarrowPreviewExpanded((v) => !v)
+                            }
+                            aria-expanded={narrowPreviewExpanded}
+                            data-testid="toggle-narrow-preview-btn"
+                          >
+                            {narrowPreviewExpanded
+                              ? t("收起预览", "Hide")
+                              : t("展开预览", "Preview")}
+                          </QuietButton>
+                          <QuietButton
+                            size="sm"
+                            variant="ghost"
+                            icon={<RotateCcw size={13} />}
+                            onClick={() =>
+                              setPendingResetScope((prev) =>
+                                prev === "keycaps" ? null : "keycaps",
+                              )
+                            }
+                            data-testid="reset-section-keycaps"
+                          >
+                            {t("恢复键帽默认", "Reset keycaps")}
+                          </QuietButton>
+                        </div>
+                      </div>
+
+                      {stickyPlan.showNarrowExpandedPopover ? (
+                        <div
+                          className="qp-preview-expanded-popover"
+                          data-testid="keycaps-narrow-expanded-popover"
+                          style={{
+                            maxHeight: `${stickyPlan.maxExpandedPopoverHeightPx}px`,
+                          }}
+                        >
+                          <KeycapStylePreview
+                            deviceSettings={deviceSettings}
+                            compact
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+
+                  {/* 主设置列 */}
+                  <div className="qp-keycaps-main flex min-w-0 flex-1 flex-col gap-3">
+                    {renderConfirmResetBar("keycaps")}
+
+                    {/* 一键视觉预设 */}
+                    <QuietSection
+                      title={t("一键视觉预设", "Visual Presets")}
+                      description={t(
+                        "选择精选预设快速换肤，切换后仍可自由微调下方任意元素。",
+                        "Pick a curated visual style in one click, then fine-tune any detail below.",
+                      )}
+                    >
+                      <div
+                        className="qp-preset-grid"
+                        data-setting-id="personalization.preset"
+                      >
+                        {PERSONALIZATION_PRESETS.map((preset) => {
+                          const active = activePresetId === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                onChangeDeviceSettings(preset.patch)
+                              }
+                              className={`qp-preset-card ${active ? "qp-preset-card-active" : ""
+                                }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold">
+                                  {t(preset.nameZh, preset.nameEn)}
+                                </span>
+                                {active ? (
+                                  <Check
+                                    size={13}
+                                    style={{
+                                      color: "var(--qp-accent-default)",
+                                    }}
+                                    aria-hidden="true"
+                                  />
+                                ) : null}
+                              </div>
+                              <span className="qp-caption text-left">
+                                {t(preset.descZh, preset.descEn)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </QuietSection>
+
+                    {/* 键帽与绑定样式 */}
+                    <QuietSection
+                      title={t("键帽与绑定样式", "Keycaps & Bound Keys")}
+                    >
+                      <QuietSettingRow
+                        dataSettingId="personalization.keycapStyle"
+                        title={t("键帽造型", "Keycap style")}
+                        description={t(
+                          "扁平清爽、拟真机械（立体底座裙边）或极简线框",
+                          "Flat, sculpted mechanical skirt, or minimalist outlined",
+                        )}
+                        control={
+                          <QuietSegmented<KeycapVisualStyle>
+                            ariaLabel={t("键帽造型", "Keycap style")}
+                            value={deviceSettings.keycapStyle}
+                            onChange={(v) =>
+                              onChangeDeviceSettings({ keycapStyle: v })
+                            }
+                            options={[
+                              { value: "flat", label: t("扁平", "Flat") },
+                              {
+                                value: "sculpted",
+                                label: t("机械", "Sculpted"),
+                              },
+                              {
+                                value: "outlined",
+                                label: t("线框", "Outlined"),
+                              },
+                            ]}
+                          />
+                        }
+                      />
+                      <QuietSettingRow
+                        dataSettingId="personalization.boundKeyStyle"
+                        title={t("已绑定键样式", "Bound key style")}
+                        description={
+                          deviceSettings.keycapStyle === "outlined"
+                            ? t(
+                              "线框造型下「描边」直接使用分类色线框（不绘制底部横线）",
+                              "In Outlined style, Border uses colored outlines with no bottom bar",
+                            )
+                            : t(
+                              "控制已绑定快捷键的高亮方式（线框造型下「色条」自动转为分类色描边）",
+                              "How bound keys are highlighted (Bar becomes colored border in Outlined style)",
+                            )
+                        }
+                        control={
+                          <QuietSegmented<BoundKeyVisualStyle>
+                            ariaLabel={t("已绑定键样式", "Bound key style")}
+                            value={deviceSettings.boundKeyStyle}
+                            onChange={(v) =>
+                              onChangeDeviceSettings({ boundKeyStyle: v })
+                            }
+                            options={[
+                              { value: "solid", label: t("实心", "Solid") },
+                              { value: "tinted", label: t("浅底", "Tinted") },
+                              {
+                                value: "accent-bar",
+                                label:
+                                  deviceSettings.keycapStyle === "outlined"
+                                    ? t("描边", "Border")
+                                    : t("色条", "Bar"),
+                              },
+                            ]}
+                          />
+                        }
+                      />
+                      <QuietSettingRow
+                        dataSettingId="personalization.keycapRadius"
+                        title={t("键帽圆角", "Keycap corner radius")}
+                        description={t(
+                          `调节键帽四角弧度（${MIN_KEYCAP_RADIUS}–${MAX_KEYCAP_RADIUS} px）`,
+                          `Corner rounding (${MIN_KEYCAP_RADIUS}–${MAX_KEYCAP_RADIUS} px)`,
+                        )}
+                        control={
+                          <div className="qp-setting-slider-ctrl">
+                            <input
+                              type="range"
+                              aria-label={t(
+                                "键帽圆角",
+                                "Keycap corner radius",
+                              )}
+                              min={MIN_KEYCAP_RADIUS}
+                              max={MAX_KEYCAP_RADIUS}
+                              step={1}
+                              value={clampKeycapRadius(
+                                deviceSettings.keycapRadius,
+                              )}
+                              onChange={(e) =>
+                                onChangeDeviceSettings({
+                                  keycapRadius: clampKeycapRadius(
+                                    Number(e.target.value),
+                                  ),
+                                })
+                              }
+                              className="qp-range"
+                            />
+                            <span className="qp-mono w-10 text-right text-xs font-semibold">
+                              {clampKeycapRadius(deviceSettings.keycapRadius)}
+                              px
+                            </span>
+                          </div>
+                        }
+                      />
+                      <QuietSettingRow
+                        dataSettingId="personalization.keyGap"
+                        title={t("按键间距", "Key spacing")}
+                        description={t(
+                          `调节键帽之间的呼吸空隙（${MIN_KEY_GAP}–${MAX_KEY_GAP}）`,
+                          `Gap density between keycaps (${MIN_KEY_GAP}–${MAX_KEY_GAP})`,
+                        )}
+                        control={
+                          <div className="qp-setting-slider-ctrl">
+                            <input
+                              type="range"
+                              aria-label={t("按键间距", "Key spacing")}
+                              min={MIN_KEY_GAP}
+                              max={MAX_KEY_GAP}
+                              step={1}
+                              value={clampKeyGap(deviceSettings.keyGap)}
+                              onChange={(e) =>
+                                onChangeDeviceSettings({
+                                  keyGap: clampKeyGap(Number(e.target.value)),
+                                })
+                              }
+                              className="qp-range"
+                            />
+                            <span className="qp-mono w-10 text-right text-xs font-semibold">
+                              {clampKeyGap(deviceSettings.keyGap)}
+                            </span>
+                          </div>
+                        }
+                      />
+                    </QuietSection>
+
+                    <div data-setting-id="fonts.keycapGrid">
+                      <QuietSection
+                        title={t("高级：键帽网格与字号微调(3个键帽尺寸的属性独立)", "Advanced: Keycap Grid & Typography")}
+                        description={t("默认折叠；展开后可调整 1u 键帽基准尺寸及 N×N 网格排布", "Collapsed by default; expand for 1u size and N×N grid layout")}
+                        action={
+                          <QuietButton
+                            size="sm"
+                            variant="secondary"
+                            icon={
+                              advancedKeycapsOpen ? (
+                                <ChevronUp size={13} aria-hidden="true" />
+                              ) : (
+                                <ChevronDown size={13} aria-hidden="true" />
+                              )
+                            }
+                            data-testid="toggle-advanced-keycaps-btn"
+                            aria-expanded={advancedKeycapsOpen}
+                            onClick={() => setAdvancedKeycapsOpen((prev) => !prev)}
+                          >
+                            {advancedKeycapsOpen
+                              ? t("收起高级设置", "Hide Advanced")
+                              : t("展开高级设置", "Show Advanced")}
+                          </QuietButton>
                         }
                       >
-                        <div
-                          ref={narrowSummaryBarRef}
-                          className="qp-preview-summary-bar"
-                          data-testid="keycaps-narrow-summary"
-                          data-keycap-style={deviceSettings.keycapStyle}
-                          data-bound-style={deviceSettings.boundKeyStyle}
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span
-                              className="qp-preview-mini-swatch qp-keycap qp-keycap-bound"
-                              style={{
-                                borderRadius: `${clampKeycapRadius(deviceSettings.keycapRadius)}px`,
-                              }}
-                              aria-hidden="true"
-                            >
-                              Q
-                            </span>
-                            <span className="truncate text-xs font-medium">
-                              {t("实时预览", "Preview")}
-                            </span>
-                            <span className="qp-caption qp-mono truncate">
-                              {resolveKeyboardUnitPx(deviceSettings.keyboardScale)}px ·{" "}
-                              {clampKeycapRadius(deviceSettings.keycapRadius)}px ·{" "}
-                              {t("间距", "Gap")} {clampKeyGap(deviceSettings.keyGap)}
-                            </span>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <QuietButton
-                              size="sm"
-                              variant="secondary"
-                              onClick={() =>
-                                setNarrowPreviewExpanded((v) => !v)
-                              }
-                              aria-expanded={narrowPreviewExpanded}
-                              data-testid="toggle-narrow-preview-btn"
-                            >
-                              {narrowPreviewExpanded
-                                ? t("收起预览", "Hide")
-                                : t("展开预览", "Preview")}
-                            </QuietButton>
-                            <QuietButton
-                              size="sm"
-                              variant="ghost"
-                              icon={<RotateCcw size={13} />}
-                              onClick={() =>
-                                setPendingResetScope((prev) =>
-                                  prev === "keycaps" ? null : "keycaps",
-                                )
-                              }
-                              data-testid="reset-section-keycaps"
-                            >
-                              {t("恢复键帽默认", "Reset keycaps")}
-                            </QuietButton>
-                          </div>
-                        </div>
-
-                        {stickyPlan.showNarrowExpandedPopover ? (
-                          <div
-                            className="qp-preview-expanded-popover"
-                            data-testid="keycaps-narrow-expanded-popover"
-                            style={{
-                              maxHeight: `${stickyPlan.maxExpandedPopoverHeightPx}px`,
-                            }}
-                          >
-                            <KeycapStylePreview
-                              deviceSettings={deviceSettings}
-                              compact
-                            />
-                          </div>
-                        ) : null}
-                      </div>
-                    )}
-
-                    {/* 主设置列 */}
-                    <div className="qp-keycaps-main flex min-w-0 flex-1 flex-col gap-3">
-                      {renderConfirmResetBar("keycaps")}
-
-                      {/* 一键视觉预设 */}
-                      <QuietSection
-                        title={t("一键视觉预设", "Visual Presets")}
-                        description={t(
-                          "选择精选预设快速换肤，切换后仍可自由微调下方任意元素。",
-                          "Pick a curated visual style in one click, then fine-tune any detail below.",
-                        )}
-                      >
-                        <div
-                          className="qp-preset-grid"
-                          data-setting-id="personalization.preset"
-                        >
-                          {PERSONALIZATION_PRESETS.map((preset) => {
-                            const active = activePresetId === preset.id;
-                            return (
-                              <button
-                                key={preset.id}
-                                type="button"
-                                aria-pressed={active}
-                                onClick={() =>
-                                  onChangeDeviceSettings(preset.patch)
-                                }
-                                className={`qp-preset-card ${
-                                  active ? "qp-preset-card-active" : ""
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-xs font-semibold">
-                                    {t(preset.nameZh, preset.nameEn)}
-                                  </span>
-                                  {active ? (
-                                    <Check
-                                      size={13}
-                                      style={{
-                                        color: "var(--qp-accent-default)",
-                                      }}
-                                      aria-hidden="true"
-                                    />
-                                  ) : null}
-                                </div>
-                                <span className="qp-caption text-left">
-                                  {t(preset.descZh, preset.descEn)}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </QuietSection>
-
-                      {/* 键帽与绑定样式 */}
-                      <QuietSection
-                        title={t("键帽与绑定样式", "Keycaps & Bound Keys")}
-                      >
-                        <QuietSettingRow
-                          dataSettingId="personalization.keycapStyle"
-                          title={t("键帽造型", "Keycap style")}
-                          description={t(
-                            "扁平清爽、拟真机械（立体底座裙边）或极简线框",
-                            "Flat, sculpted mechanical skirt, or minimalist outlined",
-                          )}
-                          control={
-                            <QuietSegmented<KeycapVisualStyle>
-                              ariaLabel={t("键帽造型", "Keycap style")}
-                              value={deviceSettings.keycapStyle}
-                              onChange={(v) =>
-                                onChangeDeviceSettings({ keycapStyle: v })
-                              }
-                              options={[
-                                { value: "flat", label: t("扁平", "Flat") },
-                                {
-                                  value: "sculpted",
-                                  label: t("机械", "Sculpted"),
-                                },
-                                {
-                                  value: "outlined",
-                                  label: t("线框", "Outlined"),
-                                },
-                              ]}
-                            />
+                        {advancedKeycapsOpen ? (<KeycapGridDesigner
+                          value={deviceSettings.keycapGrid}
+                          keyboardScale={deviceSettings.keyboardScale}
+                          systemFonts={systemFonts}
+                          onChange={(nextGrid) =>
+                            onChangeDeviceSettings({
+                              keycapGrid: nextGrid,
+                              keyLabelFont: {
+                                family: nextGrid.elements.label.family,
+                                sizePx: nextGrid.elements.label.sizePx,
+                              },
+                              keyActionFont: {
+                                family: nextGrid.elements.action.family,
+                                sizePx: nextGrid.elements.action.sizePx,
+                              },
+                            })
                           }
-                        />
-                        <QuietSettingRow
-                          dataSettingId="personalization.boundKeyStyle"
-                          title={t("已绑定键样式", "Bound key style")}
-                          description={
-                            deviceSettings.keycapStyle === "outlined"
-                              ? t(
-                                  "线框造型下「描边」直接使用分类色线框（不绘制底部横线）",
-                                  "In Outlined style, Border uses colored outlines with no bottom bar",
-                                )
-                              : t(
-                                  "控制已绑定快捷键的高亮方式（线框造型下「色条」自动转为分类色描边）",
-                                  "How bound keys are highlighted (Bar becomes colored border in Outlined style)",
-                                )
+                          onChangeKeyboardScale={(keyboardScale) =>
+                            onChangeDeviceSettings({ keyboardScale })
                           }
-                          control={
-                            <QuietSegmented<BoundKeyVisualStyle>
-                              ariaLabel={t("已绑定键样式", "Bound key style")}
-                              value={deviceSettings.boundKeyStyle}
-                              onChange={(v) =>
-                                onChangeDeviceSettings({ boundKeyStyle: v })
-                              }
-                              options={[
-                                { value: "solid", label: t("实心", "Solid") },
-                                { value: "tinted", label: t("浅底", "Tinted") },
-                                {
-                                  value: "accent-bar",
-                                  label:
-                                    deviceSettings.keycapStyle === "outlined"
-                                      ? t("描边", "Border")
-                                      : t("色条", "Bar"),
-                                },
-                              ]}
-                            />
-                          }
-                        />
-                        <QuietSettingRow
-                          dataSettingId="personalization.keycapRadius"
-                          title={t("键帽圆角", "Keycap corner radius")}
-                          description={t(
-                            `调节键帽四角弧度（${MIN_KEYCAP_RADIUS}–${MAX_KEYCAP_RADIUS} px）`,
-                            `Corner rounding (${MIN_KEYCAP_RADIUS}–${MAX_KEYCAP_RADIUS} px)`,
-                          )}
-                          control={
-                            <div className="qp-setting-slider-ctrl">
-                              <input
-                                type="range"
-                                aria-label={t(
-                                  "键帽圆角",
-                                  "Keycap corner radius",
-                                )}
-                                min={MIN_KEYCAP_RADIUS}
-                                max={MAX_KEYCAP_RADIUS}
-                                step={1}
-                                value={clampKeycapRadius(
-                                  deviceSettings.keycapRadius,
-                                )}
-                                onChange={(e) =>
-                                  onChangeDeviceSettings({
-                                    keycapRadius: clampKeycapRadius(
-                                      Number(e.target.value),
-                                    ),
-                                  })
-                                }
-                                className="qp-range"
-                              />
-                              <span className="qp-mono w-10 text-right text-xs font-semibold">
-                                {clampKeycapRadius(deviceSettings.keycapRadius)}
-                                px
-                              </span>
-                            </div>
-                          }
-                        />
-                        <QuietSettingRow
-                          dataSettingId="personalization.keyGap"
-                          title={t("按键间距", "Key spacing")}
-                          description={t(
-                            `调节键帽之间的呼吸空隙（${MIN_KEY_GAP}–${MAX_KEY_GAP}）`,
-                            `Gap density between keycaps (${MIN_KEY_GAP}–${MAX_KEY_GAP})`,
-                          )}
-                          control={
-                            <div className="qp-setting-slider-ctrl">
-                              <input
-                                type="range"
-                                aria-label={t("按键间距", "Key spacing")}
-                                min={MIN_KEY_GAP}
-                                max={MAX_KEY_GAP}
-                                step={1}
-                                value={clampKeyGap(deviceSettings.keyGap)}
-                                onChange={(e) =>
-                                  onChangeDeviceSettings({
-                                    keyGap: clampKeyGap(Number(e.target.value)),
-                                  })
-                                }
-                                className="qp-range"
-                              />
-                              <span className="qp-mono w-10 text-right text-xs font-semibold">
-                                {clampKeyGap(deviceSettings.keyGap)}
-                              </span>
-                            </div>
-                          }
-                        />
-                      </QuietSection>
-
-                      <div data-setting-id="fonts.keycapGrid">
-                        <QuietSection
-                          title={t("高级：键帽网格与字号微调", "Advanced: Keycap Grid & Typography")}
-                          description={t("默认折叠；展开后可调整 1u 键帽基准尺寸及 N×N 网格排布", "Collapsed by default; expand for 1u size and N×N grid layout")}
-                          action={
-                            <QuietButton
-                              size="sm"
-                              variant="secondary"
-                              icon={
-                                advancedKeycapsOpen ? (
-                                  <ChevronUp size={13} aria-hidden="true" />
-                                ) : (
-                                  <ChevronDown size={13} aria-hidden="true" />
-                                )
-                              }
-                              data-testid="toggle-advanced-keycaps-btn"
-                              aria-expanded={advancedKeycapsOpen}
-                              onClick={() => setAdvancedKeycapsOpen((prev) => !prev)}
-                            >
-                              {advancedKeycapsOpen
-                                ? t("收起高级设置", "Hide Advanced")
-                                : t("展开高级设置", "Show Advanced")}
-                            </QuietButton>
-                          }
-                        >
-                          {advancedKeycapsOpen ? (<KeycapGridDesigner
-                            value={deviceSettings.keycapGrid}
-                            keyboardScale={deviceSettings.keyboardScale}
-                            systemFonts={systemFonts}
-                            onChange={(nextGrid) =>
-                              onChangeDeviceSettings({
-                                keycapGrid: nextGrid,
-                                keyLabelFont: {
-                                  family: nextGrid.elements.label.family,
-                                  sizePx: nextGrid.elements.label.sizePx,
-                                },
-                                keyActionFont: {
-                                  family: nextGrid.elements.action.family,
-                                  sizePx: nextGrid.elements.action.sizePx,
-                                },
-                              })
-                            }
-                            onChangeKeyboardScale={(keyboardScale) =>
-                              onChangeDeviceSettings({ keyboardScale })
-                            }
-                            boxInspectorHost={stickyPlan.boxInspectorPlacement === "wide-aside" ? boxInspectorHost : null}
-                          />) : null}
-                        </QuietSection>
-                      </div>
-
-                      {/* 键盘显示与稀疏层 */}
-                      <QuietSection
-                        title={t("键盘显示与稀疏层", "Keyboard Display & Sparse Layers")}
-                      >
-                        {switchRow(
-                          "compactMode",
-                          t("紧凑键盘", "Compact keyboard"),
-                          t(
-                            "隐藏无绑定的功能键、导航与方向键区",
-                            "Hide unused function/nav/arrow keys",
-                          ),
-                          "fonts.compactMode",
-                        )}
-                        {switchRow(
-                          "sparseLayerCompact",
-                          t("少量快捷键时紧凑显示", "Compact sparse layers"),
-                          t(
-                            "非完整键盘模式下，本层绑定数不超过阈值时只紧凑渲染已绑定按键",
-                            "When Full Keyboard is off and a layer has few bindings, render bound keys compactly",
-                          ),
-                          "personalization.sparseLayerCompact",
-                        )}
-                        {advancedKeycapsOpen ? (<QuietSettingRow
-                          dataSettingId="personalization.sparseLayerThreshold"
-                          className={
-                            !deviceSettings.sparseLayerCompact
-                              ? "opacity-50"
-                              : ""
-                          }
-                          title={t("稀疏层阈值", "Sparse layer threshold")}
-                          description={t(
-                            `本层已绑定按键数 ≤ 阈值时启用紧凑显示（${MIN_SPARSE_LAYER_THRESHOLD}–${MAX_SPARSE_LAYER_THRESHOLD}）`,
-                            `Use compact display when bound keys ≤ threshold (${MIN_SPARSE_LAYER_THRESHOLD}–${MAX_SPARSE_LAYER_THRESHOLD})`,
-                          )}
-                          control={
-                            <div className="qp-setting-slider-ctrl">
-                              <input
-                                type="range"
-                                aria-label={t(
-                                  "稀疏层阈值",
-                                  "Sparse layer threshold",
-                                )}
-                                min={MIN_SPARSE_LAYER_THRESHOLD}
-                                max={MAX_SPARSE_LAYER_THRESHOLD}
-                                step={1}
-                                disabled={!deviceSettings.sparseLayerCompact}
-                                value={clampSparseLayerThreshold(
-                                  deviceSettings.sparseLayerThreshold,
-                                )}
-                                onChange={(e) =>
-                                  onChangeDeviceSettings({
-                                    sparseLayerThreshold:
-                                      clampSparseLayerThreshold(
-                                        Number(e.target.value),
-                                      ),
-                                  })
-                                }
-                                className="qp-range"
-                              />
-                              <span className="qp-mono w-10 text-right text-xs font-semibold">
-                                {clampSparseLayerThreshold(deviceSettings.sparseLayerThreshold)}
-                              </span>
-                            </div>
-                          }
+                          boxInspectorHost={stickyPlan.boxInspectorPlacement === "wide-aside" ? boxInspectorHost : null}
                         />) : null}
-                        {switchRow(
-                          "showSubLabels",
-                          t("显示副符号", "Show sub-labels"),
-                          t(
-                            "键帽按网格布局显示 ! @ # 等副符号",
-                            "Show secondary symbols such as ! @ # in symbol grid boxes",
-                          ),
-                          "fonts.showSubLabels",
-                        )}
-                        {switchRow(
-                          "fourCharMode",
-                          t("键帽简化描述断行", "Keycap short-label wrapping"),
-                          t(
-                            "开启时键帽按简化描述自动两行排布（中文最多 4 字、英文最多 2 词）；关闭则单行显示完整操作名",
-                            "Wrap short labels onto two lines on keycaps (up to 4 CJK chars / 2 words); turn off for single-line full actions",
-                          ),
-                          "fonts.fourCharMode",
-                        )}
-                        {switchRow(
-                          "showMouseIcons",
-                          t("鼠标按键显示图标", "Show mouse button icons"),
-                          t(
-                            "默认使用鼠标图案标识左/右/中键、滚轮与侧键；关闭则显示文字名称",
-                            "Use visual mouse icons for clicks, wheel, and side buttons; turn off for text labels",
-                          ),
-                          "fonts.showMouseIcons",
-                        )}
-                      </QuietSection>
-
-                      {/* 配列层 */}
-                      <QuietSection
-                        title={t("配列层", "Layout Layers")}
-                      >
-                        {switchRow(
-                          "showTransparentBindings",
-                          t("显示穿透键的快捷键", "Show shortcuts on transparent keys"),
-                          t(
-                            "在非默认配列层中，是否在透明穿透键上标注默认层快捷键（默认关闭，仅淡显）",
-                            "In non-base layout layers, show base-layer shortcuts on transparent keys (off by default, dimmed only)",
-                          ),
-                          "keycaps.showTransparentBindings",
-                        )}
-                      </QuietSection>
-
-                      {/* 快捷键列表与字体 */}
-                      <QuietSection
-                        title={t("快捷键列表与信息密度", "Shortcut List & Density")}
-                      >
-                        <QuietSettingRow
-                          dataSettingId="personalization.listItemStyle"
-                          title={t("列表项样式", "List item style")}
-                          description={t(
-                            "快捷键列表项的容器造型",
-                            "Container style for shortcut list items",
-                          )}
-                          control={
-                            <QuietSegmented<ListItemVisualStyle>
-                              ariaLabel={t("列表项样式", "List item style")}
-                              value={deviceSettings.listItemStyle}
-                              onChange={(v) =>
-                                onChangeDeviceSettings({ listItemStyle: v })
-                              }
-                              options={[
-                                { value: "card", label: t("卡片", "Card") },
-                                { value: "pill", label: t("胶囊", "Pill") },
-                                {
-                                  value: "minimal",
-                                  label: t("极简", "Minimal"),
-                                },
-                              ]}
-                            />
-                          }
-                        />
-                        {switchRow(
-                          "compactList",
-                          t("紧凑列表", "Compact list"),
-                          t(
-                            "按内容自适应宽度流式排布；关闭则按列对齐",
-                            "Auto-width flowing layout; turn off for aligned columns",
-                          ),
-                          "fonts.compactList",
-                        )}
-                        {!deviceSettings.compactList ? (
-                          <QuietSettingRow
-                            dataSettingId="fonts.listColumns"
-                            title={t(
-                              `列表列数（${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS} 列）`,
-                              `List columns (${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS})`,
-                            )}
-                            control={
-                              <QuietSegmented<string>
-                                ariaLabel={t("列表列数", "List columns")}
-                                value={String(
-                                  clampListColumns(deviceSettings.listColumns),
-                                )}
-                                onChange={(v) =>
-                                  onChangeDeviceSettings({
-                                    listColumns: clampListColumns(Number(v)),
-                                  })
-                                }
-                                options={[1, 2, 3, 4, 5, 6].map((n) => ({
-                                  value: String(n),
-                                  label: `${n}`,
-                                }))}
-                              />
-                            }
-                          />
-                        ) : null}
-                        <QuietSettingRow
-                          dataSettingId="fonts.list"
-                          title={t("快捷键列表字体", "Shortcut list font")}
-                          description={t(
-                            "本层快捷键总览列表使用的字体与字号（10–22 px）",
-                            "Font family and size for the shortcut list (10–22 px)",
-                          )}
-                          control={
-                            <div className="flex w-full items-center gap-2">
-                              <div className="min-w-0 flex-1">
-                                <FontPickerInput
-                                  ariaLabel={t("快捷键列表", "Shortcut list")}
-                                  fonts={systemFonts}
-                                  placeholder={
-                                    systemFonts.length > 0
-                                      ? t("搜索或输入字体", "Search or type font")
-                                      : t("输入字体名", "Type font name")
-                                  }
-                                  value={deviceSettings.listFont.family}
-                                  onChange={(nextFamily) =>
-                                    updateFontField("listFont", {
-                                      family: nextFamily,
-                                    })
-                                  }
-                                />
-                              </div>
-                              <QuietInput
-                                aria-label={`${t("快捷键列表", "Shortcut list")}${t("字号", " size")}`}
-                                type="number"
-                                min={10}
-                                max={22}
-                                value={deviceSettings.listFont.sizePx}
-                                onChange={(e) => {
-                                  const n = Number(e.target.value);
-                                  if (Number.isFinite(n) && n >= 10 && n <= 22) {
-                                    updateFontField("listFont", {
-                                      sizePx: Math.round(n),
-                                    });
-                                  }
-                                }}
-                                className="w-16 shrink-0"
-                              />
-                            </div>
-                          }
-                        />
-                        {switchRow(
-                          "omitModifierPrefix",
-                          t(
-                            "省略组合键前置修饰键",
-                            "Omit modifier prefix in combo lists",
-                          ),
-                          t(
-                            "在 Ctrl / Alt / Ctrl + Alt 等修饰键层列表中统一显示 + A，节省横向空间",
-                            "Show compact + A inside modifier layer lists instead of repeating prefixes",
-                          ),
-                          "personalization.omitModifierPrefix",
-                        )}
-                        {switchRow(
-                          "showCategoryDot",
-                          t("列表显示分类色圆点", "Show category color dots"),
-                          t(
-                            "在快捷键列表项左侧显示分类颜色标识点",
-                            "Show a category color indicator dot beside each list item",
-                          ),
-                          "personalization.showCategoryDot",
-                        )}
-                        {switchRow(
-                          "showLayerCounts",
-                          t("显示层快捷键统计", "Show per-layer shortcut counts"),
-                          t(
-                            "在各层标题旁显示绑定条数",
-                            "Display shortcut counts beside each layer heading",
-                          ),
-                          "personalization.showLayerCounts",
-                        )}
-                      </QuietSection>
-
-                      {/* 跨端配置移植 */}
-                      <QuietSection
-                        title={t("跨端配置移植", "Portable Configuration")}
-                        description={t(
-                          "一键导出或导入个性化 JSON，在 Obsidian 插件、桌面端与网页端之间无缝迁移外观。",
-                          "Copy or import personalization JSON across Obsidian, Desktop, and Web.",
-                        )}
-                      >
-                        <div
-                          className="flex flex-col gap-2 py-1"
-                          data-setting-id="personalization.portable"
-                        >
-                          <div className="flex flex-wrap items-center gap-2">
-                            <QuietButton
-                              size="sm"
-                              variant="secondary"
-                              icon={<Copy size={13} />}
-                              onClick={handleCopyPortableJson}
-                            >
-                              {t("复制配置 JSON", "Copy config JSON")}
-                            </QuietButton>
-                            <QuietButton
-                              size="sm"
-                              variant="ghost"
-                              icon={<Download size={13} />}
-                              onClick={() => {
-                                setImportBoxOpen((v) => !v);
-                                setPortableNotice(null);
-                              }}
-                            >
-                              {t("导入配置 JSON", "Import config JSON")}
-                            </QuietButton>
-                          </div>
-                          {importBoxOpen ? (
-                            <div className="flex flex-col gap-2 pt-1">
-                              <QuietTextarea
-                                aria-label={t(
-                                  "粘贴个性化配置 JSON",
-                                  "Paste personalization JSON",
-                                )}
-                                mono
-                                rows={5}
-                                minHeight={96}
-                                value={importDraft}
-                                onChange={(e) => setImportDraft(e.target.value)}
-                                placeholder='{"schema":"mamekeynote.personalization.v1","settings":{...}}'
-                              />
-                              <div className="flex items-center justify-end gap-2">
-                                <QuietButton
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => {
-                                    setImportBoxOpen(false);
-                                    setImportDraft("");
-                                  }}
-                                >
-                                  {t("取消", "Cancel")}
-                                </QuietButton>
-                                <QuietButton
-                                  size="sm"
-                                  variant="primary"
-                                  onClick={handleApplyImportJson}
-                                >
-                                  {t("导入并应用", "Import & Apply")}
-                                </QuietButton>
-                              </div>
-                            </div>
-                          ) : null}
-                          {portableNotice ? (
-                            <div
-                              role="status"
-                              className={`qp-caption ${
-                                portableNotice.tone === "danger"
-                                  ? "text-[var(--qp-status-danger)]"
-                                  : "text-[var(--qp-status-ready)]"
-                              }`}
-                            >
-                              {portableNotice.text}
-                            </div>
-                          ) : null}
-                        </div>
                       </QuietSection>
                     </div>
+
+                    {/* 键盘显示与稀疏层 */}
+                    <QuietSection
+                      title={t("键盘显示与稀疏层", "Keyboard Display & Sparse Layers")}
+                    >
+                      {switchRow(
+                        "compactMode",
+                        t("紧凑键盘", "Compact keyboard"),
+                        t(
+                          "隐藏无绑定的功能键、导航与方向键区",
+                          "Hide unused function/nav/arrow keys",
+                        ),
+                        "fonts.compactMode",
+                      )}
+                      {switchRow(
+                        "sparseLayerCompact",
+                        t("少量快捷键时紧凑显示", "Compact sparse layers"),
+                        t(
+                          "非完整键盘模式下，本层绑定数不超过阈值时只紧凑渲染已绑定按键",
+                          "When Full Keyboard is off and a layer has few bindings, render bound keys compactly",
+                        ),
+                        "personalization.sparseLayerCompact",
+                      )}
+                      {advancedKeycapsOpen ? (<QuietSettingRow
+                        dataSettingId="personalization.sparseLayerThreshold"
+                        className={
+                          !deviceSettings.sparseLayerCompact
+                            ? "opacity-50"
+                            : ""
+                        }
+                        title={t("稀疏层阈值", "Sparse layer threshold")}
+                        description={t(
+                          `本层已绑定按键数 ≤ 阈值时启用紧凑显示（${MIN_SPARSE_LAYER_THRESHOLD}–${MAX_SPARSE_LAYER_THRESHOLD}）`,
+                          `Use compact display when bound keys ≤ threshold (${MIN_SPARSE_LAYER_THRESHOLD}–${MAX_SPARSE_LAYER_THRESHOLD})`,
+                        )}
+                        control={
+                          <div className="qp-setting-slider-ctrl">
+                            <input
+                              type="range"
+                              aria-label={t(
+                                "稀疏层阈值",
+                                "Sparse layer threshold",
+                              )}
+                              min={MIN_SPARSE_LAYER_THRESHOLD}
+                              max={MAX_SPARSE_LAYER_THRESHOLD}
+                              step={1}
+                              disabled={!deviceSettings.sparseLayerCompact}
+                              value={clampSparseLayerThreshold(
+                                deviceSettings.sparseLayerThreshold,
+                              )}
+                              onChange={(e) =>
+                                onChangeDeviceSettings({
+                                  sparseLayerThreshold:
+                                    clampSparseLayerThreshold(
+                                      Number(e.target.value),
+                                    ),
+                                })
+                              }
+                              className="qp-range"
+                            />
+                            <span className="qp-mono w-10 text-right text-xs font-semibold">
+                              {clampSparseLayerThreshold(deviceSettings.sparseLayerThreshold)}
+                            </span>
+                          </div>
+                        }
+                      />) : null}
+                      {switchRow(
+                        "showSubLabels",
+                        t("显示副符号", "Show sub-labels"),
+                        t(
+                          "键帽按网格布局显示 ! @ # 等副符号",
+                          "Show secondary symbols such as ! @ # in symbol grid boxes",
+                        ),
+                        "fonts.showSubLabels",
+                      )}
+                      {switchRow(
+                        "fourCharMode",
+                        t("键帽简化描述断行", "Keycap short-label wrapping"),
+                        t(
+                          "开启时键帽按简化描述自动两行排布（中文最多 4 字、英文最多 2 词）；关闭则单行显示完整操作名",
+                          "Wrap short labels onto two lines on keycaps (up to 4 CJK chars / 2 words); turn off for single-line full actions",
+                        ),
+                        "fonts.fourCharMode",
+                      )}
+                      {switchRow(
+                        "compactModifierBadge",
+                        t("修饰键在键帽上简化", "Compact modifier badge on keycaps"),
+                        t(
+                          "搜索时键帽右上角的跨层修饰键提示仅取首字母显示（如 C / S / A）；关闭则显示完整修饰键名",
+                          "Show single-letter initials (e.g. C / S / A) in cross-layer search badges on keycaps; turn off for full names",
+                        ),
+                        "fonts.compactModifierBadge",
+                      )}
+                      {switchRow(
+                        "showMouseIcons",
+                        t("鼠标按键显示图标", "Show mouse button icons"),
+                        t(
+                          "默认使用鼠标图案标识左/右/中键、滚轮与侧键；关闭则显示文字名称",
+                          "Use visual mouse icons for clicks, wheel, and side buttons; turn off for text labels",
+                        ),
+                        "fonts.showMouseIcons",
+                      )}
+                    </QuietSection>
+
+                    {/* 配列层 */}
+                    <QuietSection
+                      title={t("配列层", "Layout Layers")}
+                    >
+                      {switchRow(
+                        "showTransparentBindings",
+                        t("显示穿透键的快捷键", "Show shortcuts on transparent keys"),
+                        t(
+                          "在非默认配列层中，是否在透明穿透键上标注默认层快捷键（默认关闭，仅淡显）",
+                          "In non-base layout layers, show base-layer shortcuts on transparent keys (off by default, dimmed only)",
+                        ),
+                        "keycaps.showTransparentBindings",
+                      )}
+                    </QuietSection>
+
+                    {/* 快捷键列表与字体 */}
+                    <QuietSection
+                      title={t("快捷键列表与信息密度", "Shortcut List & Density")}
+                    >
+                      <QuietSettingRow
+                        dataSettingId="personalization.listItemStyle"
+                        title={t("列表项样式", "List item style")}
+                        description={t(
+                          "快捷键列表项的容器造型",
+                          "Container style for shortcut list items",
+                        )}
+                        control={
+                          <QuietSegmented<ListItemVisualStyle>
+                            ariaLabel={t("列表项样式", "List item style")}
+                            value={deviceSettings.listItemStyle}
+                            onChange={(v) =>
+                              onChangeDeviceSettings({ listItemStyle: v })
+                            }
+                            options={[
+                              { value: "card", label: t("卡片", "Card") },
+                              { value: "pill", label: t("胶囊", "Pill") },
+                              {
+                                value: "minimal",
+                                label: t("极简", "Minimal"),
+                              },
+                            ]}
+                          />
+                        }
+                      />
+                      {switchRow(
+                        "compactList",
+                        t("紧凑列表", "Compact list"),
+                        t(
+                          "按内容自适应宽度流式排布；关闭则按列对齐",
+                          "Auto-width flowing layout; turn off for aligned columns",
+                        ),
+                        "fonts.compactList",
+                      )}
+                      {!deviceSettings.compactList ? (
+                        <QuietSettingRow
+                          dataSettingId="fonts.listColumns"
+                          title={t(
+                            `列表列数（${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS} 列）`,
+                            `List columns (${MIN_LIST_COLUMNS}–${MAX_LIST_COLUMNS})`,
+                          )}
+                          control={
+                            <QuietSegmented<string>
+                              ariaLabel={t("列表列数", "List columns")}
+                              value={String(
+                                clampListColumns(deviceSettings.listColumns),
+                              )}
+                              onChange={(v) =>
+                                onChangeDeviceSettings({
+                                  listColumns: clampListColumns(Number(v)),
+                                })
+                              }
+                              options={[1, 2, 3, 4, 5, 6].map((n) => ({
+                                value: String(n),
+                                label: `${n}`,
+                              }))}
+                            />
+                          }
+                        />
+                      ) : null}
+                      <QuietSettingRow
+                        dataSettingId="fonts.list"
+                        title={t("快捷键列表字体", "Shortcut list font")}
+                        description={t(
+                          "本层快捷键总览列表使用的字体与字号（10–22 px）",
+                          "Font family and size for the shortcut list (10–22 px)",
+                        )}
+                        control={
+                          <div className="flex w-full items-center gap-2">
+                            <div className="min-w-0 flex-1">
+                              <FontPickerInput
+                                ariaLabel={t("快捷键列表", "Shortcut list")}
+                                fonts={systemFonts}
+                                placeholder={
+                                  systemFonts.length > 0
+                                    ? t("搜索或输入字体", "Search or type font")
+                                    : t("输入字体名", "Type font name")
+                                }
+                                value={deviceSettings.listFont.family}
+                                onChange={(nextFamily) =>
+                                  updateFontField("listFont", {
+                                    family: nextFamily,
+                                  })
+                                }
+                              />
+                            </div>
+                            <QuietInput
+                              aria-label={`${t("快捷键列表", "Shortcut list")}${t("字号", " size")}`}
+                              type="number"
+                              min={10}
+                              max={22}
+                              value={deviceSettings.listFont.sizePx}
+                              onChange={(e) => {
+                                const n = Number(e.target.value);
+                                if (Number.isFinite(n) && n >= 10 && n <= 22) {
+                                  updateFontField("listFont", {
+                                    sizePx: Math.round(n),
+                                  });
+                                }
+                              }}
+                              className="w-16 shrink-0"
+                            />
+                          </div>
+                        }
+                      />
+                      {switchRow(
+                        "omitModifierPrefix",
+                        t(
+                          "省略组合键前置修饰键",
+                          "Omit modifier prefix in combo lists",
+                        ),
+                        t(
+                          "在 Ctrl / Alt / Ctrl + Alt 等修饰键层列表中统一显示 + A，节省横向空间",
+                          "Show compact + A inside modifier layer lists instead of repeating prefixes",
+                        ),
+                        "personalization.omitModifierPrefix",
+                      )}
+                      {switchRow(
+                        "showCategoryDot",
+                        t("列表显示分类色圆点", "Show category color dots"),
+                        t(
+                          "在快捷键列表项左侧显示分类颜色标识点",
+                          "Show a category color indicator dot beside each list item",
+                        ),
+                        "personalization.showCategoryDot",
+                      )}
+                      {switchRow(
+                        "showLayerCounts",
+                        t("显示层快捷键统计", "Show per-layer shortcut counts"),
+                        t(
+                          "在各层标题旁显示绑定条数",
+                          "Display shortcut counts beside each layer heading",
+                        ),
+                        "personalization.showLayerCounts",
+                      )}
+                    </QuietSection>
+
+                    {/* 跨端配置移植 */}
+                    <QuietSection
+                      title={t("跨端配置移植", "Portable Configuration")}
+                      description={t(
+                        "一键导出或导入个性化 JSON，在 Obsidian 插件、桌面端与网页端之间无缝迁移外观。",
+                        "Copy or import personalization JSON across Obsidian, Desktop, and Web.",
+                      )}
+                    >
+                      <div
+                        className="flex flex-col gap-2 py-1"
+                        data-setting-id="personalization.portable"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <QuietButton
+                            size="sm"
+                            variant="secondary"
+                            icon={<Copy size={13} />}
+                            onClick={handleCopyPortableJson}
+                          >
+                            {t("复制配置 JSON", "Copy config JSON")}
+                          </QuietButton>
+                          <QuietButton
+                            size="sm"
+                            variant="ghost"
+                            icon={<Download size={13} />}
+                            onClick={() => {
+                              setImportBoxOpen((v) => !v);
+                              setPortableNotice(null);
+                            }}
+                          >
+                            {t("导入配置 JSON", "Import config JSON")}
+                          </QuietButton>
+                        </div>
+                        {importBoxOpen ? (
+                          <div className="flex flex-col gap-2 pt-1">
+                            <QuietTextarea
+                              aria-label={t(
+                                "粘贴个性化配置 JSON",
+                                "Paste personalization JSON",
+                              )}
+                              mono
+                              rows={5}
+                              minHeight={96}
+                              value={importDraft}
+                              onChange={(e) => setImportDraft(e.target.value)}
+                              placeholder='{"schema":"mamekeynote.personalization.v1","settings":{...}}'
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <QuietButton
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  setImportBoxOpen(false);
+                                  setImportDraft("");
+                                }}
+                              >
+                                {t("取消", "Cancel")}
+                              </QuietButton>
+                              <QuietButton
+                                size="sm"
+                                variant="primary"
+                                onClick={handleApplyImportJson}
+                              >
+                                {t("导入并应用", "Import & Apply")}
+                              </QuietButton>
+                            </div>
+                          </div>
+                        ) : null}
+                        {portableNotice ? (
+                          <div
+                            role="status"
+                            className={`qp-caption ${portableNotice.tone === "danger"
+                              ? "text-[var(--qp-status-danger)]"
+                              : "text-[var(--qp-status-ready)]"
+                              }`}
+                          >
+                            {portableNotice.text}
+                          </div>
+                        ) : null}
+                      </div>
+                    </QuietSection>
                   </div>
-                );
-              })()
+                </div>
+              );
+            })()
             : null}
 
           {/* 3. 导出 */}
@@ -2609,35 +2593,35 @@ export function SettingsView({
                       </div>
                     }
                   />
-                  <QuietSettingRow
-                    title={t("快照总容量上限（MB）", "Max total snapshot size (MB)")}
-                    description={t(
-                      "超出总上限时按时间最旧优先清理（5–200 MB，默认 20 MB）",
-                      "Prunes oldest snapshots across all apps when exceeded (5–200 MB, default 20 MB)",
-                    )}
-                    control={
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min={5}
-                          max={200}
-                          step={5}
-                          disabled={!deviceSettings.autoSnapshotEnabled}
-                          aria-label={t("快照总容量上限", "Max total snapshot size")}
-                          value={deviceSettings.autoSnapshotMaxTotalMb}
-                          onChange={(e) =>
-                            onChangeDeviceSettings({
-                              autoSnapshotMaxTotalMb: Number(e.target.value),
-                            })
-                          }
-                          className="qp-range"
-                        />
-                        <span className="qp-mono w-12 text-right text-xs font-semibold">
-                          {deviceSettings.autoSnapshotMaxTotalMb} MB
-                        </span>
-                      </div>
-                    }
-                  /></>) : null}
+                    <QuietSettingRow
+                      title={t("快照总容量上限（MB）", "Max total snapshot size (MB)")}
+                      description={t(
+                        "超出总上限时按时间最旧优先清理（5–200 MB，默认 20 MB）",
+                        "Prunes oldest snapshots across all apps when exceeded (5–200 MB, default 20 MB)",
+                      )}
+                      control={
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min={5}
+                            max={200}
+                            step={5}
+                            disabled={!deviceSettings.autoSnapshotEnabled}
+                            aria-label={t("快照总容量上限", "Max total snapshot size")}
+                            value={deviceSettings.autoSnapshotMaxTotalMb}
+                            onChange={(e) =>
+                              onChangeDeviceSettings({
+                                autoSnapshotMaxTotalMb: Number(e.target.value),
+                              })
+                            }
+                            className="qp-range"
+                          />
+                          <span className="qp-mono w-12 text-right text-xs font-semibold">
+                            {deviceSettings.autoSnapshotMaxTotalMb} MB
+                          </span>
+                        </div>
+                      }
+                    /></>) : null}
                 </QuietSection>
               ) : null}
             </div>
@@ -2773,13 +2757,12 @@ export function SettingsView({
                                         isRecording ? null : item.id,
                                       )
                                     }
-                                    className={`qp-kbd qp-shortcut-pill ${
-                                      isRecording
-                                        ? "qp-shortcut-pill-recording"
-                                        : combo
-                                          ? "qp-shortcut-pill-bound"
-                                          : "qp-shortcut-pill-unbound"
-                                    }`}
+                                    className={`qp-kbd qp-shortcut-pill ${isRecording
+                                      ? "qp-shortcut-pill-recording"
+                                      : combo
+                                        ? "qp-shortcut-pill-bound"
+                                        : "qp-shortcut-pill-unbound"
+                                      }`}
                                   >
                                     {isRecording
                                       ? t("请按键...", "Press keys...")

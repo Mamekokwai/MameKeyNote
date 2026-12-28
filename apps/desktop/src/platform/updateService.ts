@@ -61,3 +61,41 @@ export const desktopUpdateInstaller: UpdateInstaller = {
     }
   },
 };
+
+export interface PreparedUpdateTarget {
+  readonly version: string;
+  readonly url: string;
+  readonly fallbackUrl?: string;
+  readonly sha256: string;
+  readonly fileName: string;
+}
+
+/** 后台静默下载并校验安装包（不退出应用）。 */
+export async function prepareUpdateInstallerDesktop(
+  target: Omit<PreparedUpdateTarget, "version">,
+): Promise<string> {
+  if (!isTauriRuntime()) {
+    throw new Error("后台下载更新仅在桌面端可用");
+  }
+  return invoke<string>("prepare_update_installer", {
+    url: target.url,
+    fallbackUrl: target.fallbackUrl ?? null,
+    sha256: target.sha256,
+    fileName: target.fileName,
+  });
+}
+
+/** 立即安装已准备好的更新包（校验一致后静默安装并重启）。 */
+export async function installPreparedUpdateDesktop(
+  target: Omit<PreparedUpdateTarget, "version">,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error("应用内安装仅在桌面端可用");
+  }
+  await invoke<void>("install_prepared_update", {
+    url: target.url,
+    fallbackUrl: target.fallbackUrl ?? null,
+    sha256: target.sha256,
+    fileName: target.fileName,
+  });
+}

@@ -180,6 +180,8 @@ export interface StackedKeymapViewProps {
   readonly showNotes?: boolean;
   /** 四字描述模式：键帽仅展示前 4 字（上2下2 / 上2下1 / 底部对齐） */
   readonly fourCharMode?: boolean;
+  /** 搜索时键帽右上角跨层修饰键徽标是否简化为首字母（默认开启 true） */
+  readonly compactModifierBadge?: boolean;
   /** 是否显示键帽副符号（如 ! @ #），默认隐藏。 */
   readonly showSubLabels?: boolean;
   readonly showTransparentBindings?: boolean;
@@ -256,6 +258,7 @@ export function StackedKeymapView({
   defaultExportTheme = "auto",
   showNotes = true,
   fourCharMode = true,
+  compactModifierBadge = true,
   showSubLabels = false,
   showTransparentBindings = false,
   showMouseIcons = true,
@@ -611,15 +614,39 @@ export function StackedKeymapView({
   const matchedCodesByLayer = useMemo(() => {
     const map = new Map<string, Set<string>>();
     for (const match of activeSearchMatches) {
-      let set = map.get(match.layerKey);
+      const lk = getLayerKey(match.binding.mods);
+      let set = map.get(lk);
       if (!set) {
         set = new Set<string>();
-        map.set(match.layerKey, set);
+        map.set(lk, set);
       }
       set.add(match.binding.code);
     }
     return map;
   }, [activeSearchMatches]);
+
+  const otherMatchLayersByLayerAndCode = useMemo(() => {
+    const map = new Map<string, Map<string, string[]>>();
+    if (!hasQuery || activeSearchMatches.length === 0) return map;
+    for (const match of activeSearchMatches) {
+      const matchLayerKey = getLayerKey(match.binding.mods);
+      for (const layer of allLayers) {
+        const lk = getLayerKey(layer);
+        if (lk === matchLayerKey) continue;
+        let byCode = map.get(lk);
+        if (!byCode) {
+          byCode = new Map<string, string[]>();
+          map.set(lk, byCode);
+        }
+        const existing = byCode.get(match.binding.code) ?? [];
+        if (!existing.includes(match.layerLabel)) {
+          existing.push(match.layerLabel);
+          byCode.set(match.binding.code, existing);
+        }
+      }
+    }
+    return map;
+  }, [activeSearchMatches, allLayers, hasQuery]);
 
   const categoryMatchedCodesByLayer = useMemo(() => {
     const map = new Map<string, Set<string>>();
@@ -1393,6 +1420,7 @@ export function StackedKeymapView({
               const heldModSet = new Set<Modifier>(layer);
               const matchedCodes = matchedCodesByLayer.get(layerKey);
               const catMatchedCodes = categoryMatchedCodesByLayer.get(layerKey);
+              const otherMatchByCode = otherMatchLayersByLayerAndCode.get(layerKey);
 
               const bindingByCode = new Map<string, Binding>();
               for (const b of layerBindings) {
@@ -1505,7 +1533,7 @@ export function StackedKeymapView({
                 {firstLayerRightSlot &&
                 visibleLayers[0] &&
                 layerKey === getLayerKey(visibleLayers[0]) ? (
-                  <div className="ml-auto flex shrink-0 items-center">
+                  <div className="ml-auto flex shrink-0 items-center whitespace-nowrap">
                     {firstLayerRightSlot}
                   </div>
                 ) : null}
@@ -1823,6 +1851,13 @@ export function StackedKeymapView({
                             !hideActions &&
                             hasQuery &&
                             Boolean(matchedCodes?.has(keyDef.code));
+                          const otherMatchLayers =
+                            !hideActions && hasQuery
+                              ? otherMatchByCode?.get(keyDef.code)
+                              : undefined;
+                          const isOtherMatch = Boolean(
+                            otherMatchLayers && otherMatchLayers.length > 0,
+                          );
                           const isCatMatched =
                             !hideActions &&
                             hasCategoryFilter &&
@@ -1875,13 +1910,17 @@ export function StackedKeymapView({
                           } else if (isRadarKey) {
                             classes.push("mkn-embed-key-radar");
                           } else if (isMatched) {
-                            classes.push("mkn-embed-key-match");
+                            classes.push("qp-keycap-match-current");
                           } else if (
                             (hasQuery || (hasCategoryFilter && !isCatMatched)) &&
                             !practice.active &&
                             !isHeldMod
                           ) {
-                            classes.push("qp-search-dimmed");
+                            classes.push(
+                              hasQuery && isOtherMatch
+                                ? "qp-keycap-search-other"
+                                : "qp-search-dimmed",
+                            );
                           } else if (isHighlighted) {
                             classes.push("mkn-embed-key-highlighted");
                           }
@@ -2007,7 +2046,9 @@ export function StackedKeymapView({
                                 data-highlighted={
                                   isHighlighted ? "true" : "false"
                                 }
-                                data-search-match={isMatched ? "true" : "false"}
+                                data-search-match={
+                                  isMatched ? "current" : isOtherMatch ? "other" : "none"
+                                }
                                 aria-label={
                                   binding && !hideActions && fullAction
                                     ? `${shortcutStr} ${fullAction}`
@@ -2159,6 +2200,28 @@ export function StackedKeymapView({
                                     );
                                   })}
                                 </span>
+                                {isOtherMatch && otherMatchLayers ? (
+                                  <span
+                                    className={`qp-keycap-other-badge${compactModifierBadge ? " qp-keycap-other-badge-compact" : ""}`}
+                                    title={otherMatchLayers.join("、")}
+                                  >
+                                    {compactModifierBadge
+                                      ? (otherMatchLayers[0] ?? "")
+                                          .split("+")
+                                          .map((part) => {
+                                            const trimmed = part.trim();
+                                            if (trimmed === "默认层" || trimmed === "默认") return "默";
+                                            if (trimmed.toLowerCase() === "default") return "D";
+                                            const first = Array.from(trimmed)[0] ?? "";
+                                            return /[a-z]/i.test(first)
+                                              ? first.toUpperCase()
+                                              : first;
+                                          })
+                                          .filter(Boolean)
+                                          .join("+")
+                                      : otherMatchLayers[0]}
+                                  </span>
+                                ) : null}
                               </button>
                               )}
                             </div>

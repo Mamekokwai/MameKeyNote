@@ -1,7 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Modifier, ResolvedLocale } from "@mamekeynote/core";
-import type { ColorScheme, PopoverSavePayload, ThemeVariant } from "@mamekeynote/ui";
+import type { KeyboardScalePreset, Modifier, ResolvedLocale } from "@mamekeynote/core";
+import type {
+  ColorScheme,
+  PopoverSavePayload,
+  ReferenceLayerGlass,
+  ThemeVariant,
+} from "@mamekeynote/ui";
 
 export interface BindingPopoverWindowPayload {
   readonly kind?: "binding";
@@ -23,13 +28,17 @@ export interface AppearancePopoverPatch {
   readonly keycapOpacity?: number;
   readonly globalOpacity?: number;
   readonly windowScale?: number;
+  readonly keyboardScale?: KeyboardScalePreset;
   readonly showFrame?: boolean;
   readonly windowEffect?: "none" | "acrylic";
   readonly frostStrength?: number;
   readonly frostOpacity?: number;
+  readonly blurRadius?: number;
   readonly frostStyle?: "acrylic" | "blur";
   readonly frostTint?: "auto" | "light" | "dark";
   readonly frostCorner?: "round" | "small" | "square";
+  readonly headerGlass?: ReferenceLayerGlass;
+  readonly keycapGlass?: ReferenceLayerGlass;
   readonly themeVariant?: ThemeVariant;
   readonly colorScheme?: ColorScheme;
 }
@@ -46,15 +55,19 @@ export interface AppearancePopoverWindowPayload {
   readonly containerOpacity: number;
   readonly keycapOpacity: number;
   readonly windowScale: number;
+  readonly keyboardScale: KeyboardScalePreset;
   readonly baseActionFontPx: number;
   readonly baseLabelFontPx: number;
   readonly showFrame: boolean;
   readonly windowEffect: "none" | "acrylic";
   readonly frostStrength: number;
   readonly frostOpacity: number;
+  readonly blurRadius: number;
   readonly frostStyle: "acrylic" | "blur";
   readonly frostTint: "auto" | "light" | "dark";
   readonly frostCorner: "round" | "small" | "square";
+  readonly headerGlass: ReferenceLayerGlass;
+  readonly keycapGlass: ReferenceLayerGlass;
 }
 
 export type PopoverWindowPayload =

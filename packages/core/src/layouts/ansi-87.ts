@@ -37,7 +37,7 @@ const ANSI_87_KEYS: readonly KeyDef[] = [
   { code: "Digit0", label: "0", subLabel: ")", x: 10, y: 1.25, w: 1, h: 1 },
   { code: "Minus", label: "-", subLabel: "_", x: 11, y: 1.25, w: 1, h: 1 },
   { code: "Equal", label: "=", subLabel: "+", x: 12, y: 1.25, w: 1, h: 1 },
-  { code: "Backspace", label: "Backspace", x: 13, y: 1.25, w: 2, h: 1 },
+  { code: "Backspace", label: "Back", x: 13, y: 1.25, w: 2, h: 1 },
   { code: "Insert", label: "Ins", x: 15.25, y: 1.25, w: 1, h: 1 },
   { code: "Home", label: "Home", x: 16.25, y: 1.25, w: 1, h: 1 },
   { code: "PageUp", label: "PgUp", x: 17.25, y: 1.25, w: 1, h: 1 },

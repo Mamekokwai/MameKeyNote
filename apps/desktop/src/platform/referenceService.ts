@@ -39,9 +39,14 @@ export const desktopReferenceController: ReferenceModeController = {
       darkMode: options?.darkMode ?? false,
       frostStrength: options?.frostStrength ?? 35,
       frostOpacity: options?.frostOpacity ?? 100,
+      blurRadius: options?.blurRadius ?? 14,
       frostStyle: options?.frostStyle ?? "acrylic",
       frostCorner: options?.frostCorner ?? "round",
       frostTint: options?.frostTint ?? "auto",
+      headerGlass: options?.headerGlass ?? null,
+      headerRect: options?.headerRect ?? null,
+      keycapGlass: options?.keycapGlass ?? null,
+      keycapRects: options?.keycapRects ?? null,
     });
   },
 

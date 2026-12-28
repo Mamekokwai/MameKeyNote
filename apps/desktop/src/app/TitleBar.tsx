@@ -16,12 +16,19 @@ export interface TitleBarProps {
   onBeforeClose?: () => Promise<boolean>;
   onOpenReleaseNotes?: () => void;
   onEnterReferenceMode?: () => void;
+  readyUpdate?: {
+    readonly version: string;
+    readonly installing?: boolean;
+  } | null;
+  onInstallReadyUpdate?: () => void;
 }
 
 export function TitleBar({
   onBeforeClose,
   onOpenReleaseNotes,
   onEnterReferenceMode,
+  readyUpdate,
+  onInstallReadyUpdate,
 }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
@@ -68,7 +75,30 @@ export function TitleBar({
         >
           {APP_BRAND_NAME}
         </span>
-        {onOpenReleaseNotes ? (
+        {readyUpdate && onInstallReadyUpdate ? (
+          <QuietTooltip
+            placement="bottom"
+            label={t(
+              `新版本 v${readyUpdate.version} 已下载并校验完成，点击立即安装并重启`,
+              `v${readyUpdate.version} is downloaded and verified — click to install and restart`,
+            )}
+          >
+            <button
+              type="button"
+              disabled={readyUpdate.installing}
+              onClick={onInstallReadyUpdate}
+              aria-label={t(
+                `安装新版本 v${readyUpdate.version}`,
+                `Install update v${readyUpdate.version}`,
+              )}
+              className="qp-titlebar-version-pill qp-titlebar-version-pill-update"
+            >
+              {readyUpdate.installing
+                ? t("正在安装…", "Installing…")
+                : t("安装新版本", "Install update")}
+            </button>
+          </QuietTooltip>
+        ) : onOpenReleaseNotes ? (
           <QuietTooltip
             placement="bottom"
             label={

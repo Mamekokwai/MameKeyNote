@@ -3,7 +3,7 @@
 
 use base64::Engine;
 use sha2::{Digest, Sha256};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
@@ -270,33 +270,35 @@ async fn resolve_expected_sha256(
     parse_sha256_manifest(&text, installer_name)
 }
 
-#[tauri::command]
-pub async fn download_and_install_update(
-    app: AppHandle,
-    url: String,
-    fallback_url: Option<String>,
-    sha256: String,
-    file_name: String,
-) -> Result<(), String> {
-    let installer_name = validate_installer_name(&file_name)?.to_string();
-
-    let client = reqwest::Client::builder()
-        .user_agent(crate::generated_meta::UPDATER_USER_AGENT)
-        .timeout(Duration::from_secs(300))
-        .build()
-        .map_err(|e| format!("初始化下载客户端失败：{e}"))?;
-
-    let (response, resolved_url) =
-        fetch_installer_response(&client, &url, fallback_url.as_deref()).await?;
-
-    // 若前端受 CORS 限制未拿到校验值，则在下载前由 Rust 侧拉取同源 .sha256 清单，绝不跳过校验。
-    let expected =
-        resolve_expected_sha256(&client, &sha256, &resolved_url, &installer_name).await?;
-
-    let total = response.content_length().unwrap_or(0);
-    if total > MAX_INSTALLER_BYTES {
-        return Err("安装包体积异常，已中止下载".to_string());
+fn compute_file_sha256(path: &std::path::Path) -> Result<[u8; 32], String> {
+    let mut file =
+        std::fs::File::open(path).map_err(|e| format!("无法读取缓存安装包：{e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("读取缓存安装包失败：{e}"))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
     }
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    Ok(out)
+}
+
+async fn download_and_verify_installer(
+    app: &AppHandle,
+    url: &str,
+    fallback_url: Option<&str>,
+    sha256: &str,
+    file_name: &str,
+    emit_events: bool,
+) -> Result<(PathBuf, u64, u64), String> {
+    let installer_name = validate_installer_name(file_name)?.to_string();
 
     let cache_dir = app
         .path()
@@ -307,8 +309,49 @@ pub async fn download_and_install_update(
         .map_err(|e| format!("无法创建更新缓存目录：{e}"))?;
     let target = cache_dir.join(&installer_name);
 
-    let mut file =
-        std::fs::File::create(&target).map_err(|e| format!("无法创建安装包文件：{e}"))?;
+    let client = reqwest::Client::builder()
+        .user_agent(crate::generated_meta::UPDATER_USER_AGENT)
+        .timeout(Duration::from_secs(300))
+        .build()
+        .map_err(|e| format!("初始化下载客户端失败：{e}"))?;
+
+    // 若前端已传入合法 sha256 且本地缓存文件已存在并校验一致，直接复用，避免重复下载
+    if !sha256.trim().is_empty() && target.is_file() {
+        if let Ok(expected) = parse_sha256(sha256) {
+            if let Ok(actual) = compute_file_sha256(&target) {
+                if actual == expected {
+                    let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+                    return Ok((target, size, size));
+                }
+            }
+        }
+    }
+
+    let (response, resolved_url) =
+        fetch_installer_response(&client, url, fallback_url).await?;
+
+    // 若前端受 CORS 限制未拿到校验值，则在下载前由 Rust 侧拉取同源 .sha256 清单，绝不跳过校验。
+    let expected =
+        resolve_expected_sha256(&client, sha256, &resolved_url, &installer_name).await?;
+
+    // 二次检查缓存：前端未带 sha256 时，拿到清单后若本地已存在且校验一致同样直接复用
+    if target.is_file() {
+        if let Ok(actual) = compute_file_sha256(&target) {
+            if actual == expected {
+                let size = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+                return Ok((target, size, size));
+            }
+        }
+    }
+
+    let total = response.content_length().unwrap_or(0);
+    if total > MAX_INSTALLER_BYTES {
+        return Err("安装包体积异常，已中止下载".to_string());
+    }
+
+    let temp_target = cache_dir.join(format!("{installer_name}.part"));
+    let mut file = std::fs::File::create(&temp_target)
+        .map_err(|e| format!("无法创建安装包文件：{e}"))?;
     let mut hasher = Sha256::new();
     let mut downloaded: u64 = 0;
 
@@ -322,29 +365,107 @@ pub async fn download_and_install_update(
             .checked_add(chunk.len() as u64)
             .ok_or_else(|| "安装包大小计算溢出".to_string())?;
         if downloaded > MAX_INSTALLER_BYTES {
-            let _ = std::fs::remove_file(&target);
+            let _ = std::fs::remove_file(&temp_target);
             return Err("安装包体积超出限制，已中止下载".to_string());
         }
         file.write_all(&chunk)
             .map_err(|e| format!("写入安装包失败：{e}"))?;
         hasher.update(&chunk);
-        let percent = if total > 0 {
-            ((downloaded * 100) / total) as i64
-        } else {
-            -1
-        };
-        emit_progress(&app, "downloading", downloaded, total, percent);
+        if emit_events {
+            let percent = if total > 0 {
+                ((downloaded * 100) / total) as i64
+            } else {
+                -1
+            };
+            emit_progress(app, "downloading", downloaded, total, percent);
+        }
     }
     file.flush()
         .map_err(|e| format!("刷新安装包文件失败：{e}"))?;
     drop(file);
 
-    emit_progress(&app, "verifying", downloaded, total, 100);
+    if emit_events {
+        emit_progress(app, "verifying", downloaded, total, 100);
+    }
     let actual = hasher.finalize();
     if actual.as_slice() != expected.as_slice() {
-        let _ = std::fs::remove_file(&target);
+        let _ = std::fs::remove_file(&temp_target);
         return Err("安装包校验失败（SHA256 不符），已删除文件，请重试。".to_string());
     }
+
+    let _ = std::fs::remove_file(&target);
+    std::fs::rename(&temp_target, &target)
+        .map_err(|e| format!("保存已校验安装包失败：{e}"))?;
+    Ok((target, downloaded, total))
+}
+
+/// 后台静默下载并校验安装包（不立即安装退出）；校验通过后返回安装包文件名。
+#[tauri::command]
+pub async fn prepare_update_installer(
+    app: AppHandle,
+    url: String,
+    fallback_url: Option<String>,
+    sha256: String,
+    file_name: String,
+) -> Result<String, String> {
+    let installer_name = validate_installer_name(&file_name)?.to_string();
+    let _ = download_and_verify_installer(
+        &app,
+        &url,
+        fallback_url.as_deref(),
+        &sha256,
+        &installer_name,
+        false,
+    )
+    .await?;
+    Ok(installer_name)
+}
+
+/// 安装已通过后台校验的缓存安装包；若缓存缺失或被篡改则自动补下校验后安装。
+#[tauri::command]
+pub async fn install_prepared_update(
+    app: AppHandle,
+    url: String,
+    fallback_url: Option<String>,
+    sha256: String,
+    file_name: String,
+) -> Result<(), String> {
+    let (target, downloaded, total) = download_and_verify_installer(
+        &app,
+        &url,
+        fallback_url.as_deref(),
+        &sha256,
+        &file_name,
+        true,
+    )
+    .await?;
+
+    emit_progress(&app, "installing", downloaded, total, 100);
+    let current_exe = std::env::current_exe()
+        .map_err(|e| format!("无法获取当前程序路径：{e}"))?;
+    install_silent(&target, std::process::id(), &current_exe)?;
+    emit_progress(&app, "done", downloaded, total, 100);
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn download_and_install_update(
+    app: AppHandle,
+    url: String,
+    fallback_url: Option<String>,
+    sha256: String,
+    file_name: String,
+) -> Result<(), String> {
+    let (target, downloaded, total) = download_and_verify_installer(
+        &app,
+        &url,
+        fallback_url.as_deref(),
+        &sha256,
+        &file_name,
+        true,
+    )
+    .await?;
 
     emit_progress(&app, "installing", downloaded, total, 100);
     let current_exe = std::env::current_exe()

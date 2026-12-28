@@ -95,7 +95,7 @@ describe("SettingsView redesign", () => {
     expect(screen.getByRole("radio", { name: "色条" })).toBeInTheDocument();
     expect(screen.getByText("+ D")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "高级：键帽网格与字号微调" }),
+      screen.getByRole("heading", { name: /高级：键帽网格与字号微调/ }),
     ).toBeInTheDocument();
     await user.click(screen.getByTestId("toggle-advanced-keycaps-btn"));
     expect(screen.getByTestId("scale-preset-medium")).toBeInTheDocument();

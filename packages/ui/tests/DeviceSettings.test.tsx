@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  applyDeviceSettingsPatch,
   applyGlobalUiTypography,
   applyThemePreferences,
   clampUiFontSize,
   clampUiScale,
   DEFAULT_DEVICE_SETTINGS,
+  DEFAULT_KEYCAP_SCALE_PROFILES,
   DEFAULT_THEME_PREFERENCES,
   deriveThemeTokens,
   exportPersonalizationJson,
@@ -282,5 +284,55 @@ describe("DeviceSettings & Theme auto defaults", () => {
     expect(blender.headerOpacity).toBe(80);
     expect(blender.containerOpacity).toBe(60);
     expect(blender.windowScale).toBe(100);
+  });
+
+  it("maintains independent small/medium/large keycap profiles with non-overlapping defaults", () => {
+    // 默认三档字号递增且适配各自 1u 尺寸（44 / 54 / 64px）
+    expect(DEFAULT_KEYCAP_SCALE_PROFILES.small.keycapGrid.elements.action.sizePx).toBe(9);
+    expect(DEFAULT_KEYCAP_SCALE_PROFILES.medium.keycapGrid.elements.action.sizePx).toBe(11);
+    expect(DEFAULT_KEYCAP_SCALE_PROFILES.large.keycapGrid.elements.action.sizePx).toBe(13);
+
+    // 1. 切到小键帽，自定义字体、字号与圆角
+    let state = applyDeviceSettingsPatch(DEFAULT_DEVICE_SETTINGS, {
+      keyboardScale: "small",
+    });
+    expect(state.keycapRadius).toBe(5);
+    expect(state.keyActionFont.sizePx).toBe(9);
+
+    state = applyDeviceSettingsPatch(state, {
+      keyLabelFont: { family: "JetBrains Mono", sizePx: 11 },
+      keyActionFont: { family: "微软雅黑", sizePx: 10 },
+      keycapRadius: 4,
+      keycapGrid: {
+        ...state.keycapGrid,
+        elements: {
+          ...state.keycapGrid.elements,
+          action: { family: "微软雅黑", weight: 600, sizePx: 10 },
+        },
+      },
+    });
+
+    // 2. 切到大键帽，自动加载大键帽默认配置（互不污染）
+    state = applyDeviceSettingsPatch(state, { keyboardScale: "large" });
+    expect(state.keycapRadius).toBe(8);
+    expect(state.keyGap).toBe(3);
+    expect(state.keyActionFont.sizePx).toBe(13);
+    expect(state.keyLabelFont.family).toBe("");
+
+    // 3. 在大键帽下单独改动间距，再切回小键帽，应完整恢复小键帽之前保存的配置
+    state = applyDeviceSettingsPatch(state, { keyGap: 4 });
+    state = applyDeviceSettingsPatch(state, { keyboardScale: "small" });
+    expect(state.keyLabelFont).toEqual({ family: "JetBrains Mono", sizePx: 11 });
+    expect(state.keyActionFont).toEqual({ family: "微软雅黑", sizePx: 10 });
+    expect(state.keycapRadius).toBe(4);
+    expect(state.keycapGrid.elements.action.sizePx).toBe(10);
+
+    // 4. 持久化后重新加载仍完整保留三套档案
+    saveDeviceSettings(state, "profiles-test");
+    const reloaded = loadDeviceSettings("profiles-test");
+    expect(reloaded.keycapProfiles.small.keycapRadius).toBe(4);
+    expect(reloaded.keycapProfiles.large.keyGap).toBe(4);
+    expect(reloaded.keycapProfiles.medium.keycapGrid.elements.action.sizePx).toBe(11);
+    expect(reloaded.keycapProfiles.medium.keyActionFont.sizePx).toBe(10);
   });
 });

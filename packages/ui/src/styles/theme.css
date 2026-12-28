@@ -1574,13 +1574,9 @@
 }
 
 /* 舞台右上角工具条：与键帽画布同处面板内，右对齐且不遮挡按键。 */
-.qp-keyboard-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-height: 22px;
-  margin-bottom: 8px;
+.qp-keyboard-toolbar .qp-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .mkn-embed-root.mkn-embed-frameless {
@@ -1594,6 +1590,21 @@
 .mkn-embed-root.mkn-embed-frameless .mkn-embed-layer-header-row {
   justify-content: flex-start;
   gap: 8px;
+}
+
+.mkn-embed-root.mkn-embed-frameless .qp-keyboard-toolbar {
+  margin-left: auto;
+  margin-bottom: 0;
+  flex-shrink: 0;
+}
+
+.mkn-embed-root.mkn-embed-frameless .qp-keyboard-toolbar .qp-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mkn-embed-root.mkn-embed-frameless .qp-keyboard-toolbar .qp-btn-sm {
+  min-height: 32px;
 }
 
 .mkn-embed-root.mkn-embed-frameless button.mkn-embed-layer-heading {
@@ -1888,19 +1899,29 @@
   z-index: 12;
 }
 
-.qp-keycap-match-current {
-  border-color: var(--qp-status-warning);
-  box-shadow: inset 0 0 0 1.5px var(--qp-status-warning);
+.qp-keycap-match-current,
+:is(.qp-keyboard-stage, .qp-live-preview) .qp-keycap.qp-keycap-match-current,
+:root[data-theme="dark"] :is(.qp-keyboard-stage, .qp-live-preview) .qp-keycap.qp-keycap-match-current {
+  border-color: var(--qp-status-warning) !important;
+  box-shadow: inset 0 0 0 1.5px var(--qp-status-warning) !important;
   z-index: 10;
 }
 
+/* 跨层搜索命中仅由右上角徽标提示，不额外添加外框描边 */
 .qp-keycap-match-other {
-  border-color: var(--qp-status-ready);
+  z-index: 6;
 }
 
-/* 搜索筛选模式下未命中的键帽（含未绑定键）统一暗淡 */
+/* 搜索筛选模式下仅跨层命中的键帽：轻度变灰，与本层命中和完全未命中形成三档区分 */
+.qp-keycap-search-other {
+  opacity: 0.6;
+  filter: grayscale(0.45);
+}
+
+/* 搜索筛选模式下非目标键帽（含未绑定键）统一重度变灰暗淡 */
 .qp-keycap-search-dimmed {
   opacity: 0.26;
+  filter: grayscale(0.85);
 }
 
 /* 搜索筛选模式下命中的修饰层 / 配列层标签高亮，未命中暗淡 */
@@ -1936,6 +1957,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.qp-keycap-other-badge-compact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 13px;
+  height: 13px;
+  max-width: 2.8em;
+  padding: 0 3px;
+  border-radius: 9999px;
+  line-height: 1;
 }
 
 /* 键帽文字：基于 KeycapGridConfig 等分网格定位，单键字号由 effectiveGrid 内联控制 */
@@ -2359,6 +2392,21 @@
   border-color: var(--qp-border-strong);
   background-color: var(--qp-bg-control-hover);
   color: var(--qp-text-primary);
+}
+
+.qp-titlebar-version-pill-update {
+  border-color: var(--qp-accent-default);
+  background-color: var(--qp-accent-default);
+  color: var(--qp-text-on-accent);
+  font-family: var(--qp-font-sans);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qp-titlebar-version-pill-update:hover {
+  border-color: var(--qp-accent-hover);
+  background-color: var(--qp-accent-hover);
+  color: var(--qp-text-on-accent);
 }
 
 /* 更新内容弹窗：新功能卡片与优化列表项悬停指示高亮 */
@@ -3897,6 +3945,23 @@ body.qp-popover-host {
   opacity: var(--qp-ref-bound-keycap-opacity, var(--qp-ref-keycap-opacity, 1));
 }
 
+/* 查阅模式搜索激活时，仅跨层命中键帽轻度变灰，非目标键帽重度变灰（避免被查阅模式键帽透明度规则覆盖） */
+.qp-ref-body .qp-keycap.qp-keycap-search-other,
+.qp-ref-body .qp-keycap-bound.qp-keycap-search-other,
+.qp-ref-body .qp-keycap-mod-active.qp-keycap-search-other,
+.qp-ref-body .qp-keycap-layer-switch.qp-keycap-search-other {
+  opacity: calc(var(--qp-ref-keycap-opacity, 1) * 0.62);
+  filter: grayscale(0.45);
+}
+
+.qp-ref-body .qp-keycap.qp-keycap-search-dimmed,
+.qp-ref-body .qp-keycap-bound.qp-keycap-search-dimmed,
+.qp-ref-body .qp-keycap-mod-active.qp-keycap-search-dimmed,
+.qp-ref-body .qp-keycap-layer-switch.qp-keycap-search-dimmed {
+  opacity: calc(var(--qp-ref-keycap-opacity, 1) * 0.28);
+  filter: grayscale(0.85);
+}
+
 /* 查阅模式下为键名与动作名增加随皮肤取色的极淡光晕，提升透明叠加复杂背景时的可读性 */
 .qp-ref-body .qp-keycap-label,
 .qp-ref-body .qp-keycap-action,
@@ -4022,8 +4087,17 @@ body.qp-popover-host {
   opacity: 0.55;
 }
 
+.qp-ref-mod-dot-search-hit {
+  background-color: var(--qp-accent-default);
+  opacity: 1;
+}
+
 .qp-ref-mod-pill-active .qp-ref-mod-dot {
   opacity: 1;
+}
+
+.qp-ref-mod-pill-active .qp-ref-mod-dot-search-hit {
+  background-color: currentColor;
 }
 
 .qp-ref-hover-tools {
@@ -4094,6 +4168,73 @@ body.qp-popover-host {
   font-weight: 500;
 }
 
+.qp-ref-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.qp-ref-search-input {
+  width: 132px;
+  height: 22px;
+  min-height: 0;
+  padding: 0 20px 0 22px;
+  border-radius: var(--qp-radius-button);
+  border: 1px solid var(--qp-border-strong);
+  background-color: var(--qp-bg-control);
+  color: var(--qp-text-primary);
+  font-size: 11px;
+  line-height: 20px;
+  box-sizing: border-box;
+  outline: none;
+  transition:
+    border-color 110ms var(--qp-motion-ease),
+    background-color 110ms var(--qp-motion-ease),
+    box-shadow 110ms var(--qp-motion-ease);
+}
+
+.qp-ref-search-input::placeholder {
+  color: var(--qp-text-tertiary);
+}
+
+.mkn-root .qp-ref-search-input:focus,
+.mkn-root .qp-ref-search-input:focus-visible {
+  border-color: var(--qp-accent-default);
+  background-color: var(--qp-bg-canvas);
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--qp-accent-default);
+}
+
+.qp-ref-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background-color: transparent;
+  color: var(--qp-text-tertiary);
+  cursor: pointer;
+}
+
+.qp-ref-search-clear:hover {
+  color: var(--qp-text-primary);
+  background-color: var(--qp-bg-control-hover);
+}
+
+.mkn-root .qp-ref-search-clear:focus-visible {
+  outline: 1.5px solid var(--qp-accent-default);
+  outline-offset: 0;
+}
+
 .qp-ref-body {
   padding: 4px 6px 6px;
 }
@@ -4115,7 +4256,8 @@ body.qp-popover-host {
   .qp-ref-mod-pill,
   .qp-ref-hover-tools,
   .qp-ref-icon-btn,
-  .qp-ref-text-btn {
+  .qp-ref-text-btn,
+  .qp-ref-search-input {
     transition: none;
   }
 }

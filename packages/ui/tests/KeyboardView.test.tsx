@@ -140,7 +140,7 @@ describe("KeyboardView", () => {
       keyLabel: "Digit1",
       matchedFields: ["action"],
     };
-    render(
+    const { rerender } = render(
       <KeyboardView
         layout={SMALL_KLE_LAYOUT}
         activeMods={[]}
@@ -156,8 +156,24 @@ describe("KeyboardView", () => {
     expect(cap!.getAttribute("data-search-match")).toBe("other");
     const badge = cap!.querySelector(".qp-keycap-other-badge");
     expect(badge).not.toBeNull();
-    expect(badge).toHaveTextContent("Ctrl");
+    expect(badge).toHaveTextContent("C");
     expect(badge).toHaveAttribute("title", "Ctrl");
+
+    rerender(
+      <KeyboardView
+        layout={SMALL_KLE_LAYOUT}
+        activeMods={[]}
+        layerBindings={[binding("Digit1", "文件")]}
+        selectedCode={null}
+        searchMatches={[match]}
+        compactModifierBadge={false}
+        onSelectKey={vi.fn()}
+      />,
+    );
+    const fullBadge = document.querySelector(
+      '[data-key-code="Digit1"] .qp-keycap-other-badge',
+    );
+    expect(fullBadge).toHaveTextContent("Ctrl");
   });
 
   it("紧凑模式裁剪标准布局的无绑定 F 区", () => {

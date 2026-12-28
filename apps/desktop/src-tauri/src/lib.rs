@@ -1,3 +1,4 @@
+mod frost_glass;
 mod generated_meta;
 mod keyboard_hid;
 mod memory;
@@ -1627,6 +1628,8 @@ pub fn run() {
                 .build(app)?;
             // 启动冷页沉淀后执行一次轻量工作集回收
             memory::schedule_trim_process_tree(std::time::Duration::from_secs(8));
+            // 编辑模式下也启动 QMK Raw HID 换层监听，方便实时捕捉 TT 等固件换层
+            keyboard_hid::start(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1716,6 +1719,8 @@ pub fn run() {
             write_activity_stats_file,
             rename_activity_stats_file,
             list_system_fonts,
+            updater::prepare_update_installer,
+            updater::install_prepared_update,
             updater::download_and_install_update,
         ])
         .run(tauri::generate_context!())

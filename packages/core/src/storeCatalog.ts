@@ -546,7 +546,7 @@ function formatShortCodeLabel(code: string): string {
     ArrowLeft: "←",
     ArrowRight: "→",
     Delete: "Del",
-    Backspace: "Bksp",
+    Backspace: "Back",
   };
   return symbolMap[code] ?? code;
 }

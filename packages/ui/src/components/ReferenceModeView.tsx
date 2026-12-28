@@ -23,6 +23,7 @@ import {
   resolveKeyboardUnitPx,
   searchBindings,
   type KeyboardLayout,
+  type KeyboardScalePreset,
   type KeyDef,
   type Keymap,
   type Modifier,
@@ -33,8 +34,11 @@ import { pickText, useLocale } from "../i18n/index.js";
 import { QuietButton, QuietTooltip } from "../shared/index.js";
 import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
 import {
+  DEFAULT_HEADER_GLASS,
+  DEFAULT_KEYCAP_GLASS,
   resolveReferenceAppearanceForApp,
   type DeviceSettings,
+  type ReferenceLayerGlass,
 } from "../utils/deviceSettings.js";
 import {
   KeyBindingPopover,
@@ -92,13 +96,17 @@ export interface ReferenceEventHandlers {
     readonly keycapOpacity?: number;
     readonly globalOpacity?: number;
     readonly windowScale?: number;
+    readonly keyboardScale?: KeyboardScalePreset;
     readonly showFrame?: boolean;
     readonly windowEffect?: "none" | "acrylic";
     readonly frostStrength?: number;
     readonly frostOpacity?: number;
+    readonly blurRadius?: number;
     readonly frostStyle?: "acrylic" | "blur";
     readonly frostTint?: "auto" | "light" | "dark";
     readonly frostCorner?: "round" | "small" | "square";
+    readonly headerGlass?: ReferenceLayerGlass;
+    readonly keycapGlass?: ReferenceLayerGlass;
     readonly themeVariant?: ThemeVariant;
     readonly colorScheme?: ColorScheme;
   }) => void;
@@ -121,9 +129,34 @@ export interface ReferenceModeController {
       readonly darkMode?: boolean;
       readonly frostStrength?: number;
       readonly frostOpacity?: number;
+      readonly blurRadius?: number;
       readonly frostStyle?: "acrylic" | "blur";
       readonly frostCorner?: "round" | "small" | "square";
       readonly frostTint?: "auto" | "light" | "dark";
+      readonly headerGlass?: {
+        readonly enabled: boolean;
+        readonly blurRadius: number;
+        readonly glassOpacity: number;
+      };
+      readonly headerRect?: {
+        readonly x: number;
+        readonly y: number;
+        readonly w: number;
+        readonly h: number;
+        readonly rx: number;
+      } | null;
+      readonly keycapGlass?: {
+        readonly enabled: boolean;
+        readonly blurRadius: number;
+        readonly glassOpacity: number;
+      };
+      readonly keycapRects?: readonly {
+        readonly x: number;
+        readonly y: number;
+        readonly w: number;
+        readonly h: number;
+        readonly rx: number;
+      }[];
     },
   ): Promise<void>;
   resizeWindow?(width: number, height: number): Promise<void>;
@@ -166,15 +199,19 @@ export interface ReferenceModeController {
     readonly containerOpacity: number;
     readonly keycapOpacity: number;
     readonly windowScale: number;
+    readonly keyboardScale: KeyboardScalePreset;
     readonly baseActionFontPx: number;
     readonly baseLabelFontPx: number;
     readonly showFrame: boolean;
     readonly windowEffect: "none" | "acrylic";
     readonly frostStrength: number;
     readonly frostOpacity: number;
+    readonly blurRadius: number;
     readonly frostStyle: "acrylic" | "blur";
     readonly frostTint: "auto" | "light" | "dark";
     readonly frostCorner: "round" | "small" | "square";
+    readonly headerGlass: ReferenceLayerGlass;
+    readonly keycapGlass: ReferenceLayerGlass;
     readonly anchor: {
       readonly x: number;
       readonly y: number;
@@ -219,9 +256,34 @@ export interface ReferenceModeViewProps {
       readonly darkMode?: boolean;
       readonly frostStrength?: number;
       readonly frostOpacity?: number;
+      readonly blurRadius?: number;
       readonly frostStyle?: "acrylic" | "blur";
       readonly frostCorner?: "round" | "small" | "square";
       readonly frostTint?: "auto" | "light" | "dark";
+      readonly headerGlass?: {
+        readonly enabled: boolean;
+        readonly blurRadius: number;
+        readonly glassOpacity: number;
+      };
+      readonly headerRect?: {
+        readonly x: number;
+        readonly y: number;
+        readonly w: number;
+        readonly h: number;
+        readonly rx: number;
+      } | null;
+      readonly keycapGlass?: {
+        readonly enabled: boolean;
+        readonly blurRadius: number;
+        readonly glassOpacity: number;
+      };
+      readonly keycapRects?: readonly {
+        readonly x: number;
+        readonly y: number;
+        readonly w: number;
+        readonly h: number;
+        readonly rx: number;
+      }[];
     },
   ) => void;
   readonly autoSwitch: boolean;
@@ -354,11 +416,22 @@ export function ReferenceModeView({
   const [activeLayoutLayer, setActiveLayoutLayer] = useState(0);
   const [idleCollapsed, setIdleCollapsed] = useState(false);
   const [importingStore, setImportingStore] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const cutoutMaskId = useId();
   const [keycapCutouts, setKeycapCutouts] = useState<
     readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly rx: number }[]
   >([]);
+  const [keycapWindowRects, setKeycapWindowRects] = useState<
+    readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly rx: number }[]
+  >([]);
+  const [headerWindowRect, setHeaderWindowRect] = useState<{
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+    readonly rx: number;
+  } | null>(null);
   const [editingPopover, setEditingPopover] = useState<{
     readonly anchorEl: HTMLElement;
     readonly layer: readonly Modifier[];
@@ -399,23 +472,14 @@ export function ReferenceModeView({
     return () => clearTimeout(id);
   }, [focusSearchSignal, onRequestFocus]);
 
-  // 合并实体按住修饰键与点击锁定的修饰键
-  const prevLiveKeyRef = useRef("");
-  useEffect(() => {
-    const liveKey = liveMods.join("+");
-    if (liveKey === prevLiveKeyRef.current) return;
-    prevLiveKeyRef.current = liveKey;
-    const merged = normalizeModifiers([...lockedMods, ...liveMods]);
-    onChangeMods(merged);
-  }, [liveMods, lockedMods, onChangeMods]);
-
-  const handleToggleLockMod = (mod: StandardModifier) => {
-    const nextLocked = lockedMods.includes(mod)
-      ? lockedMods.filter((m) => m !== mod)
-      : [...lockedMods, mod];
-    setLockedMods(nextLocked);
-    onChangeMods(normalizeModifiers([...nextLocked, ...liveMods]));
-  };
+  // 合并实体按住修饰键与点击锁定的修饰键；同步窗口失焦时回退到 lockedMods
+  const lockedModsRef = useRef(lockedMods);
+  lockedModsRef.current = lockedMods;
+  const onChangeModsRef = useRef(onChangeMods);
+  onChangeModsRef.current = onChangeMods;
+  useEffect(() => { onChangeModsRef.current(normalizeModifiers([...lockedModsRef.current, ...liveMods])); }, [liveMods]);
+  useEffect(() => { if (typeof window === "undefined") return; const onBlur = () => onChangeModsRef.current(normalizeModifiers(lockedModsRef.current)); window.addEventListener("blur", onBlur); return () => window.removeEventListener("blur", onBlur); }, []);
+  const handleToggleLockMod = (mod: StandardModifier) => { setLockedMods((prev) => { const next = prev.includes(mod) ? prev.filter((m) => m !== mod) : [...prev, mod]; queueMicrotask(() => onChangeModsRef.current(normalizeModifiers([...next, ...liveMods]))); return next; }); };
 
   // 闲置折叠胶囊逻辑（默认关闭；按住修饰键、鼠标移入、搜索展开时立即展开）
   const hasLiveModHeld = liveMods.length > 0 || autoLayoutLayer > 0;
@@ -507,10 +571,12 @@ export function ReferenceModeView({
     onRequestResizeWindow?.(sizePlan.width, sizePlan.height);
   }, [onRequestResizeWindow, sizePlan.height, sizePlan.width]);
 
-  // 测量所有键帽相对容器的精确位置与圆角，用于 SVG 镂空遮罩（容器底板在键帽处掏洞，与键帽透明度完全解耦）
+  // 测量所有键帽与顶栏的精确位置和圆角（供 SVG 镂空遮罩与 WinRT 三层电子玻璃裁切共用）
   useLayoutEffect(() => {
     if (idleCollapsed) {
       setKeycapCutouts([]);
+      setKeycapWindowRects([]);
+      setHeaderWindowRect(null);
       return;
     }
     const bodyEl = bodyRef.current;
@@ -520,6 +586,7 @@ export function ReferenceModeView({
       if (bodyRect.width <= 0 || bodyRect.height <= 0) return;
       const keyEls = bodyEl.querySelectorAll<HTMLElement>(".qp-keycap");
       const next: { x: number; y: number; w: number; h: number; rx: number }[] = [];
+      const nextWin: { x: number; y: number; w: number; h: number; rx: number }[] = [];
       keyEls.forEach((el) => {
         const r = el.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0) return;
@@ -532,13 +599,31 @@ export function ReferenceModeView({
           h: r.height,
           rx,
         });
+        nextWin.push({
+          x: r.left,
+          y: r.top,
+          w: r.width,
+          h: r.height,
+          rx,
+        });
       });
       setKeycapCutouts(next);
+      setKeycapWindowRects(nextWin);
+      const hEl = headerRef.current;
+      if (hEl) {
+        const hr = hEl.getBoundingClientRect();
+        setHeaderWindowRect(
+          hr.width > 0 && hr.height > 0
+            ? { x: hr.left, y: hr.top, w: hr.width, h: hr.height, rx: 0 }
+            : null,
+        );
+      }
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => measure());
     ro.observe(bodyEl);
+    if (headerRef.current) ro.observe(headerRef.current);
     return () => ro.disconnect();
   }, [
     idleCollapsed,
@@ -567,6 +652,18 @@ export function ReferenceModeView({
     });
   }, [keymap, query, layout, locale, deviceSettings.searchScopes]);
 
+  const searchHitMods = useMemo(() => {
+    const hits = new Set<StandardModifier>();
+    for (const match of searchMatches) {
+      for (const mod of match.binding.mods) {
+        if (MODIFIER_ORDER.includes(mod as StandardModifier)) {
+          hits.add(mod as StandardModifier);
+        }
+      }
+    }
+    return hits;
+  }, [searchMatches]);
+
   // 查阅模式下启用根文档透明背景，使「容器底板透明度」能真正透出桌面/背后软件
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -590,6 +687,7 @@ export function ReferenceModeView({
   const showFrame = resolvedAppAppearance.showFrame;
   const windowEffect = deviceSettings.referenceWindowEffect ?? "none";
   const frostStrength = deviceSettings.referenceFrostStrength ?? 35;
+  const frostBlurRadius = deviceSettings.referenceFrostBlurRadius ?? 14;
   const frostOpacity = deviceSettings.referenceFrostOpacity ?? 100;
   const effectiveFrostOpacity = Math.round(
     (frostOpacity * effectiveGlobalOpacity) / 100,
@@ -597,19 +695,33 @@ export function ReferenceModeView({
   const frostStyle = deviceSettings.referenceFrostStyle ?? "acrylic";
   const frostTint = deviceSettings.referenceFrostTint ?? "auto";
   const frostCorner = deviceSettings.referenceFrostCorner ?? "round";
+  const headerGlass = deviceSettings.referenceHeaderGlass ?? DEFAULT_HEADER_GLASS;
+  const keycapGlass = deviceSettings.referenceKeycapGlass ?? DEFAULT_KEYCAP_GLASS;
   const isFrosted = windowEffect === "acrylic" && effectiveFrostOpacity > 0;
-  const frostRadiusPx =
-    !isFrosted || frostCorner === "square"
-      ? undefined
+  const frostRadiusPx = !isFrosted
+    ? "8px"
+    : frostCorner === "square"
+      ? "0px"
       : frostCorner === "small"
         ? "4px"
         : "8px";
-  // 柔和模式（ACCENT_ENABLE_BLURBEHIND）不吃 gradient_color，用轻微语义底色叠加实现浓度 × 有效透明渐变
-  const softBlurTintPct =
-    isFrosted && frostStyle === "blur" && frostStrength > 0
-      ? Math.round((frostStrength * 0.55 * effectiveFrostOpacity) / 100)
-      : 0;
-  const headerAutoHidden = rawHeaderPct <= 0 && !showHoverTools;
+  // 底板合并模式：背景底板与毛玻璃底板合一；开毛玻璃时由 containerOpacity 控制雾面底色浓淡（0–100%）
+  const frostTintBase =
+    frostTint === "light"
+      ? "white"
+      : frostTint === "dark"
+        ? "black"
+        : "var(--qp-bg-panel)";
+  const frostLayerTintPct = isFrosted
+    ? Math.round((rawContainerPct * 0.78 * effectiveGlobalOpacity) / 100)
+    : 0;
+  const headerTintBase =
+    headerGlass.tint === "light"
+      ? "white"
+      : headerGlass.tint === "dark"
+        ? "black"
+        : "var(--qp-bg-panel)";
+  const headerAutoHidden = rawHeaderPct <= 0 && !headerGlass.enabled && !showHoverTools;
   const opacityPlan = computeReferenceEffectiveOpacities({
     globalOpacity: effectiveGlobalOpacity,
     headerOpacity: rawHeaderPct,
@@ -617,32 +729,65 @@ export function ReferenceModeView({
     keycapOpacity: rawKeycapPct,
     hovered: showHoverTools,
   });
-  const effectiveHeaderAlpha = Number((opacityPlan.effectiveHeaderPct / 100).toFixed(3));
+  const effectiveHeaderAlpha =
+    headerGlass.enabled && rawHeaderPct <= 0
+      ? Number((effectiveGlobalOpacity / 100).toFixed(3))
+      : Number((opacityPlan.effectiveHeaderPct / 100).toFixed(3));
   const effectiveHeaderBgPct = opacityPlan.effectiveHeaderPct;
-  const effectiveContainerBgPct = opacityPlan.effectiveContainerPct;
+  const effectiveContainerBgPct = isFrosted ? 0 : opacityPlan.effectiveContainerPct;
   const effectiveKeycapAlpha = Number((opacityPlan.effectiveUnboundKeycapPct / 100).toFixed(3));
   const effectiveBoundKeycapAlpha = Number(
     (opacityPlan.effectiveBoundKeycapPct / 100).toFixed(3),
   );
 
+  // 驱动 WinRT HostBackdropBrush 三层独立 GPU 高斯模糊（底板 / 顶栏 / 键帽）
+  const frostNativeEnabled = isFrosted;
+  const effectiveHeaderGlassOpacity = Number(
+    ((headerGlass.opacity * effectiveGlobalOpacity) / 10000).toFixed(3),
+  );
+  const effectiveKeycapGlassOpacity = Number(
+    ((keycapGlass.opacity * effectiveGlobalOpacity) / 10000).toFixed(3),
+  );
   useEffect(() => {
-    onRequestSetWindowEffect?.(windowEffect, {
+    onRequestSetWindowEffect?.(frostNativeEnabled ? "acrylic" : "none", {
       darkMode: themeVariant === "dark",
-      frostStrength,
-      frostOpacity: effectiveFrostOpacity,
+      frostStrength: 0,
+      frostOpacity: frostNativeEnabled ? effectiveFrostOpacity : 0,
+      blurRadius: frostBlurRadius,
       frostStyle,
       frostCorner,
       frostTint,
+      headerGlass: {
+        enabled: headerGlass.enabled && !headerAutoHidden,
+        blurRadius: headerGlass.blurRadius,
+        glassOpacity: effectiveHeaderGlassOpacity,
+      },
+      headerRect: headerGlass.enabled && !headerAutoHidden ? headerWindowRect : null,
+      keycapGlass: {
+        enabled: keycapGlass.enabled,
+        blurRadius: keycapGlass.blurRadius,
+        glassOpacity: effectiveKeycapGlassOpacity,
+      },
+      keycapRects: keycapGlass.enabled ? keycapWindowRects : [],
     });
   }, [
     onRequestSetWindowEffect,
-    windowEffect,
-    themeVariant,
-    frostStrength,
+    frostNativeEnabled,
     effectiveFrostOpacity,
+    frostBlurRadius,
+    themeVariant,
     frostStyle,
     frostCorner,
     frostTint,
+    headerGlass.enabled,
+    headerGlass.blurRadius,
+    effectiveHeaderGlassOpacity,
+    headerAutoHidden,
+    headerWindowRect,
+    keycapGlass.enabled,
+    keycapGlass.blurRadius,
+    effectiveKeycapGlassOpacity,
+    keycapWindowRects,
   ]);
   const miniBadgeLeftPx = useMemo(() => {
     if (keycapCutouts.length === 0) return 5;
@@ -659,8 +804,8 @@ export function ReferenceModeView({
   const activeMiniMods = MODIFIER_ORDER.filter(
     (mod) => liveMods.includes(mod) || lockedMods.includes(mod),
   );
-  const shouldEnableSystemShadow =
-    showFrame && rawContainerPct > 0 && (rawHeaderPct > 0 || showHoverTools);
+  // 默认关闭系统外框与阴影，保持纯粹悬浮无框体验
+  const shouldEnableSystemShadow = false;
 
   useEffect(() => {
     onRequestSetShadow?.(shouldEnableSystemShadow);
@@ -670,17 +815,8 @@ export function ReferenceModeView({
     ? "2px solid var(--qp-accent-default)"
     : clickThrough
       ? "2px solid var(--qp-status-warning)"
-      : isFrosted
-        ? showFrame
-          ? "1px solid color-mix(in srgb, var(--qp-border-strong) 55%, transparent)"
-          : "1px solid transparent"
-        : !showFrame || rawContainerPct <= 0 || headerAutoHidden
-          ? "1px solid transparent"
-          : `1px solid color-mix(in srgb, var(--qp-border-strong) ${effectiveContainerBgPct}%, transparent)`;
-  const bodyOnlyBorder =
-    headerAutoHidden && showFrame && rawContainerPct > 0 && !searchFocused && !clickThrough
-      ? `1px solid color-mix(in srgb, var(--qp-border-strong) ${effectiveContainerBgPct}%, transparent)`
-      : undefined;
+      : "1px solid transparent";
+  const bodyOnlyBorder = undefined;
 
   // === 闲置折叠胶囊态（约 144×30） ===
   if (idleCollapsed) {
@@ -727,9 +863,12 @@ export function ReferenceModeView({
         border: outerFrameBorder,
         borderRadius: frostRadiusPx,
         backgroundColor:
-          softBlurTintPct > 0
-            ? `color-mix(in srgb, var(--qp-bg-panel) ${softBlurTintPct}%, transparent)`
+          frostLayerTintPct > 0
+            ? `color-mix(in srgb, ${frostTintBase} ${frostLayerTintPct}%, transparent)`
             : "transparent",
+        boxShadow: isFrosted
+          ? "inset 0 1px 0 color-mix(in srgb, white 24%, transparent)"
+          : undefined,
       }}
     >
       {/* 顶部栏设为 0% 且未悬停时，在左上角与首列键帽左对齐展示键帽风格的软件名 + 商店图标 + 当前激活修饰键/层 */}
@@ -780,15 +919,16 @@ export function ReferenceModeView({
 
       {/* 极简单行头部（28px）：软件图标 + 实体追踪圆点 + 修饰键指示点 + 外观 + 搜索 + 悬停工具条 */}
       <header
+        ref={headerRef}
         data-tauri-drag-region
         className="qp-ref-header flex h-7 shrink-0 items-center justify-between gap-1.5 px-1.5"
         style={{
           opacity: effectiveHeaderAlpha,
-          backgroundColor: `color-mix(in srgb, var(--qp-bg-panel) ${effectiveHeaderBgPct}%, transparent)`,
+          backgroundColor: `color-mix(in srgb, ${headerGlass.enabled ? headerTintBase : "var(--qp-bg-panel)"} ${effectiveHeaderBgPct}%, transparent)`,
           borderBottomColor:
-            effectiveHeaderBgPct <= 0
+            effectiveHeaderBgPct <= 0 && !headerGlass.enabled
               ? "transparent"
-              : `color-mix(in srgb, var(--qp-border-subtle) ${effectiveHeaderBgPct}%, transparent)`,
+              : `color-mix(in srgb, var(--qp-border-subtle) ${Math.max(effectiveHeaderBgPct, headerGlass.enabled ? 35 : 0)}%, transparent)`,
         }}
       >
         <div className="flex min-w-0 items-center gap-1.5" data-tauri-drag-region>
@@ -901,6 +1041,7 @@ export function ReferenceModeView({
               const isHeld = liveMods.includes(mod);
               const isLocked = lockedMods.includes(mod);
               const isActive = isHeld || isLocked;
+              const isSearchHit = Boolean(query.trim()) && searchHitMods.has(mod);
               return (
                 <QuietTooltip
                   key={mod}
@@ -914,13 +1055,18 @@ export function ReferenceModeView({
                   <button
                     type="button"
                     data-testid={`ref-mod-${mod.toLowerCase()}`}
+                    data-search-hit={isSearchHit ? "true" : undefined}
                     aria-pressed={isActive}
+
                     onClick={() => handleToggleLockMod(mod)}
                     className={`qp-ref-mod-pill ${
                       isActive ? "qp-ref-mod-pill-active" : ""
                     } ${isLocked ? "qp-ref-mod-pill-locked" : ""}`}
                   >
-                    <span className="qp-ref-mod-dot" aria-hidden="true" />
+                    <span
+                      className={`qp-ref-mod-dot${isSearchHit ? " qp-ref-mod-dot-search-hit" : ""}`}
+                      aria-hidden="true"
+                    />
                     <span>{MOD_SHORT_LABEL[mod]}</span>
                   </button>
                 </QuietTooltip>
@@ -982,15 +1128,19 @@ export function ReferenceModeView({
                     containerOpacity: rawContainerPct,
                     keycapOpacity: rawKeycapPct,
                     windowScale: safeScale,
+                    keyboardScale: deviceSettings.keyboardScale,
                     baseActionFontPx: deviceSettings.keyActionFont.sizePx,
                     baseLabelFontPx: deviceSettings.keyLabelFont.sizePx,
                     showFrame,
                     windowEffect,
                     frostStrength,
                     frostOpacity,
+                    blurRadius: frostBlurRadius,
                     frostStyle,
                     frostTint,
                     frostCorner,
+                    headerGlass,
+                    keycapGlass,
                     anchor: {
                       x: rect.left,
                       y: rect.top,
@@ -1007,7 +1157,7 @@ export function ReferenceModeView({
           ) : null}
 
           {searchExpanded ? (
-            <div className="relative flex items-center">
+            <div className="qp-ref-search-wrap">
               <Search
                 size={11}
                 aria-hidden="true"
@@ -1046,8 +1196,7 @@ export function ReferenceModeView({
                   }}
                   aria-label={t("搜索快捷键", "Search shortcuts")}
                   placeholder={t("搜索快捷键", "Search shortcuts")}
-                  className="qp-input h-6 w-32 pr-5 text-[11px]"
-                  style={{ paddingLeft: "22px" }}
+                  className="qp-ref-search-input"
                 />
               </QuietTooltip>
               <button
@@ -1059,7 +1208,7 @@ export function ReferenceModeView({
                   setSearchExpanded(false);
                   onReleaseFocus();
                 }}
-                className="qp-btn qp-btn-ghost absolute right-0.5 h-4 w-4 p-0"
+                className="qp-ref-search-clear"
               >
                 <X size={10} aria-hidden="true" />
               </button>
@@ -1342,6 +1491,7 @@ export function ReferenceModeView({
                 showSubLabels={deviceSettings.showSubLabels}
                 showTransparentBindings={deviceSettings.showTransparentBindings}
                 fourCharMode={deviceSettings.fourCharMode}
+                compactModifierBadge={deviceSettings.compactModifierBadge}
                 defaultLocale={keymap.defaultLocale}
                 showCategoryColors
                 categoryColors={keymap.categoryColors}

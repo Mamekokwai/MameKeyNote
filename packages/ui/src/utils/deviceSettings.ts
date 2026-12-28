@@ -118,6 +118,7 @@ export interface PersonalizationVisualSettings {
   readonly showCategoryDot: boolean;
   readonly showLayerCounts: boolean;
   readonly fourCharMode: boolean;
+  readonly compactModifierBadge: boolean;
   readonly showSubLabels: boolean;
   readonly compactMode: boolean;
   readonly sparseLayerCompact: boolean;
@@ -245,6 +246,8 @@ export interface DeviceSettings {
   readonly showNotes: boolean;
   /** 双排模式：键帽展示前 4 中文字（上2下2）或两词英文（一上一下）；关闭恢复单行 */
   readonly fourCharMode: boolean;
+  /** 搜索时键帽右上角跨层修饰键徽标是否简化为首字母（默认开启 true） */
+  readonly compactModifierBadge: boolean;
   /** 键帽副符号（如 ! @ #）：默认隐藏，开启后统一以弱化灰色显示。 */
   readonly showSubLabels: boolean;
   /** 非基础配列层视图下，是否在透明穿透键上重复标注基础层快捷键（默认关闭 false） */
@@ -295,8 +298,10 @@ export interface DeviceSettings {
   readonly uiMotion: UiMotionPreference;
   /** 键盘物理 1u 固定基准尺寸档位：small(44px) / medium(54px) / large(64px) */
   readonly keyboardScale: KeyboardScalePreset;
-  /** 键帽 N×N 等分网格排版配置 */
+  /** 键帽 N×N 等分网格排版配置（当前激活档位镜像） */
   readonly keycapGrid: KeycapGridConfig;
+  /** 小 / 中 / 大三套独立键帽配置档案（切换档位时自动保存旧档并加载目标档位的字体、字号、排布、圆角与间距） */
+  readonly keycapProfiles: Readonly<Record<KeyboardScalePreset, KeycapScaleProfile>>;
   /** 是否开启自动历史快照（桌面端默认开启，Obsidian 端默认关闭） */
   readonly autoSnapshotEnabled: boolean;
   /** 单软件最多保留的历史快照份数（5–100，默认 20） */
@@ -315,7 +320,9 @@ export interface DeviceSettings {
   readonly referenceWindowEffect: "none" | "acrylic";
   /** 查阅窗口：毛玻璃磨砂浓度（0–100，默认 35；0% 为极淡纯透毛玻璃，不会关闭模糊） */
   readonly referenceFrostStrength: number;
-  /** 查阅窗口：毛玻璃独立透明度（0–100，默认 100；与全局透明度叠乘作用于毛玻璃） */
+  /** 查阅窗口：毛玻璃高斯模糊半径（0–30px，默认 14；驱动 WinRT HostBackdropBrush GPU 高斯模糊） */
+  readonly referenceFrostBlurRadius: number;
+  /** 查阅窗口：毛玻璃独立透明度（0–100，默认 100；与全局透明度叠乘直接淡出模糊层本身） */
   readonly referenceFrostOpacity: number;
   /** 查阅窗口：毛玻璃模糊风格（acrylic 亚克力强磨砂 / blur 柔和通透模糊） */
   readonly referenceFrostStyle: "acrylic" | "blur";
@@ -323,11 +330,91 @@ export interface DeviceSettings {
   readonly referenceFrostTint: "auto" | "light" | "dark";
   /** 查阅窗口：毛玻璃窗口圆角（round 大圆角 / small 小圆角 / square 直角） */
   readonly referenceFrostCorner: "round" | "small" | "square";
+  /** 查阅窗口：顶部菜单栏独立毛玻璃配置 */
+  readonly referenceHeaderGlass: ReferenceLayerGlass;
+  /** 查阅窗口：键帽独立毛玻璃配置 */
+  readonly referenceKeycapGlass: ReferenceLayerGlass;
   /** 查阅窗口：按软件名独立的覆盖外观配置（当用户选择「仅当前软件」时写入） */
   readonly referencePerAppAppearance: Readonly<
     Record<string, ReferencePerAppAppearance>
   >;
+  /** 启动桌面端时是否自动检查并后台下载新版本（默认开启 true） */
+  readonly autoCheckUpdates: boolean;
 }
+
+export interface KeycapScaleProfile {
+  readonly keycapGrid: KeycapGridConfig;
+  readonly keyLabelFont: FontSetting;
+  readonly keyActionFont: FontSetting;
+  readonly keycapRadius: number;
+  readonly keyGap: number;
+}
+
+function makeDefaultProfileGrid(
+  labelSize: number,
+  symbolSize: number,
+  actionSize: number,
+): KeycapGridConfig {
+  return {
+    ...DEFAULT_KEYCAP_GRID_CONFIG,
+    elements: {
+      label: { ...DEFAULT_KEYCAP_GRID_CONFIG.elements.label, sizePx: labelSize },
+      symbol: { ...DEFAULT_KEYCAP_GRID_CONFIG.elements.symbol, sizePx: symbolSize },
+      action: { ...DEFAULT_KEYCAP_GRID_CONFIG.elements.action, sizePx: actionSize },
+    },
+  };
+}
+
+/**
+ * 小(44px) / 中(54px) / 大(64px) 三套默认键帽档案：
+ * 字号、圆角与间距均按 1u 物理尺寸精确标定，保证 4 字双行中文动作名与左上角键名不遮挡、不穿模。
+ */
+export const DEFAULT_KEYCAP_SCALE_PROFILES: Readonly<
+  Record<KeyboardScalePreset, KeycapScaleProfile>
+> = {
+  small: {
+    keycapGrid: makeDefaultProfileGrid(10, 9, 9),
+    keyLabelFont: { family: "", sizePx: 10 },
+    keyActionFont: { family: "", sizePx: 9 },
+    keycapRadius: 5,
+    keyGap: DEFAULT_KEY_GAP,
+  },
+  medium: {
+    keycapGrid: makeDefaultProfileGrid(12, 10, 11),
+    keyLabelFont: { family: "", sizePx: 12 },
+    keyActionFont: { family: "", sizePx: 11 },
+    keycapRadius: DEFAULT_KEYCAP_RADIUS,
+    keyGap: DEFAULT_KEY_GAP,
+  },
+  large: {
+    keycapGrid: makeDefaultProfileGrid(14, 11, 13),
+    keyLabelFont: { family: "", sizePx: 14 },
+    keyActionFont: { family: "", sizePx: 13 },
+    keycapRadius: 8,
+    keyGap: 3,
+  },
+};
+
+export interface ReferenceLayerGlass {
+  readonly enabled: boolean;
+  readonly blurRadius: number;
+  readonly opacity: number;
+  readonly tint: "auto" | "light" | "dark";
+}
+
+export const DEFAULT_HEADER_GLASS: ReferenceLayerGlass = {
+  enabled: false,
+  blurRadius: 12,
+  opacity: 100,
+  tint: "auto",
+};
+
+export const DEFAULT_KEYCAP_GLASS: ReferenceLayerGlass = {
+  enabled: false,
+  blurRadius: 10,
+  opacity: 100,
+  tint: "auto",
+};
 
 export interface ReferencePerAppAppearance {
   readonly globalOpacity: number;
@@ -340,6 +427,86 @@ export interface ReferencePerAppAppearance {
 
 export interface ResolvedReferenceAppearance extends ReferencePerAppAppearance {
   readonly isPerAppOverride: boolean;
+}
+
+/**
+ * 应用设备设置补丁，并自动维护小 / 中 / 大三套独立键帽档案的切换与回写：
+ * - 切换 `keyboardScale` 时：先将当前档位的字体/排布/圆角/间距保存到旧档，再加载目标档位的独立配置；
+ * - 未切换档位而修改键帽属性时：同步更新到当前档位档案，确保下次切回时原样恢复。
+ */
+export function applyDeviceSettingsPatch(
+  prev: DeviceSettings,
+  patch: Partial<DeviceSettings>,
+): DeviceSettings {
+  const prevScale = prev.keyboardScale;
+  const nextScale = patch.keyboardScale ?? prevScale;
+  const prevProfiles = prev.keycapProfiles ?? DEFAULT_KEYCAP_SCALE_PROFILES;
+
+  if (nextScale !== prevScale) {
+    const savedPrevProfile: KeycapScaleProfile = {
+      keycapGrid: prev.keycapGrid,
+      keyLabelFont: prev.keyLabelFont,
+      keyActionFont: prev.keyActionFont,
+      keycapRadius: prev.keycapRadius,
+      keyGap: prev.keyGap,
+    };
+    const targetProfile =
+      patch.keycapProfiles?.[nextScale] ??
+      prevProfiles[nextScale] ??
+      DEFAULT_KEYCAP_SCALE_PROFILES[nextScale];
+
+    const resolvedProfile: KeycapScaleProfile = {
+      keycapGrid: patch.keycapGrid ?? targetProfile.keycapGrid,
+      keyLabelFont: patch.keyLabelFont ?? targetProfile.keyLabelFont,
+      keyActionFont: patch.keyActionFont ?? targetProfile.keyActionFont,
+      keycapRadius: patch.keycapRadius ?? targetProfile.keycapRadius,
+      keyGap: patch.keyGap ?? targetProfile.keyGap,
+    };
+
+    return {
+      ...prev,
+      ...patch,
+      keyboardScale: nextScale,
+      keycapGrid: resolvedProfile.keycapGrid,
+      keyLabelFont: resolvedProfile.keyLabelFont,
+      keyActionFont: resolvedProfile.keyActionFont,
+      keycapRadius: resolvedProfile.keycapRadius,
+      keyGap: resolvedProfile.keyGap,
+      keycapProfiles: {
+        ...prevProfiles,
+        ...(patch.keycapProfiles ?? {}),
+        [prevScale]: savedPrevProfile,
+        [nextScale]: resolvedProfile,
+      },
+    };
+  }
+
+  const merged: DeviceSettings = { ...prev, ...patch };
+  const touchedProfileField =
+    patch.keycapGrid !== undefined ||
+    patch.keyLabelFont !== undefined ||
+    patch.keyActionFont !== undefined ||
+    patch.keycapRadius !== undefined ||
+    patch.keyGap !== undefined;
+
+  if (!touchedProfileField) {
+    return merged;
+  }
+
+  return {
+    ...merged,
+    keycapProfiles: {
+      ...prevProfiles,
+      ...(patch.keycapProfiles ?? {}),
+      [nextScale]: {
+        keycapGrid: merged.keycapGrid,
+        keyLabelFont: merged.keyLabelFont,
+        keyActionFont: merged.keyActionFont,
+        keycapRadius: merged.keycapRadius,
+        keyGap: merged.keyGap,
+      },
+    },
+  };
 }
 
 export function resolveReferenceAppearanceForApp(
@@ -388,6 +555,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   listViewOptions: DEFAULT_LAYER_LIST_VIEW_OPTIONS,
   showNotes: true,
   fourCharMode: true,
+  compactModifierBadge: true,
   showSubLabels: false,
   showTransparentBindings: false,
   showMouseIcons: true,
@@ -415,21 +583,26 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   navExpanded: true,
   uiMotion: "auto",
   keyboardScale: "medium",
-  keycapGrid: DEFAULT_KEYCAP_GRID_CONFIG,
+  keycapGrid: DEFAULT_KEYCAP_SCALE_PROFILES.medium.keycapGrid,
+  keycapProfiles: DEFAULT_KEYCAP_SCALE_PROFILES,
   autoSnapshotEnabled: true,
   autoSnapshotMaxCount: 20,
   autoSnapshotMaxTotalMb: 20,
   referenceHeaderOpacity: 100,
   referenceContainerOpacity: 100,
   referenceKeycapOpacity: 100,
-  referenceShowFrame: true,
+  referenceShowFrame: false,
   referenceWindowEffect: "none",
   referenceFrostStrength: 35,
+  referenceFrostBlurRadius: 14,
   referenceFrostOpacity: 100,
   referenceFrostStyle: "acrylic",
   referenceFrostTint: "auto",
   referenceFrostCorner: "round",
+  referenceHeaderGlass: DEFAULT_HEADER_GLASS,
+  referenceKeycapGlass: DEFAULT_KEYCAP_GLASS,
   referencePerAppAppearance: {},
+  autoCheckUpdates: true,
 };
 
 export function resolveExportTheme(
@@ -624,6 +797,10 @@ export function normalizeDeviceSettings(
       typeof parsed.fourCharMode === "boolean"
         ? parsed.fourCharMode
         : DEFAULT_DEVICE_SETTINGS.fourCharMode,
+    compactModifierBadge:
+      typeof parsed.compactModifierBadge === "boolean"
+        ? parsed.compactModifierBadge
+        : DEFAULT_DEVICE_SETTINGS.compactModifierBadge,
     showSubLabels:
       typeof parsed.showSubLabels === "boolean"
         ? parsed.showSubLabels
@@ -732,6 +909,69 @@ export function normalizeDeviceSettings(
       normalizedLabelFont,
       normalizedActionFont,
     ),
+    keycapProfiles: (() => {
+      const activeScale: KeyboardScalePreset = isKeyboardScalePreset(
+        parsed.keyboardScale,
+      )
+        ? parsed.keyboardScale
+        : DEFAULT_DEVICE_SETTINGS.keyboardScale;
+      const migratedGrid = resolveMigratedKeycapGrid(
+        parsed,
+        normalizedLabelFont,
+        normalizedActionFont,
+      );
+      const rawProfiles =
+        parsed.keycapProfiles && typeof parsed.keycapProfiles === "object"
+          ? (parsed.keycapProfiles as Record<string, unknown>)
+          : null;
+      const parseOne = (scale: KeyboardScalePreset): KeycapScaleProfile => {
+        const fallback = DEFAULT_KEYCAP_SCALE_PROFILES[scale];
+        const raw = rawProfiles?.[scale];
+        if (!raw || typeof raw !== "object") {
+          if (scale === activeScale) {
+            return {
+              keycapGrid: migratedGrid,
+              keyLabelFont: normalizedLabelFont,
+              keyActionFont: normalizedActionFont,
+              keycapRadius: clampKeycapRadius(parsed.keycapRadius),
+              keyGap: clampKeyGap(parsed.keyGap),
+            };
+          }
+          return fallback;
+        }
+        const rec = raw as Record<string, unknown>;
+        const lf = normalizeFont(
+          rec.keyLabelFont as Partial<FontSetting> | undefined,
+          fallback.keyLabelFont,
+        );
+        const af = normalizeFont(
+          rec.keyActionFont as Partial<FontSetting> | undefined,
+          fallback.keyActionFont,
+        );
+        const grid =
+          rec.keycapGrid && typeof rec.keycapGrid === "object"
+            ? normalizeKeycapGridConfig(rec.keycapGrid)
+            : fallback.keycapGrid;
+        return {
+          keycapGrid: grid,
+          keyLabelFont: lf,
+          keyActionFont: af,
+          keycapRadius:
+            typeof rec.keycapRadius === "number"
+              ? clampKeycapRadius(rec.keycapRadius)
+              : fallback.keycapRadius,
+          keyGap:
+            typeof rec.keyGap === "number"
+              ? clampKeyGap(rec.keyGap)
+              : fallback.keyGap,
+        };
+      };
+      return {
+        small: parseOne("small"),
+        medium: parseOne("medium"),
+        large: parseOne("large"),
+      };
+    })(),
     autoSnapshotEnabled:
       typeof parsed.autoSnapshotEnabled === "boolean"
         ? parsed.autoSnapshotEnabled
@@ -772,6 +1012,11 @@ export function normalizeDeviceSettings(
       0,
       DEFAULT_DEVICE_SETTINGS.referenceFrostStrength,
     ),
+    referenceFrostBlurRadius:
+      typeof parsed.referenceFrostBlurRadius === "number" &&
+      Number.isFinite(parsed.referenceFrostBlurRadius)
+        ? Math.min(30, Math.max(0, Math.round(parsed.referenceFrostBlurRadius)))
+        : DEFAULT_DEVICE_SETTINGS.referenceFrostBlurRadius,
     referenceFrostOpacity: clampReferenceLayerOpacity(
       parsed.referenceFrostOpacity,
       0,
@@ -788,6 +1033,32 @@ export function normalizeDeviceSettings(
       parsed.referenceFrostCorner === "square"
         ? parsed.referenceFrostCorner
         : "round",
+    referenceHeaderGlass: (() => {
+      const raw = parsed.referenceHeaderGlass as Partial<ReferenceLayerGlass> | undefined;
+      if (!raw || typeof raw !== "object") return DEFAULT_HEADER_GLASS;
+      return {
+        enabled: typeof raw.enabled === "boolean" ? raw.enabled : false,
+        blurRadius:
+          typeof raw.blurRadius === "number" && Number.isFinite(raw.blurRadius)
+            ? Math.min(30, Math.max(0, Math.round(raw.blurRadius)))
+            : DEFAULT_HEADER_GLASS.blurRadius,
+        opacity: clampReferenceLayerOpacity(raw.opacity, 0, DEFAULT_HEADER_GLASS.opacity),
+        tint: raw.tint === "light" || raw.tint === "dark" ? raw.tint : "auto",
+      };
+    })(),
+    referenceKeycapGlass: (() => {
+      const raw = parsed.referenceKeycapGlass as Partial<ReferenceLayerGlass> | undefined;
+      if (!raw || typeof raw !== "object") return DEFAULT_KEYCAP_GLASS;
+      return {
+        enabled: typeof raw.enabled === "boolean" ? raw.enabled : false,
+        blurRadius:
+          typeof raw.blurRadius === "number" && Number.isFinite(raw.blurRadius)
+            ? Math.min(30, Math.max(0, Math.round(raw.blurRadius)))
+            : DEFAULT_KEYCAP_GLASS.blurRadius,
+        opacity: clampReferenceLayerOpacity(raw.opacity, 0, DEFAULT_KEYCAP_GLASS.opacity),
+        tint: raw.tint === "light" || raw.tint === "dark" ? raw.tint : "auto",
+      };
+    })(),
     referencePerAppAppearance: (() => {
       const raw = parsed.referencePerAppAppearance;
       if (!raw || typeof raw !== "object") return {};
@@ -801,11 +1072,15 @@ export function normalizeDeviceSettings(
           containerOpacity: clampReferenceLayerOpacity(v.containerOpacity, 0, 100),
           keycapOpacity: clampReferenceLayerOpacity(v.keycapOpacity, 20, 100),
           windowScale: clampReferenceWindowScale(v.windowScale),
-          showFrame: typeof v.showFrame === "boolean" ? v.showFrame : true,
+          showFrame: typeof v.showFrame === "boolean" ? v.showFrame : false,
         };
       }
       return out;
     })(),
+    autoCheckUpdates:
+      typeof parsed.autoCheckUpdates === "boolean"
+        ? parsed.autoCheckUpdates
+        : DEFAULT_DEVICE_SETTINGS.autoCheckUpdates,
   };
 }
 
@@ -845,6 +1120,7 @@ export function exportPersonalizationJson(settings: DeviceSettings): string {
       showCategoryDot: settings.showCategoryDot,
       showLayerCounts: settings.showLayerCounts,
       fourCharMode: settings.fourCharMode,
+      compactModifierBadge: settings.compactModifierBadge,
       showSubLabels: settings.showSubLabels,
       compactMode: settings.compactMode,
       sparseLayerCompact: settings.sparseLayerCompact,
@@ -904,6 +1180,7 @@ export function parsePersonalizationJson(
       "showCategoryDot",
       "showLayerCounts",
       "fourCharMode",
+      "compactModifierBadge",
       "showSubLabels",
       "compactMode",
       "sparseLayerCompact",

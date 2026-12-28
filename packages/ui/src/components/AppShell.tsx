@@ -44,6 +44,7 @@ import {
   undoKeymapHistory,
   type GlobalSearchAppResult,
   type GlobalSearchBindingResult,
+  type KeyboardScalePreset,
   type KeymapHistoryState,
   DEFAULT_REFERENCE_HOTKEY,
   findHotkeyConflicts,
@@ -176,10 +177,12 @@ import type {
 } from "../theme/presets.js";
 import { getResolvedLocale, LocaleContext, pickText } from "../i18n/index.js";
 import {
+  applyDeviceSettingsPatch,
   loadDeviceSettings,
   resetDeviceSettings,
   saveDeviceSettings,
   type DeviceSettings,
+  type ReferenceLayerGlass,
 } from "../utils/deviceSettings.js";
 import {
   findSettingsCatalogItem,
@@ -836,7 +839,7 @@ export function AppShell({
   const handleUpdateDeviceSettings = useCallback(
     (patch: Partial<DeviceSettings>) => {
       setDeviceSettings((prev) => {
-        const next = { ...prev, ...patch };
+        const next = applyDeviceSettingsPatch(prev, patch);
         saveDeviceSettings(next, "desktop");
         return next;
       });
@@ -3357,17 +3360,22 @@ export function AppShell({
         <QuietTooltip
           label={pickText(
             resolvedLocale,
-            "实体键跟随：按住物理修饰键实时切层预览，按下按键瞬间选中键帽（Esc 退出）",
-            "Key Radar: hold physical modifiers to preview layers and press keys to select instantly (Esc exits)",
+            expandAllLayers
+              ? "需收起单层才能使用实体键跟随"
+              : "实体键跟随：按住物理修饰键实时切层预览，按下按键瞬间选中键帽（Esc 退出）",
+            expandAllLayers
+              ? "Collapse to single-layer view to use Key Radar"
+              : "Key Radar: hold physical modifiers to preview layers and press keys to select instantly (Esc exits)",
           )}
         >
           <QuietButton
             size="sm"
-            variant={radarActive ? "primary" : "ghost"}
-            disabled={isInteractionDisabled}
-            aria-pressed={radarActive}
+            variant={radarActive && !expandAllLayers ? "secondary" : "ghost"}
+            disabled={isInteractionDisabled || expandAllLayers}
+            aria-pressed={radarActive && !expandAllLayers}
             icon={<Radio size={13} aria-hidden="true" />}
             onClick={() => {
+              if (expandAllLayers) return;
               if (!radarActive) {
                 setExpandAllLayers(false);
                 if (practice.active) {
@@ -3934,13 +3942,17 @@ export function AppShell({
       readonly keycapOpacity?: number;
       readonly globalOpacity?: number;
       readonly windowScale?: number;
+      readonly keyboardScale?: KeyboardScalePreset;
       readonly showFrame?: boolean;
       readonly windowEffect?: "none" | "acrylic";
       readonly frostStrength?: number;
       readonly frostOpacity?: number;
+      readonly blurRadius?: number;
       readonly frostStyle?: "acrylic" | "blur";
       readonly frostTint?: "auto" | "light" | "dark";
       readonly frostCorner?: "round" | "small" | "square";
+      readonly headerGlass?: ReferenceLayerGlass;
+      readonly keycapGlass?: ReferenceLayerGlass;
       readonly themeVariant?: "light" | "dark";
       readonly colorScheme?: ColorScheme;
     }) => void;
@@ -4068,8 +4080,14 @@ export function AppShell({
       }, 850);
     },
     onLiveLayer: (layer) => {
-      if (windowMode !== "reference") return;
-      setReferenceLiveLayer(layer);
+      if (windowMode === "reference") {
+        setReferenceLiveLayer(layer);
+        return;
+      }
+      // 编辑模式下也响应 QMK Raw HID 换层上报（如 TT 切换），自动同步当前配列层
+      if (layer >= 0 && layer <= 16) {
+        setActiveLayoutLayer(layer);
+      }
     },
     onPopoverSave: (layer, code, payload) => {
       if (windowMode !== "reference") return;
@@ -4150,9 +4168,15 @@ export function AppShell({
           ...(typeof patch.frostOpacity === "number"
             ? { referenceFrostOpacity: patch.frostOpacity }
             : {}),
+          ...(typeof patch.blurRadius === "number"
+            ? { referenceFrostBlurRadius: patch.blurRadius }
+            : {}),
+          ...(patch.keyboardScale ? { keyboardScale: patch.keyboardScale } : {}),
           ...(patch.frostStyle ? { referenceFrostStyle: patch.frostStyle } : {}),
           ...(patch.frostTint ? { referenceFrostTint: patch.frostTint } : {}),
           ...(patch.frostCorner ? { referenceFrostCorner: patch.frostCorner } : {}),
+          ...(patch.headerGlass ? { referenceHeaderGlass: patch.headerGlass } : {}),
+          ...(patch.keycapGlass ? { referenceKeycapGlass: patch.keycapGlass } : {}),
         });
       } else {
         const dsPatch: Partial<DeviceSettings> = {
@@ -4177,9 +4201,15 @@ export function AppShell({
           ...(typeof patch.frostOpacity === "number"
             ? { referenceFrostOpacity: patch.frostOpacity }
             : {}),
+          ...(typeof patch.blurRadius === "number"
+            ? { referenceFrostBlurRadius: patch.blurRadius }
+            : {}),
+          ...(patch.keyboardScale ? { keyboardScale: patch.keyboardScale } : {}),
           ...(patch.frostStyle ? { referenceFrostStyle: patch.frostStyle } : {}),
           ...(patch.frostTint ? { referenceFrostTint: patch.frostTint } : {}),
           ...(patch.frostCorner ? { referenceFrostCorner: patch.frostCorner } : {}),
+          ...(patch.headerGlass ? { referenceHeaderGlass: patch.headerGlass } : {}),
+          ...(patch.keycapGlass ? { referenceKeycapGlass: patch.keycapGlass } : {}),
         };
         if (targetApp && patch.scope === "global" && targetApp in deviceSettings.referencePerAppAppearance) {
           const rest = { ...deviceSettings.referencePerAppAppearance };
@@ -5090,7 +5120,14 @@ export function AppShell({
                                 data-testid="toggle-expand-all-layers-btn"
                                 icon={<Layers size={13} aria-hidden="true" />}
                                 onClick={() =>
-                                  setExpandAllLayers((prev) => !prev)
+                                  setExpandAllLayers((prev) => {
+                                    const next = !prev;
+                                    if (next) {
+                                      setRadarActive(false);
+                                      setRadarHighlightCode(null);
+                                    }
+                                    return next;
+                                  })
                                 }
                               >
                                 {expandAllLayers
@@ -5223,7 +5260,7 @@ export function AppShell({
                     return (
                       <section
                         data-testid="workbench-expanded-layers"
-                        className="qp-keyboard-stage flex min-h-0 flex-1 flex-col overflow-hidden"
+                        className="qp-keyboard-stage flex min-h-0 flex-1 flex-col"
                       >
                         {noExpandedResults ? (
                           <>
@@ -5250,7 +5287,6 @@ export function AppShell({
                               selectedCategories={selectedCategories}
                               firstLayerRightSlot={keyboardStageToolbar}
                               locale={resolvedLocale}
-                              fourCharMode={deviceSettings.fourCharMode}
                               defaultCompactMode={deviceSettings.compactMode}
                               sparseLayerCompact={deviceSettings.sparseLayerCompact}
                               sparseLayerThreshold={deviceSettings.sparseLayerThreshold}
@@ -5271,6 +5307,8 @@ export function AppShell({
                               showCategoryDot={deviceSettings.showCategoryDot}
                               showCategoryColors
                               showLayerCounts={deviceSettings.showLayerCounts}
+                              fourCharMode={deviceSettings.fourCharMode}
+                              compactModifierBadge={deviceSettings.compactModifierBadge}
                               hostThemeVariant={resolvedThemeVariant}
                               showSubLabels={deviceSettings.showSubLabels}
                               showTransparentBindings={
@@ -5319,6 +5357,7 @@ export function AppShell({
                     onKeyContextMenu={handleKeyContextMenu}
                     disabled={isInteractionDisabled}
                     fourCharMode={deviceSettings.fourCharMode}
+                    compactModifierBadge={deviceSettings.compactModifierBadge}
                     defaultLocale={keymap.defaultLocale}
                     categoryColors={keymap.categoryColors}
                     categorySlots={categorySlotMap}
