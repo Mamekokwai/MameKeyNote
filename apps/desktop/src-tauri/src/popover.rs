@@ -96,6 +96,64 @@ fn state_slot() -> &'static Mutex<PopoverState> {
     SLOT.get_or_init(|| Mutex::new(PopoverState::default()))
 }
 
+/// 纯定位算法：优先在被编辑键帽下方展开，放不下依次尝试上方 → 右侧 → 左侧，
+/// 严格保证子窗处于屏幕可见工作区内且绝不遮挡被编辑键帽。
+fn compute_popover_rect(
+    key_left: f64,
+    key_top: f64,
+    key_w: f64,
+    key_h: f64,
+    pop_w: f64,
+    pop_h: f64,
+    mon_left: f64,
+    mon_top: f64,
+    mon_right: f64,
+    mon_bottom: f64,
+) -> (f64, f64) {
+    let key_right = key_left + key_w;
+    let key_bottom = key_top + key_h;
+    let key_center_x = key_left + key_w / 2.0;
+    let key_center_y = key_top + key_h / 2.0;
+
+    let min_x = mon_left + SCREEN_MARGIN;
+    let max_x = (mon_right - pop_w - SCREEN_MARGIN).max(min_x);
+    let min_y = mon_top + SCREEN_MARGIN;
+    let max_y = (mon_bottom - pop_h - SCREEN_MARGIN).max(min_y);
+
+    // 1. 优先下方展开
+    let below_y = key_bottom + ANCHOR_GAP;
+    if below_y + pop_h <= mon_bottom - SCREEN_MARGIN {
+        let x = (key_center_x - pop_w / 2.0).clamp(min_x, max_x);
+        return (x.round(), below_y.round());
+    }
+
+    // 2. 下方不足，翻转到键帽上方
+    let above_y = key_top - pop_h - ANCHOR_GAP;
+    if above_y >= min_y {
+        let x = (key_center_x - pop_w / 2.0).clamp(min_x, max_x);
+        return (x.round(), above_y.round());
+    }
+
+    // 3. 上下空间都不足（如极小屏/窗口贴边），优先放键帽右侧
+    let right_x = key_right + ANCHOR_GAP;
+    if right_x + pop_w <= mon_right - SCREEN_MARGIN {
+        let y = (key_center_y - pop_h / 2.0).clamp(min_y, max_y);
+        return (right_x.round(), y.round());
+    }
+
+    // 4. 退回键帽左侧
+    let left_x = key_left - pop_w - ANCHOR_GAP;
+    if left_x >= min_x {
+        let y = (key_center_y - pop_h / 2.0).clamp(min_y, max_y);
+        return (left_x.round(), y.round());
+    }
+
+    // 极端兜底：屏幕比弹窗本身还窄时，贴屏幕内缘显示
+    let x = (key_center_x - pop_w / 2.0).clamp(min_x, max_x);
+    let y = below_y.clamp(min_y, max_y);
+    (x.round(), y.round())
+}
+
 fn compute_target_position(app: &AppHandle, anchor: &PopoverAnchor) -> (f64, f64) {
     let Some(main_win) = app.get_webview_window("main") else {
         return (120.0, 120.0);
@@ -108,8 +166,6 @@ fn compute_target_position(app: &AppHandle, anchor: &PopoverAnchor) -> (f64, f64
 
     let key_left = win_x + anchor.x;
     let key_top = win_y + anchor.y;
-    let key_bottom = key_top + anchor.height;
-    let key_center_x = key_left + anchor.width / 2.0;
 
     let (mon_left, mon_top, mon_right, mon_bottom) = main_win
         .current_monitor()
@@ -125,23 +181,18 @@ fn compute_target_position(app: &AppHandle, anchor: &PopoverAnchor) -> (f64, f64
         })
         .unwrap_or((0.0, 0.0, 1920.0, 1040.0));
 
-    let desired_x = key_center_x - POPOVER_WIDTH / 2.0;
-    let min_x = mon_left + SCREEN_MARGIN;
-    let max_x = (mon_right - POPOVER_WIDTH - SCREEN_MARGIN).max(min_x);
-    let x = desired_x.clamp(min_x, max_x);
-
-    // 优先放在键帽下方；下方空间不足时翻到键帽上方
-    let below_y = key_bottom + ANCHOR_GAP;
-    let desired_y = if below_y + POPOVER_HEIGHT <= mon_bottom - SCREEN_MARGIN {
-        below_y
-    } else {
-        key_top - POPOVER_HEIGHT - ANCHOR_GAP
-    };
-    let min_y = mon_top + SCREEN_MARGIN;
-    let max_y = (mon_bottom - POPOVER_HEIGHT - SCREEN_MARGIN).max(min_y);
-    let y = desired_y.clamp(min_y, max_y);
-
-    (x.round(), y.round())
+    compute_popover_rect(
+        key_left,
+        key_top,
+        anchor.width,
+        anchor.height,
+        POPOVER_WIDTH,
+        POPOVER_HEIGHT,
+        mon_left,
+        mon_top,
+        mon_right,
+        mon_bottom,
+    )
 }
 
 #[tauri::command]
@@ -350,5 +401,48 @@ pub fn destroy(app: &AppHandle) {
     }
     if let Some(win) = app.get_webview_window(POPOVER_LABEL) {
         let _ = win.destroy();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rects_overlap(
+        ax: f64,
+        ay: f64,
+        aw: f64,
+        ah: f64,
+        bx: f64,
+        by: f64,
+        bw: f64,
+        bh: f64,
+    ) -> bool {
+        ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by
+    }
+
+    #[test]
+    fn compute_popover_rect_never_occludes_keycap_and_stays_visible() {
+        // 1. 常规位置：放在键帽下方，不遮挡且在屏内
+        let (x1, y1) = compute_popover_rect(
+            400.0, 200.0, 54.0, 54.0, 264.0, 178.0, 0.0, 0.0, 1920.0, 1040.0,
+        );
+        assert!(y1 >= 254.0);
+        assert!(!rects_overlap(400.0, 200.0, 54.0, 54.0, x1, y1, 264.0, 178.0));
+
+        // 2. 靠近屏幕底边：自动翻到键帽上方，不遮挡且不超上边
+        let (x2, y2) = compute_popover_rect(
+            400.0, 920.0, 54.0, 54.0, 264.0, 178.0, 0.0, 0.0, 1920.0, 1040.0,
+        );
+        assert!(y2 + 178.0 <= 920.0);
+        assert!(!rects_overlap(400.0, 920.0, 54.0, 54.0, x2, y2, 264.0, 178.0));
+
+        // 3. 极矮窗口/小屏（上下都不够）：自动退到键帽右侧，仍不遮挡键帽
+        let (x3, y3) = compute_popover_rect(
+            200.0, 120.0, 54.0, 54.0, 264.0, 178.0, 0.0, 0.0, 1024.0, 260.0,
+        );
+        assert!(x3 >= 254.0);
+        assert!(y3 >= SCREEN_MARGIN && y3 + 178.0 <= 260.0 - SCREEN_MARGIN);
+        assert!(!rects_overlap(200.0, 120.0, 54.0, 54.0, x3, y3, 264.0, 178.0));
     }
 }

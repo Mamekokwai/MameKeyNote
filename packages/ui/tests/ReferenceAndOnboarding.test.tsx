@@ -92,6 +92,11 @@ function createMockReferenceController() {
     emitPopoverAppearance: (
       patch: Parameters<NonNullable<ReferenceEventHandlers["onPopoverAppearance"]>>[0],
     ) => handlers.onPopoverAppearance?.(patch),
+    emitPopoverSave: (
+      layer: Parameters<NonNullable<ReferenceEventHandlers["onPopoverSave"]>>[0],
+      code: string,
+      payload: Parameters<NonNullable<ReferenceEventHandlers["onPopoverSave"]>>[2],
+    ) => handlers.onPopoverSave?.(layer, code, payload),
   };
 }
 
@@ -387,5 +392,66 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+
+  it("enforces read-only boundary: single-binding edit uses saveKeymapEdit channel and records pre-edit snapshot", async () => {
+    vi.stubGlobal("localStorage", createMemoryStorage());
+    markOnboardingCompleted();
+
+    const saveSpy = vi.fn(async () => {});
+    const saveSnapshotSpy = vi.fn(async () => ({
+      id: "snap-1",
+      fileName: "Blender.json",
+      createdAt: "2026-12-28T00:00:00Z",
+      reason: "periodic" as const,
+      bindingCount: 1,
+      bytes: 128,
+    }));
+    const storage: Storage = {
+      ...createTestStorage(SAMPLE_KEYMAPS),
+      save: saveSpy,
+      saveSnapshot: saveSnapshotSpy,
+    };
+    const mockRef = createMockReferenceController();
+    const saveKeymapEditSpy = vi.fn(async () => {});
+    mockRef.controller.saveKeymapEdit = saveKeymapEditSpy;
+
+    const { rerender } = render(
+      <AppShell
+        storage={storage}
+        referenceController={mockRef.controller}
+        enterReferenceSignal={0}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: /选择软件|Select software/ })).toBeTruthy();
+    });
+    rerender(
+      <AppShell
+        storage={storage}
+        referenceController={mockRef.controller}
+        enterReferenceSignal={1}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("reference-mode-view")).toBeTruthy();
+    });
+
+    act(() => {
+      mockRef.emitPopoverSave(["Ctrl"], "KeyP", {
+        locale: "zh",
+        action: "命令快速打开",
+        short: "快开",
+        category: "导航",
+        note: "",
+      });
+    });
+
+    await waitFor(() => {
+      expect(saveKeymapEditSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(saveSnapshotSpy).toHaveBeenCalledTimes(1);
+    expect(saveSpy).not.toHaveBeenCalled();
   });
 });

@@ -239,7 +239,10 @@ import {
 import { loadActivityHistory, recordActivityEvent, type ActivityEvent } from "../utils/activityHistory.js";
 import { initActivityStatsStore, updateActivityStats, getActivityStatsSnapshot, subscribeActivityStats } from "../utils/activityStatsStore.js";
 
-import type { StoreImportConfirmPayload } from "./StoreImportModal.js";
+import {
+  StoreImportModal,
+  type StoreImportConfirmPayload,
+} from "./StoreImportModal.js";
 
 export type AppViewTab = "workbench" | "store" | "history" | "settings" | "about";
 
@@ -410,6 +413,8 @@ export function AppShell({
   const [referenceStoreKeymap, setReferenceStoreKeymap] = useState<Keymap | null>(
     null,
   );
+  const [pendingReferenceStoreImport, setPendingReferenceStoreImport] =
+    useState<Keymap | null>(null);
   const referenceStoreKeymapCacheRef = useRef<Map<string, Keymap>>(new Map());
   const [referenceOpacity, setReferenceOpacity] = useState<number>(() => {
     try {
@@ -3795,6 +3800,10 @@ export function AppShell({
       }
       const nextKm = upsertBinding(workingKeymap, updatedBinding);
       const serialized = `${JSON.stringify(nextKm, null, 2)}\n`;
+      // 写入前自动留存历史快照并推入撤销栈（回到编辑窗口可 Ctrl+Z 撤销）
+      void saveSnapshotSafe(currentAppFile, keymap, "periodic", {
+        bypassEnabled: true,
+      });
       try {
         if (referenceController?.saveKeymapEdit) {
           await referenceController.saveKeymapEdit(currentAppFile, serialized);
@@ -3808,11 +3817,35 @@ export function AppShell({
           message: error instanceof Error ? error.message : String(error),
         };
       }
+      setHistorySlot((prev) => ({
+        fileName: currentAppFile,
+        state: pushKeymapHistory(
+          prev.fileName === currentAppFile
+            ? prev.state
+            : createKeymapHistory(keymap),
+          nextKm,
+        ),
+      }));
       setKeymap(nextKm);
       globalSearchIndexRef.current?.upsertApp(currentAppFile, nextKm);
+      setCopyNotice({
+        tone: "ready",
+        message:
+          resolvedLocale === "en"
+            ? "Saved single binding (snapshot saved; Ctrl+Z in editor to undo)"
+            : "已保存单条修改（已留存历史快照，返回编辑窗可 Ctrl+Z 撤销）",
+      });
       return { ok: true };
     },
-    [keymap, currentAppFile, isViewingSelfApp, referenceController, storage],
+    [
+      keymap,
+      currentAppFile,
+      isViewingSelfApp,
+      referenceController,
+      resolvedLocale,
+      saveSnapshotSafe,
+      storage,
+    ],
   );
 
   const handleReferenceDeleteBinding = useCallback(
@@ -3825,6 +3858,9 @@ export function AppShell({
       }
       const nextKm = removeBinding(keymap, layer, code);
       const serialized = `${JSON.stringify(nextKm, null, 2)}\n`;
+      void saveSnapshotSafe(currentAppFile, keymap, "before-delete", {
+        bypassEnabled: true,
+      });
       try {
         if (referenceController?.saveKeymapEdit) {
           await referenceController.saveKeymapEdit(currentAppFile, serialized);
@@ -3838,11 +3874,35 @@ export function AppShell({
           message: error instanceof Error ? error.message : String(error),
         };
       }
+      setHistorySlot((prev) => ({
+        fileName: currentAppFile,
+        state: pushKeymapHistory(
+          prev.fileName === currentAppFile
+            ? prev.state
+            : createKeymapHistory(keymap),
+          nextKm,
+        ),
+      }));
       setKeymap(nextKm);
       globalSearchIndexRef.current?.upsertApp(currentAppFile, nextKm);
+      setCopyNotice({
+        tone: "ready",
+        message:
+          resolvedLocale === "en"
+            ? "Deleted binding (snapshot saved; Ctrl+Z in editor to undo)"
+            : "已删除该绑定（已留存历史快照，返回编辑窗可 Ctrl+Z 撤销）",
+      });
       return { ok: true };
     },
-    [keymap, currentAppFile, isViewingSelfApp, referenceController, storage],
+    [
+      keymap,
+      currentAppFile,
+      isViewingSelfApp,
+      referenceController,
+      resolvedLocale,
+      saveSnapshotSafe,
+      storage,
+    ],
   );
 
   const referenceHandlersRef = useRef<{
@@ -4207,41 +4267,14 @@ export function AppShell({
             onImportStorePreview={
               referenceStoreKeymap
                 ? async () => {
+                    // 严格遵守查阅模式只读边界：不在查阅窗直接写盘，切回主窗口打开导入确认流程
                     const targetKm: Keymap = {
                       ...referenceStoreKeymap,
                       layout: layout.id,
                     };
-                    const baseName =
-                      sanitizeAppFileName(targetKm.app) || "ImportedApp";
-                    const nextFileName = resolveUniqueFileName(baseName, apps);
-                    const serialized = `${JSON.stringify(targetKm, null, 2)}\n`;
-                    if (referenceController?.importNewKeymap) {
-                      await referenceController.importNewKeymap(
-                        nextFileName,
-                        serialized,
-                      );
-                    } else {
-                      await storage.save(nextFileName, targetKm);
-                    }
-                    setApps((prev) =>
-                      prev.includes(nextFileName)
-                        ? prev
-                        : [...prev, nextFileName],
-                    );
-                    globalSearchIndexRef.current?.upsertApp(
-                      nextFileName,
-                      targetKm,
-                    );
-                    setCurrentAppFile(nextFileName);
-                    setKeymap(targetKm);
-                    setReferenceStoreKeymap(null);
-                    setReferenceLastMatchReason(`${targetKm.app} · 已下载到本地`);
-                    recordActivityEvent({
-                      kind: "store_import",
-                      title: `从查阅模式下载「${targetKm.app}」`,
-                      detail: `新建本地键位表 ${nextFileName}.json（${targetKm.bindings.length} 条）`,
-                      appName: targetKm.app,
-                    });
+                    setPendingReferenceStoreImport(targetKm);
+                    await handleExitReferenceMode();
+                    setActiveTab("store");
                   }
                 : undefined
             }
@@ -5594,6 +5627,43 @@ export function AppShell({
           </div>
         )}
       </div>
+
+      {pendingReferenceStoreImport ? (
+        <StoreImportModal
+          open
+          incomingKeymap={pendingReferenceStoreImport}
+          meta={{
+            schemaVersion: "1.0",
+            id: sanitizeAppFileName(pendingReferenceStoreImport.app) || "store-app",
+            appId: sanitizeAppFileName(pendingReferenceStoreImport.app) || "store-app",
+            appVersion: "1.0",
+            name: pendingReferenceStoreImport.app,
+            nameEn: pendingReferenceStoreImport.app,
+            category: "dev",
+            aliases: [],
+            platforms: ["win"],
+            basePlatform: "win",
+            presetType: "official_default",
+            sourceType: "official_docs",
+            maintainerType: "maintainer",
+            sourceNote: "来自快捷键商店",
+            revision: 1,
+            updatedAt: new Date().toISOString().slice(0, 10),
+            author: "MameKeyNote Store",
+            license: "CC-BY-4.0",
+          }}
+          existingApps={apps}
+          loadExistingApp={handleLoadAppForStore}
+          onClose={() => setPendingReferenceStoreImport(null)}
+          onConfirmImport={async (payload) => {
+            const err = await handleImportFromStore(payload);
+            if (!err) {
+              setPendingReferenceStoreImport(null);
+            }
+            return err;
+          }}
+        />
+      ) : null}
 
       <OnboardingModal
         open={onboardingOpen}
