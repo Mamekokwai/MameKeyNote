@@ -109,10 +109,10 @@ mod win_impl {
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, GetWindowRect,
         GetWindowThreadProcessId, IsWindowVisible, PostMessageW, RegisterClassExW, SetWindowPos,
         ShowWindow, TranslateMessage, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE,
-        EVENT_OBJECT_SHOW, MSG, OBJID_WINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_SHOWWINDOW, SW_HIDE, WINEVENT_OUTOFCONTEXT, WM_APP, WNDCLASSEXW, WS_DISABLED,
-        WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
-        WS_POPUP,
+        EVENT_OBJECT_SHOW, HTTRANSPARENT, MA_NOACTIVATE, MSG, OBJID_WINDOW, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, WINEVENT_OUTOFCONTEXT, WM_APP,
+        WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
     };
     use windows_collections::IIterable;
     use windows_numerics::{Vector2, Vector3};
@@ -471,6 +471,8 @@ mod win_impl {
         lparam: LPARAM,
     ) -> LRESULT {
         match msg {
+            WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
+            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
             WM_GLASS_APPLY => {
                 apply_pending_on_thread();
                 LRESULT(0)
@@ -534,7 +536,10 @@ mod win_impl {
             };
             let _ = RegisterClassExW(&wc);
 
+            // 关键：必须同时具备 WS_EX_LAYERED | WS_EX_TRANSPARENT（且不能带 WS_DISABLED），
+            // 否则主窗开启点击穿透后，鼠标事件会打在底托窗口上并触发 Windows 无法操作提示音。
             let ex_style = WS_EX_NOREDIRECTIONBITMAP
+                | WS_EX_LAYERED
                 | WS_EX_TOOLWINDOW
                 | WS_EX_NOACTIVATE
                 | WS_EX_TRANSPARENT;
@@ -542,7 +547,7 @@ mod win_impl {
                 ex_style,
                 class_name,
                 w!(""),
-                WS_POPUP | WS_DISABLED,
+                WS_POPUP,
                 0,
                 0,
                 1,

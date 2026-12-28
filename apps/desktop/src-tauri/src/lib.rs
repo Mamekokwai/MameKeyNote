@@ -8,6 +8,7 @@ mod portable;
 mod reference;
 mod single_instance;
 mod updater;
+mod win_icon;
 
 use serde::{Deserialize, Serialize};
 use std::fs;
