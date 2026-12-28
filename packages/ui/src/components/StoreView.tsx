@@ -346,6 +346,8 @@ export interface StoreViewProps {
   readonly defaultLayoutId?: string;
   /** 宿主可选传入的默认预设平台（避免在共享 UI 中调用 navigator 检测 OS），默认 "win" */
   readonly defaultPlatform?: StoreBasePlatform;
+  /** 是否允许在线多源图标回退（仅桌面端/Web 开启，Obsidian 保持零外链） */
+  readonly allowOnlineIconFallback?: boolean;
 }
 
 export function StoreView({
@@ -357,6 +359,7 @@ export function StoreView({
   customLayouts,
   defaultLayoutId,
   defaultPlatform = "win",
+  allowOnlineIconFallback = false,
 }: StoreViewProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -902,6 +905,8 @@ export function StoreView({
             id={entry.id}
             name={displayName}
             category={entry.category}
+            homepage={entry.homepage}
+            allowOnlineFallback={allowOnlineIconFallback}
             size="md"
             iconStyle={iconStyle}
             onCycleStyle={handleCycleIconStyle}
@@ -974,6 +979,8 @@ export function StoreView({
           id={entry.id}
           name={displayName}
           category={entry.category}
+          homepage={entry.homepage}
+          allowOnlineFallback={allowOnlineIconFallback}
           size="sm"
           iconStyle={iconStyle}
           onCycleStyle={handleCycleIconStyle}
@@ -1179,6 +1186,8 @@ export function StoreView({
                   id={entry.id}
                   name={displayName}
                   category={entry.category}
+                  homepage={entry.homepage}
+                  allowOnlineFallback={allowOnlineIconFallback}
                   size="sm"
                   iconStyle={iconStyle}
                   onCycleStyle={handleCycleIconStyle}
@@ -1274,6 +1283,8 @@ export function StoreView({
                   : keymapResult.document.meta.name
               }
               category={keymapResult.document.meta.category}
+              homepage={keymapResult.document.meta.homepage}
+              allowOnlineFallback={allowOnlineIconFallback}
               size="lg"
               iconStyle={iconStyle}
               onCycleStyle={handleCycleIconStyle}

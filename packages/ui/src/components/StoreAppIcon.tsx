@@ -1,6 +1,9 @@
-import type { CSSProperties, MouseEvent } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from "react";
 import type { StoreCategory } from "@mamekeynote/core";
-import { STORE_APP_ICON_PATHS } from "../utils/storeAppIcons.js";
+import {
+  buildOnlineIconCandidates,
+  resolveBuiltinAppIconPath,
+} from "../utils/storeAppIcons.js";
 
 export type StoreAppIconStyle =
   | "tinted"
@@ -107,14 +110,23 @@ const APP_MONOGRAMS: Readonly<Record<string, string>> = {
   "premiere-pro-2022": "Pr",
 };
 
+const CJK_CHAR_RE = /[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/;
+
 function deriveFallbackMonogram(id: string, name: string): string {
   const mapped = APP_MONOGRAMS[id];
   if (mapped) return mapped;
-  const words = name.trim().split(/\s+/).filter(Boolean);
+  const trimmed = name.trim();
+  if (!trimmed) return "?";
+  // 中文等全角宽字符在 18px~28px 小方块中放 2 个字容易换行穿模，仅取首字
+  const firstChar = Array.from(trimmed)[0] ?? "?";
+  if (CJK_CHAR_RE.test(firstChar)) {
+    return firstChar;
+  }
+  const words = trimmed.split(/\s+/).filter(Boolean);
   if (words.length >= 2) {
     return `${words[0]![0] ?? ""}${words[1]![0] ?? ""}`.toUpperCase();
   }
-  return name.trim().slice(0, 2).toUpperCase() || "?";
+  return trimmed.slice(0, 2).toUpperCase() || "?";
 }
 
 function resolveVisualStyle(
@@ -171,6 +183,10 @@ export interface StoreAppIconProps {
   readonly id: string;
   readonly name: string;
   readonly category: StoreCategory;
+  /** 可选：官网地址，用于非 Obsidian 端在线 Favicon 回退 */
+  readonly homepage?: string;
+  /** 可选：是否允许在线多源回退（默认关闭，仅桌面/Web 显式开启以保持 Obsidian 零外链） */
+  readonly allowOnlineFallback?: boolean;
   /** sm: 28px (列表/分栏左栏), md: 36px (卡片), lg: 40px (预览头部) */
   readonly size?: "sm" | "md" | "lg";
   readonly iconStyle?: StoreAppIconStyle;
@@ -186,13 +202,27 @@ export function StoreAppIcon({
   id,
   name,
   category,
+  homepage,
+  allowOnlineFallback = false,
   size = "md",
   iconStyle = "tinted",
   onCycleStyle,
   cycleTooltip,
 }: StoreAppIconProps) {
   const slot = CATEGORY_COLOR_SLOT[category] ?? 0;
-  const svgPath = STORE_APP_ICON_PATHS[id];
+  const svgPath = resolveBuiltinAppIconPath(id, name);
+  const onlineCandidates = useMemo(
+    () =>
+      !svgPath && allowOnlineFallback
+        ? buildOnlineIconCandidates(id, name, homepage)
+        : [],
+    [allowOnlineFallback, homepage, id, name, svgPath],
+  );
+  const [onlineIdx, setOnlineIdx] = useState(0);
+  useEffect(() => {
+    setOnlineIdx(0);
+  }, [id, name, homepage]);
+  const onlineUrl = onlineCandidates[onlineIdx];
 
   const dimPx = size === "lg" ? 40 : size === "md" ? 36 : 28;
   const radiusPx = size === "lg" ? 10 : size === "md" ? 9 : 7;
@@ -207,6 +237,8 @@ export function StoreAppIcon({
     height: `${dimPx}px`,
     fontSize: `${fontSizePx}px`,
     lineHeight: 1,
+    overflow: "hidden",
+    whiteSpace: "nowrap",
     ...resolveVisualStyle(slot, iconStyle, radiusPx),
   };
 
@@ -220,8 +252,20 @@ export function StoreAppIcon({
     >
       <path d={svgPath} />
     </svg>
+  ) : onlineUrl ? (
+    <img
+      src={onlineUrl}
+      alt=""
+      width={iconPx}
+      height={iconPx}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setOnlineIdx((prev) => prev + 1)}
+      style={{ width: `${iconPx}px`, height: `${iconPx}px`, objectFit: "contain" }}
+    />
   ) : (
-    <span>{deriveFallbackMonogram(id, name)}</span>
+    <span className="truncate">{deriveFallbackMonogram(id, name)}</span>
   );
 
   if (onCycleStyle) {
