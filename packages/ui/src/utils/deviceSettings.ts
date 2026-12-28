@@ -2,6 +2,7 @@ import {
   clampKeycapRadius,
   clampKeyGap,
   clampListColumns,
+  clampReferenceWindowScale,
   clampSparseLayerThreshold,
   DEFAULT_KEYCAP_GRID_CONFIG,
   DEFAULT_KEYCAP_RADIUS,
@@ -302,6 +303,67 @@ export interface DeviceSettings {
   readonly autoSnapshotMaxCount: number;
   /** 历史快照目录总容量上限（MB，5–200，默认 20） */
   readonly autoSnapshotMaxTotalMb: number;
+  /** 查阅窗口：顶部菜单栏透明度（0–100，默认 100） */
+  readonly referenceHeaderOpacity: number;
+  /** 查阅窗口：键盘底板/容器透明度（0–100，默认 100；不作用于键帽） */
+  readonly referenceContainerOpacity: number;
+  /** 查阅窗口：键帽透明度（20–100，默认 100） */
+  readonly referenceKeycapOpacity: number;
+  /** 查阅窗口：是否显示容器外框与系统阴影（默认开启；底板或顶栏为 0% 时自动收起系统阴影） */
+  readonly referenceShowFrame: boolean;
+  /** 查阅窗口：Windows 11 原生系统背景特效（none / acrylic，默认关闭；Win10 自动忽略避免拖动卡顿） */
+  readonly referenceWindowEffect: "none" | "acrylic";
+  /** 查阅窗口：按软件名独立的覆盖外观配置（当用户选择「仅当前软件」时写入） */
+  readonly referencePerAppAppearance: Readonly<
+    Record<string, ReferencePerAppAppearance>
+  >;
+}
+
+export interface ReferencePerAppAppearance {
+  readonly globalOpacity: number;
+  readonly headerOpacity: number;
+  readonly containerOpacity: number;
+  readonly keycapOpacity: number;
+  readonly windowScale: number;
+  readonly showFrame: boolean;
+}
+
+export interface ResolvedReferenceAppearance extends ReferencePerAppAppearance {
+  readonly isPerAppOverride: boolean;
+}
+
+export function resolveReferenceAppearanceForApp(
+  settings: DeviceSettings,
+  globalOpacity: number,
+  windowScale: number,
+  appName?: string | null,
+): ResolvedReferenceAppearance {
+  const key = appName?.trim() ?? "";
+  const override = key ? settings.referencePerAppAppearance[key] : undefined;
+  if (override) {
+    return {
+      ...override,
+      isPerAppOverride: true,
+    };
+  }
+  return {
+    globalOpacity: clampReferenceLayerOpacity(globalOpacity, 25, 94),
+    headerOpacity: settings.referenceHeaderOpacity,
+    containerOpacity: settings.referenceContainerOpacity,
+    keycapOpacity: settings.referenceKeycapOpacity,
+    windowScale: clampReferenceWindowScale(windowScale),
+    showFrame: settings.referenceShowFrame,
+    isPerAppOverride: false,
+  };
+}
+
+export function clampReferenceLayerOpacity(
+  v: unknown,
+  min = 0,
+  fallback = 100,
+): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return fallback;
+  return Math.min(100, Math.max(min, Math.round(v)));
 }
 
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
@@ -347,6 +409,12 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   autoSnapshotEnabled: true,
   autoSnapshotMaxCount: 20,
   autoSnapshotMaxTotalMb: 20,
+  referenceHeaderOpacity: 100,
+  referenceContainerOpacity: 100,
+  referenceKeycapOpacity: 100,
+  referenceShowFrame: true,
+  referenceWindowEffect: "none",
+  referencePerAppAppearance: {},
 };
 
 export function resolveExportTheme(
@@ -663,6 +731,45 @@ export function normalizeDeviceSettings(
       Number.isFinite(parsed.autoSnapshotMaxTotalMb)
         ? Math.min(200, Math.max(5, Math.round(parsed.autoSnapshotMaxTotalMb)))
         : DEFAULT_DEVICE_SETTINGS.autoSnapshotMaxTotalMb,
+    referenceHeaderOpacity: clampReferenceLayerOpacity(
+      parsed.referenceHeaderOpacity,
+      0,
+      DEFAULT_DEVICE_SETTINGS.referenceHeaderOpacity,
+    ),
+    referenceContainerOpacity: clampReferenceLayerOpacity(
+      parsed.referenceContainerOpacity,
+      0,
+      DEFAULT_DEVICE_SETTINGS.referenceContainerOpacity,
+    ),
+    referenceKeycapOpacity: clampReferenceLayerOpacity(
+      parsed.referenceKeycapOpacity,
+      20,
+      DEFAULT_DEVICE_SETTINGS.referenceKeycapOpacity,
+    ),
+    referenceShowFrame:
+      typeof parsed.referenceShowFrame === "boolean"
+        ? parsed.referenceShowFrame
+        : DEFAULT_DEVICE_SETTINGS.referenceShowFrame,
+    referenceWindowEffect:
+      parsed.referenceWindowEffect === "acrylic" ? "acrylic" : "none",
+    referencePerAppAppearance: (() => {
+      const raw = parsed.referencePerAppAppearance;
+      if (!raw || typeof raw !== "object") return {};
+      const out: Record<string, ReferencePerAppAppearance> = {};
+      for (const [k, v] of Object.entries(raw)) {
+        const trimmed = k.trim();
+        if (!trimmed || !v || typeof v !== "object") continue;
+        out[trimmed] = {
+          globalOpacity: clampReferenceLayerOpacity(v.globalOpacity, 25, 94),
+          headerOpacity: clampReferenceLayerOpacity(v.headerOpacity, 0, 100),
+          containerOpacity: clampReferenceLayerOpacity(v.containerOpacity, 0, 100),
+          keycapOpacity: clampReferenceLayerOpacity(v.keycapOpacity, 20, 100),
+          windowScale: clampReferenceWindowScale(v.windowScale),
+          showFrame: typeof v.showFrame === "boolean" ? v.showFrame : true,
+        };
+      }
+      return out;
+    })(),
   };
 }
 

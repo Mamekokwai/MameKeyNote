@@ -1,34 +1,46 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  Eye,
   Lock,
   Maximize2,
   MousePointerClick,
   Search,
+  Shirt,
   Store,
   Unlock,
   X,
 } from "lucide-react";
 import {
+  clampKeycapRadius,
   clampReferenceWindowScale,
+  computeReferenceEffectiveOpacities,
   computeReferenceWindowSize,
+  findBinding,
+  findKeyDef,
   getBindingsForLayer,
   MODIFIER_ORDER,
   normalizeModifiers,
   REFERENCE_SCALE_DEFAULT,
-  REFERENCE_SCALE_MAX,
-  REFERENCE_SCALE_MIN,
-  REFERENCE_SCALE_STEP,
   resolveKeyboardUnitPx,
   searchBindings,
   type KeyboardLayout,
+  type KeyDef,
   type Keymap,
   type Modifier,
+  type ResolvedLocale,
   type StandardModifier,
 } from "@mamekeynote/core";
 import { pickText, useLocale } from "../i18n/index.js";
 import { QuietButton, QuietTooltip } from "../shared/index.js";
-import type { DeviceSettings } from "../utils/deviceSettings.js";
+import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
+import {
+  resolveReferenceAppearanceForApp,
+  type DeviceSettings,
+} from "../utils/deviceSettings.js";
+import {
+  KeyBindingPopover,
+  type PopoverSavePayload,
+  type PopoverSaveResult,
+} from "./KeyBindingPopover.js";
 import { KeyboardView } from "./KeyboardView.js";
 
 export interface ReferenceBounds {
@@ -53,6 +65,40 @@ export interface ReferenceEventHandlers {
   readonly onPassthroughDisabled?: () => void;
   readonly onLiveMods?: (mods: string[]) => void;
   readonly onLiveKeyHit?: (code: string, mods: string[]) => void;
+  /** 固件（QMK Raw HID）上报的当前生效配列层 */
+  readonly onLiveLayer?: (layer: number) => void;
+  /** 独立子窗回传：保存单条键位编辑（payload 为 PopoverSavePayload） */
+  readonly onPopoverSave?: (
+    layer: readonly Modifier[],
+    code: string,
+    payload: PopoverSavePayload,
+  ) => void;
+  /** 独立子窗回传：删除单条键位 */
+  readonly onPopoverDelete?: (layer: readonly Modifier[], code: string) => void;
+  /** 独立子窗回传：修改分类色 */
+  readonly onPopoverCategoryColor?: (category: string, hexColor: string | null) => void;
+  /** 独立子窗回传：修改分类多语言名 */
+  readonly onPopoverCategoryLabel?: (
+    category: string,
+    targetLocale: ResolvedLocale,
+    label: string,
+  ) => void;
+  /** 独立子窗回传：查阅外观与细分透明度变更 */
+  readonly onPopoverAppearance?: (patch: {
+    readonly scope?: "global" | "app";
+    readonly appName?: string;
+    readonly headerOpacity?: number;
+    readonly containerOpacity?: number;
+    readonly keycapOpacity?: number;
+    readonly globalOpacity?: number;
+    readonly windowScale?: number;
+    readonly showFrame?: boolean;
+    readonly windowEffect?: "none" | "acrylic";
+    readonly themeVariant?: ThemeVariant;
+    readonly colorScheme?: ColorScheme;
+  }) => void;
+  /** 独立子窗回传：关闭（放弃编辑） */
+  readonly onPopoverClose?: () => void;
 }
 
 export interface ReferenceModeController {
@@ -63,6 +109,8 @@ export interface ReferenceModeController {
   }): Promise<ReferenceBounds | null>;
   exitReferenceMode(): Promise<ReferenceBounds | null>;
   setOpacity(opacity: number): Promise<void>;
+  setShadow?(enabled: boolean): Promise<void>;
+  setWindowEffect?(effect: "none" | "acrylic"): Promise<void>;
   resizeWindow?(width: number, height: number): Promise<void>;
   updateTrackingWhitelist?(allowedCodes: readonly string[]): Promise<void>;
   setClickThrough(enabled: boolean): Promise<void>;
@@ -70,6 +118,50 @@ export interface ReferenceModeController {
   requestFocus?(): Promise<void>;
   releaseFocus(): Promise<void>;
   registerHotkey(combo: string): Promise<ReferenceHotkeyResult>;
+  /** 查阅模式下白名单新建导入商店键位表（仅新建，不覆盖已有文件） */
+  importNewKeymap?(fileName: string, content: string): Promise<void>;
+  /** 查阅模式下气泡卡片快速保存单条键位编辑 */
+  saveKeymapEdit?(fileName: string, content: string): Promise<void>;
+  /** 桌面端：打开独立子窗编辑弹窗（替代窗口内气泡），宿主负责换算屏幕坐标 */
+  openBindingPopover?(request: {
+    readonly code: string;
+    readonly label: string;
+    readonly layer: readonly Modifier[];
+    readonly keymapJson: string;
+    readonly locale: ResolvedLocale;
+    readonly themeVariant: "light" | "dark";
+    readonly existingCategories: readonly string[];
+    readonly categorySlots?: Readonly<Record<string, number>>;
+    readonly anchor: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    };
+  }): void;
+  /** 桌面端：打开独立查阅外观/透明度/换肤子窗 */
+  openAppearancePopover?(request: {
+    readonly locale: ResolvedLocale;
+    readonly appName: string;
+    readonly isPerAppOverride: boolean;
+    readonly themeVariant: ThemeVariant;
+    readonly colorScheme: ColorScheme;
+    readonly globalOpacity: number;
+    readonly headerOpacity: number;
+    readonly containerOpacity: number;
+    readonly keycapOpacity: number;
+    readonly windowScale: number;
+    readonly baseActionFontPx: number;
+    readonly baseLabelFontPx: number;
+    readonly showFrame: boolean;
+    readonly windowEffect: "none" | "acrylic";
+    readonly anchor: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    };
+  }): void;
   subscribeEvents(handlers: ReferenceEventHandlers): () => void;
 }
 
@@ -78,8 +170,11 @@ export interface ReferenceModeViewProps {
   readonly layout: KeyboardLayout;
   readonly activeMods: readonly Modifier[];
   readonly liveMods?: readonly Modifier[];
+  /** 固件上报的当前生效配列层（0 为默认层；按住 TT/MO 换层键时由键盘 Raw HID 实时推送） */
+  readonly liveLayoutLayer?: number | null;
   readonly onChangeMods: (mods: Modifier[]) => void;
   readonly themeVariant: "light" | "dark";
+  readonly colorScheme?: ColorScheme;
   readonly deviceSettings: DeviceSettings;
   readonly categorySlots?: Readonly<Record<string, number>>;
   readonly locked: boolean;
@@ -97,6 +192,8 @@ export interface ReferenceModeViewProps {
   readonly hotkeyLabel?: string;
   readonly liveHitCode?: string | null;
   readonly onRequestResizeWindow?: (width: number, height: number) => void;
+  readonly onRequestSetShadow?: (enabled: boolean) => void;
+  readonly onRequestSetWindowEffect?: (effect: "none" | "acrylic") => void;
   readonly autoSwitch: boolean;
   readonly onEnableAutoSwitch?: () => void;
   readonly onDisableAutoSwitch: () => void;
@@ -106,6 +203,34 @@ export interface ReferenceModeViewProps {
   readonly lastMatchReason?: string | null;
   /** 当前展示的键位表是否来自快捷键商店（自动回退只读预览） */
   readonly isStorePreview?: boolean;
+  /** 点击商店图标一键下载到本地（默认新建软件） */
+  readonly onImportStorePreview?: () => Promise<void>;
+  /** 查阅模式下点击按键弹出气泡卡片快速编辑（仅本地可编辑软件可用） */
+  readonly readOnlyEditing?: boolean;
+  readonly existingCategories?: readonly string[];
+  readonly onChangeCategoryColor?: (category: string, hexColor: string | null) => void;
+  readonly onChangeCategoryLabel?: (
+    category: string,
+    targetLocale: ResolvedLocale,
+    label: string,
+  ) => void;
+  readonly onSaveBinding?: (
+    layer: readonly Modifier[],
+    code: string,
+    payload: PopoverSavePayload,
+  ) => Promise<PopoverSaveResult>;
+  readonly onDeleteBinding?: (
+    layer: readonly Modifier[],
+    code: string,
+  ) => Promise<PopoverSaveResult>;
+  /** 桌面端：通过独立子窗编辑（替代窗口内气泡），传窗口内锚点坐标，宿主负责换算屏幕坐标与回传 */
+  readonly onEditBindingViaPopover?: NonNullable<
+    ReferenceModeController["openBindingPopover"]
+  >;
+  /** 桌面端：打开独立查阅外观/细分透明度/皮肤切换子窗 */
+  readonly onOpenAppearancePopover?: NonNullable<
+    ReferenceModeController["openAppearancePopover"]
+  >;
   readonly focusSearchSignal: number;
   readonly onRequestFocus?: () => void;
   readonly onReleaseFocus: () => void;
@@ -136,23 +261,27 @@ export function ReferenceModeView({
   layout,
   activeMods,
   liveMods = [],
+  liveLayoutLayer = null,
   onChangeMods,
   themeVariant,
+  colorScheme = "default",
   deviceSettings,
   categorySlots,
   locked,
   onToggleLock,
   opacity,
-  onCycleOpacity,
-  onChangeOpacity,
+  onCycleOpacity: _onCycleOpacity,
+  onChangeOpacity: _onChangeOpacity,
   windowScale = REFERENCE_SCALE_DEFAULT,
-  onChangeWindowScale,
+  onChangeWindowScale: _onChangeWindowScale,
   idleCollapse = false,
   clickThrough,
   onToggleClickThrough,
   hotkeyLabel,
   liveHitCode = null,
   onRequestResizeWindow,
+  onRequestSetShadow,
+  onRequestSetWindowEffect,
   autoSwitch,
   onEnableAutoSwitch,
   onDisableAutoSwitch,
@@ -160,6 +289,15 @@ export function ReferenceModeView({
   lastForegroundExe = null,
   lastMatchReason = null,
   isStorePreview = false,
+  onImportStorePreview,
+  readOnlyEditing = false,
+  existingCategories = [],
+  onChangeCategoryColor,
+  onChangeCategoryLabel,
+  onSaveBinding,
+  onDeleteBinding,
+  onEditBindingViaPopover,
+  onOpenAppearancePopover,
   focusSearchSignal,
   onRequestFocus,
   onReleaseFocus,
@@ -170,7 +308,13 @@ export function ReferenceModeView({
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
 
-  const safeScale = clampReferenceWindowScale(windowScale);
+  const resolvedAppAppearance = resolveReferenceAppearanceForApp(
+    deviceSettings,
+    opacity,
+    windowScale,
+    keymap?.app,
+  );
+  const safeScale = clampReferenceWindowScale(resolvedAppAppearance.windowScale);
 
   const [query, setQuery] = useState("");
   const [searchExpanded, setSearchExpanded] = useState(false);
@@ -179,10 +323,33 @@ export function ReferenceModeView({
   const [lockedMods, setLockedMods] = useState<StandardModifier[]>([]);
   const [activeLayoutLayer, setActiveLayoutLayer] = useState(0);
   const [idleCollapsed, setIdleCollapsed] = useState(false);
+  const [importingStore, setImportingStore] = useState(false);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const cutoutMaskId = useId();
+  const [keycapCutouts, setKeycapCutouts] = useState<
+    readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly rx: number }[]
+  >([]);
+  const [editingPopover, setEditingPopover] = useState<{
+    readonly anchorEl: HTMLElement;
+    readonly layer: readonly Modifier[];
+    readonly keyDef: KeyDef;
+  } | null>(null);
 
-  // 切换软件或配列时自动重置回默认层 0
+  // 按住键盘换层键（TT/MO）时固件会推送真实层号，优先于鼠标点选的手动层；松开推送 0 即回手动层。
+  // 只有当前配列真的声明了这一层才跟，免得在无层的配列（如 ANSI-60 快捷键表）上把内容翻空
+  const layoutLayerCount = layout.layers?.length ?? 0;
+  const autoLayoutLayer =
+    typeof liveLayoutLayer === "number" &&
+    liveLayoutLayer > 0 &&
+    liveLayoutLayer < layoutLayerCount
+      ? liveLayoutLayer
+      : 0;
+  const effectiveLayoutLayer = autoLayoutLayer > 0 ? autoLayoutLayer : activeLayoutLayer;
+
+  // 切换软件或配列时自动重置回默认层 0 并关闭编辑气泡
   useEffect(() => {
     setActiveLayoutLayer(0);
+    setEditingPopover(null);
   }, [layout.id, keymap?.app]);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -221,7 +388,7 @@ export function ReferenceModeView({
   };
 
   // 闲置折叠胶囊逻辑（默认关闭；按住修饰键、鼠标移入、搜索展开时立即展开）
-  const hasLiveModHeld = liveMods.length > 0;
+  const hasLiveModHeld = liveMods.length > 0 || autoLayoutLayer > 0;
   useEffect(() => {
     if (idleTimerRef.current) {
       clearTimeout(idleTimerRef.current);
@@ -231,7 +398,7 @@ export function ReferenceModeView({
       setIdleCollapsed(false);
       return;
     }
-    if (hovered || hasLiveModHeld || searchExpanded || searchFocused) {
+    if (hovered || hasLiveModHeld || searchExpanded || searchFocused || editingPopover) {
       setIdleCollapsed(false);
       return;
     }
@@ -245,7 +412,7 @@ export function ReferenceModeView({
         idleTimerRef.current = null;
       }
     };
-  }, [hovered, hasLiveModHeld, idleCollapse, searchExpanded, searchFocused]);
+  }, [hovered, hasLiveModHeld, idleCollapse, searchExpanded, searchFocused, editingPopover]);
 
   // 键盘内容自然宽高（仅在配列/缩放预设/紧凑设置变化时更新，换层时保持尺寸不变）
   const unitPx = resolveKeyboardUnitPx(deviceSettings.keyboardScale);
@@ -305,10 +472,57 @@ export function ReferenceModeView({
     ],
   );
 
-  // 通知桌面端同步自适应固定窗口尺寸
+  // 通知桌面端同步自适应固定窗口尺寸（严格由键盘内容决定，不被编辑弹窗撑大）
   useEffect(() => {
     onRequestResizeWindow?.(sizePlan.width, sizePlan.height);
   }, [onRequestResizeWindow, sizePlan.height, sizePlan.width]);
+
+  // 测量所有键帽相对容器的精确位置与圆角，用于 SVG 镂空遮罩（容器底板在键帽处掏洞，与键帽透明度完全解耦）
+  useLayoutEffect(() => {
+    if (idleCollapsed) {
+      setKeycapCutouts([]);
+      return;
+    }
+    const bodyEl = bodyRef.current;
+    if (!bodyEl) return;
+    const measure = () => {
+      const bodyRect = bodyEl.getBoundingClientRect();
+      if (bodyRect.width <= 0 || bodyRect.height <= 0) return;
+      const keyEls = bodyEl.querySelectorAll<HTMLElement>(".qp-keycap");
+      const next: { x: number; y: number; w: number; h: number; rx: number }[] = [];
+      keyEls.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return;
+        const parsedRx = Number.parseFloat(getComputedStyle(el).borderRadius);
+        const rx = Number.isFinite(parsedRx) ? parsedRx * sizePlan.scaleFactor : 4;
+        next.push({
+          x: r.left - bodyRect.left,
+          y: r.top - bodyRect.top,
+          w: r.width,
+          h: r.height,
+          rx,
+        });
+      });
+      setKeycapCutouts(next);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(bodyEl);
+    return () => ro.disconnect();
+  }, [
+    idleCollapsed,
+    layout.id,
+    effectiveLayoutLayer,
+    sizePlan.width,
+    sizePlan.height,
+    sizePlan.scaleFactor,
+    deviceSettings.compactMode,
+    deviceSettings.keycapRadius,
+    deviceSettings.keyGap,
+    deviceSettings.keyboardScale,
+    keymap?.app,
+  ]);
 
   const layerBindings = useMemo(
     () => (keymap ? getBindingsForLayer(keymap, activeMods) : []),
@@ -323,33 +537,80 @@ export function ReferenceModeView({
     });
   }, [keymap, query, layout, locale, deviceSettings.searchScopes]);
 
-  const handleOpacityWheel = (e: React.WheelEvent) => {
-    if (!onChangeOpacity) return;
-    e.preventDefault();
-    const step = e.deltaY < 0 ? 5 : -5;
-    const next = Math.min(100, Math.max(25, opacity + step));
-    if (next !== opacity) onChangeOpacity(next);
-  };
-
-  const handleScaleWheel = (e: React.WheelEvent) => {
-    if (!onChangeWindowScale) return;
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? REFERENCE_SCALE_STEP : -REFERENCE_SCALE_STEP;
-    const next = clampReferenceWindowScale(safeScale + delta);
-    if (next !== safeScale) onChangeWindowScale(next);
-  };
-
-  const handleCycleScale = () => {
-    if (!onChangeWindowScale) return;
-    const presets = [100, 85, 70];
-    const idx = presets.indexOf(safeScale);
-    const next = presets[(idx + 1) % presets.length] ?? REFERENCE_SCALE_DEFAULT;
-    onChangeWindowScale(next);
-  };
+  // 查阅模式下启用根文档透明背景，使「容器底板透明度」能真正透出桌面/背后软件
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.classList.add("qp-ref-transparent-host");
+    document.body.classList.add("qp-ref-transparent-host");
+    return () => {
+      document.documentElement.classList.remove("qp-ref-transparent-host");
+      document.body.classList.remove("qp-ref-transparent-host");
+    };
+  }, []);
 
   const appDisplayName = keymap?.app ?? t("未选择软件", "No App");
   const appMonogram = deriveAppMonogram(appDisplayName);
   const showHoverTools = hovered || searchExpanded || searchFocused;
+
+  // 全局透明度与三项细分透明度叠乘计算（已绑定键帽强制 >= 60% 有效下限，未绑定键帽可更透）
+  const effectiveGlobalOpacity = resolvedAppAppearance.globalOpacity;
+  const rawHeaderPct = resolvedAppAppearance.headerOpacity;
+  const rawContainerPct = resolvedAppAppearance.containerOpacity;
+  const rawKeycapPct = resolvedAppAppearance.keycapOpacity;
+  const showFrame = resolvedAppAppearance.showFrame;
+  const windowEffect = deviceSettings.referenceWindowEffect ?? "none";
+  const headerAutoHidden = rawHeaderPct <= 0 && !showHoverTools;
+  const opacityPlan = computeReferenceEffectiveOpacities({
+    globalOpacity: effectiveGlobalOpacity,
+    headerOpacity: rawHeaderPct,
+    containerOpacity: rawContainerPct,
+    keycapOpacity: rawKeycapPct,
+    hovered: showHoverTools,
+  });
+  const effectiveHeaderAlpha = Number((opacityPlan.effectiveHeaderPct / 100).toFixed(3));
+  const effectiveHeaderBgPct = opacityPlan.effectiveHeaderPct;
+  const effectiveContainerBgPct = opacityPlan.effectiveContainerPct;
+  const effectiveKeycapAlpha = Number((opacityPlan.effectiveUnboundKeycapPct / 100).toFixed(3));
+  const effectiveBoundKeycapAlpha = Number(
+    (opacityPlan.effectiveBoundKeycapPct / 100).toFixed(3),
+  );
+
+  useEffect(() => {
+    onRequestSetWindowEffect?.(windowEffect);
+  }, [onRequestSetWindowEffect, windowEffect]);
+  const miniBadgeLeftPx = useMemo(() => {
+    if (keycapCutouts.length === 0) return 5;
+    let minX = keycapCutouts[0]!.x;
+    for (let i = 1; i < keycapCutouts.length; i++) {
+      if (keycapCutouts[i]!.x < minX) minX = keycapCutouts[i]!.x;
+    }
+    return Math.max(4, Math.round(minX));
+  }, [keycapCutouts]);
+  const miniKeycapRadius = Math.max(
+    2,
+    Math.round(clampKeycapRadius(deviceSettings.keycapRadius) * sizePlan.scaleFactor),
+  );
+  const activeMiniMods = MODIFIER_ORDER.filter(
+    (mod) => liveMods.includes(mod) || lockedMods.includes(mod),
+  );
+  const shouldEnableSystemShadow =
+    showFrame && rawContainerPct > 0 && (rawHeaderPct > 0 || showHoverTools);
+
+  useEffect(() => {
+    onRequestSetShadow?.(shouldEnableSystemShadow);
+  }, [onRequestSetShadow, shouldEnableSystemShadow]);
+
+  const outerFrameBorder = searchFocused
+    ? "2px solid var(--qp-accent-default)"
+    : clickThrough
+      ? "2px solid var(--qp-status-warning)"
+      : !showFrame || rawContainerPct <= 0 || headerAutoHidden
+        ? "1px solid transparent"
+        : `1px solid color-mix(in srgb, var(--qp-border-strong) ${effectiveContainerBgPct}%, transparent)`;
+  const bodyOnlyBorder =
+    headerAutoHidden && showFrame && rawContainerPct > 0 && !searchFocused && !clickThrough
+      ? `1px solid color-mix(in srgb, var(--qp-border-strong) ${effectiveContainerBgPct}%, transparent)`
+      : undefined;
 
   // === 闲置折叠胶囊态（约 144×30） ===
   if (idleCollapsed) {
@@ -391,20 +652,70 @@ export function ReferenceModeView({
       data-window-scale={safeScale}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className="qp-ref-shell flex h-full min-h-0 w-full flex-col overflow-hidden"
+      className="qp-ref-shell relative flex h-full min-h-0 w-full flex-col overflow-hidden"
       style={{
-        border: searchFocused
-          ? "2px solid var(--qp-accent-default)"
-          : clickThrough
-            ? "2px solid var(--qp-status-warning)"
-            : "1px solid var(--qp-border-strong)",
-        backgroundColor: "var(--qp-bg-app)",
+        border: outerFrameBorder,
+        backgroundColor: "transparent",
       }}
     >
-      {/* 极简单行头部（28px）：软件图标 + 实体追踪圆点 + 修饰键指示点 + 放大镜搜索 + 悬停工具条 */}
+      {/* 顶部栏设为 0% 且未悬停时，在左上角与首列键帽左对齐展示键帽风格的软件名 + 商店图标 + 当前激活修饰键/层 */}
+      {headerAutoHidden ? (
+        <div
+          data-testid="ref-mini-app-badge"
+          data-tauri-drag-region
+          data-keycap-style={deviceSettings.keycapStyle}
+          className="qp-ref-mini-strip pointer-events-none absolute top-1 z-20 inline-flex items-center gap-1 select-none"
+          style={{
+            left: `${miniBadgeLeftPx}px`,
+            opacity: effectiveKeycapAlpha,
+          }}
+        >
+          <span
+            className="qp-ref-mini-keycap max-w-[160px]"
+            style={{ borderRadius: `${miniKeycapRadius}px` }}
+          >
+            <span className="truncate">{appDisplayName}</span>
+            {isStorePreview ? (
+              <Store
+                size={10}
+                className="shrink-0"
+                style={{ color: "var(--qp-accent-default)" }}
+                aria-hidden="true"
+              />
+            ) : null}
+          </span>
+          {activeMiniMods.map((mod) => (
+            <span
+              key={mod}
+              className="qp-ref-mini-keycap qp-ref-mini-keycap-active"
+              style={{ borderRadius: `${miniKeycapRadius}px` }}
+            >
+              {MOD_SHORT_LABEL[mod]}
+            </span>
+          ))}
+          {effectiveLayoutLayer > 0 ? (
+            <span
+              className="qp-ref-mini-keycap qp-ref-mini-keycap-layer"
+              style={{ borderRadius: `${miniKeycapRadius}px` }}
+            >
+              L{effectiveLayoutLayer}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* 极简单行头部（28px）：软件图标 + 实体追踪圆点 + 修饰键指示点 + 外观 + 搜索 + 悬停工具条 */}
       <header
         data-tauri-drag-region
         className="qp-ref-header flex h-7 shrink-0 items-center justify-between gap-1.5 px-1.5"
+        style={{
+          opacity: effectiveHeaderAlpha,
+          backgroundColor: `color-mix(in srgb, var(--qp-bg-panel) ${effectiveHeaderBgPct}%, transparent)`,
+          borderBottomColor:
+            effectiveHeaderBgPct <= 0
+              ? "transparent"
+              : `color-mix(in srgb, var(--qp-border-subtle) ${effectiveHeaderBgPct}%, transparent)`,
+        }}
       >
         <div className="flex min-w-0 items-center gap-1.5" data-tauri-drag-region>
           <span
@@ -422,23 +733,39 @@ export function ReferenceModeView({
             {appDisplayName}
           </span>
 
-          {/* 命中快捷键商店只读预览时仅展示一个小巧的商店 SVG 图标 */}
+          {/* 命中快捷键商店只读预览时展示小巧商店图标，点击即可默认新建下载到本地 */}
           {isStorePreview ? (
             <QuietTooltip
               placement="bottom"
-              label={t(
-                "来自快捷键商店（只读预览）",
-                "From Shortcut Store (read-only preview)",
-              )}
+              label={
+                importingStore
+                  ? t("正在下载到本地…", "Downloading locally...")
+                  : t(
+                      "来自快捷键商店 · 点击下载到本地（默认新建）",
+                      "From Shortcut Store · Click to download locally (creates new)",
+                    )
+              }
             >
-              <span
+              <button
+                type="button"
                 data-testid="reference-store-badge"
-                className="inline-flex shrink-0 items-center opacity-75"
+                disabled={importingStore || !onImportStorePreview}
+                onClick={() => {
+                  if (!onImportStorePreview || importingStore) return;
+                  setImportingStore(true);
+                  void onImportStorePreview().finally(() =>
+                    setImportingStore(false),
+                  );
+                }}
+                className="qp-ref-icon-btn"
                 style={{ color: "var(--qp-accent-default)" }}
-                aria-label={t("来自快捷键商店", "From Shortcut Store")}
+                aria-label={t(
+                  "下载商店键位到本地（默认新建）",
+                  "Download store keymap locally (new app)",
+                )}
               >
                 <Store size={12} aria-hidden="true" />
-              </span>
+              </button>
             </QuietTooltip>
           ) : null}
 
@@ -499,7 +826,7 @@ export function ReferenceModeView({
             {MODIFIER_ORDER.map((mod) => {
               const isHeld = liveMods.includes(mod);
               const isLocked = lockedMods.includes(mod);
-              const isActive = activeMods.includes(mod) || isHeld || isLocked;
+              const isActive = isHeld || isLocked;
               return (
                 <QuietTooltip
                   key={mod}
@@ -525,13 +852,20 @@ export function ReferenceModeView({
                 </QuietTooltip>
               );
             })}
-            {activeLayoutLayer > 0 ? (
+            {effectiveLayoutLayer > 0 ? (
               <QuietTooltip
                 placement="bottom"
-                label={t(
-                  `当前处于配列层 L${activeLayoutLayer}（点击或再点换层键返回默认层）`,
-                  `Active layout layer L${activeLayoutLayer} (click to return to default layer)`,
-                )}
+                label={
+                  autoLayoutLayer > 0
+                    ? t(
+                        `键盘当前处于配列层 L${effectiveLayoutLayer}（松开换层键自动返回）`,
+                        `Keyboard is on layout layer L${effectiveLayoutLayer} (release layer key to return)`,
+                      )
+                    : t(
+                        `当前处于配列层 L${effectiveLayoutLayer}（点击或再点换层键返回默认层）`,
+                        `Active layout layer L${effectiveLayoutLayer} (click to return to default layer)`,
+                      )
+                }
               >
                 <button
                   type="button"
@@ -540,7 +874,7 @@ export function ReferenceModeView({
                   onClick={() => setActiveLayoutLayer(0)}
                   className="qp-ref-mod-pill qp-ref-mod-pill-active"
                 >
-                  <span>{`L${activeLayoutLayer}`}</span>
+                  <span>{`L${effectiveLayoutLayer}`}</span>
                 </button>
               </QuietTooltip>
             ) : null}
@@ -549,6 +883,50 @@ export function ReferenceModeView({
 
         {/* 右侧：放大镜（点击/热键展开搜索）+ 悬停才出现的小工具条 */}
         <div className="flex shrink-0 items-center gap-1">
+          {onOpenAppearancePopover ? (
+            <QuietTooltip
+              placement="bottom"
+              label={t(
+                "查阅外观（细分透明度与皮肤切换）",
+                "Appearance (layer opacity & theme)",
+              )}
+            >
+              <button
+                type="button"
+                data-testid="ref-appearance-trigger"
+                aria-label={t("查阅外观设置", "Reference appearance")}
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  onOpenAppearancePopover({
+                    locale,
+                    appName: appDisplayName,
+                    isPerAppOverride: resolvedAppAppearance.isPerAppOverride,
+                    themeVariant,
+                    colorScheme,
+                    globalOpacity: effectiveGlobalOpacity,
+                    headerOpacity: rawHeaderPct,
+                    containerOpacity: rawContainerPct,
+                    keycapOpacity: rawKeycapPct,
+                    windowScale: safeScale,
+                    baseActionFontPx: deviceSettings.keyActionFont.sizePx,
+                    baseLabelFontPx: deviceSettings.keyLabelFont.sizePx,
+                    showFrame,
+                    windowEffect,
+                    anchor: {
+                      x: rect.left,
+                      y: rect.top,
+                      width: rect.width,
+                      height: rect.height,
+                    },
+                  });
+                }}
+                className="qp-ref-icon-btn"
+              >
+                <Shirt size={12} aria-hidden="true" />
+              </button>
+            </QuietTooltip>
+          ) : null}
+
           {searchExpanded ? (
             <div className="relative flex items-center">
               <Search
@@ -660,49 +1038,17 @@ export function ReferenceModeView({
 
             <QuietTooltip
               placement="bottom"
-              label={t(
-                `透明度：${opacity}%（滚轮微调 / 点击切换）`,
-                `Opacity: ${opacity}% (scroll / click)`,
-              )}
-            >
-              <button
-                type="button"
-                aria-label={t(`调整透明度（当前 ${opacity}%）`, `Opacity (${opacity}%)`)}
-                onClick={onCycleOpacity}
-                onWheel={handleOpacityWheel}
-                className="qp-ref-text-btn"
-              >
-                <Eye size={11} aria-hidden="true" />
-                <span>{opacity}%</span>
-              </button>
-            </QuietTooltip>
-
-            {onChangeWindowScale ? (
-              <QuietTooltip
-                placement="bottom"
-                label={t(
-                  `窗口缩放：${safeScale}%（${REFERENCE_SCALE_MIN}%–${REFERENCE_SCALE_MAX}%，滚轮微调 / 点击切换）`,
-                  `Window scale: ${safeScale}% (${REFERENCE_SCALE_MIN}%–${REFERENCE_SCALE_MAX}%, scroll / click)`,
-                )}
-              >
-                <button
-                  type="button"
-                  data-testid="ref-scale-btn"
-                  aria-label={t(`查阅窗口缩放（当前 ${safeScale}%）`, `Window scale (${safeScale}%)`)}
-                  onClick={handleCycleScale}
-                  onWheel={handleScaleWheel}
-                  className="qp-ref-text-btn"
-                >
-                  <span>{safeScale}%</span>
-                </button>
-              </QuietTooltip>
-            ) : null}
-
-            <QuietTooltip
-              placement="bottom"
               label={
                 clickThrough
-                  ? t("点击穿透：已开启（托盘或快捷键恢复）", "Click-through: ON (tray or hotkey to restore)")
+                  ? hotkeyLabel
+                    ? t(
+                        `点击穿透：已开启（按 ${hotkeyLabel} 或托盘恢复）`,
+                        `Click-through: ON (press ${hotkeyLabel} or use tray to restore)`,
+                      )
+                    : t(
+                        "点击穿透：已开启（右键托盘恢复）",
+                        "Click-through: ON (use tray to restore)",
+                      )
                   : t("点击穿透：已关闭（点击开启）", "Click-through: OFF (click to enable)")
               }
             >
@@ -725,10 +1071,9 @@ export function ReferenceModeView({
                 type="button"
                 aria-label={t("返回编辑状态", "Return to editor")}
                 onClick={onExitReferenceMode}
-                className="qp-ref-text-btn qp-ref-exit-btn"
+                className="qp-ref-icon-btn"
               >
-                <Maximize2 size={11} aria-hidden="true" />
-                <span>{t("编辑", "Edit")}</span>
+                <Maximize2 size={12} aria-hidden="true" />
               </button>
             </QuietTooltip>
           </div>
@@ -789,11 +1134,53 @@ export function ReferenceModeView({
         </div>
       ) : null}
 
-      {/* 无底板、整体等比缩放的只读键盘内容区（4–6px 内边距，无滚动条） */}
-      <div className="qp-ref-body flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+      {/* 无底板、整体等比缩放的只读键盘内容区（容器底板按键帽形状镂空，与键帽透明度完全解耦） */}
+      <div
+        ref={bodyRef}
+        className="qp-ref-body relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+        style={
+          {
+            backgroundColor: "transparent",
+            border: bodyOnlyBorder,
+            borderRadius: bodyOnlyBorder ? "var(--qp-radius-control)" : undefined,
+            "--qp-ref-keycap-opacity": effectiveKeycapAlpha,
+            "--qp-ref-bound-keycap-opacity": effectiveBoundKeycapAlpha,
+          } as React.CSSProperties
+        }
+      >
+        {effectiveContainerBgPct > 0 ? (
+          <svg
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            aria-hidden="true"
+          >
+            <defs>
+              <mask id={cutoutMaskId}>
+                <rect width="100%" height="100%" fill="white" />
+                {keycapCutouts.map((c, idx) => (
+                  <rect
+                    key={idx}
+                    x={c.x}
+                    y={c.y}
+                    width={c.w}
+                    height={c.h}
+                    rx={c.rx}
+                    ry={c.rx}
+                    fill="black"
+                  />
+                ))}
+              </mask>
+            </defs>
+            <rect
+              width="100%"
+              height="100%"
+              fill={`color-mix(in srgb, var(--qp-bg-app) ${effectiveContainerBgPct}%, transparent)`}
+              mask={`url(#${cutoutMaskId})`}
+            />
+          </svg>
+        ) : null}
         {keymap ? (
           <div
-            className="qp-ref-scale-frame"
+            className="qp-ref-scale-frame relative z-10"
             style={{
               width: `${sizePlan.scaledKeyboardWidth}px`,
               height: `${sizePlan.scaledKeyboardHeight}px`,
@@ -819,14 +1206,58 @@ export function ReferenceModeView({
                 activeMods={activeMods}
                 layerBindings={layerBindings}
                 allBindings={keymap.bindings}
-                activeLayoutLayer={activeLayoutLayer}
+                activeLayoutLayer={effectiveLayoutLayer}
                 onLayerSwitchKeyClick={(targetLayer) =>
                   setActiveLayoutLayer((prev) =>
                     prev === targetLayer ? 0 : targetLayer,
                   )
                 }
-                selectedCode={null}
-                onSelectKey={() => {}}
+                selectedCode={editingPopover?.keyDef.code ?? null}
+                onSelectKey={(code, _keyId, anchorEl) => {
+                  if (
+                    isStorePreview ||
+                    readOnlyEditing ||
+                    !onSaveBinding ||
+                    !anchorEl
+                  ) {
+                    return;
+                  }
+                  const keyDef = findKeyDef(layout, code) ?? {
+                    code,
+                    label: code.replace(/^Key/, "").replace(/^Digit/, ""),
+                    x: 0,
+                    y: 0,
+                    w: 1,
+                    h: 1,
+                  };
+                  const normalizedLayer = normalizeModifiers(activeMods);
+                  if (onEditBindingViaPopover) {
+                    const rect = anchorEl.getBoundingClientRect();
+                    onEditBindingViaPopover({
+                      code: keyDef.code,
+                      label: keyDef.label,
+                      layer: normalizedLayer,
+                      keymapJson: JSON.stringify(keymap),
+                      locale,
+                      themeVariant,
+                      existingCategories,
+                      categorySlots,
+                      anchor: {
+                        x: rect.left,
+                        y: rect.top,
+                        width: rect.width,
+                        height: rect.height,
+                      },
+                    });
+                    return;
+                  }
+                  onRequestFocus?.();
+                  setEditingPopover({
+                    anchorEl,
+                    layer: normalizedLayer,
+                    keyDef,
+                  });
+                }}
                 disabled={false}
                 compactMode={deviceSettings.compactMode}
                 showSubLabels={deviceSettings.showSubLabels}
@@ -860,6 +1291,58 @@ export function ReferenceModeView({
           </p>
         )}
       </div>
+
+      {editingPopover && keymap && onSaveBinding && onDeleteBinding ? (
+        <KeyBindingPopover
+          anchorEl={editingPopover.anchorEl}
+          layer={editingPopover.layer}
+          keyDef={editingPopover.keyDef}
+          initialBinding={findBinding(
+            keymap,
+            editingPopover.layer,
+            editingPopover.keyDef.code,
+          )}
+          defaultLocale={keymap.defaultLocale}
+          categoryLabels={keymap.categoryLabels}
+          existingCategories={existingCategories}
+          locale={locale}
+          categoryColors={keymap.categoryColors}
+          categorySlots={categorySlots}
+          onChangeCategoryColor={onChangeCategoryColor}
+          onChangeCategoryLabel={onChangeCategoryLabel}
+          onSave={async (payload) => {
+            const res = await onSaveBinding(
+              editingPopover.layer,
+              editingPopover.keyDef.code,
+              payload,
+            );
+            if (res.ok) {
+              setEditingPopover(null);
+              onReleaseFocus();
+            }
+            return res;
+          }}
+          onDelete={async () => {
+            const res = await onDeleteBinding(
+              editingPopover.layer,
+              editingPopover.keyDef.code,
+            );
+            if (res.ok) {
+              setEditingPopover(null);
+              onReleaseFocus();
+            }
+            return res;
+          }}
+          onClose={() => {
+            setEditingPopover(null);
+            onReleaseFocus();
+          }}
+          onDiscardAndRefresh={() => {
+            setEditingPopover(null);
+            onReleaseFocus();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

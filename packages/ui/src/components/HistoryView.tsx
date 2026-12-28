@@ -262,7 +262,7 @@ export function HistoryView({
                   ariaLabel={t("事件类型筛选", "Filter event type")}
                   value={filter}
                   onChange={setFilter}
-                  className="w-[124px]"
+                  className="qp-history-filter-select"
                   options={[
                     { value: "all", label: t("全部动态", "All activity") },
                     { value: "keymap_edit", label: t("键位变更", "Keymap edits") },

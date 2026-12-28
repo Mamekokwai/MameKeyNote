@@ -17,6 +17,7 @@ import {
   parsePersonalizationJson,
   PERSONALIZATION_PRESETS,
   resolveExportTheme,
+  resolveReferenceAppearanceForApp,
   resolveThemeVariant,
   saveDeviceSettings,
 } from "../src/index.js";
@@ -246,5 +247,40 @@ describe("DeviceSettings & Theme auto defaults", () => {
     expect(target.style.getPropertyValue("--qp-font-sans")).toContain('"仓耳与墨"');
     expect(target.style.getPropertyValue("--qp-font-mono")).toContain('"JetBrains Mono"');
     expect(target.style.getPropertyValue("--qp-font-size-body")).toBe(bodyBefore);
+  });
+
+  it("resolves global vs per-app Reference Mode appearance overrides cleanly", () => {
+    const settings = normalizeDeviceSettings({
+      referenceHeaderOpacity: 80,
+      referenceContainerOpacity: 60,
+      referenceKeycapOpacity: 90,
+      referenceShowFrame: true,
+      referencePerAppAppearance: {
+        "VS Code": {
+          globalOpacity: 75,
+          headerOpacity: 0,
+          containerOpacity: 0,
+          keycapOpacity: 85,
+          windowScale: 85,
+          showFrame: false,
+        },
+      },
+    });
+
+    const vscode = resolveReferenceAppearanceForApp(settings, 94, 100, "VS Code");
+    expect(vscode.isPerAppOverride).toBe(true);
+    expect(vscode.globalOpacity).toBe(75);
+    expect(vscode.headerOpacity).toBe(0);
+    expect(vscode.containerOpacity).toBe(0);
+    expect(vscode.keycapOpacity).toBe(85);
+    expect(vscode.windowScale).toBe(85);
+    expect(vscode.showFrame).toBe(false);
+
+    const blender = resolveReferenceAppearanceForApp(settings, 94, 100, "Blender");
+    expect(blender.isPerAppOverride).toBe(false);
+    expect(blender.globalOpacity).toBe(94);
+    expect(blender.headerOpacity).toBe(80);
+    expect(blender.containerOpacity).toBe(60);
+    expect(blender.windowScale).toBe(100);
   });
 });

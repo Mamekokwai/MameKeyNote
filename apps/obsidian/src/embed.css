@@ -1170,6 +1170,17 @@ button.mkn-font-picker-item:hover {
   line-height: 1.4;
 }
 
+/* 独立子窗模式：不 fixed 定位，直接填充承载子窗（子窗无边框透明，卡片即窗口外观） */
+.mkn-popover-standalone {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+  border-radius: 12px;
+}
+
 .mkn-popover-sheet {
   left: 0;
   right: 0;

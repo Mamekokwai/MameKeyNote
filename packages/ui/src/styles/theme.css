@@ -3198,6 +3198,79 @@
   --shadow-s: var(--qp-shadow-overlay);
 }
 
+.mkn-root .mkn-popover.mkn-popover-standalone {
+  position: static;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  max-height: none;
+  overflow: visible;
+  border-radius: 0;
+  box-shadow: none;
+  border: none;
+  background-color: transparent;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.mkn-root .mkn-popover.mkn-popover-standalone .mkn-popover-header {
+  cursor: move;
+  user-select: none;
+}
+
+.mkn-root .mkn-popover.mkn-popover-compact {
+  padding: 6px 8px 8px;
+  gap: 5px;
+}
+
+.mkn-root .mkn-popover.mkn-popover-compact .mkn-popover-header {
+  min-height: 24px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid var(--qp-border-subtle);
+  gap: 6px;
+}
+
+.mkn-root .mkn-popover.mkn-popover-compact .mkn-popover-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--qp-text-primary);
+}
+
+.mkn-root .mkn-popover.mkn-popover-compact .mkn-popover-field {
+  gap: 2px;
+}
+
+.mkn-root .mkn-popover.mkn-popover-compact .mkn-popover-input {
+  height: 26px;
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: var(--qp-radius-md, 6px);
+  background-color: var(--qp-bg-panel);
+  border-color: var(--qp-border-default);
+  color: var(--qp-text-primary);
+}
+
+.mkn-root .mkn-popover.mkn-popover-compact .mkn-popover-textarea {
+  min-height: 44px;
+  max-height: 240px;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  resize: vertical;
+  border-radius: var(--qp-radius-md, 6px);
+  background-color: var(--qp-bg-panel);
+  border-color: var(--qp-border-default);
+  color: var(--qp-text-primary);
+}
+
+.mkn-root .mkn-popover.mkn-popover-compact .mkn-embed-btn {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  border-radius: var(--qp-radius-md, 6px);
+}
+
 .qp-store-preview .mkn-embed-header {
   padding-right: 0;
 }
@@ -3782,9 +3855,108 @@
     transform 140ms var(--qp-motion-ease);
 }
 
+/* 查阅模式与独立子窗宿主文档状态类（避免 JS 直接写 element.style） */
+html.qp-ref-transparent-host,
+body.qp-ref-transparent-host {
+  background-color: transparent;
+}
+
+html.qp-popover-host,
+body.qp-popover-host {
+  overflow: hidden;
+  margin: 0;
+}
+
 .qp-ref-header {
   border-bottom: 1px solid var(--qp-border-subtle);
   background-color: var(--qp-bg-panel);
+  transition:
+    opacity 120ms var(--qp-motion-ease),
+    background-color 120ms var(--qp-motion-ease),
+    border-color 120ms var(--qp-motion-ease);
+}
+
+.qp-ref-body {
+  transition: background-color 120ms var(--qp-motion-ease);
+}
+
+.qp-ref-body .qp-keyboard-stage,
+.qp-ref-body .qp-keyboard-canvas {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.qp-ref-body .qp-keycap {
+  opacity: var(--qp-ref-keycap-opacity, 1);
+}
+
+/* 已绑定/激活键帽执行更高透明度下限（≥60%），未绑定键帽可更透 */
+.qp-ref-body .qp-keycap-bound,
+.qp-ref-body .qp-keycap-mod-active,
+.qp-ref-body .qp-keycap-layer-switch {
+  opacity: var(--qp-ref-bound-keycap-opacity, var(--qp-ref-keycap-opacity, 1));
+}
+
+/* 查阅模式下为键名与动作名增加随皮肤取色的极淡光晕，提升透明叠加复杂背景时的可读性 */
+.qp-ref-body .qp-keycap-label,
+.qp-ref-body .qp-keycap-action,
+.qp-ref-body .qp-keycap-action-text {
+  text-shadow:
+    0 0 2px color-mix(in srgb, var(--qp-bg-panel) 88%, transparent),
+    0 0 1px color-mix(in srgb, var(--qp-bg-panel) 72%, transparent);
+}
+
+/* 查阅模式下：给半透明分类色/高亮/换层键帽垫一层不透明底色，使键帽完全不受容器底板透明度影响 */
+.qp-ref-body .qp-keycap-bound[data-has-category-color="true"] {
+  background-image: linear-gradient(var(--qp-key-cat-bg), var(--qp-key-cat-bg));
+  background-color: var(--qp-bg-panel) !important;
+}
+
+.qp-ref-body .qp-keycap-bound:not([data-has-category-color="true"]),
+.qp-ref-body .qp-keycap-mod-active,
+:root[data-theme="light"] .qp-ref-body .qp-keycap-layer-switch {
+  background-image: linear-gradient(var(--qp-accent-muted), var(--qp-accent-muted));
+  background-color: var(--qp-bg-panel) !important;
+}
+
+/* 顶栏 0% 隐藏时左上角键帽风格铭牌（与当前键帽风格/圆角一致） */
+.qp-ref-mini-keycap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  background-color: var(--qp-bg-panel);
+  border: 1px solid var(--qp-border-default);
+  color: var(--qp-text-primary);
+  box-sizing: border-box;
+}
+
+.qp-ref-mini-strip[data-keycap-style="sculpted"] .qp-ref-mini-keycap {
+  border-bottom-width: 2px;
+  box-shadow:
+    inset 0 -1px 0 var(--qp-border-strong),
+    0 1px 0 var(--qp-border-subtle);
+}
+
+.qp-ref-mini-strip[data-keycap-style="outlined"] .qp-ref-mini-keycap {
+  border-color: var(--qp-border-strong);
+}
+
+.qp-ref-mini-keycap-active {
+  background-image: linear-gradient(var(--qp-accent-muted), var(--qp-accent-muted));
+  background-color: var(--qp-bg-panel);
+  border-color: var(--qp-accent-default);
+  color: var(--qp-accent-default);
+}
+
+.qp-ref-mini-keycap-layer {
+  background-color: var(--qp-accent-default);
+  border-color: var(--qp-accent-default);
+  color: var(--qp-text-on-accent);
 }
 
 .qp-ref-app-icon {
@@ -3822,12 +3994,8 @@
   background-color: transparent;
   color: var(--qp-text-tertiary);
   font-size: 10.5px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition:
-    background-color 110ms var(--qp-motion-ease),
-    color 110ms var(--qp-motion-ease),
-    border-color 110ms var(--qp-motion-ease);
 }
 
 .qp-ref-mod-pill:hover {
@@ -3838,7 +4006,6 @@
 .qp-ref-mod-pill-active {
   background-color: var(--qp-accent-default);
   color: var(--qp-text-on-accent);
-  font-weight: 600;
 }
 
 .qp-ref-mod-pill-locked {
@@ -4227,6 +4394,15 @@
   justify-content: space-between;
   gap: 8px 12px;
   padding: 10px 14px;
+}
+.qp-history-filter-select {
+  width: auto;
+}
+.qp-history-filter-select .qp-select-trigger {
+  min-width: 112px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: var(--qp-font-size-caption);
 }
 .qp-history-summary {
   flex: 1;

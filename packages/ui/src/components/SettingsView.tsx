@@ -26,6 +26,11 @@ import {
   X,
 } from "lucide-react";
 import {
+  computeReferenceEffectiveOpacities,
+  computeScaledMinFontSizePx,
+  REFERENCE_HOTKEY_CANDIDATES,
+} from "@mamekeynote/core";
+import {
   COLOR_SCHEMES,
   SCHEME_LABELS,
   type ColorScheme,
@@ -124,6 +129,14 @@ export interface SettingsViewProps {
   onResetDataDir: () => void;
   deviceSettings?: DeviceSettings;
   onChangeDeviceSettings?: (patch: Partial<DeviceSettings>) => void;
+  /** 查阅窗口全局热键 */
+  referenceHotkey?: string;
+  referenceHotkeyError?: string | null;
+  referenceHotkeyConflict?: string | null;
+  onChangeReferenceHotkey?: (combo: string) => void;
+  /** 查阅窗口全局透明度（25–100，默认 94） */
+  referenceOpacity?: number;
+  onChangeReferenceOpacity?: (nextOpacity: number) => void;
   /** 查阅窗口整体缩放百分比（70–100，步长 5，默认 100） */
   referenceWindowScale?: number;
   onChangeReferenceWindowScale?: (nextScale: number) => void;
@@ -214,6 +227,12 @@ export function SettingsView({
   onResetDataDir,
   deviceSettings,
   onChangeDeviceSettings,
+  referenceHotkey = "Ctrl+Alt+Shift+K",
+  referenceHotkeyError = null,
+  referenceHotkeyConflict = null,
+  onChangeReferenceHotkey,
+  referenceOpacity = 94,
+  onChangeReferenceOpacity,
   referenceWindowScale = 100,
   onChangeReferenceWindowScale,
   referenceIdleCollapse = false,
@@ -1147,26 +1166,295 @@ export function SettingsView({
                         "整体等比缩放查阅窗口（70%–100%，步长 5%），不改变键帽相对尺寸与间距",
                         "Uniformly scales the floating window (70%–100%, step 5%) without altering keycap proportions",
                       )}
+                      control={(() => {
+                        const fontMetrics = computeScaledMinFontSizePx({
+                          baseActionFontPx:
+                            deviceSettings?.keyActionFont.sizePx ?? 10,
+                          baseLabelFontPx:
+                            deviceSettings?.keyLabelFont.sizePx ?? 14,
+                          scalePercent: referenceWindowScale,
+                        });
+                        return (
+                          <div className="flex flex-col items-end gap-1">
+                            <div className="flex items-center gap-2.5">
+                              <input
+                                type="range"
+                                min={70}
+                                max={100}
+                                step={5}
+                                aria-label={t("查阅窗口缩放", "Reference window scale")}
+                                value={referenceWindowScale}
+                                onChange={(e) =>
+                                  onChangeReferenceWindowScale(Number(e.target.value))
+                                }
+                                className="qp-range w-32"
+                              />
+                              <span className="qp-caption w-10 text-right font-mono">
+                                {referenceWindowScale}%
+                              </span>
+                            </div>
+                            <span
+                              className="qp-caption text-[11px]"
+                              style={
+                                fontMetrics.belowNinePx
+                                  ? { color: "var(--qp-status-warning)" }
+                                  : undefined
+                              }
+                            >
+                              {fontMetrics.belowNinePx
+                                ? t(
+                                    `最小字号 ${fontMetrics.minPx}px（低于 9px，建议调大缩放或基础字号）`,
+                                    `Min font ${fontMetrics.minPx}px (< 9px, may reduce readability)`,
+                                  )
+                                : t(
+                                    `最小字号 ${fontMetrics.minPx}px`,
+                                    `Min font ${fontMetrics.minPx}px`,
+                                  )}
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    />
+                  ) : null}
+
+                  {onChangeReferenceHotkey ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.hotkey"
+                      title={t("全局唤起热键", "Global toggle hotkey")}
+                      description={t(
+                        "在任意软件中一键切换查阅模式与恢复点击穿透；设置时会自动检测当前与已导入软件的快捷键冲突",
+                        "Toggles Reference Mode & click-through from any app; checks conflicts against imported keymaps",
+                      )}
+                      control={
+                        <div className="flex flex-col items-end gap-1.5">
+                          <div className="flex flex-wrap items-center justify-end gap-1">
+                            {REFERENCE_HOTKEY_CANDIDATES.map((cand) => (
+                              <button
+                                key={cand.combo}
+                                type="button"
+                                title={t(cand.reasonZh, cand.reasonEn)}
+                                onClick={() => onChangeReferenceHotkey(cand.combo)}
+                                className={`qp-btn qp-btn-sm ${
+                                  referenceHotkey === cand.combo
+                                    ? "qp-btn-primary"
+                                    : "qp-btn-secondary"
+                                }`}
+                              >
+                                {cand.combo}
+                              </button>
+                            ))}
+                          </div>
+                          {referenceHotkeyConflict ? (
+                            <span
+                              role="status"
+                              className="qp-caption text-[11px]"
+                              style={{ color: "var(--qp-status-warning)" }}
+                            >
+                              {referenceHotkeyConflict}
+                            </span>
+                          ) : null}
+                          {referenceHotkeyError ? (
+                            <span
+                              role="alert"
+                              className="qp-caption text-[11px]"
+                              style={{ color: "var(--qp-status-danger)" }}
+                            >
+                              {referenceHotkeyError}
+                            </span>
+                          ) : null}
+                        </div>
+                      }
+                    />
+                  ) : null}
+
+                  {onChangeReferenceOpacity ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.globalOpacity"
+                      title={t("全局透明度", "Global opacity")}
+                      description={t(
+                        "作用于整个查阅窗口（25%–100%），与下方三项细分透明度叠乘生效；查阅窗内可用眼睛图标滚轮快调",
+                        "Applies to the entire Reference Mode window (25%–100%), multiplied with layer opacities below",
+                      )}
                       control={
                         <div className="flex items-center gap-2.5">
                           <input
                             type="range"
-                            min={70}
+                            min={25}
                             max={100}
                             step={5}
-                            aria-label={t("查阅窗口缩放", "Reference window scale")}
-                            value={referenceWindowScale}
+                            aria-label={t("查阅窗口全局透明度", "Reference global opacity")}
+                            value={referenceOpacity}
                             onChange={(e) =>
-                              onChangeReferenceWindowScale(Number(e.target.value))
+                              onChangeReferenceOpacity(Number(e.target.value))
                             }
                             className="qp-range w-32"
                           />
                           <span className="qp-caption w-10 text-right font-mono">
-                            {referenceWindowScale}%
+                            {referenceOpacity}%
                           </span>
                         </div>
                       }
                     />
+                  ) : null}
+
+                  {deviceSettings && onChangeDeviceSettings ? (
+                    <>
+                      <QuietSettingRow
+                        dataSettingId="reference.headerOpacity"
+                        title={t("顶部菜单栏透明度", "Header bar opacity")}
+                        description={t(
+                          "仅作用于查阅窗口顶部工具栏（0%–100%）；设为 0% 时悬停顶栏仍自动临时提亮",
+                          "Controls only the top header bar (0%–100%); hovering briefly reveals it even at 0%",
+                        )}
+                        control={
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              aria-label={t("顶部菜单栏透明度", "Header bar opacity")}
+                              value={deviceSettings.referenceHeaderOpacity}
+                              onChange={(e) =>
+                                onChangeDeviceSettings({
+                                  referenceHeaderOpacity: Number(e.target.value),
+                                })
+                              }
+                              className="qp-range w-32"
+                            />
+                            <span className="qp-caption w-10 text-right font-mono">
+                              {deviceSettings.referenceHeaderOpacity}%
+                            </span>
+                          </div>
+                        }
+                      />
+
+                      <QuietSettingRow
+                        dataSettingId="reference.containerOpacity"
+                        title={t("容器底板透明度", "Container backdrop opacity")}
+                        description={t(
+                          "仅作用于除顶栏与键帽外的背景底板（0%–100%），不作用于键帽；设为 0% 可呈现无框悬浮键帽",
+                          "Controls only the window backdrop behind keycaps (0%–100%); 0% yields floating frameless keycaps",
+                        )}
+                        control={
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              aria-label={t("容器底板透明度", "Container backdrop opacity")}
+                              value={deviceSettings.referenceContainerOpacity}
+                              onChange={(e) =>
+                                onChangeDeviceSettings({
+                                  referenceContainerOpacity: Number(e.target.value),
+                                })
+                              }
+                              className="qp-range w-32"
+                            />
+                            <span className="qp-caption w-10 text-right font-mono">
+                              {deviceSettings.referenceContainerOpacity}%
+                            </span>
+                          </div>
+                        }
+                      />
+
+                      <QuietSettingRow
+                        dataSettingId="reference.keycapOpacity"
+                        title={t("键帽透明度", "Keycap opacity")}
+                        description={t(
+                          "仅作用于查阅窗口内的键帽本体（20%–100%），保留下限避免窗口彻底隐身",
+                          "Controls only keycap opacity inside Reference Mode (20%–100%)",
+                        )}
+                        control={(() => {
+                          const eff = computeReferenceEffectiveOpacities({
+                            globalOpacity: referenceOpacity,
+                            headerOpacity: deviceSettings.referenceHeaderOpacity,
+                            containerOpacity:
+                              deviceSettings.referenceContainerOpacity,
+                            keycapOpacity: deviceSettings.referenceKeycapOpacity,
+                          });
+                          return (
+                            <div className="flex flex-col items-end gap-1">
+                              <div className="flex items-center gap-2.5">
+                                <input
+                                  type="range"
+                                  min={20}
+                                  max={100}
+                                  step={5}
+                                  aria-label={t("键帽透明度", "Keycap opacity")}
+                                  value={deviceSettings.referenceKeycapOpacity}
+                                  onChange={(e) =>
+                                    onChangeDeviceSettings({
+                                      referenceKeycapOpacity: Number(e.target.value),
+                                    })
+                                  }
+                                  className="qp-range w-32"
+                                />
+                                <span className="qp-caption w-10 text-right font-mono">
+                                  {deviceSettings.referenceKeycapOpacity}%
+                                </span>
+                              </div>
+                              <span
+                                className="qp-caption text-[11px]"
+                                style={
+                                  eff.readabilityRisk
+                                    ? { color: "var(--qp-status-warning)" }
+                                    : undefined
+                                }
+                              >
+                                {eff.readabilityRisk
+                                  ? t(
+                                      `实际有效：未绑定 ${eff.effectiveUnboundKeycapPct}% · 已绑定保底 ${eff.effectiveBoundKeycapPct}%（可读性风险）`,
+                                      `Effective: unbound ${eff.effectiveUnboundKeycapPct}% · bound floor ${eff.effectiveBoundKeycapPct}% (low contrast risk)`,
+                                    )
+                                  : t(
+                                      `实际有效：${eff.effectiveBoundKeycapPct}%`,
+                                      `Effective: ${eff.effectiveBoundKeycapPct}%`,
+                                    )}
+                              </span>
+                            </div>
+                          );
+                        })()}
+                      />
+
+                      <QuietSettingRow
+                        dataSettingId="reference.showFrame"
+                        title={t("外框与窗口阴影", "Frame & window shadow")}
+                        description={t(
+                          "开启时显示容器外描边与系统阴影；当底板或顶栏设为 0% 时会自动收起多余阴影",
+                          "Shows container border and system drop shadow; auto-hides excess shadow when backdrop or header is 0%",
+                        )}
+                        control={
+                          <QuietSwitch
+                            label={t("外框与窗口阴影", "Frame & window shadow")}
+                            checked={deviceSettings.referenceShowFrame}
+                            onChange={(next) =>
+                              onChangeDeviceSettings({ referenceShowFrame: next })
+                            }
+                          />
+                        }
+                      />
+                      <QuietSettingRow
+                        dataSettingId="reference.windowEffect"
+                        title={t("系统背景虚化（Win11 实验项）", "System backdrop Acrylic (Win11)")}
+                        description={t(
+                          "默认关闭；仅在 Windows 11 22H2+ 启用原生 DWM Acrylic（Win10 存在拖动卡顿故自动禁用）",
+                          "Off by default; enables native DWM Acrylic on Windows 11 22H2+ only (auto-ignored on Win10)",
+                        )}
+                        control={
+                          <QuietSwitch
+                            label={t("系统背景虚化", "System backdrop Acrylic")}
+                            checked={deviceSettings.referenceWindowEffect === "acrylic"}
+                            onChange={(next) =>
+                              onChangeDeviceSettings({
+                                referenceWindowEffect: next ? "acrylic" : "none",
+                              })
+                            }
+                          />
+                        }
+                      />
+                    </>
                   ) : null}
 
                   {onChangeReferenceIdleCollapse ? (

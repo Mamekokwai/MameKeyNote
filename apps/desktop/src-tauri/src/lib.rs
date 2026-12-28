@@ -1,5 +1,7 @@
 mod generated_meta;
+mod keyboard_hid;
 mod memory;
+mod popover;
 mod portable;
 mod reference;
 mod single_instance;
@@ -371,6 +373,95 @@ fn import_store_keymap_in_reference(
     if path.exists() {
         return Err(format!("文件「{name}.json」已存在，请更换名称后再新建"));
     }
+    let bytes = content.as_bytes();
+    atomic_write(&path, bytes)?;
+    Ok(compute_fingerprint(bytes))
+}
+
+/// 校验查阅模式单条绑定写入通道：仅允许在原键位表基础上增/删/改至多 1 条绑定，
+/// 或仅修改分类颜色/多语言标签，严禁批量篡改或替换其他软件文件。
+fn validate_reference_single_binding_edit(
+    existing_raw: &str,
+    incoming_raw: &str,
+) -> Result<(), String> {
+    let old_val: serde_json::Value =
+        serde_json::from_str(existing_raw).map_err(|e| format!("读取原键位表 JSON 失败：{e}"))?;
+    let new_val: serde_json::Value =
+        serde_json::from_str(incoming_raw).map_err(|e| format!("解析新键位表 JSON 失败：{e}"))?;
+
+    if old_val.get("app") != new_val.get("app") {
+        return Err("查阅模式编辑通道禁止修改软件名称".to_string());
+    }
+    if old_val.get("layout") != new_val.get("layout") {
+        return Err("查阅模式编辑通道禁止切换键盘配列".to_string());
+    }
+
+    let old_bindings = old_val
+        .get("bindings")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "原键位表缺少 bindings 数组".to_string())?;
+    let new_bindings = new_val
+        .get("bindings")
+        .and_then(|v| v.as_array())
+        .ok_or_else(|| "新键位表缺少 bindings 数组".to_string())?;
+
+    let binding_key = |item: &serde_json::Value| -> String {
+        let code = item.get("code").and_then(|v| v.as_str()).unwrap_or("");
+        let mut mods: Vec<&str> = item
+            .get("mods")
+            .and_then(|v| v.as_array())
+            .map(|arr| arr.iter().filter_map(|m| m.as_str()).collect())
+            .unwrap_or_default();
+        mods.sort_unstable();
+        format!("{}::{}", mods.join("+"), code)
+    };
+
+    let mut old_map = std::collections::HashMap::with_capacity(old_bindings.len());
+    for item in old_bindings {
+        old_map.insert(binding_key(item), item);
+    }
+    let mut new_map = std::collections::HashMap::with_capacity(new_bindings.len());
+    for item in new_bindings {
+        new_map.insert(binding_key(item), item);
+    }
+
+    let mut diff_count = 0usize;
+    for (k, old_item) in &old_map {
+        match new_map.get(k) {
+            None => diff_count += 1,
+            Some(new_item) if new_item != old_item => diff_count += 1,
+            _ => {}
+        }
+    }
+    for k in new_map.keys() {
+        if !old_map.contains_key(k) {
+            diff_count += 1;
+        }
+    }
+
+    if diff_count > 1 {
+        return Err(format!(
+            "查阅模式单条写入通道拒绝批量变更（检测到 {diff_count} 条绑定差异）"
+        ));
+    }
+    Ok(())
+}
+
+/// 查阅模式白名单快速编辑写盘：仅允许更新已有键位表文件内容（最多变更 1 条绑定，走原子写盘）。
+#[tauri::command]
+fn save_keymap_in_reference(
+    app: AppHandle,
+    name: String,
+    content: String,
+) -> Result<String, String> {
+    let (dir, _) = resolve_data_dir(&app)?;
+    let path = resolve_existing_keymap_path(&dir, &name)?;
+    if !path.exists() {
+        return Err("查阅模式仅允许修改已存在的本地键位表".to_string());
+    }
+    let existing =
+        fs::read_to_string(&path).map_err(|e| format!("读取原键位表失败：{e}"))?;
+    validate_reference_single_binding_edit(&existing, &content)?;
     let bytes = content.as_bytes();
     atomic_write(&path, bytes)?;
     Ok(compute_fingerprint(bytes))
@@ -1538,12 +1629,22 @@ pub fn run() {
             memory::schedule_trim_process_tree(std::time::Duration::from_secs(8));
             Ok(())
         })
-        .on_window_event(|window, event| match event {
+        .on_window_event(|window, event| {
+            match event {
             WindowEvent::CloseRequested { api, .. } => {
+                if window.label() == popover::POPOVER_LABEL {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    return;
+                }
+                if window.label() != "main" {
+                    return;
+                }
                 if reference::is_reference_mode() && !reference::is_exit_allowed() {
                     api.prevent_close();
                     let _ = window.emit("reference://exit-requested", ());
                 } else {
+                    popover::destroy(window.app_handle());
                     reference::cleanup_on_exit();
                 }
             }
@@ -1551,6 +1652,10 @@ pub fn run() {
                 memory::cancel_scheduled_trim();
             }
             WindowEvent::Focused(false) => {
+                if window.label() == popover::POPOVER_LABEL {
+                    popover::handle_popover_blur(window.app_handle().clone());
+                    return;
+                }
                 memory::schedule_trim_process_tree(std::time::Duration::from_secs(15));
             }
             WindowEvent::Resized(_) => {
@@ -1559,6 +1664,7 @@ pub fn run() {
                 }
             }
             _ => {}
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_portable_status,
@@ -1572,12 +1678,21 @@ pub fn run() {
             reference::resize_reference_window,
             reference::update_reference_tracking_whitelist,
             reference::set_reference_opacity,
+            reference::set_reference_shadow,
+            reference::set_reference_window_effect,
             reference::set_reference_click_through,
             reference::set_reference_auto_switch,
             reference::reference_request_focus,
             reference::reference_release_focus,
             reference::register_reference_hotkey,
+            popover::open_keybinding_popover,
+            popover::get_keybinding_popover_payload,
+            popover::popover_ready,
+            popover::close_keybinding_popover,
+            popover::resize_keybinding_popover,
+            popover::emit_popover_action,
             import_store_keymap_in_reference,
+            save_keymap_in_reference,
             get_data_dir,
             set_data_dir,
             reset_data_dir,
@@ -1830,5 +1945,17 @@ mod tests {
         assert!(is_internal_metadata_stem("activity-stats"));
         assert!(is_internal_metadata_stem("activity-stats.devA1"));
         assert!(!is_internal_metadata_stem("blender"));
+    }
+
+    #[test]
+    fn validate_reference_single_binding_edit_allows_single_and_rejects_bulk() {
+        let base = r#"{"version":1,"app":"VSCode","layout":"ansi-87","bindings":[{"mods":["Ctrl"],"code":"KeyC","action":"复制","note":"","category":"编辑"},{"mods":["Ctrl"],"code":"KeyV","action":"粘贴","note":"","category":"编辑"}]}"#;
+        let single_mod = r#"{"version":1,"app":"VSCode","layout":"ansi-87","bindings":[{"mods":["Ctrl"],"code":"KeyC","action":"复制行","note":"","category":"编辑"},{"mods":["Ctrl"],"code":"KeyV","action":"粘贴","note":"","category":"编辑"}]}"#;
+        let bulk_mod = r#"{"version":1,"app":"VSCode","layout":"ansi-87","bindings":[{"mods":["Ctrl"],"code":"KeyC","action":"复制行","note":"","category":"编辑"},{"mods":["Ctrl"],"code":"KeyV","action":"粘贴行","note":"","category":"编辑"}]}"#;
+        let rename_app = r#"{"version":1,"app":"Other","layout":"ansi-87","bindings":[{"mods":["Ctrl"],"code":"KeyC","action":"复制","note":"","category":"编辑"},{"mods":["Ctrl"],"code":"KeyV","action":"粘贴","note":"","category":"编辑"}]}"#;
+
+        assert!(validate_reference_single_binding_edit(base, single_mod).is_ok());
+        assert!(validate_reference_single_binding_edit(base, bulk_mod).is_err());
+        assert!(validate_reference_single_binding_edit(base, rename_app).is_err());
     }
 }

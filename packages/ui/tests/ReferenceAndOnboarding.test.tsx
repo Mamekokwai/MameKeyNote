@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { Keymap, Storage } from "@mamekeynote/core";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { KeyboardLayout, Keymap, Storage } from "@mamekeynote/core";
 import { AppShell } from "../src/components/AppShell.js";
-import type { ReferenceModeController } from "../src/components/ReferenceModeView.js";
+import { ReferenceModeView } from "../src/components/ReferenceModeView.js";
+import type { ReferenceEventHandlers, ReferenceModeController } from "../src/components/ReferenceModeView.js";
+import { DEFAULT_DEVICE_SETTINGS } from "../src/utils/deviceSettings.js";
 import { loadOnboardingCompleted, markOnboardingCompleted } from "../src/components/OnboardingModal.js";
 
 function createTestStorage(initial: Record<string, Keymap>): Storage {
@@ -86,6 +88,15 @@ function createMockReferenceController() {
     emitForegroundProcess: (exe: string) => handlers.onForegroundProcess?.(exe),
     emitExitRequested: () => handlers.onExitRequested?.(),
     emitLiveMods: (mods: string[]) => handlers.onLiveMods?.(mods),
+    emitLiveLayer: (layer: number) => handlers.onLiveLayer?.(layer),
+    emitPopoverAppearance: (
+      patch: Parameters<NonNullable<ReferenceEventHandlers["onPopoverAppearance"]>>[0],
+    ) => handlers.onPopoverAppearance?.(patch),
+    emitPopoverSave: (
+      layer: Parameters<NonNullable<ReferenceEventHandlers["onPopoverSave"]>>[0],
+      code: string,
+      payload: Parameters<NonNullable<ReferenceEventHandlers["onPopoverSave"]>>[2],
+    ) => handlers.onPopoverSave?.(layer, code, payload),
   };
 }
 
@@ -214,12 +225,20 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
     fireEvent.click(ctrlDot);
     expect(ctrlDot.getAttribute("aria-pressed")).toBe("false");
 
-    const scaleBtn = screen.getByTestId("ref-scale-btn");
-    expect(scaleBtn.textContent).toBe("100%");
-    fireEvent.click(scaleBtn);
-    expect(scaleBtn.textContent).toBe("85%");
-    fireEvent.click(scaleBtn);
-    expect(scaleBtn.textContent).toBe("70%");
+    // 全局透明度与缩放已整合进「外观与皮肤」子窗，工具栏保持纯图标
+    expect(screen.queryByTestId("ref-scale-btn")).toBeNull();
+    act(() => {
+      mockRef.emitPopoverAppearance({ scope: "global", windowScale: 85 });
+    });
+    expect(
+      screen.getByTestId("reference-mode-view").getAttribute("data-window-scale"),
+    ).toBe("85");
+    act(() => {
+      mockRef.emitPopoverAppearance({ scope: "global", windowScale: 70 });
+    });
+    expect(
+      screen.getByTestId("reference-mode-view").getAttribute("data-window-scale"),
+    ).toBe("70");
 
     // Exit Reference Mode restores editor and original app (Blender)
     fireEvent.click(
@@ -288,5 +307,151 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
     await waitFor(() => {
       expect(screen.getByTestId("onboarding-modal")).toBeTruthy();
     });
+  });
+
+  it("auto-switches layout layer in reference view when the keyboard firmware reports a held layer", () => {
+    const layout: KeyboardLayout = {
+      id: "ny43-test",
+      name: "NY43",
+      width: 8,
+      height: 2,
+      source: "kle",
+      keys: [
+        { id: "0,0", matrix: [0, 0], code: "Escape", label: "Esc", x: 0, y: 0, w: 1, h: 1 },
+        { id: "0,1", matrix: [0, 1], code: "KeyQ", label: "Q", x: 1, y: 0, w: 1, h: 1 },
+        { id: "0,2", matrix: [0, 2], code: "KeyT", label: "T", x: 2, y: 0, w: 1, h: 1 },
+        { id: "1,0", matrix: [1, 0], code: "TT1", label: "TT1", x: 0, y: 1, w: 2, h: 1 },
+      ],
+      layers: [
+        {
+          index: 0,
+          name: "Base",
+          keys: {
+            "1,0": { code: "TT1", label: "TT1", layerSwitch: { kind: "tt", targetLayer: 1 } },
+          },
+        },
+        {
+          index: 1,
+          name: "L1",
+          keys: {
+            "0,2": { code: "F1", label: "F1" },
+          },
+        },
+      ],
+    };
+    const keymap: Keymap = {
+      version: 1,
+      app: "NY43 测试",
+      layout: layout.id,
+      bindings: [
+        { code: "KeyQ", mods: [], action: "上档快捷", note: "", category: "测试" },
+        { code: "F1", mods: [], action: "帮助文档", note: "", category: "测试" },
+      ],
+    };
+    const noop = () => {};
+    const renderView = (liveLayoutLayer: number | null) => (
+      <ReferenceModeView
+        keymap={keymap}
+        layout={layout}
+        activeMods={[]}
+        liveLayoutLayer={liveLayoutLayer}
+        onChangeMods={noop}
+        themeVariant="light"
+        deviceSettings={DEFAULT_DEVICE_SETTINGS}
+        locked={false}
+        onToggleLock={noop}
+        opacity={94}
+        onCycleOpacity={noop}
+        clickThrough={false}
+        onToggleClickThrough={noop}
+        autoSwitch={false}
+        onDisableAutoSwitch={noop}
+        unmatchedExe={null}
+        focusSearchSignal={0}
+        onReleaseFocus={noop}
+        onExitReferenceMode={noop}
+        showPrivacyNotice={false}
+        onDismissPrivacyNotice={noop}
+      />
+    );
+
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      const { rerender } = render(renderView(null));
+      expect(screen.queryByTestId("ref-active-layout-layer")).toBeNull();
+
+      // 按住 TT(1)：固件推 L1 → 键盘图切到 L1 并亮层号
+      rerender(renderView(1));
+      expect(screen.getByTestId("ref-active-layout-layer").textContent).toBe("L1");
+      expect(document.querySelector('button[data-key-code="F1"]')).not.toBeNull();
+
+      // 松开：固件推 0 → 回到默认层
+      rerender(renderView(0));
+      expect(screen.queryByTestId("ref-active-layout-layer")).toBeNull();
+      expect(document.querySelector('button[data-key-code="F1"]')).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("enforces read-only boundary: single-binding edit uses saveKeymapEdit channel and records pre-edit snapshot", async () => {
+    vi.stubGlobal("localStorage", createMemoryStorage());
+    markOnboardingCompleted();
+
+    const saveSpy = vi.fn(async () => {});
+    const saveSnapshotSpy = vi.fn(async () => ({
+      id: "snap-1",
+      fileName: "Blender.json",
+      createdAt: "2026-12-28T00:00:00Z",
+      reason: "periodic" as const,
+      bindingCount: 1,
+      bytes: 128,
+    }));
+    const storage: Storage = {
+      ...createTestStorage(SAMPLE_KEYMAPS),
+      save: saveSpy,
+      saveSnapshot: saveSnapshotSpy,
+    };
+    const mockRef = createMockReferenceController();
+    const saveKeymapEditSpy = vi.fn(async () => {});
+    mockRef.controller.saveKeymapEdit = saveKeymapEditSpy;
+
+    const { rerender } = render(
+      <AppShell
+        storage={storage}
+        referenceController={mockRef.controller}
+        enterReferenceSignal={0}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("combobox", { name: /选择软件|Select software/ })).toBeTruthy();
+    });
+    rerender(
+      <AppShell
+        storage={storage}
+        referenceController={mockRef.controller}
+        enterReferenceSignal={1}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("reference-mode-view")).toBeTruthy();
+    });
+
+    act(() => {
+      mockRef.emitPopoverSave(["Ctrl"], "KeyP", {
+        locale: "zh",
+        action: "命令快速打开",
+        short: "快开",
+        category: "导航",
+        note: "",
+      });
+    });
+
+    await waitFor(() => {
+      expect(saveKeymapEditSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(saveSnapshotSpy).toHaveBeenCalledTimes(1);
+    expect(saveSpy).not.toHaveBeenCalled();
   });
 });
