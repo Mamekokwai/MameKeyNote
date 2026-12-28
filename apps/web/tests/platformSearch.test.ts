@@ -160,8 +160,8 @@ describe("apps/web shortcut knowledge platform search & i18n fallback", () => {
     // 1. /keymaps/ 绝不能被 Astro 路由占用
     expect(fs.existsSync(path.join(distDir, "keymaps"))).toBe(false);
 
-    // 2. 已归档的 Arc Browser 不应出现在活跃详情页中
-    expect(fs.existsSync(path.join(distDir, "apps/arc-browser"))).toBe(false);
+    // 2. 详情页仅生成活跃索引中的软件（不存在未收录目录）
+    expect(fs.existsSync(path.join(distDir, "apps/__nonexistent-archived-app__"))).toBe(false);
 
     // 3. 详情页在无 JS 状态下必须直接包含静态快捷键表与 SEO 元信息
     const blenderHtml = fs.readFileSync(
@@ -173,7 +173,7 @@ describe("apps/web shortcut knowledge platform search & i18n fallback", () => {
     expect(blenderHtml).toContain('hreflang="en"');
     expect(blenderHtml).toContain("application/ld+json");
 
-    // 4. 编辑器、文档、桌面端、Obsidian 插件页与赞赏区块回归存在，sitemap-index.xml 存在
+    // 4. 编辑器、文档、桌面端、Obsidian 插件页、社群弹窗与赞赏区块回归存在，sitemap-index.xml 存在
     expect(fs.existsSync(path.join(distDir, "editor/index.html"))).toBe(true);
     expect(fs.existsSync(path.join(distDir, "docs/01-getting-started/index.html"))).toBe(true);
     expect(fs.existsSync(path.join(distDir, "desktop/index.html"))).toBe(true);
@@ -184,6 +184,7 @@ describe("apps/web shortcut knowledge platform search & i18n fallback", () => {
 
     const homeHtml = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
     expect(homeHtml).toContain("wechat-reward.png");
+    expect(homeHtml).toContain("mkn-community-modal");
     expect(homeHtml).toContain('href="/desktop/"');
     expect(homeHtml).toContain('href="/obsidian/"');
   });

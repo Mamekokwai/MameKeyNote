@@ -9,6 +9,7 @@ import {
   searchPlatformIndex,
   type PlatformSearchIndex,
 } from "../../lib/shortcutSearch.js";
+import { recordWebAppClick, recordWebSearch } from "../../lib/webStats.js";
 
 export interface GlobalSearchIslandProps {
   readonly locale: ResolvedLocale;
@@ -59,6 +60,7 @@ export function GlobalSearchIsland({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const lastRecordedQueryRef = useRef<string>("");
 
   const ensureIndex = () => {
     if (index || loading) return;
@@ -91,6 +93,18 @@ export function GlobalSearchIsland({
     if (!index || !query.trim()) return null;
     return searchPlatformIndex(index, query, locale);
   }, [index, query, locale]);
+
+  // 搜索防抖统计：用户完成输入 600ms 后记录一次有效搜索（连续相同词不重复计数）
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed || !index) return;
+    if (trimmed === lastRecordedQueryRef.current) return;
+    const timer = window.setTimeout(() => {
+      lastRecordedQueryRef.current = trimmed;
+      recordWebSearch();
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [index, query]);
 
   const hasResults =
     results &&
@@ -222,6 +236,7 @@ export function GlobalSearchIsland({
                       <a
                         key={app.id}
                         href={appHref(app.id)}
+                        onClick={() => recordWebAppClick(app.id)}
                         className="flex min-w-0 items-center justify-between gap-2 rounded border px-3 py-2 no-underline transition-colors"
                         style={{
                           borderColor: "var(--qp-border-subtle)",

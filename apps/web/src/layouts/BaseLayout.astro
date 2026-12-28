@@ -2,6 +2,13 @@
 import {
   APP_BRAND_NAME,
   APP_VERSION,
+  COMMUNITY_DISCORD_INVITE_URL,
+  COMMUNITY_DISCORD_QR_DARK_URL,
+  COMMUNITY_DISCORD_QR_LIGHT_URL,
+  COMMUNITY_QQ_GROUP_NUMBER,
+  COMMUNITY_QQ_GROUP_URL,
+  COMMUNITY_QQ_QR_DARK_URL,
+  COMMUNITY_QQ_QR_LIGHT_URL,
   DESKTOP_INSTALLER,
   KOFI_SUPPORT_URL,
   OBSIDIAN_COMMUNITY_URL,
@@ -290,14 +297,50 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
                 {isEn ? "Documentation & Guides" : "使用指南与教程"}
               </a>
             </li>
+            <li>
+              <button
+                type="button"
+                data-open-community-modal
+                class="cursor-pointer border-0 bg-transparent p-0 text-xs hover:underline"
+                style="color: var(--qp-text-secondary);"
+              >
+                {isEn
+                  ? `Community (Discord / QQ ${COMMUNITY_QQ_GROUP_NUMBER})`
+                  : `官方交流群（QQ ${COMMUNITY_QQ_GROUP_NUMBER} / Discord）`}
+              </button>
+            </li>
           </ul>
         </div>
 
         <div class="min-w-0 space-y-2">
           <div class="font-semibold" style="color: var(--qp-text-primary);">
-            {isEn ? "Support Project" : "支持项目"}
+            {isEn ? "Community & Support" : "社群与支持"}
           </div>
           <ul class="space-y-1.5">
+            <li>
+              <a
+                href={COMMUNITY_DISCORD_INVITE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="no-underline hover:underline"
+                style="color: var(--qp-text-secondary);"
+              >
+                {isEn ? "Join Discord Server ↗" : "加入 Discord 社区 ↗"}
+              </a>
+            </li>
+            <li>
+              <a
+                href={COMMUNITY_QQ_GROUP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="no-underline hover:underline"
+                style="color: var(--qp-text-secondary);"
+              >
+                {isEn
+                  ? `QQ Group ${COMMUNITY_QQ_GROUP_NUMBER} ↗`
+                  : `官方 QQ 群 ${COMMUNITY_QQ_GROUP_NUMBER} ↗`}
+              </a>
+            </li>
             <li>
               <button
                 type="button"
@@ -379,6 +422,115 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
       </div>
     </div>
 
+    <!-- 全局官方社群弹窗（QQ 群 + Discord，二维码卡片随站点浅色/深色自动切换） -->
+    <div
+      id="mkn-community-modal"
+      class="mkn-web-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEn ? "Official Community (Discord & QQ)" : "MameKeyNote 官方交流社群"}
+      data-open="false"
+    >
+      <div
+        class="w-full max-w-xl rounded-xl border p-5"
+        style="border-color: var(--qp-border-default); background-color: var(--qp-bg-panel); color: var(--qp-text-primary);"
+      >
+        <div class="mb-4 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-sm font-semibold">
+              {isEn ? "Join MameKeyNote Community" : "加入 MameKeyNote 官方交流群"}
+            </div>
+            <p class="mt-0.5 mb-0 text-xs" style="color: var(--qp-text-secondary);">
+              {isEn
+                ? "Report bugs, request software keymaps, share QMK/VIA layers, or chat with other users."
+                : "反馈问题、提交新软件快捷键需求、交流 QMK/VIA 配列与 Obsidian 玩法。"}
+            </p>
+          </div>
+          <button
+            type="button"
+            id="mkn-community-modal-close"
+            class="shrink-0 cursor-pointer rounded border px-2 py-0.5 text-xs"
+            style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-control); color: var(--qp-text-secondary);"
+            aria-label={isEn ? "Close" : "关闭"}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div
+            class:list={[
+              "flex min-w-0 flex-col items-center gap-3 rounded-lg border p-3.5 text-center",
+              isEn ? "sm:order-2" : "sm:order-1",
+            ]}
+            style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-subpanel);"
+          >
+            <div class="text-xs font-semibold" style="color: var(--qp-text-primary);">
+              {isEn ? `Official QQ Group (${COMMUNITY_QQ_GROUP_NUMBER})` : `官方 QQ 交流群（${COMMUNITY_QQ_GROUP_NUMBER}）`}
+            </div>
+            <img
+              src={COMMUNITY_QQ_QR_LIGHT_URL}
+              alt={isEn ? `QQ Group ${COMMUNITY_QQ_GROUP_NUMBER} QR code` : `MameKeyNote 官方 QQ 群 ${COMMUNITY_QQ_GROUP_NUMBER} 二维码`}
+              loading="lazy"
+              class="mkn-only-light w-full max-w-[210px] rounded-lg border"
+              style="border-color: var(--qp-border-subtle);"
+            />
+            <img
+              src={COMMUNITY_QQ_QR_DARK_URL}
+              alt={isEn ? `QQ Group ${COMMUNITY_QQ_GROUP_NUMBER} QR code` : `MameKeyNote 官方 QQ 群 ${COMMUNITY_QQ_GROUP_NUMBER} 二维码`}
+              loading="lazy"
+              class="mkn-only-dark w-full max-w-[210px] rounded-lg border"
+              style="border-color: var(--qp-border-subtle);"
+            />
+            <a
+              href={COMMUNITY_QQ_GROUP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center justify-center rounded border px-3 py-1.5 text-xs font-medium no-underline transition-colors"
+              style="border-color: var(--qp-border-default); background-color: var(--qp-bg-control); color: var(--qp-text-primary);"
+            >
+              {isEn ? "Open QQ Invite ↗" : "打开 QQ 一键加群 ↗"}
+            </a>
+          </div>
+
+          <div
+            class:list={[
+              "flex min-w-0 flex-col items-center gap-3 rounded-lg border p-3.5 text-center",
+              isEn ? "sm:order-1" : "sm:order-2",
+            ]}
+            style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-subpanel);"
+          >
+            <div class="text-xs font-semibold" style="color: var(--qp-text-primary);">
+              {isEn ? "Official Discord Server" : "Discord 官方国际社区"}
+            </div>
+            <img
+              src={COMMUNITY_DISCORD_QR_LIGHT_URL}
+              alt={isEn ? "MameKeyNote Discord server QR code" : "MameKeyNote 官方 Discord 社区二维码"}
+              loading="lazy"
+              class="mkn-only-light w-full max-w-[210px] rounded-lg border"
+              style="border-color: var(--qp-border-subtle);"
+            />
+            <img
+              src={COMMUNITY_DISCORD_QR_DARK_URL}
+              alt={isEn ? "MameKeyNote Discord server QR code" : "MameKeyNote 官方 Discord 社区二维码"}
+              loading="lazy"
+              class="mkn-only-dark w-full max-w-[210px] rounded-lg border"
+              style="border-color: var(--qp-border-subtle);"
+            />
+            <a
+              href={COMMUNITY_DISCORD_INVITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center justify-center rounded px-3 py-1.5 text-xs font-medium no-underline transition-colors"
+              style="background-color: var(--qp-accent-default); color: var(--qp-text-on-accent);"
+            >
+              {isEn ? "Join Discord Server ↗" : "加入 Discord 社区 ↗"}
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <script is:inline>
       (function () {
         var btn = document.getElementById("mkn-theme-toggle");
@@ -398,31 +550,35 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
           });
         }
 
-        var modal = document.getElementById("mkn-wechat-sponsor-modal");
-        var closeBtn = document.getElementById("mkn-wechat-sponsor-close");
-        if (modal) {
+        var bindModal = function (modalId, closeBtnId, triggerSelector) {
+          var modalEl = document.getElementById(modalId);
+          var closeEl = document.getElementById(closeBtnId);
+          if (!modalEl) return;
           var setOpen = function (open) {
-            modal.setAttribute("data-open", open ? "true" : "false");
+            modalEl.setAttribute("data-open", open ? "true" : "false");
           };
-          document.querySelectorAll("[data-open-wechat-sponsor]").forEach(function (el) {
+          document.querySelectorAll(triggerSelector).forEach(function (el) {
             el.addEventListener("click", function () {
               setOpen(true);
             });
           });
-          if (closeBtn) {
-            closeBtn.addEventListener("click", function () {
+          if (closeEl) {
+            closeEl.addEventListener("click", function () {
               setOpen(false);
             });
           }
-          modal.addEventListener("click", function (ev) {
-            if (ev.target === modal) setOpen(false);
+          modalEl.addEventListener("click", function (ev) {
+            if (ev.target === modalEl) setOpen(false);
           });
           document.addEventListener("keydown", function (ev) {
-            if (ev.key === "Escape" && modal.getAttribute("data-open") === "true") {
+            if (ev.key === "Escape" && modalEl.getAttribute("data-open") === "true") {
               setOpen(false);
             }
           });
-        }
+        };
+
+        bindModal("mkn-wechat-sponsor-modal", "mkn-wechat-sponsor-close", "[data-open-wechat-sponsor]");
+        bindModal("mkn-community-modal", "mkn-community-modal-close", "[data-open-community-modal]");
       })();
     </script>
   </body>

@@ -6,14 +6,14 @@ import {
   type ResolvedLocale,
 } from "@mamekeynote/core";
 import {
-  getAppUrl,
   getAppsIndexUrl,
   getKeymapIndex,
   getSyncManifest,
-  POPULAR_APP_IDS,
   WEB_CATEGORIES,
 } from "../../lib/keymapsData.js";
 import { GlobalSearchIsland } from "../islands/GlobalSearchIsland.js";
+import { PopularAppsIsland } from "../islands/PopularAppsIsland.js";
+import { SiteStatsBarIsland } from "../islands/SiteStatsBarIsland.js";
 import SponsorSection from "./SponsorSection.astro";
 
 interface Props {
@@ -25,9 +25,14 @@ const isEn = locale === "en";
 const index = getKeymapIndex();
 const manifest = getSyncManifest();
 
-const popularApps = POPULAR_APP_IDS
-  .map((id) => index.keymaps.find((k) => k.id === id))
-  .filter((k): k is NonNullable<typeof k> => Boolean(k));
+const allAppCards = index.keymaps.map((k) => ({
+  id: k.id,
+  name: k.name,
+  nameEn: k.nameEn,
+  appVersion: k.appVersion,
+  platforms: k.platforms,
+  entryCount: k.entryCount,
+}));
 
 const catCounts = new Map<string, number>();
 for (const app of index.keymaps) {
@@ -79,6 +84,7 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
         appCount={manifest.count}
         actionCount={manifest.actionCount}
       />
+      <SiteStatsBarIsland client:load locale={locale} />
     </div>
   </div>
 </section>
@@ -105,32 +111,7 @@ const editorHref = isEn ? "/en/editor/" : "/editor/";
     </a>
   </div>
 
-  <div class="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-    {popularApps.map((app) => (
-      <a
-        href={getAppUrl(app.id, locale)}
-        class="mkn-web-card flex min-w-0 flex-col justify-between gap-2 rounded-lg border p-4 no-underline"
-        style="border-color: var(--qp-border-subtle); background-color: var(--qp-bg-panel); color: var(--qp-text-primary);"
-      >
-        <div class="min-w-0">
-          <div class="flex items-center justify-between gap-2">
-            <span class="min-w-0 truncate text-sm font-semibold">
-              {isEn ? app.nameEn : app.name}
-            </span>
-            <span
-              class="shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px]"
-              style="background-color: var(--qp-bg-subpanel); color: var(--qp-text-secondary);"
-            >
-              {app.entryCount}
-            </span>
-          </div>
-          <div class="mt-1 truncate text-xs" style="color: var(--qp-text-secondary);">
-            {app.appVersion} · {app.platforms.map((p) => p.toUpperCase()).join(" / ")}
-          </div>
-        </div>
-      </a>
-    ))}
-  </div>
+  <PopularAppsIsland client:load locale={locale} apps={allAppCards} limit={12} />
 </section>
 
 <!-- 按类别发现 -->

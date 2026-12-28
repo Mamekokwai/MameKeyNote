@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { matchesChinesePinyin, type ResolvedLocale } from "@mamekeynote/core";
-import { Search, X } from "lucide-react";
+import { Flame, Search, X } from "lucide-react";
+import {
+  fetchServerWebUsageStats,
+  getLocalWebUsageStats,
+  mergeWebUsageStats,
+  rankAppsByPopularity,
+  recordWebAppClick,
+  WEB_STATS_UPDATED_EVENT,
+  type WebUsageStats,
+} from "../../lib/webStats.js";
 
 export interface DirectoryAppItem {
   readonly id: string;
@@ -34,6 +43,30 @@ export function AppDirectoryIsland({
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedPlatform, setSelectedPlatform] = useState<string>("all");
   const [query, setQuery] = useState("");
+  const [serverUsage, setServerUsage] = useState<WebUsageStats | null>(null);
+  const [localUsage, setLocalUsage] = useState<WebUsageStats>(() => ({
+    totalSearches: 0,
+    appClicks: {},
+  }));
+
+  useEffect(() => {
+    setLocalUsage(getLocalWebUsageStats());
+    const controller = new AbortController();
+    void fetchServerWebUsageStats(controller.signal).then((u) => {
+      if (u) setServerUsage(u);
+    });
+    const onUpdated = () => setLocalUsage(getLocalWebUsageStats());
+    window.addEventListener(WEB_STATS_UPDATED_EVENT, onUpdated);
+    return () => {
+      controller.abort();
+      window.removeEventListener(WEB_STATS_UPDATED_EVENT, onUpdated);
+    };
+  }, []);
+
+  const mergedUsage = useMemo(
+    () => mergeWebUsageStats(serverUsage, localUsage),
+    [serverUsage, localUsage],
+  );
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -45,7 +78,7 @@ export function AppDirectoryIsland({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return apps.filter((app) => {
+    const matched = apps.filter((app) => {
       if (
         selectedCategory !== "all" &&
         app.category !== selectedCategory &&
@@ -62,7 +95,8 @@ export function AppDirectoryIsland({
         (f) => f.toLowerCase().includes(q) || matchesChinesePinyin(f, q),
       );
     });
-  }, [apps, selectedCategory, selectedPlatform, query]);
+    return rankAppsByPopularity(matched, mergedUsage.appClicks);
+  }, [apps, mergedUsage.appClicks, selectedCategory, selectedPlatform, query]);
 
   const appHref = (id: string) => (isEn ? `/en/apps/${id}/` : `/apps/${id}/`);
   const catLabelMap = useMemo(
@@ -204,10 +238,13 @@ export function AppDirectoryIsland({
 
       {/* 软件卡片网格 */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((app) => (
+        {filtered.map((app) => {
+          const clicks = mergedUsage.appClicks[app.id] ?? 0;
+          return (
           <a
             key={app.id}
             href={appHref(app.id)}
+            onClick={() => recordWebAppClick(app.id)}
             className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border p-4 no-underline transition-colors"
             style={{
               borderColor: "var(--qp-border-subtle)",
@@ -234,22 +271,35 @@ export function AppDirectoryIsland({
                 {catLabelMap.get(app.category) ?? app.category} · {app.appVersion}
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {app.platforms.map((p) => (
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {app.platforms.map((p) => (
+                  <span
+                    key={p}
+                    className="rounded border px-1.5 py-0.5 text-[10px] uppercase"
+                    style={{
+                      borderColor: "var(--qp-border-subtle)",
+                      color: "var(--qp-text-secondary)",
+                    }}
+                  >
+                    {p}
+                  </span>
+                ))}
+              </div>
+              {clicks > 0 ? (
                 <span
-                  key={p}
-                  className="rounded border px-1.5 py-0.5 text-[10px] uppercase"
-                  style={{
-                    borderColor: "var(--qp-border-subtle)",
-                    color: "var(--qp-text-secondary)",
-                  }}
+                  className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[11px]"
+                  style={{ color: "var(--qp-accent-default)" }}
+                  title={isEn ? `${clicks} clicks` : `点击热度 ${clicks}`}
                 >
-                  {p}
+                  <Flame className="h-3 w-3" aria-hidden="true" />
+                  <span>{clicks}</span>
                 </span>
-              ))}
+              ) : null}
             </div>
           </a>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
