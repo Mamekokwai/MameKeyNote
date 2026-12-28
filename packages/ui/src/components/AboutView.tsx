@@ -11,6 +11,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -23,6 +24,13 @@ import {
 } from "../shared/index.js";
 import { pickText, useLocale } from "../i18n/index.js";
 import {
+  COMMUNITY_DISCORD_INVITE_URL,
+  COMMUNITY_DISCORD_QR_DARK_URL,
+  COMMUNITY_DISCORD_QR_LIGHT_URL,
+  COMMUNITY_QQ_GROUP_NUMBER,
+  COMMUNITY_QQ_GROUP_URL,
+  COMMUNITY_QQ_QR_DARK_URL,
+  COMMUNITY_QQ_QR_LIGHT_URL,
   KEYMAPS_REPOSITORY_URL,
   KOFI_SUPPORT_URL,
   OFFICIAL_DOWNLOAD_BASE_URL,
@@ -107,6 +115,10 @@ export function AboutView({
   const [installError, setInstallError] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [supportDialogOpen, setSupportDialogOpen] = useState(false);
+  const [communityDialogOpen, setCommunityDialogOpen] = useState(false);
+  const isDarkTheme =
+    typeof document !== "undefined" &&
+    document.documentElement.dataset.theme === "dark";
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
   const [diagNotice, setDiagNotice] = useState<string | null>(null);
 
@@ -119,16 +131,17 @@ export function AboutView({
   };
 
   useEffect(() => {
-    if (!supportDialogOpen) return;
+    if (!supportDialogOpen && !communityDialogOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         setSupportDialogOpen(false);
+        setCommunityDialogOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [supportDialogOpen]);
+  }, [supportDialogOpen, communityDialogOpen]);
 
   useEffect(() => {
     if (!diagNotice) return;
@@ -696,6 +709,14 @@ export function AboutView({
             <QuietButton
               size="sm"
               variant="ghost"
+              icon={<Users size={13} />}
+              onClick={() => setCommunityDialogOpen(true)}
+            >
+              {t("交流社群（QQ / Discord）", "Community")}
+            </QuietButton>
+            <QuietButton
+              size="sm"
+              variant="ghost"
               icon={<HeartHandshake size={13} />}
               onClick={() => setSupportDialogOpen(true)}
             >
@@ -736,6 +757,106 @@ export function AboutView({
         onClose={() => setReleaseNotesOpen(false)}
         onOpenExternalUrl={onOpenExternalUrl}
       />
+
+      {communityDialogOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "rgba(0, 0, 0, 0.42)" }}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setCommunityDialogOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("加入 MameKeyNote 交流社群", "Join MameKeyNote Community")}
+            className="qp-panel flex w-full max-w-lg flex-col gap-4 p-5"
+            style={{ boxShadow: "var(--qp-shadow-overlay)" }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="qp-section-title m-0">
+                  {t("加入官方交流社群", "Official Community")}
+                </h2>
+                <p className="qp-caption mt-1 mb-0">
+                  {t(
+                    "交流快捷键配置、分享 KLE/VIA/QMK 配列或提交新软件收录建议。",
+                    "Share keymaps, custom KLE/VIA/QMK layouts, or request new apps.",
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={t("关闭社群弹窗", "Close community dialog")}
+                onClick={() => setCommunityDialogOpen(false)}
+                className="qp-btn qp-btn-ghost qp-btn-sm px-1.5"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mkn-sponsor-wrap">
+              <div className="mkn-sponsor-grid">
+                <article className="mkn-sponsor-card">
+                  <h4 className="m-0 text-sm font-semibold">
+                    {t(`QQ 交流群 · ${COMMUNITY_QQ_GROUP_NUMBER}`, `QQ Group · ${COMMUNITY_QQ_GROUP_NUMBER}`)}
+                  </h4>
+                  <div className="mkn-sponsor-qr-frame">
+                    <img
+                      src={
+                        isDarkTheme
+                          ? COMMUNITY_QQ_QR_DARK_URL
+                          : COMMUNITY_QQ_QR_LIGHT_URL
+                      }
+                      loading="lazy"
+                      decoding="async"
+                      alt={t("MameKeyNote 官方 QQ 交流群二维码", "MameKeyNote QQ Group QR")}
+                      draggable={false}
+                      className="mkn-sponsor-qr"
+                    />
+                  </div>
+                  <a
+                    href={COMMUNITY_QQ_GROUP_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mkn-sponsor-kofi-btn"
+                  >
+                    <ExternalLink size={14} aria-hidden="true" />
+                    <span>{t("直达 QQ 群", "Open QQ Group")}</span>
+                  </a>
+                </article>
+
+                <article className="mkn-sponsor-card">
+                  <h4 className="m-0 text-sm font-semibold">Discord</h4>
+                  <div className="mkn-sponsor-qr-frame">
+                    <img
+                      src={
+                        isDarkTheme
+                          ? COMMUNITY_DISCORD_QR_DARK_URL
+                          : COMMUNITY_DISCORD_QR_LIGHT_URL
+                      }
+                      loading="lazy"
+                      decoding="async"
+                      alt={t("MameKeyNote 官方 Discord 社区二维码", "MameKeyNote Discord QR")}
+                      draggable={false}
+                      className="mkn-sponsor-qr"
+                    />
+                  </div>
+                  <a
+                    href={COMMUNITY_DISCORD_INVITE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mkn-sponsor-kofi-btn"
+                  >
+                    <ExternalLink size={14} aria-hidden="true" />
+                    <span>{t("加入 Discord", "Join Discord")}</span>
+                  </a>
+                </article>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {supportDialogOpen ? (
         <div

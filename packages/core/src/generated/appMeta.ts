@@ -12,6 +12,14 @@ export const PROJECT_ISSUES_URL = "https://github.com/Mamekokwai/MameKeyNote/iss
 export const OBSIDIAN_COMMUNITY_URL = "https://community.obsidian.md/plugins/mamekeynote" as const;
 export const KOFI_SUPPORT_URL = "https://ko-fi.com/nywerya" as const;
 
+export const COMMUNITY_QQ_GROUP_NUMBER = "1034418632" as const;
+export const COMMUNITY_QQ_GROUP_URL = "https://qm.qq.com/q/KA3Vf8OoQU" as const;
+export const COMMUNITY_QQ_QR_LIGHT_URL = "https://pic.nywerya.xyz/pic/MameKeyNote/qq-group-1034418632-card-light.png" as const;
+export const COMMUNITY_QQ_QR_DARK_URL = "https://pic.nywerya.xyz/pic/MameKeyNote/qq-group-1034418632-card-dark.png" as const;
+export const COMMUNITY_DISCORD_INVITE_URL = "https://discord.gg/7s6Ed8WF59" as const;
+export const COMMUNITY_DISCORD_QR_LIGHT_URL = "https://pic.nywerya.xyz/pic/MameKeyNote/discord-7s6Ed8WF59-card-light.png" as const;
+export const COMMUNITY_DISCORD_QR_DARK_URL = "https://pic.nywerya.xyz/pic/MameKeyNote/discord-7s6Ed8WF59-card-dark.png" as const;
+
 export const WEBSITE_DOMAIN = "mamekeynote.nywerya.xyz" as const;
 export const WEBSITE_URL = "https://mamekeynote.nywerya.xyz" as const;
 export const OFFICIAL_DOWNLOAD_BASE_URL = "https://mamekeynote.nywerya.xyz/downloads" as const;

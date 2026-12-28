@@ -12,6 +12,7 @@
     "website",
     "store",
     "support",
+    "community",
     "desktopInstaller"
   ],
   "additionalProperties": false,
@@ -99,6 +100,28 @@
       "properties": {
         "kofiUrl": { "type": "string", "pattern": "^https://" },
         "fundingUrl": { "type": "string", "pattern": "^https://" }
+      }
+    },
+    "community": {
+      "type": "object",
+      "required": [
+        "qqGroupNumber",
+        "qqGroupUrl",
+        "qqQrLightUrl",
+        "qqQrDarkUrl",
+        "discordInviteUrl",
+        "discordQrLightUrl",
+        "discordQrDarkUrl"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "qqGroupNumber": { "type": "string", "minLength": 1 },
+        "qqGroupUrl": { "type": "string", "pattern": "^https://" },
+        "qqQrLightUrl": { "type": "string", "pattern": "^https://" },
+        "qqQrDarkUrl": { "type": "string", "pattern": "^https://" },
+        "discordInviteUrl": { "type": "string", "pattern": "^https://" },
+        "discordQrLightUrl": { "type": "string", "pattern": "^https://" },
+        "discordQrDarkUrl": { "type": "string", "pattern": "^https://" }
       }
     },
     "desktopInstaller": {

@@ -51,6 +51,16 @@ support:
   kofiUrl: "https://ko-fi.com/nywerya"
   fundingUrl: "https://ko-fi.com/nywerya"
 
+# 官方交流社群（QQ 群与 Discord）
+community:
+  qqGroupNumber: "1034418632"
+  qqGroupUrl: "https://qm.qq.com/q/KA3Vf8OoQU"
+  qqQrLightUrl: "https://pic.nywerya.xyz/pic/MameKeyNote/qq-group-1034418632-card-light.png"
+  qqQrDarkUrl: "https://pic.nywerya.xyz/pic/MameKeyNote/qq-group-1034418632-card-dark.png"
+  discordInviteUrl: "https://discord.gg/7s6Ed8WF59"
+  discordQrLightUrl: "https://pic.nywerya.xyz/pic/MameKeyNote/discord-7s6Ed8WF59-card-light.png"
+  discordQrDarkUrl: "https://pic.nywerya.xyz/pic/MameKeyNote/discord-7s6Ed8WF59-card-dark.png"
+
 # Windows 桌面端安装包元信息
 # 开发期升版尚未出包时 sha256 可留空 ""；正式发版前须回填 64 位 SHA256 并通过 --release 校验。
 desktopInstaller:
