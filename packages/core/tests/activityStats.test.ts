@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   ACTIVITY_STATS_FILE_NAME,
+  aggregateKeypresses,
   buildShortcutStatKey,
   buildSuggestedPracticePlan,
   canUndoActivityEvent,
+  clearKeypressStatsInStats,
   compareStoreImportUpdate,
   computeMasteryByApp,
   computeStreakDays,
@@ -11,16 +13,20 @@ import {
   createEmptyActivityStats,
   detectActivityStorageMode,
   diffKeymaps,
+  formatKeypressDisplayLabel,
   getShardFileName,
+  getSingleKeyDailySeries,
   loadAndMaybeMigrateActivityStats,
   markAppShortcutsOrphaned,
   mergeActivityStats,
   migrateShardsToSingleFile,
   parseActivityStatsJson,
   recordEditInStats,
+  recordKeypressBatchInStats,
   recordPracticeAnswerInStats,
   recordPracticeSessionCompletedInStats,
   serializeActivityStatsJson,
+  setKeypressTrackingEnabledInStats,
   type ActivityStatsFsAdapter,
   type Keymap,
   type StoreIndex,
@@ -162,5 +168,66 @@ describe("activityStats core", () => {
     const idx = { schemaVersion: "1.0", generatedAt: "2026-12-27T00:00:00Z", keymaps: [{ id: "blender-4", revision: 3, appVersion: "4.3", updatedAt: "2026-12-26T00:00:00Z", contentHash: "abc" }] } as unknown as StoreIndex;
     expect(compareStoreImportUpdate(rec, idx).status).toBe("update-available");
     expect(parseActivityStatsJson("{broken")).toBeNull();
+  });
+
+  it("aggregates, serializes, merges, and independently clears per-key press counts", () => {
+    let st = createEmptyActivityStats("2026-12-27T00:00:00.000Z", "devA");
+    expect(st.keypressTrackingEnabled).toBeUndefined();
+    st = setKeypressTrackingEnabledInStats(st, true);
+    st = recordKeypressBatchInStats(
+      st,
+      { KeyA: 12, Space: 5, ControlLeft: 3, __proto__: 99, "bad-key!": 4, KeyB: -2 },
+      "2026-12-28T10:00:00.000Z",
+    );
+    st = recordKeypressBatchInStats(
+      st,
+      { KeyA: 8 },
+      "2026-12-20T10:00:00.000Z",
+    );
+
+    const parsed = parseActivityStatsJson(serializeActivityStatsJson(st));
+    expect(parsed).not.toBeNull();
+    expect(parsed!.keypressTrackingEnabled).toBe(true);
+
+    const allAgg = aggregateKeypresses(parsed!.dailyKeypresses, {
+      rangeDays: null,
+      todayKey: "2026-12-28",
+    });
+    expect(allAgg.total).toBe(28);
+    expect(allAgg.activeKeys).toBe(3);
+    expect(allAgg.topKey?.code).toBe("KeyA");
+    expect(allAgg.topKey?.count).toBe(20);
+    expect(allAgg.peakDay?.date).toBe("2026-12-28");
+    expect(formatKeypressDisplayLabel("KeyA")).toBe("A");
+    expect(formatKeypressDisplayLabel("ControlLeft")).toBe("LCtrl");
+
+    const weekAgg = aggregateKeypresses(parsed!.dailyKeypresses, {
+      rangeDays: 7,
+      todayKey: "2026-12-28",
+    });
+    expect(weekAgg.total).toBe(20);
+    expect(weekAgg.byCode["KeyA"]).toBe(12);
+
+    const series = getSingleKeyDailySeries(parsed!.dailyKeypresses, "KeyA", 7, "2026-12-28");
+    expect(series).toHaveLength(7);
+    expect(series[series.length - 1]?.count).toBe(12);
+
+    // Same device merge is idempotent (max); different devices sum
+    const sameMerged = mergeActivityStats([parsed!, parsed!]);
+    expect(sameMerged.dailyKeypresses?.["2026-12-28"]?.["KeyA"]).toBe(12);
+
+    const otherDev = recordKeypressBatchInStats(
+      createEmptyActivityStats("2026-12-27T00:00:00.000Z", "devB"),
+      { KeyA: 4 },
+      "2026-12-28T12:00:00.000Z",
+    );
+    const diffMerged = mergeActivityStats([parsed!, otherDev]);
+    expect(diffMerged.dailyKeypresses?.["2026-12-28"]?.["KeyA"]).toBe(16);
+
+    // Clearing keypresses never wipes practice or store stats
+    const withPractice = recordPracticeSessionCompletedInStats(parsed!, { timestamp: "2026-12-28T12:00:00.000Z" });
+    const cleared = clearKeypressStatsInStats(withPractice);
+    expect(Object.keys(cleared.dailyKeypresses ?? {})).toHaveLength(0);
+    expect(cleared.dailyStats["2026-12-28"]?.practiceSessions).toBe(1);
   });
 });

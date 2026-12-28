@@ -98,4 +98,26 @@ describe("processMatch & Keymap.matchProcesses", () => {
     const reserialized = parseKeymapJson(serializeKeymap(parsed));
     expect(reserialized.matchProcesses).toEqual(["code.exe", "cursor.exe"]);
   });
+
+  it("respects excludePatterns so WeCom does not match Weixin.exe via builtin rules", () => {
+    const candidates: ProcessMatchCandidate[] = [
+      { fileName: "wecom.json", app: "企业微信" },
+      { fileName: "wechat.json", app: "微信" },
+    ];
+    const res = matchKeymapByProcess("Weixin.exe", candidates);
+    expect(res).toEqual({
+      matched: true,
+      reason: "builtin",
+      fileName: "wechat.json",
+      exeName: "weixin.exe",
+    });
+
+    const wecomRes = matchKeymapByProcess("WXWork.exe", candidates);
+    expect(wecomRes).toEqual({
+      matched: true,
+      reason: "builtin",
+      fileName: "wecom.json",
+      exeName: "wxwork.exe",
+    });
+  });
 });

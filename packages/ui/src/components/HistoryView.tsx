@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, History, Keyboard, Layers, Lock, Settings2, Store, Target, Trash2 } from "lucide-react";
 import {
   canUndoActivityEvent,
+  clearKeypressStatsInStats,
   formatLocalDateKey,
   serializeActivityStatsJson,
+  setKeypressTrackingEnabledInStats,
   type ActivityStatsFile,
   type KeyboardLayout,
   type Keymap,
@@ -26,11 +28,13 @@ import {
   loadCachedStoreIndex,
   subscribeActivityStats,
   switchShardsBackToSingleFile,
+  updateActivityStats,
 } from "../utils/activityStatsStore.js";
+import { HistoryKeypressTab } from "./HistoryKeypressTab.js";
 import { HistoryLearningTab } from "./HistoryLearningTab.js";
 import { HistoryVersionsTab } from "./HistoryVersionsTab.js";
 
-export type HistoryViewTab = "activity" | "learning" | "versions";
+export type HistoryViewTab = "activity" | "learning" | "versions" | "keys";
 type ActFilter = "all" | ActivityEventKind | "layout_snap";
 
 export interface HistoryViewProps {
@@ -58,6 +62,9 @@ export interface HistoryViewProps {
   readonly loadCurrentApp?: (appFile: string) => Promise<Keymap>;
   readonly getLayoutForKeymap?: (keymap: Keymap) => KeyboardLayout;
   readonly onRestoreSnapshotToApp?: (appFile: string, snapshotId: string) => Promise<void> | void;
+  readonly keypressTrackingScope?: "global" | "window";
+  readonly onToggleKeypressTracking?: (enabled: boolean) => void;
+  readonly onClearKeypressStats?: () => Promise<void> | void;
   readonly initialTab?: HistoryViewTab;
 }
 
@@ -87,7 +94,8 @@ export function HistoryView({
   existingApps, corruptedApps, canUseSnapshots = false, suggestedSummary = null,
   onOpenApp, onStartPractice, onOpenStore, onStartSuggested, onPracticeMissedKey,
   onRetryPractice, onUndoEvent, listSnapshots, loadSnapshot, loadCurrentApp,
-  getLayoutForKeymap, onRestoreSnapshotToApp, initialTab = "activity",
+  getLayoutForKeymap, onRestoreSnapshotToApp, keypressTrackingScope = "window",
+  onToggleKeypressTracking, onClearKeypressStats, initialTab = "activity",
 }: HistoryViewProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -124,7 +132,8 @@ export function HistoryView({
     events.length > 0 ||
     Object.keys(stats.dailyStats).length > 0 ||
     Object.keys(stats.shortcutStats).length > 0 ||
-    Object.keys(stats.storeImports).length > 0;
+    Object.keys(stats.storeImports).length > 0 ||
+    Object.keys(stats.dailyKeypresses ?? {}).length > 0;
 
   const existingAppSet = useMemo(() => new Set(existingApps), [existingApps]);
   const filteredEvents = useMemo(() => {
@@ -178,7 +187,7 @@ export function HistoryView({
             <h1 className="qp-page-title m-0 truncate">{t("活动历史", "Activity History")}</h1>
           </div>
           <nav className="qp-layer-seg" role="tablist" aria-label={t("活动历史页签", "Activity history tabs")}>
-            {([["activity", t("动态", "Activity")], ["learning", t("学习", "Learning")], ["versions", t("版本", "Versions")]] as const).map(([id, label]) => (
+            {([["activity", t("动态", "Activity")], ["learning", t("学习", "Learning")], ["keys", t("按键", "Keys")], ["versions", t("版本", "Versions")]] as const).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
@@ -244,6 +253,26 @@ export function HistoryView({
           </section>
         ) : tab === "learning" ? (
           <HistoryLearningTab stats={stats} cachedStoreIndex={cachedIndex} suggestedSummary={suggestedSummary} onStartSuggested={onStartSuggested} onPracticeMissedKey={onPracticeMissedKey} />
+        ) : tab === "keys" ? (
+          <HistoryKeypressTab
+            stats={stats}
+            trackingEnabled={Boolean(stats.keypressTrackingEnabled)}
+            trackingScope={keypressTrackingScope}
+            onToggleTracking={(enabled) => {
+              if (onToggleKeypressTracking) {
+                onToggleKeypressTracking(enabled);
+              } else {
+                updateActivityStats((prev) => setKeypressTrackingEnabledInStats(prev, enabled));
+              }
+            }}
+            onClearKeypresses={() => {
+              if (onClearKeypressStats) {
+                void onClearKeypressStats();
+              } else {
+                updateActivityStats((prev) => clearKeypressStatsInStats(prev));
+              }
+            }}
+          />
         ) : tab === "versions" ? (
           <HistoryVersionsTab existingApps={existingApps} stats={stats} cachedStoreIndex={cachedIndex} canUseSnapshots={canUseSnapshots} listSnapshots={listSnapshots} loadSnapshot={loadSnapshot} loadCurrentApp={loadCurrentApp} getLayoutForKeymap={getLayoutForKeymap} onRestoreSnapshotToApp={onRestoreSnapshotToApp} onOpenStoreForUpdate={onOpenStore} />
         ) : (

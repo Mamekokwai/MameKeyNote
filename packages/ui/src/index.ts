@@ -2,6 +2,7 @@ export {
   AppShell,
   type AppShellProps,
   type AppViewTab,
+  type KeypressTrackerBridge,
   type MigratePortableResult,
   type PortableStatus,
   type ResolveObsidianPathResult,

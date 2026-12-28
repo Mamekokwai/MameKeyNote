@@ -290,6 +290,7 @@ export interface ReferenceModeViewProps {
   readonly onEnableAutoSwitch?: () => void;
   readonly onDisableAutoSwitch: () => void;
   readonly unmatchedExe: string | null;
+  readonly unmatchedStatus?: "unmatched" | "ambiguous" | null;
   /** 最近一次识别到的前台进程名与匹配说明（仅用于悬停状态提示，不落盘） */
   readonly lastForegroundExe?: string | null;
   readonly lastMatchReason?: string | null;
@@ -378,6 +379,7 @@ export function ReferenceModeView({
   onEnableAutoSwitch,
   onDisableAutoSwitch,
   unmatchedExe,
+  unmatchedStatus = "unmatched",
   lastForegroundExe = null,
   lastMatchReason = null,
   isStorePreview = false,
@@ -1018,14 +1020,24 @@ export function ReferenceModeView({
             </button>
           ) : null}
 
-          {unmatchedExe && autoSwitch && !locked ? (
-            <span
-              className="qp-caption max-w-[90px] truncate text-[10px]"
-              title={t(`未匹配 ${unmatchedExe}`, `Unmatched ${unmatchedExe}`)}
-            >
-              {t(`未匹配 ${unmatchedExe}`, `Unmatched ${unmatchedExe}`)}
-            </span>
-          ) : null}
+          {unmatchedExe && autoSwitch && !locked ? (() => {
+            const isAmbiguous = unmatchedStatus === "ambiguous";
+            const badgeText = isAmbiguous
+              ? t(`多候选 ${unmatchedExe}`, `Ambiguous ${unmatchedExe}`)
+              : t(`未匹配 ${unmatchedExe}`, `Unmatched ${unmatchedExe}`);
+            const badgeTitle = lastMatchReason
+              ? `${unmatchedExe}：${lastMatchReason}`
+              : badgeText;
+            return (
+              <span
+                data-testid="reference-unmatched-badge"
+                className="qp-caption max-w-[110px] truncate text-[10px]"
+                title={badgeTitle}
+              >
+                {badgeText}
+              </span>
+            );
+          })() : null}
 
           {/* 修饰键指示点（Ctrl / Shift / Alt / Win）：按住亮起自动切层，点击锁定/解除 */}
           <div

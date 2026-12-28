@@ -75,11 +75,18 @@ export interface StoreImportRecord {
   readonly localEditedAfterImport?: boolean;
 }
 
+export type KeypressCountsByCode = Readonly<Record<string, number>>;
+export type DailyKeypressMap = Readonly<Record<string, KeypressCountsByCode>>;
+
 export interface ActivityStatsFile {
   readonly schemaVersion: typeof ACTIVITY_STATS_SCHEMA_VERSION;
   readonly trackingStartedAt: string;
   readonly backfilledFromLog?: boolean;
   readonly deviceId?: string;
+  /** 默认 false：仅按天聚合标准 KeyboardEvent.code 按压次数，不记录文本、顺序或窗口标题 */
+  readonly keypressTrackingEnabled?: boolean;
+  /** 按天聚合的按键按压次数：YYYY-MM-DD -> { KeyboardEvent.code: count } */
+  readonly dailyKeypresses?: DailyKeypressMap;
   readonly dailyStats: Readonly<Record<string, DailyStatsEntry>>;
   readonly shortcutStats: Readonly<Record<string, ShortcutPracticeStat>>;
   readonly storeImports: Readonly<Record<string, StoreImportRecord>>;
@@ -348,6 +355,241 @@ export function recordStoreImportInStats(stats: ActivityStatsFile, record: Store
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isSafeKey = (k: string) => k !== "__proto__" && k !== "constructor" && k !== "prototype";
+const KEYPRESS_CODE_RE = /^[A-Za-z][A-Za-z0-9]{0,23}$/;
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isValidKeypressCode(code: string): boolean {
+  return isSafeKey(code) && KEYPRESS_CODE_RE.test(code);
+}
+
+export function setKeypressTrackingEnabledInStats(
+  stats: ActivityStatsFile,
+  enabled: boolean,
+): ActivityStatsFile {
+  if (Boolean(stats.keypressTrackingEnabled) === enabled) return stats;
+  return {
+    ...stats,
+    keypressTrackingEnabled: enabled,
+  };
+}
+
+export function recordKeypressBatchInStats(
+  stats: ActivityStatsFile,
+  counts: Readonly<Record<string, number>>,
+  timestamp: string | number = Date.now(),
+): ActivityStatsFile {
+  const entries = Object.entries(counts);
+  if (entries.length === 0) return stats;
+  const dateKey = formatLocalDateKey(timestamp);
+  const prevMap = stats.dailyKeypresses?.[dateKey] ?? {};
+  let nextDay: Record<string, number> | null = null;
+  for (const [code, raw] of entries) {
+    if (!isValidKeypressCode(code)) continue;
+    const delta = typeof raw === "number" && Number.isFinite(raw) ? Math.floor(raw) : 0;
+    if (delta <= 0) continue;
+    if (!nextDay) nextDay = { ...prevMap };
+    nextDay[code] = (nextDay[code] ?? 0) + delta;
+  }
+  if (!nextDay) return stats;
+  return {
+    ...stats,
+    dailyKeypresses: {
+      ...(stats.dailyKeypresses ?? {}),
+      [dateKey]: nextDay,
+    },
+  };
+}
+
+export function clearKeypressStatsInStats(stats: ActivityStatsFile): ActivityStatsFile {
+  if (!stats.dailyKeypresses || Object.keys(stats.dailyKeypresses).length === 0) {
+    return stats;
+  }
+  return {
+    ...stats,
+    dailyKeypresses: {},
+  };
+}
+
+export interface KeypressRankItem {
+  readonly code: string;
+  readonly count: number;
+  readonly sharePct: number;
+}
+
+export interface KeypressDailyPoint {
+  readonly date: string;
+  readonly count: number;
+}
+
+export interface KeypressAggregation {
+  readonly total: number;
+  readonly byCode: Readonly<Record<string, number>>;
+  readonly activeKeys: number;
+  readonly topKey: KeypressRankItem | null;
+  readonly peakDay: KeypressDailyPoint | null;
+  readonly dailySeries: readonly KeypressDailyPoint[];
+  readonly ranked: readonly KeypressRankItem[];
+}
+
+function getDateWindowSet(rangeDays: number | null, todayKey: string): Set<string> | null {
+  if (!rangeDays || rangeDays <= 0) return null;
+  const todayMs = Date.parse(`${todayKey}T00:00:00Z`);
+  if (Number.isNaN(todayMs)) return null;
+  const set = new Set<string>();
+  for (let i = 0; i < rangeDays; i += 1) {
+    set.add(new Date(todayMs - i * 86_400_000).toISOString().slice(0, 10));
+  }
+  return set;
+}
+
+export function aggregateKeypresses(
+  dailyKeypresses: DailyKeypressMap | undefined,
+  options: {
+    readonly rangeDays?: 1 | 7 | 30 | null;
+    readonly todayKey?: string;
+    readonly chartDays?: number;
+  } = {},
+): KeypressAggregation {
+  const todayKey = options.todayKey ?? formatLocalDateKey(Date.now());
+  const windowSet = getDateWindowSet(options.rangeDays ?? null, todayKey);
+  const byCode: Record<string, number> = {};
+  let total = 0;
+  let peakDay: KeypressDailyPoint | null = null;
+  const dayTotals: Record<string, number> = {};
+
+  if (dailyKeypresses) {
+    for (const [dk, map] of Object.entries(dailyKeypresses)) {
+      if (!DATE_KEY_RE.test(dk) || !isObj(map)) continue;
+      if (windowSet && !windowSet.has(dk)) continue;
+      let daySum = 0;
+      for (const [code, raw] of Object.entries(map)) {
+        if (!isValidKeypressCode(code)) continue;
+        const c = typeof raw === "number" && Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
+        if (c <= 0) continue;
+        byCode[code] = (byCode[code] ?? 0) + c;
+        daySum += c;
+      }
+      if (daySum > 0) {
+        dayTotals[dk] = daySum;
+        total += daySum;
+        if (!peakDay || daySum > peakDay.count || (daySum === peakDay.count && dk > peakDay.date)) {
+          peakDay = { date: dk, count: daySum };
+        }
+      }
+    }
+  }
+
+  const ranked: KeypressRankItem[] = Object.entries(byCode)
+    .map(([code, count]) => ({
+      code,
+      count,
+      sharePct: total > 0 ? Math.round((count / total) * 1000) / 10 : 0,
+    }))
+    .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+
+  const chartDays = options.chartDays ?? (options.rangeDays === 7 ? 7 : options.rangeDays === 30 ? 30 : 14);
+  const todayMs = Date.parse(`${todayKey}T00:00:00Z`);
+  const dailySeries: KeypressDailyPoint[] = [];
+  if (!Number.isNaN(todayMs)) {
+    for (let i = chartDays - 1; i >= 0; i -= 1) {
+      const dk = new Date(todayMs - i * 86_400_000).toISOString().slice(0, 10);
+      const dayMap = dailyKeypresses?.[dk];
+      let cnt = 0;
+      if (dayMap && isObj(dayMap)) {
+        for (const [code, raw] of Object.entries(dayMap)) {
+          if (!isValidKeypressCode(code)) continue;
+          const v = typeof raw === "number" && Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
+          cnt += v;
+        }
+      }
+      dailySeries.push({ date: dk, count: cnt });
+    }
+  }
+
+  return {
+    total,
+    byCode,
+    activeKeys: ranked.length,
+    topKey: ranked[0] ?? null,
+    peakDay,
+    dailySeries,
+    ranked,
+  };
+}
+
+export function getSingleKeyDailySeries(
+  dailyKeypresses: DailyKeypressMap | undefined,
+  code: string,
+  days = 7,
+  todayKey: string = formatLocalDateKey(Date.now()),
+): KeypressDailyPoint[] {
+  if (!isValidKeypressCode(code)) return [];
+  const todayMs = Date.parse(`${todayKey}T00:00:00Z`);
+  if (Number.isNaN(todayMs)) return [];
+  const out: KeypressDailyPoint[] = [];
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const dk = new Date(todayMs - i * 86_400_000).toISOString().slice(0, 10);
+    const raw = dailyKeypresses?.[dk]?.[code];
+    const count = typeof raw === "number" && Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
+    out.push({ date: dk, count });
+  }
+  return out;
+}
+
+const KEYPRESS_LABEL_MAP: Readonly<Record<string, string>> = {
+  Escape: "Esc",
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  Backspace: "Back",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  CapsLock: "Caps",
+  Semicolon: ";",
+  Quote: "'",
+  Enter: "Enter",
+  ShiftLeft: "LShift",
+  ShiftRight: "RShift",
+  ControlLeft: "LCtrl",
+  ControlRight: "RCtrl",
+  AltLeft: "LAlt",
+  AltRight: "RAlt",
+  MetaLeft: "LWin",
+  MetaRight: "RWin",
+  ContextMenu: "Menu",
+  Space: "Space",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+  Insert: "Ins",
+  Delete: "Del",
+  Home: "Home",
+  End: "End",
+  PageUp: "PgUp",
+  PageDown: "PgDn",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  PrintScreen: "PrtSc",
+  ScrollLock: "ScrLk",
+  Pause: "Pause",
+  NumpadAdd: "Num+",
+  NumpadSubtract: "Num-",
+  NumpadMultiply: "Num*",
+  NumpadDivide: "Num/",
+  NumpadDecimal: "Num.",
+};
+
+export function formatKeypressDisplayLabel(code: string): string {
+  const mapped = KEYPRESS_LABEL_MAP[code];
+  if (mapped) return mapped;
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (/^Numpad[0-9]$/.test(code)) return `Num${code.slice(6)}`;
+  return code;
+}
 
 export function parseActivityStatsJson(raw: string): ActivityStatsFile | null {
   try {
@@ -413,10 +655,31 @@ export function parseActivityStatsJson(raw: string): ActivityStatsFile | null {
     }
     const appliedEventIds = Array.isArray(parsed["appliedEventIds"])
       ? parsed["appliedEventIds"].filter((x): x is string => typeof x === "string").slice(-MAX_APPLIED_EVENT_IDS) : [];
+    let dailyKeypresses: Record<string, Record<string, number>> | undefined;
+    if (isObj(parsed["dailyKeypresses"])) {
+      const parsedKp: Record<string, Record<string, number>> = {};
+      for (const [dk, v] of Object.entries(parsed["dailyKeypresses"])) {
+        if (!DATE_KEY_RE.test(dk) || !isObj(v)) continue;
+        const dayMap: Record<string, number> = {};
+        let hasValid = false;
+        for (const [code, rawCnt] of Object.entries(v)) {
+          if (!isValidKeypressCode(code)) continue;
+          const cnt = typeof rawCnt === "number" && Number.isFinite(rawCnt) ? Math.floor(rawCnt) : 0;
+          if (cnt > 0) {
+            dayMap[code] = cnt;
+            hasValid = true;
+          }
+        }
+        if (hasValid) parsedKp[dk] = dayMap;
+      }
+      dailyKeypresses = parsedKp;
+    }
     return {
       schemaVersion: ACTIVITY_STATS_SCHEMA_VERSION, trackingStartedAt: ts,
       ...(parsed["backfilledFromLog"] === true ? { backfilledFromLog: true } : {}),
       ...(typeof parsed["deviceId"] === "string" ? { deviceId: parsed["deviceId"] } : {}),
+      ...(typeof parsed["keypressTrackingEnabled"] === "boolean" ? { keypressTrackingEnabled: parsed["keypressTrackingEnabled"] } : {}),
+      ...(dailyKeypresses ? { dailyKeypresses } : {}),
       dailyStats, shortcutStats, storeImports, appliedEventIds,
     };
   } catch { return null; }
@@ -467,10 +730,42 @@ export function mergeActivityStats(files: readonly ActivityStatsFile[], preferre
     }
     const earliest = Date.parse(b.trackingStartedAt) < Date.parse(acc.trackingStartedAt) ? b.trackingStartedAt : acc.trackingStartedAt;
     const unionIds = Array.from(new Set([...acc.appliedEventIds, ...b.appliedEventIds])).slice(-MAX_APPLIED_EVENT_IDS);
+    const sameDevice = Boolean(acc.deviceId && b.deviceId && acc.deviceId === b.deviceId);
+    const kpComb = (x: number, y: number) => (sameDevice || overlap ? Math.max(x, y) : x + y);
+    let mergedKeypresses: Record<string, Record<string, number>> | undefined;
+    if (acc.dailyKeypresses || b.dailyKeypresses) {
+      mergedKeypresses = {};
+      const allDates = new Set([
+        ...Object.keys(acc.dailyKeypresses ?? {}),
+        ...Object.keys(b.dailyKeypresses ?? {}),
+      ]);
+      for (const dk of allDates) {
+        const ad = acc.dailyKeypresses?.[dk];
+        const bd = b.dailyKeypresses?.[dk];
+        if (ad && !bd) {
+          mergedKeypresses[dk] = { ...ad };
+        } else if (!ad && bd) {
+          mergedKeypresses[dk] = { ...bd };
+        } else if (ad && bd) {
+          const day: Record<string, number> = {};
+          for (const code of new Set([...Object.keys(ad), ...Object.keys(bd)])) {
+            const val = kpComb(ad[code] ?? 0, bd[code] ?? 0);
+            if (val > 0) day[code] = val;
+          }
+          if (Object.keys(day).length > 0) mergedKeypresses[dk] = day;
+        }
+      }
+    }
+    const mergedEnabled =
+      acc.keypressTrackingEnabled !== undefined || b.keypressTrackingEnabled !== undefined
+        ? Boolean(acc.keypressTrackingEnabled || b.keypressTrackingEnabled)
+        : undefined;
     acc = {
       schemaVersion: ACTIVITY_STATS_SCHEMA_VERSION, trackingStartedAt: earliest,
       ...((acc.backfilledFromLog || b.backfilledFromLog) ? { backfilledFromLog: true } : {}),
       ...(preferredDeviceId ? { deviceId: preferredDeviceId } : (acc.deviceId ? { deviceId: acc.deviceId } : {})),
+      ...(mergedEnabled !== undefined ? { keypressTrackingEnabled: mergedEnabled } : {}),
+      ...(mergedKeypresses ? { dailyKeypresses: mergedKeypresses } : {}),
       dailyStats, shortcutStats, storeImports, appliedEventIds: unionIds,
     };
   }

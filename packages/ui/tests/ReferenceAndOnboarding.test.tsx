@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { KeyboardLayout, Keymap, Storage } from "@mamekeynote/core";
+import { getLayoutOrDefault, type KeyboardLayout, type Keymap, type Storage } from "@mamekeynote/core";
 import { AppShell } from "../src/components/AppShell.js";
 import { ReferenceModeView } from "../src/components/ReferenceModeView.js";
 import type { ReferenceEventHandlers, ReferenceModeController } from "../src/components/ReferenceModeView.js";
@@ -389,6 +389,52 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
       rerender(renderView(0));
       expect(screen.queryByTestId("ref-active-layout-layer")).toBeNull();
       expect(document.querySelector('button[data-key-code="F1"]')).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("shows ambiguous candidate status distinctly from unmatched process", () => {
+    const noop = () => {};
+    const km: Keymap = {
+      version: 1,
+      app: "微信",
+      layout: "ansi-87",
+      bindings: [],
+    };
+    const layout = getLayoutOrDefault("ansi-87");
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    try {
+      render(
+        <ReferenceModeView
+          keymap={km}
+          layout={layout}
+          activeMods={[]}
+          onChangeMods={noop}
+          themeVariant="light"
+          deviceSettings={DEFAULT_DEVICE_SETTINGS}
+          locked={false}
+          onToggleLock={noop}
+          opacity={94}
+          onCycleOpacity={noop}
+          clickThrough={false}
+          onToggleClickThrough={noop}
+          autoSwitch={true}
+          onDisableAutoSwitch={noop}
+          unmatchedExe="weixin.exe"
+          unmatchedStatus="ambiguous"
+          lastForegroundExe="weixin.exe"
+          lastMatchReason="存在多个同分候选（微信 / 企业微信），拒绝自动切换"
+          focusSearchSignal={0}
+          onReleaseFocus={noop}
+          onExitReferenceMode={noop}
+          showPrivacyNotice={false}
+          onDismissPrivacyNotice={noop}
+        />,
+      );
+      const badge = screen.getByTestId("reference-unmatched-badge");
+      expect(badge.textContent).toBe("多候选 weixin.exe");
+      expect(badge.getAttribute("title")).toContain("拒绝自动切换");
     } finally {
       vi.restoreAllMocks();
     }

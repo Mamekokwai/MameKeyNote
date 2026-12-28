@@ -32,6 +32,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Sync web keymaps data for tests
+        run: pnpm --filter @mamekeynote/web sync:keymaps
+
       - name: Run full quality gate
         run: pnpm run check:all
 

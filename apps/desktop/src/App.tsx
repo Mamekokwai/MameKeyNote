@@ -25,6 +25,10 @@ import {
   saveToPickedVaultDirDesktop,
 } from "./platform/obsidianPathService.js";
 import {
+  drainKeypressCountsDesktop,
+  setKeypressTrackingDesktop,
+} from "./platform/keypressStatsService.js";
+import {
   dismissPortableMigrationDesktop,
   getPortableStatusDesktop,
   migrateSystemDataToPortableDesktop,
@@ -48,6 +52,17 @@ export function App() {
   const autoMergeHandlerRef = useRef<
     ((fileName: string, merged: Keymap) => void) | undefined
   >(undefined);
+
+  const desktopKeypressTracker = useMemo(
+    () =>
+      isTauriRuntime()
+        ? {
+            setEnabled: setKeypressTrackingDesktop,
+            drainCounts: drainKeypressCountsDesktop,
+          }
+        : undefined,
+    [],
+  );
 
   const storage = useMemo(
     () =>
@@ -241,6 +256,7 @@ export function App() {
           />
         }
         referenceController={desktopReferenceController}
+        keypressTracker={desktopKeypressTracker}
         enterReferenceSignal={enterReferenceSignal}
         showOnboardingOnFirstRun={isTauriRuntime()}
         resolveObsidianPath={resolveObsidianPathDesktop}

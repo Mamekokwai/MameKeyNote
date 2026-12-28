@@ -33,11 +33,11 @@ export interface CurrentReleaseNotes {
 
 export const CURRENT_RELEASE_NOTES: CurrentReleaseNotes = {
   version: APP_VERSION,
-  date: "2026-12-27",
+  date: "2026-12-28",
   summaryZh:
-    "本次更新重点补齐多层自定义键盘的组合键输出与鼠标绑定能力，引入中文拼音搜索、便携绿色模式与商店加载提速，并进一步精简工作台与设置页交互。",
+    "新增活动历史「按键按压次数」统计（含交互式键盘热力图、单键 7 天分布与搜索排行），修复商店预览「配列」下拉菜单裁切与微信/企业微信进程匹配撞车，并同步扩充商店键位库。",
   summaryEn:
-    "This release adds combo key outputs on multi-layer custom keyboards, mouse bindings, Chinese pinyin search, portable mode, faster store indexing, and streamlined workbench controls.",
+    "Adds per-key press counting in Activity History (with interactive heatmap, 7-day key sparkline, and ranking), fixes Store layout dropdown clipping and WeChat/WeCom process collisions, and expands the store catalog.",
   groups: [
     {
       id: "features",
@@ -46,36 +46,20 @@ export const CURRENT_RELEASE_NOTES: CurrentReleaseNotes = {
       labelEn: "New Features",
       items: [
         {
-          titleZh: "多层组合键输出与穿透键控制",
-          titleEn: "Multi-layer Combo Outputs & Transparent Keys",
+          titleZh: "活动历史 · 按键按压次数统计",
+          titleEn: "Activity History · Key Press Counter",
           detailZh:
-            "解析 VIA / QMK 的 MEH、HYPR、LCTL() 等组合输出键码；非基础层穿透键默认淡显且不重复标注基础层快捷键，可按需开启显示。",
+            "默认关闭、显式开启；仅按天聚合标准键码按压次数（如 A、Space、Ctrl），提供 ANSI-87 键盘频次热力图、可搜索排行、单键近 7 天分布与独立清空。",
           detailEn:
-            "Parses VIA/QMK combo outputs (MEH, HYPR, LCTL(), etc.). Transparent keys on non-base layers stay dimmed by default with an optional toggle.",
+            "Opt-in daily aggregate counts by standard key code only, featuring an interactive ANSI-87 heatmap, searchable ranking, 7-day per-key breakdown, and independent clear.",
         },
         {
-          titleZh: "鼠标按键记录与快捷示意区",
-          titleEn: "Mouse Action Bindings & Strip",
+          titleZh: "远端商店动态进程匹配与 matchProcesses 覆盖",
+          titleEn: "Dynamic Remote Store Process Matching",
           detailZh:
-            "支持记录鼠标左/右/中键、侧键与滚轮上下（含修饰键组合），在工作台与导出图中清晰展示。",
+            "商店条目显式声明 matchProcesses 后直接覆盖内置推导规则，新增规则排除词机制，无需发版即可修复新软件自动切换。",
           detailEn:
-            "Record left/right/middle clicks, side buttons, and scroll up/down with modifiers, displayed cleanly in workbench and exports.",
-        },
-        {
-          titleZh: "中文拼音搜索与当前语种隔离",
-          titleEn: "Pinyin Search & Locale Isolation",
-          detailZh:
-            "中文界面支持全拼、首字母与混合前缀搜索（如输入 bl / bili 命中「比率」），并隔离其他语种文案避免误命中。",
-          detailEn:
-            "Supports full, initial, and mixed Chinese pinyin prefix matching while isolating search to the active UI language.",
-        },
-        {
-          titleZh: "便携模式与历史版本快照",
-          titleEn: "Portable Mode & History Snapshots",
-          detailZh:
-            "在 exe 同级新建 Data 文件夹即可将配置与键位随身带走；批量或清空操作前自动留存快照，支持一键恢复。",
-          detailEn:
-            "Place a Data folder next to the executable for portable storage, with automatic snapshots before destructive edits.",
+            "Explicit store matchProcesses now override builtin rules alongside excludePatterns, enabling dynamic process matching updates from the catalog.",
         },
       ],
     },
@@ -86,20 +70,20 @@ export const CURRENT_RELEASE_NOTES: CurrentReleaseNotes = {
       labelEn: "Improvements & Fixes",
       items: [
         {
-          titleZh: "商店索引阶梯竞速与缓存秒开",
-          titleEn: "Faster Store Loading (Hedged Race + SWR)",
+          titleZh: "修复微信 4.x 与企业微信进程撞车",
+          titleEn: "Fixed WeChat 4.x / WeCom Collision",
           detailZh:
-            "新增 300ms 阶梯并发竞速、最快源自动记忆与本地缓存瞬开，官方商店已扩充至 100 款软件双语键位。",
+            "收紧中文子串与短缩写易撞车规则，微信（Weixin.exe）与企业微信（WXWork.exe）独立匹配；多候选平局在查阅窗明确显示「多候选」。",
           detailEn:
-            "300ms staggered multi-source race, sticky fastest source, and instant stale-while-revalidate rendering across 100 official apps.",
+            "Tightened collision-prone rules so WeChat (Weixin.exe) and WeCom (WXWork.exe) match cleanly, and ambiguous ties display explicitly in Reference Mode.",
         },
         {
-          titleZh: "工具栏、侧栏与窗口置顶打磨",
-          titleEn: "Refined Toolbar, Sidebar & Always-on-Top",
+          titleZh: "修复商店预览「配列」下拉被裁切",
+          titleEn: "Fixed Store Layout Dropdown Clipping",
           detailZh:
-            "顶部操作区精简为纯图标按钮并新增「更多选项」菜单与窗口置顶按钮；统一可纵向拉伸的多行输入框并限制最小高度。",
+            "移除预览头部第二行的横向滚动裁切并调整左对齐展开方向，下拉菜单可完整显示全部配列。",
           detailEn:
-            "Streamlined icon-only toolbar with a More menu and window pin toggle, plus unified vertically-resizable textareas.",
+            "Removed horizontal scroll clipping on the preview header row and left-aligned the layout dropdown menu so options display completely.",
         },
       ],
     },

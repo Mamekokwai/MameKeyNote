@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   createEmptyActivityStats,
+  formatLocalDateKey,
+  recordKeypressBatchInStats,
   recordPracticeAnswerInStats,
   recordPracticeSessionCompletedInStats,
   recordStoreImportInStats,
@@ -35,6 +37,10 @@ function resetAll() {
   clearActivityHistory();
   return clearActivityStatsData();
 }
+
+afterEach(() => {
+  cleanup();
+});
 
 describe("HistoryView redesign", () => {
   it("shows empty guidance without zero stats and keeps privacy note", async () => {
@@ -150,5 +156,54 @@ describe("HistoryView redesign", () => {
     expect(snaps.get("AppA")!.some((x) => x.meta.reason === "before-restore")).toBe(true);
     expect(JSON.stringify(appData.get("AppB"))).toBe(appBJsonBefore);
     expect(JSON.stringify(snaps.get("AppB"))).toBe(appBSnapsBefore);
+  });
+
+  it("renders keys tab empty state, heatmap counts, search filter, inspector, and isolated clear", async () => {
+    await resetAll();
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <HistoryView
+        existingApps={["Blender"]}
+        initialTab="keys"
+        keypressTrackingScope="global"
+        onToggleKeypressTracking={onToggle}
+      />,
+    );
+    expect(screen.getByTestId("history-keypress-empty")).toHaveTextContent("尚未开启按键按压统计");
+    fireEvent.click(screen.getByRole("button", { name: "开启按键统计" }));
+    expect(onToggle).toHaveBeenCalledWith(true);
+
+    const todayIso = `${formatLocalDateKey(Date.now())}T10:00:00.000Z`;
+    updateActivityStats(() => {
+      let s = createEmptyActivityStats("2026-12-27T00:00:00.000Z");
+      s = recordPracticeSessionCompletedInStats(s, { timestamp: todayIso });
+      return recordKeypressBatchInStats(s, { KeyA: 42, Space: 15, ControlLeft: 8 }, todayIso);
+    });
+    rerender(
+      <HistoryView
+        existingApps={["Blender"]}
+        initialTab="keys"
+        keypressTrackingScope="global"
+      />,
+    );
+
+    expect(screen.getByTestId("kp-total-count")).toHaveTextContent("65");
+    expect(screen.getByTestId("kp-top-key")).toHaveTextContent("A");
+    expect(screen.getByTestId("kp-key-KeyA")).toHaveTextContent("42");
+
+    fireEvent.click(screen.getByTestId("kp-key-Space"));
+    expect(screen.getByTestId("kp-key-inspector")).toHaveTextContent("Space");
+    expect(screen.getByTestId("kp-key-inspector")).toHaveTextContent("15");
+
+    fireEvent.change(screen.getByTestId("kp-search-input"), { target: { value: "Ctrl" } });
+    expect(screen.getByTestId("kp-rank-ControlLeft")).toBeInTheDocument();
+    expect(screen.queryByTestId("kp-rank-KeyA")).toBeNull();
+
+    // Clear keypress stats via inline confirm — does not erase practice stats
+    fireEvent.click(screen.getByRole("button", { name: "清空按键统计" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认清空" }));
+    await waitFor(() => expect(screen.getByTestId("history-keypress-empty")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("history-tab-learning"));
+    expect(screen.getByTestId("history-learning-tab")).toBeInTheDocument();
   });
 });

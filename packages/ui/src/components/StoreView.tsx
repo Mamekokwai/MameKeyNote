@@ -1262,7 +1262,7 @@ export function StoreView({
   ) : keymapResult && previewKeymap ? (
     <>
       {/* 固定两行吸顶头部 */}
-      <div className="qp-store-preview-header shrink-0 border-b border-[var(--qp-border-subtle)] px-3 py-2.5">
+      <div className="qp-store-preview-header relative z-20 shrink-0 border-b border-[var(--qp-border-subtle)] px-3 py-2.5">
         {/* 第一行：40px 图标 + 标题 + 徽章 + 导入按钮 */}
         <div className="flex min-w-0 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -1314,8 +1314,8 @@ export function StoreView({
           </QuietButton>
         </div>
 
-        {/* 第二行：配列选择 + 键位视图（有 mac 映射时） + 简短说明 + 详情展开，不孤立换行 */}
-        <div className="qp-store-preview-row2 mt-2 flex min-w-0 items-center gap-2 overflow-x-auto">
+        {/* 第二行：配列选择 + 键位视图（有 mac 映射时） + 简短说明 + 详情展开；禁用横向滚动容器以免裁切下拉菜单 */}
+        <div className="qp-store-preview-row2 mt-2 flex min-w-0 flex-wrap items-center gap-2">
           {layoutOptions.length > 1 ? (
             <div className="flex shrink-0 items-center gap-1.5">
               <span className="qp-caption shrink-0">

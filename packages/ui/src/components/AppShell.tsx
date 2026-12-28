@@ -219,14 +219,18 @@ import {
   buildAppMatchRulesFromLocalAndStore,
   buildSuggestedPracticePlan,
   canUndoActivityEvent,
+  clearKeypressStatsInStats,
+  isValidKeypressCode,
   markAppShortcutsOrphaned,
   matchForegroundApp,
   normalizeProcessExeName,
   recordEditInStats,
+  recordKeypressBatchInStats,
   recordPracticeAnswerInStats,
   recordPracticeSessionCompletedInStats,
   recordSnapshotCreatedInStats,
   recordStoreImportInStats,
+  setKeypressTrackingEnabledInStats,
   type ProcessMatchCandidate,
 } from "@mamekeynote/core";
 import type { AboutDiagnosticsContext } from "./AboutView.js";
@@ -278,6 +282,11 @@ export interface PortableStatus {
 export interface MigratePortableResult {
   readonly copiedKeymaps: number;
   readonly copiedLayouts: number;
+}
+
+export interface KeypressTrackerBridge {
+  setEnabled(enabled: boolean): Promise<boolean>;
+  drainCounts(): Promise<Record<string, number>>;
 }
 
 export interface AppShellProps {
@@ -337,6 +346,8 @@ export interface AppShellProps {
   diagnosticsContext?: AboutDiagnosticsContext;
   /** 可选桌面端查阅模式控制器（单窗口双状态、前台进程识别、全局唤起快捷键） */
   referenceController?: ReferenceModeController;
+  /** 可选桌面端全局按键按压次数采集桥（未注入时退化为窗口内 keydown 统计） */
+  keypressTracker?: KeypressTrackerBridge;
   /** 外部触发进入查阅模式的递增信号（例如主标题栏按钮） */
   enterReferenceSignal?: number;
   /** 是否在全新安装首次启动时自动弹出 4 步首次启动引导（默认 false，桌面端显式开启） */
@@ -380,6 +391,7 @@ export function AppShell({
   onOpenDataDir,
   diagnosticsContext,
   referenceController,
+  keypressTracker,
   enterReferenceSignal = 0,
   showOnboardingOnFirstRun = false,
   storeClient,
@@ -476,6 +488,9 @@ export function AppShell({
   >(null);
   const [referenceUnmatchedExe, setReferenceUnmatchedExe] = useState<
     string | null
+  >(null);
+  const [referenceUnmatchedStatus, setReferenceUnmatchedStatus] = useState<
+    "unmatched" | "ambiguous" | null
   >(null);
   const [referenceLastFgExe, setReferenceLastFgExe] = useState<string | null>(
     null,
@@ -755,6 +770,7 @@ export function AppShell({
   });
 
   const [activityStatsRev, setActivityStatsRev] = useState(0);
+  const keypressBufferRef = useRef<Record<string, number>>({});
   useEffect(() => {
     const adapter =
       typeof storage.listActivityFiles === "function" &&
@@ -772,6 +788,106 @@ export function AppShell({
     void initActivityStatsStore(adapter);
     return subscribeActivityStats(() => setActivityStatsRev((n) => n + 1));
   }, [dataDir, storage]);
+
+  const keypressTrackingEnabled = useMemo(() => {
+    void activityStatsRev;
+    return Boolean(getActivityStatsSnapshot().stats.keypressTrackingEnabled);
+  }, [activityStatsRev]);
+
+  const flushKeypressCounts = useCallback(async () => {
+    if (keypressTracker) {
+      try {
+        const counts = await keypressTracker.drainCounts();
+        if (counts && Object.keys(counts).length > 0) {
+          updateActivityStats((prev) => recordKeypressBatchInStats(prev, counts));
+        }
+      } catch {
+        // 忽略偶发 IPC 错误，下一轮继续刷新
+      }
+      return;
+    }
+    const buf = keypressBufferRef.current;
+    if (Object.keys(buf).length === 0) return;
+    keypressBufferRef.current = {};
+    updateActivityStats((prev) => recordKeypressBatchInStats(prev, buf));
+  }, [keypressTracker]);
+
+  useEffect(() => {
+    if (!keypressTrackingEnabled) {
+      if (keypressTracker) {
+        void keypressTracker.setEnabled(false).catch(() => {});
+      }
+      return;
+    }
+    if (keypressTracker) {
+      void keypressTracker.setEnabled(true).catch(() => {});
+    }
+    const onKeyDown = keypressTracker
+      ? null
+      : (e: KeyboardEvent) => {
+          if (e.repeat || e.isComposing) return;
+          if (!isValidKeypressCode(e.code)) return;
+          const buf = keypressBufferRef.current;
+          buf[e.code] = (buf[e.code] ?? 0) + 1;
+        };
+    if (onKeyDown) {
+      window.addEventListener("keydown", onKeyDown, true);
+    }
+    const onVisChange = () => {
+      if (document.visibilityState === "hidden") void flushKeypressCounts();
+    };
+    const onBeforeUnload = () => {
+      void flushKeypressCounts();
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    const timer = window.setInterval(() => {
+      void flushKeypressCounts();
+    }, 4000);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisChange);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      if (onKeyDown) {
+        window.removeEventListener("keydown", onKeyDown, true);
+      }
+    };
+  }, [flushKeypressCounts, keypressTracker, keypressTrackingEnabled]);
+
+  useEffect(() => {
+    if (activeTab === "history" && keypressTrackingEnabled) {
+      void flushKeypressCounts();
+    }
+  }, [activeTab, flushKeypressCounts, keypressTrackingEnabled]);
+
+  const handleToggleKeypressTracking = useCallback(
+    async (enabled: boolean) => {
+      if (!enabled) {
+        await flushKeypressCounts();
+        if (keypressTracker) {
+          try {
+            await keypressTracker.setEnabled(false);
+          } catch {
+            // ignore
+          }
+        }
+      }
+      updateActivityStats((prev) => setKeypressTrackingEnabledInStats(prev, enabled));
+    },
+    [flushKeypressCounts, keypressTracker],
+  );
+
+  const handleClearKeypressStats = useCallback(async () => {
+    keypressBufferRef.current = {};
+    if (keypressTracker) {
+      try {
+        await keypressTracker.drainCounts();
+      } catch {
+        // ignore
+      }
+    }
+    updateActivityStats((prev) => clearKeypressStatsInStats(prev));
+  }, [keypressTracker]);
 
   const [selfAppLayoutId, setSelfAppLayoutId] = useState<string>("ansi-87");
   const isViewingSelfApp = isBuiltinSelfApp(currentAppFile);
@@ -3589,6 +3705,7 @@ export function AppShell({
     savedEditorRef.current = { fileName: currentAppFile, tab: activeTab };
     setReferenceClickThrough(false);
     setReferenceUnmatchedExe(null);
+    setReferenceUnmatchedStatus(null);
     let savedBounds: ReferenceBounds | null = null;
     try {
       const raw = localStorage.getItem("mamekeynote.reference.bounds.v1");
@@ -3619,6 +3736,7 @@ export function AppShell({
     if (windowMode !== "reference") return;
     setReferenceClickThrough(false);
     setReferenceUnmatchedExe(null);
+    setReferenceUnmatchedStatus(null);
     setReferenceStoreKeymap(null);
     if (referenceController) {
       const lastBounds = await referenceController.exitReferenceMode();
@@ -3695,6 +3813,7 @@ export function AppShell({
       }
       if (!enabled) {
         setReferenceUnmatchedExe(null);
+        setReferenceUnmatchedStatus(null);
       }
       void referenceController?.setAutoSwitch(enabled);
     },
@@ -3996,6 +4115,7 @@ export function AppShell({
 
       if (decision.autoSwitch && decision.rule) {
         setReferenceUnmatchedExe(null);
+        setReferenceUnmatchedStatus(null);
         setReferenceLastMatchReason(
           decision.source === "store"
             ? `${decision.rule.name} · 商店`
@@ -4026,13 +4146,17 @@ export function AppShell({
               })
               .catch(() => {
                 setReferenceUnmatchedExe(normExe);
-      setReferenceLastMatchReason(decision.reason || "未匹配");
+                setReferenceUnmatchedStatus("unmatched");
+                setReferenceLastMatchReason(decision.reason || "未匹配");
               });
             return;
           }
         }
       }
       setReferenceUnmatchedExe(normExe);
+      setReferenceUnmatchedStatus(
+        decision.status === "ambiguous" ? "ambiguous" : "unmatched",
+      );
       setReferenceLastMatchReason(decision.reason || "未匹配");
     },
     onFocusSearch: () => {
@@ -4434,6 +4558,7 @@ export function AppShell({
             onEnableAutoSwitch={() => handleChangeReferenceAutoSwitch(true)}
             onDisableAutoSwitch={() => handleChangeReferenceAutoSwitch(false)}
             unmatchedExe={referenceUnmatchedExe}
+            unmatchedStatus={referenceUnmatchedStatus}
             lastForegroundExe={referenceLastFgExe}
             lastMatchReason={referenceLastMatchReason}
             focusSearchSignal={referenceFocusSearchSignal}
@@ -5565,6 +5690,9 @@ export function AppShell({
                 loadCurrentApp={handleLoadAppForStore}
                 getLayoutForKeymap={(km) => resolveKeymapLayout(km.layout, customLayouts, corruptedLayoutErrors).layout}
                 onRestoreSnapshotToApp={handleRestoreSnapshotToApp}
+                keypressTrackingScope={keypressTracker ? "global" : "window"}
+                onToggleKeypressTracking={(enabled) => void handleToggleKeypressTracking(enabled)}
+                onClearKeypressStats={handleClearKeypressStats}
               />
             </Suspense>
           </div>

@@ -472,6 +472,11 @@ export function inferBuiltinExecutables(texts: readonly string[]): string[] {
   if (lowered.length === 0) return [];
   const exes = new Set<string>();
   for (const rule of BUILTIN_PROCESS_RULES) {
+    const excluded =
+      rule.excludePatterns?.some((pattern) =>
+        lowered.some((text) => containsPhraseWithBoundary(text, pattern)),
+      ) ?? false;
+    if (excluded) continue;
     const matched = rule.appPatterns.some((pattern) =>
       lowered.some((text) => containsPhraseWithBoundary(text, pattern)),
     );
@@ -559,6 +564,9 @@ export function deriveStoreExecutables(entry: StoreMatchCandidate): string[] {
   for (const rawProc of entry.matchProcesses ?? []) {
     const norm = normalizeProcessExeName(rawProc);
     if (norm) exes.add(norm);
+  }
+  if (exes.size > 0) {
+    return Array.from(exes);
   }
 
   for (const alias of entry.aliases ?? []) {

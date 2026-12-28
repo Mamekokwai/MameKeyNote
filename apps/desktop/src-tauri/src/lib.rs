@@ -1,6 +1,7 @@
 mod frost_glass;
 mod generated_meta;
 mod keyboard_hid;
+mod keypress_stats;
 mod memory;
 mod popover;
 mod portable;
@@ -1718,6 +1719,8 @@ pub fn run() {
             read_activity_stats_file,
             write_activity_stats_file,
             rename_activity_stats_file,
+            keypress_stats::set_keypress_tracking_enabled,
+            keypress_stats::drain_keypress_counts,
             list_system_fonts,
             updater::prepare_update_installer,
             updater::install_prepared_update,

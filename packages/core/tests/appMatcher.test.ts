@@ -163,14 +163,21 @@ describe("Foreground App Matcher (appMatcher)", () => {
     expect(storeHit.rule?.storeEntryId).toBe("blender");
   });
 
-  it("matches WeChat 4.x (Weixin.exe) and 3.x (WeChat.exe) from remote store entries", () => {
+  it("matches WeChat 4.x (Weixin.exe) and 3.x (WeChat.exe) without colliding with WeCom (WXWork.exe)", () => {
     const storeEntries: StoreMatchCandidate[] = [
       {
         id: "wechat",
-        name: "微信",
-        nameEn: "WeChat",
+        name: "微信 4.2.1.11 默认键位",
+        nameEn: "WeChat 4.2.1.11 Default",
         app: "微信",
-        aliases: ["WeChat", "微信"],
+        aliases: [],
+      },
+      {
+        id: "wecom",
+        name: "企业微信 默认键位",
+        nameEn: "WeCom Desktop Default",
+        app: "企业微信",
+        aliases: ["WeCom", "企业微信"],
       },
     ];
     const rules = buildAppMatchRulesFromLocalAndStore([], storeEntries);
@@ -183,6 +190,77 @@ describe("Foreground App Matcher (appMatcher)", () => {
     const v3 = matchForegroundApp({ processName: "WeChat.exe" }, rules);
     expect(v3.autoSwitch).toBe(true);
     expect(v3.rule?.storeEntryId).toBe("wechat");
+
+    const wecom = matchForegroundApp({ processName: "WXWork.exe" }, rules);
+    expect(wecom.autoSwitch).toBe(true);
+    expect(wecom.rule?.storeEntryId).toBe("wecom");
+  });
+
+  it("overrides builtin inference when store entry explicitly specifies matchProcesses", () => {
+    const rules = buildAppMatchRulesFromLocalAndStore(
+      [],
+      [
+        {
+          id: "wecom",
+          name: "企业微信 默认键位",
+          nameEn: "WeCom Desktop Default",
+          app: "企业微信",
+          matchProcesses: ["WXWork.exe"],
+        },
+        {
+          id: "wechat",
+          name: "微信",
+          nameEn: "WeChat",
+          app: "微信",
+        },
+      ],
+    );
+    const wecomRule = rules.find((r) => r.storeEntryId === "wecom");
+    expect(wecomRule?.processNames).toEqual(["wxwork.exe"]);
+    const wx = matchForegroundApp({ processName: "Weixin.exe" }, rules);
+    expect(wx.autoSwitch).toBe(true);
+    expect(wx.rule?.storeEntryId).toBe("wechat");
+  });
+
+  it("prevents known derivative and short-token collisions across store entries", () => {
+    const storeEntries: StoreMatchCandidate[] = [
+      { id: "illustrator", name: "Illustrator 2024", nameEn: "Adobe Illustrator 2024", app: "Illustrator 2024", aliases: ["AI"] },
+      { id: "cursor", name: "Cursor AI 编辑器默认键位", nameEn: "Cursor AI", app: "Cursor" },
+      { id: "windsurf", name: "Windsurf AI 编辑器默认键位", nameEn: "Windsurf", app: "Windsurf" },
+      { id: "mem-ai", name: "Mem", nameEn: "Mem", app: "Mem" },
+      { id: "ableton-live", name: "Ableton Live 12", nameEn: "Ableton Live 12", app: "Ableton Live" },
+      { id: "bilibili", name: "哔哩哔哩 Windows 客户端默认键位", nameEn: "Bilibili Windows App Defaults", app: "哔哩哔哩" },
+      { id: "bilibili-live-studio", name: "哔哩哔哩直播姬 默认键位", nameEn: "Bilibili Live Studio Default", app: "哔哩哔哩直播姬" },
+      { id: "visual-studio", name: "Visual Studio 默认键位", nameEn: "Visual Studio Default", app: "Visual Studio" },
+      { id: "vscode", name: "VS Code", nameEn: "Visual Studio Code Default", app: "VS Code" },
+      { id: "windows-terminal", name: "Windows Terminal 默认键位", nameEn: "Windows Terminal Default", app: "Windows Terminal" },
+      { id: "warp", name: "Warp Terminal Default", nameEn: "Warp Terminal Default", app: "Warp" },
+      { id: "tmux", name: "tmux", nameEn: "Terminal Multiplexer", app: "tmux" },
+      { id: "photoshop", name: "Photoshop 2024 默认键位", nameEn: "Adobe Photoshop 2024 Default", app: "Photoshop 2024", aliases: ["PS"] },
+      { id: "photopea", name: "Photopea", nameEn: "Photopea", app: "Photopea", aliases: ["网页版PS"] },
+      { id: "figma", name: "Figma", nameEn: "Figma", app: "Figma" },
+      { id: "figjam", name: "Figma FigJam", nameEn: "Figma FigJam", app: "FigJam" },
+      { id: "notion", name: "Notion", nameEn: "Notion", app: "Notion" },
+      { id: "notion-calendar", name: "Notion Calendar", nameEn: "Notion Calendar", app: "Notion Calendar" },
+      { id: "obsidian", name: "Obsidian", nameEn: "Obsidian", app: "Obsidian" },
+      { id: "obsidian-canvas", name: "Obsidian Canvas", nameEn: "Obsidian Canvas", app: "Obsidian Canvas" },
+      { id: "excel", name: "Microsoft Excel", nameEn: "Microsoft Excel", app: "Microsoft Excel", aliases: ["WPS表格"] },
+      { id: "wps-office", name: "WPS Office 默认键位", nameEn: "WPS Office Default", app: "WPS Office" },
+      { id: "feishu", name: "飞书", nameEn: "Feishu", app: "飞书" },
+      { id: "feishu-docs", name: "飞书文档", nameEn: "Feishu Docs", app: "飞书文档" },
+    ];
+    const rules = buildAppMatchRulesFromLocalAndStore([], storeEntries);
+    expect(matchForegroundApp({ processName: "illustrator.exe" }, rules).rule?.storeEntryId).toBe("illustrator");
+    expect(matchForegroundApp({ processName: "ableton live 12 suite.exe" }, rules).rule?.storeEntryId).toBe("ableton-live");
+    expect(matchForegroundApp({ processName: "bilibili.exe" }, rules).rule?.storeEntryId).toBe("bilibili");
+    expect(matchForegroundApp({ processName: "devenv.exe" }, rules).rule?.storeEntryId).toBe("visual-studio");
+    expect(matchForegroundApp({ processName: "windowsterminal.exe" }, rules).rule?.storeEntryId).toBe("windows-terminal");
+    expect(matchForegroundApp({ processName: "photoshop.exe" }, rules).rule?.storeEntryId).toBe("photoshop");
+    expect(matchForegroundApp({ processName: "figma.exe" }, rules).rule?.storeEntryId).toBe("figma");
+    expect(matchForegroundApp({ processName: "notion.exe" }, rules).rule?.storeEntryId).toBe("notion");
+    expect(matchForegroundApp({ processName: "obsidian.exe" }, rules).rule?.storeEntryId).toBe("obsidian");
+    expect(matchForegroundApp({ processName: "wps.exe" }, rules).rule?.storeEntryId).toBe("wps-office");
+    expect(matchForegroundApp({ processName: "feishu.exe" }, rules).rule?.storeEntryId).toBe("feishu");
   });
 
   it("supports dynamic remote store matchProcesses and safe fallback derivation without desktop rebuild", () => {

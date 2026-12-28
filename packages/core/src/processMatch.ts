@@ -7,6 +7,8 @@ import type { Keymap } from "./types.js";
 export interface BuiltinProcessRule {
   /** 匹配软件名/文件名的关键词（小写子串或别名） */
   readonly appPatterns: readonly string[];
+  /** 可选排除词：命中任意一项时跳过本规则，避免衍生工具或同名子串撞车 */
+  readonly excludePatterns?: readonly string[];
   /** 对应的 Windows 可执行文件名列表（小写） */
   readonly executables: readonly string[];
 }
@@ -25,11 +27,11 @@ export const BUILTIN_PROCESS_RULES: readonly BuiltinProcessRule[] = [
   { appPatterns: ["kdenlive"], executables: ["kdenlive.exe"] },
 
   // 平面设计 & 绘画
-  { appPatterns: ["photoshop", "ps"], executables: ["photoshop.exe"] },
-  { appPatterns: ["illustrator", "ai"], executables: ["illustrator.exe"] },
+  { appPatterns: ["photoshop", "ps"], excludePatterns: ["photopea"], executables: ["photoshop.exe"] },
+  { appPatterns: ["illustrator", "adobe ai"], executables: ["illustrator.exe"] },
   { appPatterns: ["indesign"], executables: ["indesign.exe"] },
   { appPatterns: ["lightroom"], executables: ["lightroom.exe", "lightroomcc.exe"] },
-  { appPatterns: ["figma"], executables: ["figma.exe"] },
+  { appPatterns: ["figma"], excludePatterns: ["figjam"], executables: ["figma.exe"] },
   { appPatterns: ["affinity photo"], executables: ["photo.exe", "affinityphoto2.exe"] },
   { appPatterns: ["affinity designer"], executables: ["designer.exe", "affinitydesigner2.exe"] },
   { appPatterns: ["affinity publisher"], executables: ["publisher.exe", "affinitypublisher2.exe"] },
@@ -72,7 +74,7 @@ export const BUILTIN_PROCESS_RULES: readonly BuiltinProcessRule[] = [
   { appPatterns: ["vs code", "vscode", "visual studio code"], executables: ["code.exe", "code - insiders.exe"] },
   { appPatterns: ["cursor"], executables: ["cursor.exe"] },
   { appPatterns: ["windsurf"], executables: ["windsurf.exe"] },
-  { appPatterns: ["visual studio"], executables: ["devenv.exe"] },
+  { appPatterns: ["visual studio"], excludePatterns: ["visual studio code", "vscode", "vs code"], executables: ["devenv.exe"] },
   { appPatterns: ["intellij", "idea"], executables: ["idea64.exe"] },
   { appPatterns: ["pycharm"], executables: ["pycharm64.exe"] },
   { appPatterns: ["webstorm"], executables: ["webstorm64.exe"] },
@@ -82,9 +84,9 @@ export const BUILTIN_PROCESS_RULES: readonly BuiltinProcessRule[] = [
   { appPatterns: ["android studio"], executables: ["studio64.exe"] },
   { appPatterns: ["sublime"], executables: ["sublime_text.exe"] },
   { appPatterns: ["neovim", "nvim"], executables: ["nvim.exe", "nvim-qt.exe", "neovide.exe"] },
-  { appPatterns: ["vim"], executables: ["gvim.exe", "vim.exe"] },
+  { appPatterns: ["vim"], excludePatterns: ["neovim", "nvim"], executables: ["gvim.exe", "vim.exe"] },
   { appPatterns: ["notepad++"], executables: ["notepad++.exe"] },
-  { appPatterns: ["windows terminal", "terminal"], executables: ["windowsterminal.exe"] },
+  { appPatterns: ["windows terminal"], executables: ["windowsterminal.exe"] },
   { appPatterns: ["wezterm"], executables: ["wezterm-gui.exe"] },
   { appPatterns: ["alacritty"], executables: ["alacritty.exe"] },
   { appPatterns: ["postman"], executables: ["postman.exe"] },
@@ -93,8 +95,8 @@ export const BUILTIN_PROCESS_RULES: readonly BuiltinProcessRule[] = [
   { appPatterns: ["sourcetree"], executables: ["sourcetree.exe"] },
 
   // 笔记效率 & 浏览器
-  { appPatterns: ["obsidian"], executables: ["obsidian.exe"] },
-  { appPatterns: ["notion"], executables: ["notion.exe"] },
+  { appPatterns: ["obsidian"], excludePatterns: ["obsidian canvas"], executables: ["obsidian.exe"] },
+  { appPatterns: ["notion"], excludePatterns: ["notion calendar"], executables: ["notion.exe"] },
   { appPatterns: ["logseq"], executables: ["logseq.exe"] },
   { appPatterns: ["typora"], executables: ["typora.exe"] },
   { appPatterns: ["onenote"], executables: ["onenote.exe"] },
@@ -115,13 +117,13 @@ export const BUILTIN_PROCESS_RULES: readonly BuiltinProcessRule[] = [
   { appPatterns: ["word"], executables: ["winword.exe"] },
   { appPatterns: ["powerpoint", "ppt"], executables: ["powerpnt.exe"] },
   { appPatterns: ["outlook"], executables: ["outlook.exe", "olk.exe"] },
-  { appPatterns: ["wps"], executables: ["wps.exe", "et.exe", "wpp.exe"] },
+  { appPatterns: ["wps"], excludePatterns: ["excel"], executables: ["wps.exe", "et.exe", "wpp.exe"] },
   { appPatterns: ["libreoffice"], executables: ["soffice.bin", "scalc.exe", "swriter.exe"] },
   { appPatterns: ["slack"], executables: ["slack.exe"] },
   { appPatterns: ["discord"], executables: ["discord.exe"] },
   { appPatterns: ["teams"], executables: ["ms-teams.exe", "teams.exe"] },
-  { appPatterns: ["feishu", "飞书", "lark"], executables: ["feishu.exe", "lark.exe"] },
-  { appPatterns: ["wechat", "微信", "weixin"], executables: ["weixin.exe", "wechat.exe"] },
+  { appPatterns: ["feishu", "飞书", "lark"], excludePatterns: ["飞书文档", "feishu docs", "lark docs"], executables: ["feishu.exe", "lark.exe"] },
+  { appPatterns: ["wechat", "微信", "weixin"], excludePatterns: ["企业微信", "wecom", "wxwork"], executables: ["weixin.exe", "wechat.exe"] },
   { appPatterns: ["qq", "tim"], executables: ["qq.exe", "tim.exe"] },
   { appPatterns: ["dingtalk", "钉钉"], executables: ["dingtalk.exe"] },
   { appPatterns: ["wecom", "企业微信", "wxwork"], executables: ["wxwork.exe"] },
@@ -131,13 +133,13 @@ export const BUILTIN_PROCESS_RULES: readonly BuiltinProcessRule[] = [
   { appPatterns: ["snipaste"], executables: ["snipaste.exe"] },
   { appPatterns: ["pixpin"], executables: ["pixpin.exe"] },
   { appPatterns: ["listary"], executables: ["listary.exe"] },
-  { appPatterns: ["bilibili", "哔哩哔哩"], executables: ["bilibili.exe"] },
+  { appPatterns: ["bilibili", "哔哩哔哩"], excludePatterns: ["直播姬", "live studio"], executables: ["bilibili.exe"] },
   { appPatterns: ["zed"], executables: ["zed.exe"] },
   { appPatterns: ["trae"], executables: ["trae.exe"] },
   { appPatterns: ["antigravity"], executables: ["antigravity.exe"] },
 
   // 音频宿主
-  { appPatterns: ["ableton", "live"], executables: ["ableton live 11 suite.exe", "ableton live 12 suite.exe", "ableton live.exe"] },
+  { appPatterns: ["ableton", "ableton live"], executables: ["ableton live 11 suite.exe", "ableton live 12 suite.exe", "ableton live.exe"] },
   { appPatterns: ["fl studio"], executables: ["fl64.exe", "fl.exe"] },
   { appPatterns: ["cubase"], executables: ["cubase12.exe", "cubase13.exe", "cubase14.exe", "cubase.exe"] },
   { appPatterns: ["reaper"], executables: ["reaper.exe"] },
@@ -178,18 +180,26 @@ export interface ProcessMatchResult {
   readonly exeName: string;
 }
 
+function matchesPattern(nameLower: string, pat: string): boolean {
+  const normalizedPat = pat.trim().toLowerCase();
+  if (!normalizedPat) return false;
+  if (/[^\u0020-\u007e]/.test(normalizedPat)) {
+    return nameLower.includes(normalizedPat);
+  }
+  const escaped = normalizedPat.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i");
+  return re.test(nameLower);
+}
+
 function matchesBuiltinRule(candidate: ProcessMatchCandidate, exeLower: string): boolean {
   const nameLower = `${candidate.app} ${candidate.fileName}`.toLowerCase();
   for (const rule of BUILTIN_PROCESS_RULES) {
     if (!rule.executables.includes(exeLower)) continue;
-    for (const pat of rule.appPatterns) {
-      if (pat.length <= 2) {
-        // 短缩写（pr / ps / ae / ai）要求作为独立词或完整名匹配，避免误命中无关单词
-        const re = new RegExp(`(^|[^a-z0-9])${pat}([^a-z0-9]|$)`, "i");
-        if (re.test(nameLower)) return true;
-      } else if (nameLower.includes(pat)) {
-        return true;
-      }
+    if (rule.excludePatterns?.some((ex) => matchesPattern(nameLower, ex))) {
+      continue;
+    }
+    if (rule.appPatterns.some((pat) => matchesPattern(nameLower, pat))) {
+      return true;
     }
   }
   return false;
