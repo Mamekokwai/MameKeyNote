@@ -184,8 +184,8 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
     });
     expect(mockRef.spies.enterReferenceMode).toHaveBeenCalledTimes(1);
 
-    // Privacy notice is shown on first entry
-    expect(screen.getByTestId("reference-privacy-notice")).toBeTruthy();
+    // First-time privacy notice banner has been removed
+    expect(screen.queryByTestId("reference-privacy-notice")).toBeNull();
 
     // Foreground process switches keymap to VS Code
     mockRef.emitForegroundProcess("Code.exe");

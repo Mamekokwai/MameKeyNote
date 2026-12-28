@@ -60,6 +60,8 @@ export interface StoreKeymapMeta {
   readonly categoryTags?: readonly StoreCategory[];
   /** 可选：软件官方主页 HTTPS 链接，便于未安装该软件的用户前往了解或下载 */
   readonly homepage?: string;
+  /** 可选：该软件对应的前台进程可执行文件名列表（如 ["Weixin.exe", "WeChat.exe"]），用于桌面端动态自动切表 */
+  readonly matchProcesses?: readonly string[];
   readonly aliases: readonly string[];
   readonly tags?: readonly string[];
   readonly tagsEn?: readonly string[];
@@ -100,6 +102,8 @@ export interface StoreIndexEntry {
   readonly categoryTags?: readonly StoreCategory[];
   /** 可选：软件官方主页 HTTPS 链接，便于未安装该软件的用户前往了解或下载 */
   readonly homepage?: string;
+  /** 可选：该软件对应的前台进程可执行文件名列表（如 ["Weixin.exe", "WeChat.exe"]），用于桌面端动态自动切表 */
+  readonly matchProcesses?: readonly string[];
   readonly aliases: readonly string[];
   readonly tags: readonly string[];
   readonly tagsEn?: readonly string[];
@@ -199,6 +203,52 @@ function readOptionalHttpsUrl(
     issues.push(`${fieldName} 不是合法的 URL：${trimmed}`);
     return undefined;
   }
+}
+
+function readOptionalMatchProcesses(
+  rawObj: Record<string, unknown>,
+  prefix: string,
+  issues: string[],
+): string[] {
+  const candidates: unknown[] = [];
+  const direct: unknown = rawObj["matchProcesses"];
+  if (direct !== undefined) {
+    if (!Array.isArray(direct)) {
+      issues.push(`${prefix}.matchProcesses 必须为字符串数组`);
+      return [];
+    }
+    for (const item of direct as readonly unknown[]) {
+      candidates.push(item);
+    }
+  }
+  const matchObj = rawObj["match"];
+  if (isRecord(matchObj)) {
+    const nested: unknown = matchObj["processNames"] ?? matchObj["process_names"];
+    if (nested !== undefined) {
+      if (!Array.isArray(nested)) {
+        issues.push(`${prefix}.match.processNames 必须为字符串数组`);
+        return [];
+      }
+      for (const item of nested as readonly unknown[]) {
+        candidates.push(item);
+      }
+    }
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  candidates.forEach((item, idx) => {
+    if (typeof item !== "string" || item.trim().length === 0) {
+      issues.push(`${prefix}.matchProcesses[${idx}] 必须为非空进程名字符串`);
+      return;
+    }
+    const trimmed = item.trim();
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(trimmed);
+    }
+  });
+  return result;
 }
 
 function isInEnum<T extends string>(
@@ -315,6 +365,7 @@ export function validateStoreKeymapFile(input: unknown): StoreKeymapDocument {
   );
 
   const aliases = readStringArray(rawMeta["aliases"], "meta.aliases", issues, true);
+  const matchProcesses = readOptionalMatchProcesses(rawMeta, "meta", issues);
   const tags = readStringArray(rawMeta["tags"], "meta.tags", issues, false);
   const tagsEn = readStringArray(rawMeta["tagsEn"], "meta.tagsEn", issues, false);
 
@@ -431,6 +482,7 @@ export function validateStoreKeymapFile(input: unknown): StoreKeymapDocument {
     category: category as StoreCategory,
     ...(categoryTags.length > 0 ? { categoryTags } : {}),
     ...(homepage ? { homepage } : {}),
+    ...(matchProcesses.length > 0 ? { matchProcesses } : {}),
     aliases,
     ...(tags.length > 0 ? { tags } : {}),
     ...(tagsEn.length > 0 ? { tagsEn } : {}),
@@ -629,6 +681,7 @@ export function validateStoreIndex(input: unknown): StoreIndex {
         `${prefix}.homepage`,
         issues,
       );
+      const matchProcesses = readOptionalMatchProcesses(raw, prefix, issues);
 
       const aliases = readStringArray(
         raw["aliases"],
@@ -768,6 +821,7 @@ export function validateStoreIndex(input: unknown): StoreIndex {
         category: category as StoreCategory,
         ...(categoryTags.length > 0 ? { categoryTags } : {}),
         ...(homepage ? { homepage } : {}),
+        ...(matchProcesses.length > 0 ? { matchProcesses } : {}),
         aliases,
         tags,
         ...(tagsEn.length > 0 ? { tagsEn } : {}),

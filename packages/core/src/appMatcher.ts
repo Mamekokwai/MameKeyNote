@@ -12,6 +12,7 @@ export type StoreMatchCandidate = Pick<
 > & {
   readonly nameEn?: string;
   readonly aliases?: readonly string[];
+  readonly matchProcesses?: readonly string[];
 };
 
 /**
@@ -483,11 +484,139 @@ export function inferBuiltinExecutables(texts: readonly string[]): string[] {
   return Array.from(exes);
 }
 
+/** 通用停用词：绝不单独推导为 `<token>.exe`，防止误匹配系统/通用程序 */
+const GENERIC_EXE_STOP_WORDS = new Set([
+  "app",
+  "pro",
+  "studio",
+  "code",
+  "editor",
+  "desktop",
+  "client",
+  "browser",
+  "office",
+  "mail",
+  "chat",
+  "music",
+  "video",
+  "photo",
+  "image",
+  "notes",
+  "note",
+  "docs",
+  "doc",
+  "files",
+  "file",
+  "terminal",
+  "shell",
+  "system",
+  "windows",
+  "macos",
+  "linux",
+  "web",
+  "cloud",
+  "sync",
+  "tool",
+  "tools",
+  "helper",
+  "manager",
+  "viewer",
+  "player",
+  "reader",
+  "writer",
+  "maker",
+  "builder",
+  "designer",
+  "creator",
+  "suite",
+  "plus",
+  "lite",
+  "mini",
+  "free",
+  "home",
+  "work",
+  "team",
+  "live",
+  "one",
+  "new",
+  "all",
+  "other",
+]);
+
+const SAFE_EXE_STEM_RE = /^[a-z][a-z0-9_+.-]{2,31}$/;
+
+/**
+ * 为远端商店条目推导受限、高置信度的可执行文件名集合：
+ * 1. 商店条目显式声明的 `matchProcesses`（最高优先级，远端更新 index.json 即可生效，无需重发桌面端）；
+ * 2. 别名中显式给出的 `.exe` / `.bin` 进程名（如 aliases 里写 "Weixin.exe"）；
+ * 3. 软件内置 `BUILTIN_PROCESS_RULES` 已知映射；
+ * 4. 仅当以上均为空时，基于 id / app / nameEn / aliases 的独特 ASCII 产品标识保守推导 `<stem>.exe`
+ *    （严格排除厂商品牌词与通用停用词，保证宁可未匹配也不误切换）。
+ */
+export function deriveStoreExecutables(entry: StoreMatchCandidate): string[] {
+  const exes = new Set<string>();
+
+  for (const rawProc of entry.matchProcesses ?? []) {
+    const norm = normalizeProcessExeName(rawProc);
+    if (norm) exes.add(norm);
+  }
+
+  for (const alias of entry.aliases ?? []) {
+    const trimmed = alias.trim();
+    if (/\.(exe|bin)$/i.test(trimmed)) {
+      const norm = normalizeProcessExeName(trimmed);
+      if (norm) exes.add(norm);
+    }
+  }
+
+  const texts = [
+    entry.name,
+    entry.nameEn ?? "",
+    entry.app,
+    entry.id,
+    ...(entry.aliases ?? []),
+  ];
+  for (const exe of inferBuiltinExecutables(texts)) {
+    exes.add(exe);
+  }
+
+  if (exes.size > 0) {
+    return Array.from(exes);
+  }
+
+  const rawCandidates = [
+    entry.id,
+    entry.app,
+    entry.nameEn ?? "",
+    ...(entry.aliases ?? []),
+  ];
+  for (const raw of rawCandidates) {
+    const cleaned = raw
+      .trim()
+      .toLowerCase()
+      .replace(/^(adobe|microsoft|autodesk|jetbrains|apple|google)\s+/i, "")
+      .replace(/\s+(v?\d+(?:\.\d+|\.x)?|cc|pro|desktop|editor|app)$/i, "")
+      .trim();
+    if (!cleaned || /\s/.test(cleaned)) continue;
+    const stem = cleaned.endsWith(".exe") ? cleaned.slice(0, -4) : cleaned;
+    if (
+      !SAFE_EXE_STEM_RE.test(stem) ||
+      VENDOR_ONLY_TOKENS.has(stem) ||
+      GENERIC_EXE_STOP_WORDS.has(stem)
+    ) {
+      continue;
+    }
+    exes.add(`${stem}.exe`);
+  }
+
+  return Array.from(exes);
+}
+
 /**
  * 将本地已保存的键位表列表与快捷键商店索引统一构建为 AppMatchRule 集合：
  * - 用户显式配置了 `matchProcesses` 的本地软件：sourcePriority = 30（最高）
  * - 本地软件经内置规则推导进程名：sourcePriority = 20
- * - 商店软件条目经内置规则推导进程名：sourcePriority = 10（仅在本地未命中时回退）
+ * - 商店软件条目经显式 matchProcesses / 内置规则 / 保守动态推导进程名：sourcePriority = 10（仅在本地未命中时回退）
  */
 export function buildAppMatchRulesFromLocalAndStore(
   localCandidates: readonly ProcessMatchCandidate[],
@@ -527,20 +656,14 @@ export function buildAppMatchRulesFromLocalAndStore(
   }
 
   for (const entry of storeEntries) {
-    const texts = [
-      entry.name,
-      entry.nameEn ?? "",
-      entry.app,
-      ...(entry.aliases ?? []),
-    ];
-    const builtinProcs = inferBuiltinExecutables(texts);
-    if (builtinProcs.length === 0) continue;
+    const storeProcs = deriveStoreExecutables(entry);
+    if (storeProcs.length === 0) continue;
     rules.push({
       appId: `store:${entry.id}`,
       name: entry.app || entry.name,
       source: "store",
       sourcePriority: 10,
-      processNames: builtinProcs,
+      processNames: storeProcs,
       storeEntryId: entry.id,
     });
   }

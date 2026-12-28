@@ -474,16 +474,6 @@ export function AppShell({
   const [referenceHotkeyConflict, setReferenceHotkeyConflict] = useState<
     string | null
   >(null);
-  const [referencePrivacyNoticeVisible, setReferencePrivacyNoticeVisible] =
-    useState<boolean>(() => {
-      try {
-        return (
-          localStorage.getItem("mamekeynote.reference.privacyAck.v1") !== "1"
-        );
-      } catch {
-        return true;
-      }
-    });
   const [referenceUnmatchedExe, setReferenceUnmatchedExe] = useState<
     string | null
   >(null);
@@ -4442,15 +4432,7 @@ export function AppShell({
             }}
             autoSwitch={referenceAutoSwitch}
             onEnableAutoSwitch={() => handleChangeReferenceAutoSwitch(true)}
-            onDisableAutoSwitch={() => {
-              handleChangeReferenceAutoSwitch(false);
-              setReferencePrivacyNoticeVisible(false);
-              try {
-                localStorage.setItem("mamekeynote.reference.privacyAck.v1", "1");
-              } catch {
-                // ignore storage quota
-              }
-            }}
+            onDisableAutoSwitch={() => handleChangeReferenceAutoSwitch(false)}
             unmatchedExe={referenceUnmatchedExe}
             lastForegroundExe={referenceLastFgExe}
             lastMatchReason={referenceLastMatchReason}
@@ -4458,15 +4440,6 @@ export function AppShell({
             onRequestFocus={() => void referenceController?.requestFocus?.()}
             onReleaseFocus={() => void referenceController?.releaseFocus()}
             onExitReferenceMode={() => void handleExitReferenceMode()}
-            showPrivacyNotice={referencePrivacyNoticeVisible}
-            onDismissPrivacyNotice={() => {
-              setReferencePrivacyNoticeVisible(false);
-              try {
-                localStorage.setItem("mamekeynote.reference.privacyAck.v1", "1");
-              } catch {
-                // ignore storage quota
-              }
-            }}
           />
         </div>
       </LocaleContext.Provider>

@@ -162,4 +162,73 @@ describe("Foreground App Matcher (appMatcher)", () => {
     expect(storeHit.source).toBe("store");
     expect(storeHit.rule?.storeEntryId).toBe("blender");
   });
+
+  it("matches WeChat 4.x (Weixin.exe) and 3.x (WeChat.exe) from remote store entries", () => {
+    const storeEntries: StoreMatchCandidate[] = [
+      {
+        id: "wechat",
+        name: "微信",
+        nameEn: "WeChat",
+        app: "微信",
+        aliases: ["WeChat", "微信"],
+      },
+    ];
+    const rules = buildAppMatchRulesFromLocalAndStore([], storeEntries);
+
+    const v4 = matchForegroundApp({ processName: "Weixin.exe" }, rules);
+    expect(v4.autoSwitch).toBe(true);
+    expect(v4.source).toBe("store");
+    expect(v4.rule?.storeEntryId).toBe("wechat");
+
+    const v3 = matchForegroundApp({ processName: "WeChat.exe" }, rules);
+    expect(v3.autoSwitch).toBe(true);
+    expect(v3.rule?.storeEntryId).toBe("wechat");
+  });
+
+  it("supports dynamic remote store matchProcesses and safe fallback derivation without desktop rebuild", () => {
+    const storeEntries: StoreMatchCandidate[] = [
+      {
+        id: "custom-remote-app",
+        name: "远端新软件",
+        app: "远端新软件",
+        matchProcesses: ["RemoteTool64.exe"],
+      },
+      {
+        id: "alias-exe-app",
+        name: "别名进程软件",
+        app: "别名进程软件",
+        aliases: ["AliasProc.exe"],
+      },
+      {
+        id: "helix-editor",
+        name: "Helix",
+        nameEn: "Helix",
+        app: "Helix",
+      },
+      {
+        id: "adobe-generic",
+        name: "Adobe",
+        nameEn: "Adobe",
+        app: "Adobe",
+      },
+    ];
+
+    const rules = buildAppMatchRulesFromLocalAndStore([], storeEntries);
+
+    const explicitHit = matchForegroundApp({ processName: "RemoteTool64.exe" }, rules);
+    expect(explicitHit.autoSwitch).toBe(true);
+    expect(explicitHit.rule?.storeEntryId).toBe("custom-remote-app");
+
+    const aliasExeHit = matchForegroundApp({ processName: "AliasProc.exe" }, rules);
+    expect(aliasExeHit.autoSwitch).toBe(true);
+    expect(aliasExeHit.rule?.storeEntryId).toBe("alias-exe-app");
+
+    const derivedHit = matchForegroundApp({ processName: "helix.exe" }, rules);
+    expect(derivedHit.autoSwitch).toBe(true);
+    expect(derivedHit.rule?.storeEntryId).toBe("helix-editor");
+
+    // Vendor-only token must never derive adobe.exe
+    const vendorMiss = matchForegroundApp({ processName: "adobe.exe" }, rules);
+    expect(vendorMiss.autoSwitch).toBe(false);
+  });
 });

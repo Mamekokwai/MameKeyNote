@@ -327,8 +327,8 @@ export interface ReferenceModeViewProps {
   readonly onRequestFocus?: () => void;
   readonly onReleaseFocus: () => void;
   readonly onExitReferenceMode: () => void;
-  readonly showPrivacyNotice: boolean;
-  readonly onDismissPrivacyNotice: () => void;
+  readonly showPrivacyNotice?: boolean;
+  readonly onDismissPrivacyNotice?: () => void;
 }
 
 const MOD_SHORT_LABEL: Readonly<Record<StandardModifier, string>> = {
@@ -394,8 +394,6 @@ export function ReferenceModeView({
   onRequestFocus,
   onReleaseFocus,
   onExitReferenceMode,
-  showPrivacyNotice,
-  onDismissPrivacyNotice,
 }: ReferenceModeViewProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -553,16 +551,14 @@ export function ReferenceModeView({
         scalePercent: safeScale,
         collapsed: idleCollapsed,
         hasClickThroughBanner: clickThrough,
-        hasPrivacyBanner: showPrivacyNotice && autoSwitch,
+        hasPrivacyBanner: false,
       }),
     [
-      autoSwitch,
       clickThrough,
       idleCollapsed,
       naturalKbHeight,
       naturalKbWidth,
       safeScale,
-      showPrivacyNotice,
     ],
   );
 
@@ -1331,34 +1327,6 @@ export function ReferenceModeView({
                   "Click-through ON · Use system tray to restore",
                 )}
           </span>
-        </div>
-      ) : null}
-
-      {/* 首次进入查阅态隐私透明提示条 */}
-      {showPrivacyNotice && autoSwitch ? (
-        <div
-          role="status"
-          data-testid="reference-privacy-notice"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 px-2 py-1 text-[10.5px]"
-          style={{
-            backgroundColor: "var(--qp-bg-control)",
-            borderBottom: "1px solid var(--qp-border-subtle)",
-          }}
-        >
-          <span className="qp-caption m-0">
-            {t(
-              "仅读取前台程序名用于自动切表，不读标题、不落盘。",
-              "Reads foreground process name only—never window titles or stored.",
-            )}
-          </span>
-          <div className="flex shrink-0 items-center gap-1">
-            <QuietButton size="sm" variant="ghost" onClick={onDisableAutoSwitch}>
-              {t("关闭", "Disable")}
-            </QuietButton>
-            <QuietButton size="sm" variant="secondary" onClick={onDismissPrivacyNotice}>
-              {t("知道了", "OK")}
-            </QuietButton>
-          </div>
         </div>
       ) : null}
 
