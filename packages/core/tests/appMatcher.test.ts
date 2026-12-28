@@ -309,4 +309,36 @@ describe("Foreground App Matcher (appMatcher)", () => {
     const vendorMiss = matchForegroundApp({ processName: "adobe.exe" }, rules);
     expect(vendorMiss.autoSwitch).toBe(false);
   });
+
+  it("auto-derives exe for user-created local keymaps and always prioritizes them over store entries", () => {
+    const localCandidates = [
+      { fileName: "SolidCraft.json", app: "SolidCraft" },
+      { fileName: "测试.json", app: "测试" },
+      { fileName: "Adobe.json", app: "Adobe" },
+    ];
+    const storeEntries: StoreMatchCandidate[] = [
+      {
+        id: "solidcraft",
+        name: "SolidCraft 默认键位",
+        nameEn: "SolidCraft Default",
+        app: "SolidCraft",
+        matchProcesses: ["SolidCraft.exe"],
+      },
+    ];
+
+    const rules = buildAppMatchRulesFromLocalAndStore(
+      localCandidates,
+      storeEntries,
+    );
+
+    // User-created SolidCraft auto-matches SolidCraft.exe and beats store entry
+    const hit = matchForegroundApp({ processName: "SolidCraft.exe" }, rules);
+    expect(hit.autoSwitch).toBe(true);
+    expect(hit.source).toBe("local");
+    expect(hit.rule?.fileName).toBe("SolidCraft.json");
+
+    // Chinese-only / vendor-only local names do not generate bogus exe rules
+    expect(rules.some((r) => r.fileName === "测试.json")).toBe(false);
+    expect(rules.some((r) => r.fileName === "Adobe.json")).toBe(false);
+  });
 });

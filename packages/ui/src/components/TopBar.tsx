@@ -82,6 +82,8 @@ export interface TopBarProps {
     currentLayerOnly: boolean,
   ) => Promise<void>;
   onOpenHistorySnapshots?: () => void;
+  currentMatchProcesses?: readonly string[];
+  onUpdateMatchProcesses?: (processes: readonly string[]) => void;
   onExportKeymapJson?: () => void;
   onImportKeymapJson?: () => void;
   onOpenExportImage?: () => void;
@@ -123,6 +125,8 @@ export function TopBar({
   onDeleteApp,
   onCopyCodeBlock,
   onOpenHistorySnapshots,
+  currentMatchProcesses,
+  onUpdateMatchProcesses,
   onExportKeymapJson,
   onImportKeymapJson,
   onOpenExportImage,
@@ -134,6 +138,11 @@ export function TopBar({
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
   const [copyMenuOpen, setCopyMenuOpen] = useState(false);
+  const [editingProcesses, setEditingProcesses] = useState(false);
+  const [processInput, setProcessInput] = useState("");
+  useEffect(() => {
+    setEditingProcesses(false);
+  }, [currentAppFile]);
   const copyMenuRef = useRef<HTMLDivElement | null>(null);
   const [scopeMenuOpen, setScopeMenuOpen] = useState(false);
   const scopeMenuRef = useRef<HTMLDivElement | null>(null);
@@ -727,6 +736,7 @@ export function TopBar({
           {canCopyCodeBlock &&
             (onCopyCodeBlock ||
               onOpenHistorySnapshots ||
+              onUpdateMatchProcesses ||
               onExportKeymapJson ||
               onImportKeymapJson) ? (
             <div ref={copyMenuRef} className="relative flex shrink-0 items-center">
@@ -785,6 +795,27 @@ export function TopBar({
                           key: "import-json",
                           label: t("导入 JSON 文件…", "Import JSON file…"),
                           onSelect: () => onImportKeymapJson(),
+                        },
+                      ]
+                      : []),
+                    ...(onUpdateMatchProcesses
+                      ? [
+                        {
+                          key: "match-processes",
+                          label:
+                            currentMatchProcesses && currentMatchProcesses.length > 0
+                              ? t(
+                                  `自动切换进程 (${currentMatchProcesses.length})…`,
+                                  `Match Processes (${currentMatchProcesses.length})…`,
+                                )
+                              : t("自动切换进程…", "Match Processes…"),
+                          onSelect: () => {
+                            onToggleCreating(false);
+                            setRenamingFile(null);
+                            setDeletingFile(null);
+                            setProcessInput((currentMatchProcesses ?? []).join(", "));
+                            setEditingProcesses(true);
+                          },
                         },
                       ]
                       : []),
@@ -894,6 +925,49 @@ export function TopBar({
               {renameError}
             </div>
           ) : null}
+        </form>
+      ) : null}
+
+      {/* Inline Match Processes Form */}
+      {editingProcesses && onUpdateMatchProcesses ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const parsed = processInput
+              .split(/[\s,，;；]+/)
+              .map((s) => s.trim())
+              .filter(Boolean);
+            onUpdateMatchProcesses(parsed);
+            setEditingProcesses(false);
+          }}
+          className="qp-panel flex flex-wrap items-end gap-2 p-2.5"
+          data-testid="match-processes-form"
+        >
+          <QuietInput
+            autoFocus
+            label={t(
+              "关联自动切换进程（留空则按软件名自动匹配）",
+              "Match processes for auto-switch (leave blank for auto-detection)",
+            )}
+            value={processInput}
+            onChange={(e) => setProcessInput(e.target.value)}
+            placeholder={t(
+              "输入可执行文件名，多个用逗号分隔（如：SolidCraft.exe, Weixin.exe）",
+              "Executable names separated by commas (e.g. SolidCraft.exe, Code.exe)",
+            )}
+            aria-label={t("自动切换进程名", "Match process names")}
+            className="min-w-[220px] flex-1"
+          />
+          <QuietButton
+            size="md"
+            variant="ghost"
+            onClick={() => setEditingProcesses(false)}
+          >
+            {t("取消", "Cancel")}
+          </QuietButton>
+          <QuietButton type="submit" variant="primary">
+            {t("保存进程", "Save")}
+          </QuietButton>
         </form>
       ) : null}
 

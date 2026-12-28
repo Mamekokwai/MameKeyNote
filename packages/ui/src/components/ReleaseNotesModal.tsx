@@ -33,11 +33,11 @@ export interface CurrentReleaseNotes {
 
 export const CURRENT_RELEASE_NOTES: CurrentReleaseNotes = {
   version: APP_VERSION,
-  date: "2026-12-28",
+  date: "2026-12-29",
   summaryZh:
-    "新增活动历史「按键按压次数」统计（含交互式键盘热力图、单键 7 天分布与搜索排行），修复商店预览「配列」下拉菜单裁切与微信/企业微信进程匹配撞车，并同步扩充商店键位库。",
+    "支持用户自建软件自动推导前台进程名并始终优先于商店条目，顶栏「更多选项」新增「自动切换进程…」配置入口，查阅模式支持商店索引热刷新，并新增一键自动化发版脚本。",
   summaryEn:
-    "Adds per-key press counting in Activity History (with interactive heatmap, 7-day key sparkline, and ranking), fixes Store layout dropdown clipping and WeChat/WeCom process collisions, and expands the store catalog.",
+    "Adds automatic process derivation for user-created local keymaps (always prioritized over store entries), a Match Processes editor in the More menu, live store index refresh in Reference Mode, and an automated release script.",
   groups: [
     {
       id: "features",
@@ -46,20 +46,20 @@ export const CURRENT_RELEASE_NOTES: CurrentReleaseNotes = {
       labelEn: "New Features",
       items: [
         {
-          titleZh: "活动历史 · 按键按压次数统计",
-          titleEn: "Activity History · Key Press Counter",
+          titleZh: "自建软件自动匹配前台进程（本地优先）",
+          titleEn: "Auto-Match User-Created Local Apps (Local First)",
           detailZh:
-            "默认关闭、显式开启；仅按天聚合标准键码按压次数（如 A、Space、Ctrl），提供 ANSI-87 键盘频次热力图、可搜索排行、单键近 7 天分布与独立清空。",
+            "用户自建的英文名软件（如 SolidCraft）开箱自动推导对应可执行文件名，且匹配优先级始终高于远端商店条目。",
           detailEn:
-            "Opt-in daily aggregate counts by standard key code only, featuring an interactive ANSI-87 heatmap, searchable ranking, 7-day per-key breakdown, and independent clear.",
+            "User-created apps with ASCII names (e.g. SolidCraft) now automatically derive their executable name and always take priority over remote store entries.",
         },
         {
-          titleZh: "远端商店动态进程匹配与 matchProcesses 覆盖",
-          titleEn: "Dynamic Remote Store Process Matching",
+          titleZh: "顶栏新增「自动切换进程…」配置入口",
+          titleEn: "Match Processes Editor in More Menu",
           detailZh:
-            "商店条目显式声明 matchProcesses 后直接覆盖内置推导规则，新增规则排除词机制，无需发版即可修复新软件自动切换。",
+            "在工作台顶栏「更多选项」中可直接为当前软件绑定多个进程名（如 SolidCraft.exe、Weixin.exe），方便中文名或进程名不一致的软件自动切换。",
           detailEn:
-            "Explicit store matchProcesses now override builtin rules alongside excludePatterns, enabling dynamic process matching updates from the catalog.",
+            "Configure one or more executable names directly from the workbench More menu for Chinese-named apps or custom binaries.",
         },
       ],
     },
@@ -70,20 +70,12 @@ export const CURRENT_RELEASE_NOTES: CurrentReleaseNotes = {
       labelEn: "Improvements & Fixes",
       items: [
         {
-          titleZh: "修复微信 4.x 与企业微信进程撞车",
-          titleEn: "Fixed WeChat 4.x / WeCom Collision",
+          titleZh: "查阅模式商店索引热刷新",
+          titleEn: "Live Store Index Refresh in Reference Mode",
           detailZh:
-            "收紧中文子串与短缩写易撞车规则，微信（Weixin.exe）与企业微信（WXWork.exe）独立匹配；多候选平局在查阅窗明确显示「多候选」。",
+            "每次进入查阅模式自动同步最新商店缓存并拉取索引，远端新增 keymap 无需重启桌面端即可参与自动切表。",
           detailEn:
-            "Tightened collision-prone rules so WeChat (Weixin.exe) and WeCom (WXWork.exe) match cleanly, and ambiguous ties display explicitly in Reference Mode.",
-        },
-        {
-          titleZh: "修复商店预览「配列」下拉被裁切",
-          titleEn: "Fixed Store Layout Dropdown Clipping",
-          detailZh:
-            "移除预览头部第二行的横向滚动裁切并调整左对齐展开方向，下拉菜单可完整显示全部配列。",
-          detailEn:
-            "Removed horizontal scroll clipping on the preview header row and left-aligned the layout dropdown menu so options display completely.",
+            "Entering Reference Mode now refreshes the store index automatically so newly published remote keymaps work without restarting the app.",
         },
       ],
     },

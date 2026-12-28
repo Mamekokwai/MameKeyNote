@@ -551,6 +551,43 @@ const GENERIC_EXE_STOP_WORDS = new Set([
 const SAFE_EXE_STEM_RE = /^[a-z][a-z0-9_+.-]{2,31}$/;
 
 /**
+ * 基于软件名 / ID / 文件名等候选文本保守推导可执行文件名 `<stem>.exe`：
+ * - 支持候选文本本身即为 `.exe` / `.bin`；
+ * - 去除常见厂商前缀与版本号/版本词后缀后，仅对单个无空格的合法 ASCII 产品标识推导 `<stem>.exe`；
+ * - 严格排除纯厂商品牌词与通用停用词，保证宁可未匹配也不误切换。
+ */
+export function deriveConservativeExecutables(
+  rawCandidates: readonly string[],
+): string[] {
+  const exes = new Set<string>();
+  for (const raw of rawCandidates) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (/\.(exe|bin)$/i.test(trimmed)) {
+      const norm = normalizeProcessExeName(trimmed);
+      if (norm) exes.add(norm);
+      continue;
+    }
+    const cleaned = trimmed
+      .toLowerCase()
+      .replace(/^(adobe|microsoft|autodesk|jetbrains|apple|google)\s+/i, "")
+      .replace(/\s+(v?\d+(?:\.\d+|\.x)?|cc|pro|desktop|editor|app)$/i, "")
+      .trim();
+    if (!cleaned || /\s/.test(cleaned)) continue;
+    const stem = cleaned.endsWith(".exe") ? cleaned.slice(0, -4) : cleaned;
+    if (
+      !SAFE_EXE_STEM_RE.test(stem) ||
+      VENDOR_ONLY_TOKENS.has(stem) ||
+      GENERIC_EXE_STOP_WORDS.has(stem)
+    ) {
+      continue;
+    }
+    exes.add(`${stem}.exe`);
+  }
+  return Array.from(exes);
+}
+
+/**
  * 为远端商店条目推导受限、高置信度的可执行文件名集合：
  * 1. 商店条目显式声明的 `matchProcesses`（最高优先级，远端更新 index.json 即可生效，无需重发桌面端）；
  * 2. 别名中显式给出的 `.exe` / `.bin` 进程名（如 aliases 里写 "Weixin.exe"）；
@@ -592,38 +629,19 @@ export function deriveStoreExecutables(entry: StoreMatchCandidate): string[] {
     return Array.from(exes);
   }
 
-  const rawCandidates = [
+  return deriveConservativeExecutables([
     entry.id,
     entry.app,
     entry.nameEn ?? "",
     ...(entry.aliases ?? []),
-  ];
-  for (const raw of rawCandidates) {
-    const cleaned = raw
-      .trim()
-      .toLowerCase()
-      .replace(/^(adobe|microsoft|autodesk|jetbrains|apple|google)\s+/i, "")
-      .replace(/\s+(v?\d+(?:\.\d+|\.x)?|cc|pro|desktop|editor|app)$/i, "")
-      .trim();
-    if (!cleaned || /\s/.test(cleaned)) continue;
-    const stem = cleaned.endsWith(".exe") ? cleaned.slice(0, -4) : cleaned;
-    if (
-      !SAFE_EXE_STEM_RE.test(stem) ||
-      VENDOR_ONLY_TOKENS.has(stem) ||
-      GENERIC_EXE_STOP_WORDS.has(stem)
-    ) {
-      continue;
-    }
-    exes.add(`${stem}.exe`);
-  }
-
-  return Array.from(exes);
+  ]);
 }
 
 /**
  * 将本地已保存的键位表列表与快捷键商店索引统一构建为 AppMatchRule 集合：
  * - 用户显式配置了 `matchProcesses` 的本地软件：sourcePriority = 30（最高）
  * - 本地软件经内置规则推导进程名：sourcePriority = 20
+ * - 本地自建软件经名称/文件名保守推导 `<stem>.exe`：sourcePriority = 15（始终优先于商店）
  * - 商店软件条目经显式 matchProcesses / 内置规则 / 保守动态推导进程名：sourcePriority = 10（仅在本地未命中时回退）
  */
 export function buildAppMatchRulesFromLocalAndStore(
@@ -657,6 +675,23 @@ export function buildAppMatchRulesFromLocalAndStore(
         source: "local",
         sourcePriority: 20,
         processNames: builtinProcs,
+        fileName: c.fileName,
+        lastUsedAt: c.lastUsedAt,
+      });
+      continue;
+    }
+
+    const derivedLocalProcs = deriveConservativeExecutables([
+      c.app,
+      c.fileName.replace(/\.json$/i, ""),
+    ]);
+    if (derivedLocalProcs.length > 0) {
+      rules.push({
+        appId: `local:${c.fileName}`,
+        name: c.app,
+        source: "local",
+        sourcePriority: 15,
+        processNames: derivedLocalProcs,
         fileName: c.fileName,
         lastUsedAt: c.lastUsedAt,
       });

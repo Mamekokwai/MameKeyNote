@@ -3837,11 +3837,14 @@ export function AppShell({
     }
   }, [enterReferenceSignal, handleEnterReferenceMode]);
 
-  // 进入查阅模式时懒加载商店索引，供 Foreground App Matcher 本地未命中时只读回退
+  // 进入查阅模式时刷新商店索引，确保商店更新或刚缓存的新 keymap 无需重启即可参与自动切表
   useEffect(() => {
     if (windowMode !== "reference") return;
-    if (referenceStoreEntries.length > 0) return;
     let cancelled = false;
+    const cached = effectiveStoreClient.readCachedIndex()?.index.keymaps;
+    if (cached && cached.length > 0) {
+      setReferenceStoreEntries(cached);
+    }
     void effectiveStoreClient
       .fetchIndex()
       .then((res) => {
@@ -3855,7 +3858,7 @@ export function AppShell({
     return () => {
       cancelled = true;
     };
-  }, [effectiveStoreClient, referenceStoreEntries.length, windowMode]);
+  }, [effectiveStoreClient, windowMode]);
 
   const handleReferenceSaveBinding = useCallback(
     async (
@@ -4914,6 +4917,28 @@ export function AppShell({
                   currentAppFile &&
                   !isViewingSelfApp
                     ? () => void handleOpenHistorySnapshots()
+                    : undefined
+                }
+                currentMatchProcesses={
+                  !isViewingSelfApp ? keymap?.matchProcesses : undefined
+                }
+                onUpdateMatchProcesses={
+                  currentAppFile && keymap && !isViewingSelfApp
+                    ? (rawList) => {
+                        const normalized = Array.from(
+                          new Set(
+                            rawList
+                              .map((p) => normalizeProcessExeName(p))
+                              .filter(Boolean),
+                          ),
+                        );
+                        const nextKeymap: Keymap = {
+                          ...keymap,
+                          matchProcesses:
+                            normalized.length > 0 ? normalized : undefined,
+                        };
+                        commitKeymapMutation(nextKeymap);
+                      }
                     : undefined
                 }
                 onExportKeymapJson={
