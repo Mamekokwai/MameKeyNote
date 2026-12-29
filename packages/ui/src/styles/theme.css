@@ -4169,6 +4169,25 @@ body.qp-popover-host {
   flex-shrink: 0;
 }
 
+.qp-ref-live-dot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-color: rgba(128, 128, 128, 0.004);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.qp-ref-live-dot-btn:hover {
+  background-color: var(--qp-bg-control-hover);
+  border-color: var(--qp-border-subtle);
+}
+
 .qp-ref-mod-pill {
   display: inline-flex;
   align-items: center;
@@ -4326,6 +4345,11 @@ body.qp-popover-host {
 .qp-ref-candidate-item:hover {
   background-color: var(--qp-bg-control-hover);
   border-color: var(--qp-border-subtle);
+}
+
+.qp-ref-candidate-item-active {
+  background-color: color-mix(in srgb, var(--qp-accent-muted) 65%, transparent);
+  border-color: color-mix(in srgb, var(--qp-accent-default) 55%, transparent);
 }
 
 .qp-ref-candidate-other-btn {

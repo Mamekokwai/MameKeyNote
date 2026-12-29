@@ -332,16 +332,27 @@ function CandidatesPopoverContent({
     if (tokens.length > 0) {
       const q = tokens[0]!;
       list.sort((a, b) => {
-        // 本地优先，其次名称前缀命中优先
+        // 当前匹配置顶，其次本地优先，再按名称前缀命中
+        if (initial.currentMatchedId) {
+          const aCur = a.id === initial.currentMatchedId ? 0 : 1;
+          const bCur = b.id === initial.currentMatchedId ? 0 : 1;
+          if (aCur !== bCur) return aCur - bCur;
+        }
         if (a.source !== b.source) return a.source === "local" ? -1 : 1;
         const aExact = a.name.toLowerCase().startsWith(q) ? 0 : 1;
         const bExact = b.name.toLowerCase().startsWith(q) ? 0 : 1;
         if (aExact !== bExact) return aExact - bExact;
         return a.name.localeCompare(b.name);
       });
+    } else if (initial.currentMatchedId) {
+      const idx = list.findIndex((item) => item.id === initial.currentMatchedId);
+      if (idx > 0) {
+        const [cur] = list.splice(idx, 1);
+        if (cur) list.unshift(cur);
+      }
     }
     return list;
-  }, [allOptions, searchQuery, sourceFilter]);
+  }, [allOptions, initial.currentMatchedId, searchQuery, sourceFilter]);
 
   useEffect(() => {
     if (mode !== "all") return;
@@ -413,6 +424,61 @@ function CandidatesPopoverContent({
             : `${filteredAll.length}`}
         </span>
       </div>
+
+      {initial.currentMatchedName ? (
+        <div
+          data-testid="reference-candidates-current"
+          className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[10.5px]"
+          style={{
+            borderBottom: "1px solid var(--qp-border-subtle)",
+            backgroundColor:
+              "color-mix(in srgb, var(--qp-accent-muted) 42%, var(--qp-bg-panel))",
+          }}
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span
+              className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{ backgroundColor: "var(--qp-status-ready)" }}
+              aria-hidden="true"
+            />
+            <span
+              className="shrink-0"
+              style={{ color: "var(--qp-text-secondary)" }}
+            >
+              {isEn ? "Current:" : "当前匹配："}
+            </span>
+            <span
+              className="min-w-0 truncate font-semibold"
+              title={initial.currentMatchedName}
+            >
+              {initial.currentMatchedName}
+            </span>
+          </div>
+          {initial.currentMatchedSource ? (
+            <span
+              className="shrink-0 rounded px-1 py-0.5 text-[9.5px] font-medium"
+              style={{
+                backgroundColor:
+                  initial.currentMatchedSource === "local"
+                    ? "var(--qp-accent-muted)"
+                    : "var(--qp-bg-control)",
+                color:
+                  initial.currentMatchedSource === "local"
+                    ? "var(--qp-accent-default)"
+                    : "var(--qp-text-secondary)",
+              }}
+            >
+              {initial.currentMatchedSource === "local"
+                ? isEn
+                  ? "Local"
+                  : "本地"
+                : isEn
+                  ? "Store"
+                  : "商店"}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {mode === "all" ? (
         <div
@@ -488,50 +554,69 @@ function CandidatesPopoverContent({
 
       <div
         className="flex flex-col gap-0.5 overflow-y-auto p-1.5"
-        style={{ maxHeight: mode === "all" ? 216 : 204 }}
+        style={{ maxHeight: mode === "all" ? 196 : 190 }}
       >
         {visibleItems.length > 0 ? (
-          visibleItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelect(item)}
-              className="qp-ref-candidate-item flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[11.5px]"
-            >
-              <span className="min-w-0 flex-1 truncate font-medium">
-                {item.name}
-              </span>
-              <span className="flex shrink-0 items-center gap-1.5 text-[10px]">
-                {typeof item.shortcutCount === "number" &&
-                item.shortcutCount > 0 ? (
-                  <span style={{ color: "var(--qp-text-tertiary)" }}>
-                    {item.shortcutCount}
-                  </span>
-                ) : null}
-                <span
-                  className="rounded px-1 py-0.5 text-[9.5px] font-medium"
-                  style={{
-                    backgroundColor:
-                      item.source === "local"
-                        ? "var(--qp-accent-muted)"
-                        : "var(--qp-bg-control)",
-                    color:
-                      item.source === "local"
-                        ? "var(--qp-accent-default)"
-                        : "var(--qp-text-secondary)",
-                  }}
-                >
-                  {item.source === "local"
-                    ? isEn
-                      ? "Local"
-                      : "本地"
-                    : isEn
-                      ? "Store"
-                      : "商店"}
+          visibleItems.map((item) => {
+            const isCurrent = Boolean(
+              initial.currentMatchedId && item.id === initial.currentMatchedId,
+            );
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isCurrent ? "true" : undefined}
+                onClick={() => onSelect(item)}
+                className={`qp-ref-candidate-item ${
+                  isCurrent ? "qp-ref-candidate-item-active" : ""
+                } flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[11.5px]`}
+              >
+                <span className="min-w-0 flex-1 truncate font-medium">
+                  {item.name}
                 </span>
-              </span>
-            </button>
-          ))
+                <span className="flex shrink-0 items-center gap-1.5 text-[10px]">
+                  {isCurrent ? (
+                    <span
+                      className="rounded px-1 py-0.5 text-[9.5px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--qp-accent-default)",
+                        color: "var(--qp-text-on-accent)",
+                      }}
+                    >
+                      {isEn ? "Current" : "当前"}
+                    </span>
+                  ) : null}
+                  {typeof item.shortcutCount === "number" &&
+                  item.shortcutCount > 0 ? (
+                    <span style={{ color: "var(--qp-text-tertiary)" }}>
+                      {item.shortcutCount}
+                    </span>
+                  ) : null}
+                  <span
+                    className="rounded px-1 py-0.5 text-[9.5px] font-medium"
+                    style={{
+                      backgroundColor:
+                        item.source === "local"
+                          ? "var(--qp-accent-muted)"
+                          : "var(--qp-bg-control)",
+                      color:
+                        item.source === "local"
+                          ? "var(--qp-accent-default)"
+                          : "var(--qp-text-secondary)",
+                    }}
+                  >
+                    {item.source === "local"
+                      ? isEn
+                        ? "Local"
+                        : "本地"
+                      : isEn
+                        ? "Store"
+                        : "商店"}
+                  </span>
+                </span>
+              </button>
+            );
+          })
         ) : (
           <div
             className="px-2 py-4 text-center text-[11px]"

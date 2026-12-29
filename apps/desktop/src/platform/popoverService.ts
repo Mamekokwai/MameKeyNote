@@ -94,6 +94,9 @@ export interface CandidatesPopoverWindowPayload {
   readonly colorScheme?: ColorScheme;
   readonly exeName: string;
   readonly initialMode?: "candidates" | "all";
+  readonly currentMatchedId?: string;
+  readonly currentMatchedName?: string;
+  readonly currentMatchedSource?: "local" | "store";
   readonly candidates: readonly CandidatePopoverItem[];
   readonly allOptions?: readonly CandidatePopoverItem[];
 }

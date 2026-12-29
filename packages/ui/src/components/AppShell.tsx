@@ -4768,8 +4768,28 @@ export function AppShell({
                         storeEntryId: entry.id,
                         shortcutCount: entry.entryCount,
                       }));
+                    const isStoreActive = Boolean(
+                      referenceStoreKeymap && referenceStoreEntryId,
+                    );
+                    const currentMatchedId = isStoreActive
+                      ? `store:${referenceStoreEntryId}`
+                      : currentAppFile
+                        ? `local:${currentAppFile}`
+                        : undefined;
+                    const currentMatchedName = (
+                      referenceStoreKeymap ?? keymap
+                    )?.app;
+                    const currentMatchedSource: "local" | "store" | undefined =
+                      isStoreActive
+                        ? "store"
+                        : currentAppFile
+                          ? "local"
+                          : undefined;
                     referenceController.openCandidatesPopover?.({
                       ...req,
+                      currentMatchedId,
+                      currentMatchedName,
+                      currentMatchedSource,
                       allOptions: [...localItems, ...storeItems],
                     });
                   }

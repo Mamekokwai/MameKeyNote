@@ -255,6 +255,9 @@ export interface ReferenceModeController {
     readonly colorScheme?: ColorScheme;
     readonly exeName: string;
     readonly initialMode?: "candidates" | "all";
+    readonly currentMatchedId?: string;
+    readonly currentMatchedName?: string;
+    readonly currentMatchedSource?: "local" | "store";
     readonly candidates: readonly AmbiguousCandidateItem[];
     readonly allOptions?: readonly AmbiguousCandidateItem[];
     readonly anchor: {
@@ -1189,7 +1192,7 @@ export function ReferenceModeView({
             </QuietTooltip>
           ) : null}
 
-          {/* 常驻实体追踪状态小圆点（悬停显示最近前台进程与匹配状态） */}
+          {/* 常驻实体追踪状态小圆点（悬停显示最近前台进程与匹配状态；点击可手动修改当前进程的匹配软件） */}
           <QuietTooltip
             placement="bottom"
             label={
@@ -1200,8 +1203,8 @@ export function ReferenceModeView({
                   )
                 : lastForegroundExe
                   ? t(
-                      `实体追踪已开启 · 前台：${lastForegroundExe}${lastMatchReason ? `（${lastMatchReason}）` : ""}`,
-                      `Live tracking ON · Foreground: ${lastForegroundExe}${lastMatchReason ? ` (${lastMatchReason})` : ""}`,
+                      `实体追踪已开启 · 前台：${lastForegroundExe}${lastMatchReason ? `（${lastMatchReason}）` : ""}${onOpenCandidatesPopover ? " · 点击修改匹配" : ""}`,
+                      `Live tracking ON · Foreground: ${lastForegroundExe}${lastMatchReason ? ` (${lastMatchReason})` : ""}${onOpenCandidatesPopover ? " · Click to change match" : ""}`,
                     )
                   : t(
                       "实体追踪已开启 · 自动随前台软件切表已就绪（切换其他软件窗口即可自动匹配）",
@@ -1209,12 +1212,49 @@ export function ReferenceModeView({
                     )
             }
           >
-            <span
-              data-testid="reference-live-dot"
-              className="qp-ref-live-dot"
-              role="status"
-              aria-label={t("实体追踪已开启", "Live tracking active")}
-            />
+            {onOpenCandidatesPopover && lastForegroundExe ? (
+              <button
+                type="button"
+                data-testid="reference-live-dot"
+                className="qp-ref-live-dot-btn"
+                aria-label={t(
+                  `修改 ${lastForegroundExe} 的匹配键位表`,
+                  `Change matched keymap for ${lastForegroundExe}`,
+                )}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  e.currentTarget.blur();
+                  const isAmbiguous =
+                    unmatchedStatus === "ambiguous" &&
+                    unmatchedExe === lastForegroundExe &&
+                    ambiguousCandidates.length > 0;
+                  onOpenCandidatesPopover({
+                    locale,
+                    themeVariant,
+                    colorScheme,
+                    exeName: lastForegroundExe,
+                    initialMode: isAmbiguous ? "candidates" : "all",
+                    candidates: isAmbiguous ? ambiguousCandidates : [],
+                    anchor: {
+                      x: rect.left,
+                      y: rect.top,
+                      width: rect.width,
+                      height: rect.height,
+                    },
+                  });
+                }}
+              >
+                <span className="qp-ref-live-dot" aria-hidden="true" />
+              </button>
+            ) : (
+              <span
+                data-testid="reference-live-dot"
+                className="qp-ref-live-dot"
+                role="status"
+                aria-label={t("实体追踪已开启", "Live tracking active")}
+              />
+            )}
           </QuietTooltip>
 
           {!autoSwitch && onEnableAutoSwitch ? (
