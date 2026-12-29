@@ -135,6 +135,17 @@ export const desktopReferenceController: ReferenceModeController = {
     });
   },
 
+  openCandidatesPopover(request) {
+    if (!isTauriRuntime()) return;
+    const { anchor, ...payload } = request;
+    void invoke<void>("open_keybinding_popover", {
+      payload: { kind: "candidates", ...payload },
+      anchor,
+    }).catch((err) => {
+      console.error("[MameKeyNote] 打开多候选选择子窗失败:", err);
+    });
+  },
+
   subscribeEvents(handlers) {
     if (!isTauriRuntime()) return () => {};
     let disposed = false;
@@ -228,6 +239,14 @@ export const desktopReferenceController: ReferenceModeController = {
         }
       },
     );
+    bind<{
+      exeName: string;
+      candidate: Parameters<NonNullable<typeof handlers.onPopoverSelectCandidate>>[1];
+    }>("popover://select-candidate", (p) => {
+      if (p?.exeName && p?.candidate) {
+        handlers.onPopoverSelectCandidate?.(p.exeName, p.candidate);
+      }
+    });
     bind<void>("popover://close", () => {
       handlers.onPopoverClose?.();
     });

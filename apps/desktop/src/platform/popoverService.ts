@@ -76,9 +76,28 @@ export interface AppearancePopoverWindowPayload {
   readonly liveKeyPress?: boolean;
 }
 
+export interface CandidatePopoverItem {
+  readonly id: string;
+  readonly name: string;
+  readonly source: "local" | "store";
+  readonly fileName?: string;
+  readonly storeEntryId?: string;
+  readonly shortcutCount?: number;
+}
+
+export interface CandidatesPopoverWindowPayload {
+  readonly kind: "candidates";
+  readonly locale: ResolvedLocale;
+  readonly themeVariant: ThemeVariant;
+  readonly colorScheme?: ColorScheme;
+  readonly exeName: string;
+  readonly candidates: readonly CandidatePopoverItem[];
+}
+
 export type PopoverWindowPayload =
   | BindingPopoverWindowPayload
-  | AppearancePopoverWindowPayload;
+  | AppearancePopoverWindowPayload
+  | CandidatesPopoverWindowPayload;
 
 export async function getPopoverPayloadDesktop(): Promise<PopoverWindowPayload | null> {
   return invoke<PopoverWindowPayload | null>("get_keybinding_popover_payload");
@@ -173,5 +192,15 @@ export function emitPopoverAppearanceDesktop(
   void invoke<void>("emit_popover_action", {
     eventName: "popover://appearance",
     payload: patch,
+  }).catch(() => {});
+}
+
+export function emitPopoverSelectCandidateDesktop(
+  exeName: string,
+  candidate: CandidatePopoverItem,
+): void {
+  void invoke<void>("emit_popover_action", {
+    eventName: "popover://select-candidate",
+    payload: { exeName, candidate },
   }).catch(() => {});
 }

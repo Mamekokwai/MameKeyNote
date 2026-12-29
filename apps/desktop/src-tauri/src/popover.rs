@@ -19,7 +19,7 @@ use tauri::{
 pub const POPOVER_LABEL: &str = "keybinding-popover";
 const POPOVER_WIDTH: f64 = 264.0;
 const POPOVER_HEIGHT: f64 = 178.0;
-const POPOVER_MIN_HEIGHT: f64 = 148.0;
+const POPOVER_MIN_HEIGHT: f64 = 96.0;
 const POPOVER_MAX_HEIGHT: f64 = 640.0;
 const SCREEN_MARGIN: f64 = 8.0;
 const ANCHOR_GAP: f64 = 6.0;
@@ -525,6 +525,7 @@ pub fn emit_popover_action(
         "popover://category-color",
         "popover://category-label",
         "popover://appearance",
+        "popover://select-candidate",
         "popover://close",
     ];
     if !ALLOWED_EVENTS.contains(&event_name.as_str()) {

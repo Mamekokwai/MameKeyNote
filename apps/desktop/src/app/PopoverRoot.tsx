@@ -27,12 +27,15 @@ import {
   emitPopoverCategoryLabelDesktop,
   emitPopoverDeleteDesktop,
   emitPopoverSaveDesktop,
+  emitPopoverSelectCandidateDesktop,
   getPopoverPayloadDesktop,
   notifyPopoverReadyDesktop,
   resizePopoverWindowDesktop,
   subscribePopoverUpdateDesktop,
   type AppearancePopoverWindowPayload,
   type BindingPopoverWindowPayload,
+  type CandidatePopoverItem,
+  type CandidatesPopoverWindowPayload,
   type PopoverWindowPayload,
 } from "../platform/popoverService.js";
 
@@ -259,6 +262,106 @@ function AppearancePopoverContent({
   );
 }
 
+function CandidatesPopoverContent({
+  initial,
+  onSelect,
+}: {
+  readonly initial: CandidatesPopoverWindowPayload;
+  readonly onSelect: (candidate: CandidatePopoverItem) => void;
+}) {
+  const isEn = initial.locale === "en";
+  return (
+    <div
+      data-testid="reference-candidates-popover"
+      className="flex flex-col"
+      style={{ color: "var(--qp-text-primary)" }}
+    >
+      <div
+        className="flex items-center justify-between gap-2 px-2.5 py-1.5"
+        data-tauri-drag-region=""
+        style={{
+          borderBottom: "1px solid var(--qp-border-subtle)",
+          backgroundColor: "var(--qp-bg-panel)",
+        }}
+      >
+        <span
+          className="min-w-0 truncate text-[11px] font-semibold"
+          data-tauri-drag-region=""
+          title={initial.exeName}
+        >
+          {isEn
+            ? `Match for ${initial.exeName}`
+            : `为 ${initial.exeName} 选择匹配`}
+        </span>
+        <span
+          className="shrink-0 text-[10px]"
+          style={{ color: "var(--qp-text-tertiary)" }}
+        >
+          {isEn
+            ? `${initial.candidates.length} options`
+            : `${initial.candidates.length} 项`}
+        </span>
+      </div>
+      <div
+        className="flex flex-col gap-0.5 overflow-y-auto p-1.5"
+        style={{ maxHeight: 224 }}
+      >
+        {initial.candidates.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onSelect(item)}
+            className="qp-ref-candidate-item flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[11.5px]"
+          >
+            <span className="min-w-0 flex-1 truncate font-medium">
+              {item.name}
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5 text-[10px]">
+              {typeof item.shortcutCount === "number" && item.shortcutCount > 0 ? (
+                <span style={{ color: "var(--qp-text-tertiary)" }}>
+                  {item.shortcutCount}
+                </span>
+              ) : null}
+              <span
+                className="rounded px-1 py-0.5 text-[9.5px] font-medium"
+                style={{
+                  backgroundColor:
+                    item.source === "local"
+                      ? "var(--qp-accent-muted)"
+                      : "var(--qp-bg-control)",
+                  color:
+                    item.source === "local"
+                      ? "var(--qp-accent-default)"
+                      : "var(--qp-text-secondary)",
+                }}
+              >
+                {item.source === "local"
+                  ? isEn
+                    ? "Local"
+                    : "本地"
+                  : isEn
+                    ? "Store"
+                    : "商店"}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+      <div
+        className="px-2.5 py-1 text-[10px]"
+        style={{
+          borderTop: "1px solid var(--qp-border-subtle)",
+          color: "var(--qp-text-tertiary)",
+        }}
+      >
+        {isEn
+          ? "Selection will be remembered for future auto-switch."
+          : "选择后将记住偏好，下次自动切换此键位表。"}
+      </div>
+    </div>
+  );
+}
+
 export function PopoverRoot() {
   const [payload, setPayload] = useState<PopoverWindowPayload | null>(null);
   const [revision, setRevision] = useState(0);
@@ -359,10 +462,12 @@ export function PopoverRoot() {
     if (!payload) return;
     syncMainTheme(
       payload.themeVariant,
-      payload.kind === "appearance" ? payload.colorScheme : undefined,
+      payload.kind === "appearance" || payload.kind === "candidates"
+        ? payload.colorScheme
+        : undefined,
     );
     const focusPrimaryInput = () => {
-      if (payload.kind === "appearance") return;
+      if (payload.kind === "appearance" || payload.kind === "candidates") return;
       const root = contentWrapRef.current;
       if (!root) return;
       const active = document.activeElement;
@@ -407,10 +512,14 @@ export function PopoverRoot() {
           maxBottom = Math.max(maxBottom, r.bottom + 8);
         }
       });
-      // +2 预留外层容器上下 1px 边框；外观弹层不超过 360px
+      // +2 预留外层容器上下 1px 边框；外观弹层不超过 362px，多候选列表不超过 286px
       const rawH = Math.ceil(maxBottom - rootRect.top) + 2;
       const nextH =
-        payload.kind === "appearance" ? Math.min(362, rawH) : rawH;
+        payload.kind === "appearance"
+          ? Math.min(362, rawH)
+          : payload.kind === "candidates"
+            ? Math.min(286, rawH)
+            : rawH;
       if (nextH > 0 && nextH !== lastReportedHeightRef.current) {
         lastReportedHeightRef.current = nextH;
         resizePopoverWindowDesktop(nextH);
@@ -431,9 +540,9 @@ export function PopoverRoot() {
     };
   }, [payload, revision]);
 
-  // Esc 关闭外观面板
+  // Esc 关闭外观面板或多候选列表
   useEffect(() => {
-    if (payload?.kind !== "appearance") return;
+    if (payload?.kind !== "appearance" && payload?.kind !== "candidates") return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -445,7 +554,9 @@ export function PopoverRoot() {
   }, [payload?.kind]);
 
   const bindingPayload: BindingPopoverWindowPayload | null =
-    payload && payload.kind !== "appearance" ? payload : null;
+    payload && payload.kind !== "appearance" && payload.kind !== "candidates"
+      ? payload
+      : null;
 
   const parsedKeymap = useMemo<Keymap | null>(() => {
     if (!bindingPayload?.keymapJson) return null;
@@ -564,6 +675,15 @@ export function PopoverRoot() {
             key={`appearance:${revision}`}
             initial={payload}
             onThemeApplied={(v, s) => syncMainTheme(v, s)}
+          />
+        ) : payload.kind === "candidates" ? (
+          <CandidatesPopoverContent
+            key={`candidates:${revision}:${payload.exeName}`}
+            initial={payload}
+            onSelect={(candidate) => {
+              emitPopoverSelectCandidateDesktop(payload.exeName, candidate);
+              handleClose();
+            }}
           />
         ) : bindingPayload && parsedKeymap && keyDef ? (
           <KeyBindingPopover

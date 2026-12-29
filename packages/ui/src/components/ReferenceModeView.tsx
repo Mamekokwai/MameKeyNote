@@ -65,6 +65,15 @@ export interface ReferenceHotkeyResult {
   readonly message: string;
 }
 
+export interface AmbiguousCandidateItem {
+  readonly id: string;
+  readonly name: string;
+  readonly source: "local" | "store";
+  readonly fileName?: string;
+  readonly storeEntryId?: string;
+  readonly shortcutCount?: number;
+}
+
 export interface ReferenceEventHandlers {
   readonly onForegroundProcess?: (
     exeName: string,
@@ -119,6 +128,11 @@ export interface ReferenceEventHandlers {
     readonly themeVariant?: ThemeVariant;
     readonly colorScheme?: ColorScheme;
   }) => void;
+  /** 独立子窗回传：用户从多候选列表中选定默认匹配 */
+  readonly onPopoverSelectCandidate?: (
+    exeName: string,
+    candidate: AmbiguousCandidateItem,
+  ) => void;
   /** 独立子窗回传：关闭（放弃编辑） */
   readonly onPopoverClose?: () => void;
 }
@@ -232,6 +246,20 @@ export interface ReferenceModeController {
       readonly height: number;
     };
   }): void;
+  /** 桌面端：打开独立多候选消歧列表子窗 */
+  openCandidatesPopover?(request: {
+    readonly locale: ResolvedLocale;
+    readonly themeVariant: ThemeVariant;
+    readonly colorScheme?: ColorScheme;
+    readonly exeName: string;
+    readonly candidates: readonly AmbiguousCandidateItem[];
+    readonly anchor: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    };
+  }): void;
   subscribeEvents(handlers: ReferenceEventHandlers): () => void;
 }
 
@@ -306,6 +334,17 @@ export interface ReferenceModeViewProps {
   readonly onDisableAutoSwitch: () => void;
   readonly unmatchedExe: string | null;
   readonly unmatchedStatus?: "unmatched" | "ambiguous" | null;
+  /** 多候选消歧列表（当 unmatchedStatus === "ambiguous" 时可用） */
+  readonly ambiguousCandidates?: readonly AmbiguousCandidateItem[];
+  /** 桌面端：打开独立多候选选择子窗 */
+  readonly onOpenCandidatesPopover?: NonNullable<
+    ReferenceModeController["openCandidatesPopover"]
+  >;
+  /** 非桌面端回退：直接选定多候选条目 */
+  readonly onSelectAmbiguousCandidate?: (
+    exeName: string,
+    candidate: AmbiguousCandidateItem,
+  ) => void;
   /** 最近一次识别到的前台进程名与匹配说明（仅用于悬停状态提示，不落盘） */
   readonly lastForegroundExe?: string | null;
   readonly lastMatchReason?: string | null;
@@ -409,6 +448,9 @@ export function ReferenceModeView({
   onDisableAutoSwitch,
   unmatchedExe,
   unmatchedStatus = "unmatched",
+  ambiguousCandidates = [],
+  onOpenCandidatesPopover,
+  onSelectAmbiguousCandidate,
   lastForegroundExe = null,
   lastMatchReason = null,
   isStorePreview = false,
@@ -1190,6 +1232,48 @@ export function ReferenceModeView({
             const badgeTitle = lastMatchReason
               ? `${unmatchedExe}：${lastMatchReason}`
               : badgeText;
+            if (isAmbiguous && ambiguousCandidates.length > 0) {
+              return (
+                <QuietTooltip
+                  placement="bottom"
+                  label={t(
+                    `发现 ${ambiguousCandidates.length} 个候选键位表，点击选择并记住默认匹配`,
+                    `${ambiguousCandidates.length} candidate keymaps found — click to pick & remember`,
+                  )}
+                >
+                  <button
+                    type="button"
+                    data-testid="reference-unmatched-badge"
+                    className="qp-ref-ambiguous-btn max-w-[130px] truncate text-[10px]"
+                    title={badgeTitle}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      e.currentTarget.blur();
+                      if (onOpenCandidatesPopover) {
+                        onOpenCandidatesPopover({
+                          locale,
+                          themeVariant,
+                          colorScheme,
+                          exeName: unmatchedExe,
+                          candidates: ambiguousCandidates,
+                          anchor: {
+                            x: rect.left,
+                            y: rect.top,
+                            width: rect.width,
+                            height: rect.height,
+                          },
+                        });
+                      } else if (onSelectAmbiguousCandidate && ambiguousCandidates[0]) {
+                        onSelectAmbiguousCandidate(unmatchedExe, ambiguousCandidates[0]);
+                      }
+                    }}
+                  >
+                    <span className="truncate">{badgeText}</span>
+                  </button>
+                </QuietTooltip>
+              );
+            }
             return (
               <span
                 data-testid="reference-unmatched-badge"

@@ -21,6 +21,7 @@ import {
   type KeycapVisualStyle,
   type LayerListViewOptions,
   type ListItemVisualStyle,
+  type ProcessMatchPreference,
   type SearchBindingScopes,
 } from "@mamekeynote/core";
 
@@ -340,6 +341,10 @@ export interface DeviceSettings {
   readonly referenceKeycapGlass: ReferenceLayerGlass;
   /** 查阅窗口：按压显示开关（开启后所有物理按键按下时实时高亮，支持多键同时显示） */
   readonly referenceLiveKeyPress: boolean;
+  /** 查阅窗口：用户手动消歧后记住的「前台进程 exe -> 目标键位表」最高优先级映射 */
+  readonly referenceProcessPreferences: Readonly<
+    Record<string, ProcessMatchPreference>
+  >;
   /** 查阅窗口：按软件名独立的覆盖外观配置（当用户选择「仅当前软件」时写入） */
   readonly referencePerAppAppearance: Readonly<
     Record<string, ReferencePerAppAppearance>
@@ -610,6 +615,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referenceHeaderGlass: DEFAULT_HEADER_GLASS,
   referenceKeycapGlass: DEFAULT_KEYCAP_GLASS,
   referenceLiveKeyPress: false,
+  referenceProcessPreferences: {},
   referencePerAppAppearance: {},
   autoCheckUpdates: true,
 };
@@ -1082,6 +1088,27 @@ export function normalizeDeviceSettings(
       typeof parsed.referenceLiveKeyPress === "boolean"
         ? parsed.referenceLiveKeyPress
         : DEFAULT_DEVICE_SETTINGS.referenceLiveKeyPress,
+    referenceProcessPreferences: (() => {
+      const raw = parsed.referenceProcessPreferences;
+      if (!raw || typeof raw !== "object") return {};
+      const out: Record<string, ProcessMatchPreference> = {};
+      for (const [k, v] of Object.entries(raw)) {
+        const exe = k.trim().toLowerCase();
+        if (!exe || !v || typeof v !== "object") continue;
+        const rec = v as Partial<ProcessMatchPreference>;
+        const source = rec.source === "local" || rec.source === "store" ? rec.source : null;
+        const targetId = typeof rec.targetId === "string" ? rec.targetId.trim() : "";
+        if (!source || !targetId) continue;
+        out[exe] = {
+          source,
+          targetId,
+          ...(typeof rec.name === "string" && rec.name.trim()
+            ? { name: rec.name.trim() }
+            : {}),
+        };
+      }
+      return out;
+    })(),
     referencePerAppAppearance: (() => {
       const raw = parsed.referencePerAppAppearance;
       if (!raw || typeof raw !== "object") return {};

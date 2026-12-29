@@ -241,6 +241,7 @@ import {
 } from "./OnboardingModal.js";
 import {
   ReferenceModeView,
+  type AmbiguousCandidateItem,
   type ReferenceBounds,
   type ReferenceModeController,
 } from "./ReferenceModeView.js";
@@ -501,6 +502,8 @@ export function AppShell({
   const [referenceUnmatchedStatus, setReferenceUnmatchedStatus] = useState<
     "unmatched" | "ambiguous" | null
   >(null);
+  const [referenceAmbiguousCandidates, setReferenceAmbiguousCandidates] =
+    useState<readonly AmbiguousCandidateItem[]>([]);
   const [referenceLastFgExe, setReferenceLastFgExe] = useState<string | null>(
     null,
   );
@@ -4083,6 +4086,10 @@ export function AppShell({
       readonly themeVariant?: "light" | "dark";
       readonly colorScheme?: ColorScheme;
     }) => void;
+    onPopoverSelectCandidate: (
+      exeName: string,
+      candidate: AmbiguousCandidateItem,
+    ) => void;
     onPopoverClose: () => void;
   }>({
     onForegroundProcess: () => {},
@@ -4099,6 +4106,7 @@ export function AppShell({
     onPopoverCategoryColor: () => {},
     onPopoverCategoryLabel: () => {},
     onPopoverAppearance: () => {},
+    onPopoverSelectCandidate: () => {},
     onPopoverClose: () => {},
   });
 
@@ -4142,12 +4150,14 @@ export function AppShell({
       const rules = buildAppMatchRulesFromLocalAndStore(
         localCandidates,
         referenceStoreEntries,
+        deviceSettings.referenceProcessPreferences,
       );
       const decision = matchForegroundApp({ processName: normExe }, rules);
 
       if (decision.autoSwitch && decision.rule) {
         setReferenceUnmatchedExe(null);
         setReferenceUnmatchedStatus(null);
+        setReferenceAmbiguousCandidates([]);
         setReferenceAppIconDataUrl(resolvedIcon);
         setReferenceLastMatchReason(
           decision.source === "store"
@@ -4192,6 +4202,32 @@ export function AppShell({
       setReferenceUnmatchedStatus(
         decision.status === "ambiguous" ? "ambiguous" : "unmatched",
       );
+      if (decision.status === "ambiguous" && decision.candidates.length > 0) {
+        const storeById = new Map(referenceStoreEntries.map((e) => [e.id, e]));
+        const items: AmbiguousCandidateItem[] = decision.candidates.map((c) => {
+          const localKm = c.rule.fileName
+            ? c.rule.fileName === currentAppFile && keymap
+              ? keymap
+              : indexedByFile.get(c.rule.fileName)
+            : undefined;
+          const storeEntry = c.rule.storeEntryId
+            ? storeById.get(c.rule.storeEntryId)
+            : undefined;
+          return {
+            id: c.rule.appId,
+            name: c.rule.name,
+            source: c.rule.source,
+            fileName: c.rule.fileName,
+            storeEntryId: c.rule.storeEntryId,
+            shortcutCount: localKm
+              ? localKm.bindings.length
+              : storeEntry?.entryCount,
+          };
+        });
+        setReferenceAmbiguousCandidates(items);
+      } else {
+        setReferenceAmbiguousCandidates([]);
+      }
       setReferenceLastMatchReason(decision.reason || "未匹配");
     },
     onFocusSearch: () => {
@@ -4419,6 +4455,64 @@ export function AppShell({
         handleChangeScheme(patch.colorScheme);
       }
     },
+    onPopoverSelectCandidate: (exeName, candidate) => {
+      const normExe = normalizeProcessExeName(exeName);
+      if (!normExe) return;
+      const targetId =
+        candidate.source === "local"
+          ? candidate.fileName ?? ""
+          : candidate.storeEntryId ?? "";
+      if (!targetId) return;
+
+      handleUpdateDeviceSettings({
+        referenceProcessPreferences: {
+          ...deviceSettings.referenceProcessPreferences,
+          [normExe]: {
+            source: candidate.source,
+            targetId,
+            name: candidate.name,
+          },
+        },
+      });
+
+      setReferenceUnmatchedExe(null);
+      setReferenceUnmatchedStatus(null);
+      setReferenceAmbiguousCandidates([]);
+      setReferenceLastMatchReason(
+        candidate.source === "store"
+          ? `${candidate.name} · 商店（已记住）`
+          : `${candidate.name} · 本地（已记住）`,
+      );
+
+      if (candidate.source === "local" && candidate.fileName) {
+        setReferenceStoreKeymap(null);
+        setReferenceStoreEntryId(null);
+        if (candidate.fileName !== currentAppFile) {
+          void handleSelectApp(candidate.fileName);
+        }
+        return;
+      }
+      if (candidate.source === "store" && candidate.storeEntryId) {
+        const entryId = candidate.storeEntryId;
+        setReferenceStoreEntryId(entryId);
+        const cachedStoreKm = referenceStoreKeymapCacheRef.current.get(entryId);
+        if (cachedStoreKm) {
+          setReferenceStoreKeymap(cachedStoreKm);
+          return;
+        }
+        const entry = referenceStoreEntries.find((e) => e.id === entryId);
+        if (entry) {
+          void effectiveStoreClient
+            .fetchKeymap(entry)
+            .then((res) => {
+              const storeKm = res.document.keymap;
+              referenceStoreKeymapCacheRef.current.set(entryId, storeKm);
+              setReferenceStoreKeymap(storeKm);
+            })
+            .catch(() => {});
+        }
+      }
+    },
     onPopoverClose: () => {},
   };
 
@@ -4451,6 +4545,8 @@ export function AppShell({
         ),
       onPopoverAppearance: (patch) =>
         referenceHandlersRef.current.onPopoverAppearance(patch),
+      onPopoverSelectCandidate: (exeName, candidate) =>
+        referenceHandlersRef.current.onPopoverSelectCandidate(exeName, candidate),
       onPopoverClose: () => referenceHandlersRef.current.onPopoverClose(),
     });
   }, [referenceController]);
@@ -4637,6 +4733,18 @@ export function AppShell({
             onDisableAutoSwitch={() => handleChangeReferenceAutoSwitch(false)}
             unmatchedExe={referenceUnmatchedExe}
             unmatchedStatus={referenceUnmatchedStatus}
+            ambiguousCandidates={referenceAmbiguousCandidates}
+            onOpenCandidatesPopover={
+              referenceController?.openCandidatesPopover
+                ? (req) => referenceController.openCandidatesPopover?.(req)
+                : undefined
+            }
+            onSelectAmbiguousCandidate={(exeName, candidate) =>
+              referenceHandlersRef.current.onPopoverSelectCandidate(
+                exeName,
+                candidate,
+              )
+            }
             lastForegroundExe={referenceLastFgExe}
             lastMatchReason={referenceLastMatchReason}
             focusSearchSignal={referenceFocusSearchSignal}
