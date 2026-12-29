@@ -248,10 +248,7 @@ import {
 import { loadActivityHistory, recordActivityEvent, type ActivityEvent } from "../utils/activityHistory.js";
 import { initActivityStatsStore, updateActivityStats, getActivityStatsSnapshot, subscribeActivityStats } from "../utils/activityStatsStore.js";
 
-import {
-  StoreImportModal,
-  type StoreImportConfirmPayload,
-} from "./StoreImportModal.js";
+import { type StoreImportConfirmPayload } from "./StoreImportModal.js";
 
 export type AppViewTab = "workbench" | "store" | "history" | "settings" | "about";
 
@@ -437,8 +434,6 @@ export function AppShell({
     null,
   );
   const referenceIconCacheRef = useRef<Map<string, string>>(new Map());
-  const [pendingReferenceStoreImport, setPendingReferenceStoreImport] =
-    useState<Keymap | null>(null);
   const referenceStoreKeymapCacheRef = useRef<Map<string, Keymap>>(new Map());
   const [referenceOpacity, setReferenceOpacity] = useState<number>(() => {
     try {
@@ -4607,14 +4602,80 @@ export function AppShell({
             onImportStorePreview={
               referenceStoreKeymap
                 ? async () => {
-                    // 严格遵守查阅模式只读边界：不在查阅窗直接写盘，切回主窗口打开导入确认流程
+                    // 查阅模式一键原地新建本地键位表（白名单只建不覆写，不跳回编辑界面）
+                    const fileName = resolveUniqueFileName(
+                      referenceStoreKeymap.app,
+                      apps,
+                    );
                     const targetKm: Keymap = {
                       ...referenceStoreKeymap,
                       layout: layout.id,
                     };
-                    setPendingReferenceStoreImport(targetKm);
-                    await handleExitReferenceMode();
-                    setActiveTab("store");
+                    const serialized = `${JSON.stringify(targetKm, null, 2)}\n`;
+                    if (referenceController?.importNewKeymap) {
+                      await referenceController.importNewKeymap(
+                        fileName,
+                        serialized,
+                      );
+                    } else {
+                      await storage.save(fileName, targetKm);
+                    }
+
+                    globalSearchIndexRef.current?.upsertApp(fileName, targetKm);
+                    recordActivityEvent({
+                      kind: "store_import",
+                      title: `导入商店键位：${targetKm.app}`,
+                      titleEn: `Imported store keymap: ${targetKm.app}`,
+                      detail: `共 ${targetKm.bindings.length} 条快捷键`,
+                      detailEn: `${targetKm.bindings.length} shortcuts total`,
+                      appFile: fileName,
+                      appName: targetKm.app,
+                    });
+                    const storeEntry = referenceStoreEntryId
+                      ? referenceStoreEntries.find(
+                          (e) => e.id === referenceStoreEntryId,
+                        )
+                      : undefined;
+                    if (storeEntry) {
+                      updateActivityStats((prev) =>
+                        recordStoreImportInStats(prev, {
+                          appFile: fileName,
+                          appName: targetKm.app,
+                          storeId: storeEntry.id,
+                          appId: storeEntry.appId,
+                          appVersion: storeEntry.appVersion,
+                          revision: storeEntry.revision,
+                          updatedAt: storeEntry.updatedAt,
+                          importedAt: new Date().toISOString(),
+                          bindingCount: targetKm.bindings.length,
+                        }),
+                      );
+                    }
+
+                    setApps((prev) => {
+                      if (prev.includes(fileName)) return prev;
+                      return [...prev, fileName].sort((a, b) =>
+                        a.localeCompare(b, "zh-Hans-CN"),
+                      );
+                    });
+                    setCurrentAppFile(fileName);
+                    setKeymap(targetKm);
+                    setReferenceStoreKeymap(null);
+                    setReferenceStoreEntryId(null);
+
+                    if (referenceLastFgExe) {
+                      handleUpdateDeviceSettings({
+                        referenceProcessPreferences: {
+                          ...deviceSettings.referenceProcessPreferences,
+                          [referenceLastFgExe]: {
+                            source: "local",
+                            targetId: fileName,
+                            name: targetKm.app,
+                          },
+                        },
+                      });
+                      setReferenceLastMatchReason(`${targetKm.app} · 本地`);
+                    }
                   }
                 : undefined
             }
@@ -6055,43 +6116,6 @@ export function AppShell({
           </div>
         )}
       </div>
-
-      {pendingReferenceStoreImport ? (
-        <StoreImportModal
-          open
-          incomingKeymap={pendingReferenceStoreImport}
-          meta={{
-            schemaVersion: "1.0",
-            id: sanitizeAppFileName(pendingReferenceStoreImport.app) || "store-app",
-            appId: sanitizeAppFileName(pendingReferenceStoreImport.app) || "store-app",
-            appVersion: "1.0",
-            name: pendingReferenceStoreImport.app,
-            nameEn: pendingReferenceStoreImport.app,
-            category: "dev",
-            aliases: [],
-            platforms: ["win"],
-            basePlatform: "win",
-            presetType: "official_default",
-            sourceType: "official_docs",
-            maintainerType: "maintainer",
-            sourceNote: "来自快捷键商店",
-            revision: 1,
-            updatedAt: new Date().toISOString().slice(0, 10),
-            author: "MameKeyNote Store",
-            license: "CC-BY-4.0",
-          }}
-          existingApps={apps}
-          loadExistingApp={handleLoadAppForStore}
-          onClose={() => setPendingReferenceStoreImport(null)}
-          onConfirmImport={async (payload) => {
-            const err = await handleImportFromStore(payload);
-            if (!err) {
-              setPendingReferenceStoreImport(null);
-            }
-            return err;
-          }}
-        />
-      ) : null}
 
       <OnboardingModal
         open={onboardingOpen}
