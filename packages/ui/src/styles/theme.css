@@ -4297,6 +4297,25 @@ body.qp-popover-host {
   background-color: var(--qp-accent-muted);
 }
 
+.qp-ref-unmatched-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--qp-border-default);
+  background-color: rgba(128, 128, 128, 0.004);
+  color: var(--qp-text-secondary);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.qp-ref-unmatched-btn:hover {
+  border-color: var(--qp-accent-default);
+  background-color: var(--qp-bg-control-hover);
+  color: var(--qp-text-primary);
+}
+
 .qp-ref-candidate-item {
   border: 1px solid transparent;
   background-color: transparent;
@@ -4307,6 +4326,19 @@ body.qp-popover-host {
 .qp-ref-candidate-item:hover {
   background-color: var(--qp-bg-control-hover);
   border-color: var(--qp-border-subtle);
+}
+
+.qp-ref-candidate-other-btn {
+  border: 1px dashed var(--qp-border-strong);
+  background-color: var(--qp-bg-control);
+  color: var(--qp-text-secondary);
+  cursor: pointer;
+}
+
+.qp-ref-candidate-other-btn:hover {
+  border-color: var(--qp-accent-default);
+  background-color: var(--qp-bg-control-hover);
+  color: var(--qp-text-primary);
 }
 
 .qp-ref-exit-btn {

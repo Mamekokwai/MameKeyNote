@@ -68,6 +68,8 @@ export interface ReferenceHotkeyResult {
 export interface AmbiguousCandidateItem {
   readonly id: string;
   readonly name: string;
+  readonly nameEn?: string;
+  readonly aliases?: readonly string[];
   readonly source: "local" | "store";
   readonly fileName?: string;
   readonly storeEntryId?: string;
@@ -246,13 +248,15 @@ export interface ReferenceModeController {
       readonly height: number;
     };
   }): void;
-  /** 桌面端：打开独立多候选消歧列表子窗 */
+  /** 桌面端：打开独立多候选/全量键位表选择子窗 */
   openCandidatesPopover?(request: {
     readonly locale: ResolvedLocale;
     readonly themeVariant: ThemeVariant;
     readonly colorScheme?: ColorScheme;
     readonly exeName: string;
+    readonly initialMode?: "candidates" | "all";
     readonly candidates: readonly AmbiguousCandidateItem[];
+    readonly allOptions?: readonly AmbiguousCandidateItem[];
     readonly anchor: {
       readonly x: number;
       readonly y: number;
@@ -1232,19 +1236,32 @@ export function ReferenceModeView({
             const badgeTitle = lastMatchReason
               ? `${unmatchedExe}：${lastMatchReason}`
               : badgeText;
-            if (isAmbiguous && ambiguousCandidates.length > 0) {
+            const canOpenPicker = Boolean(
+              onOpenCandidatesPopover ||
+                (isAmbiguous && onSelectAmbiguousCandidate && ambiguousCandidates.length > 0),
+            );
+            if (canOpenPicker) {
               return (
                 <QuietTooltip
                   placement="bottom"
-                  label={t(
-                    `发现 ${ambiguousCandidates.length} 个候选键位表，点击选择并记住默认匹配`,
-                    `${ambiguousCandidates.length} candidate keymaps found — click to pick & remember`,
-                  )}
+                  label={
+                    isAmbiguous && ambiguousCandidates.length > 0
+                      ? t(
+                          `发现 ${ambiguousCandidates.length} 个候选键位表，点击选择或搜索全部并记住偏好`,
+                          `${ambiguousCandidates.length} candidate keymaps found — click to pick or search all`,
+                        )
+                      : t(
+                          `未自动匹配 ${unmatchedExe}，点击从本地或商店手动选择并记住`,
+                          `Unmatched ${unmatchedExe} — click to pick from Local or Store and remember`,
+                        )
+                  }
                 >
                   <button
                     type="button"
                     data-testid="reference-unmatched-badge"
-                    className="qp-ref-ambiguous-btn max-w-[130px] truncate text-[10px]"
+                    className={`${
+                      isAmbiguous ? "qp-ref-ambiguous-btn" : "qp-ref-unmatched-btn"
+                    } max-w-[130px] truncate text-[10px]`}
                     title={badgeTitle}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={(e) => {
@@ -1256,7 +1273,11 @@ export function ReferenceModeView({
                           themeVariant,
                           colorScheme,
                           exeName: unmatchedExe,
-                          candidates: ambiguousCandidates,
+                          initialMode:
+                            isAmbiguous && ambiguousCandidates.length > 0
+                              ? "candidates"
+                              : "all",
+                          candidates: isAmbiguous ? ambiguousCandidates : [],
                           anchor: {
                             x: rect.left,
                             y: rect.top,
@@ -1264,7 +1285,11 @@ export function ReferenceModeView({
                             height: rect.height,
                           },
                         });
-                      } else if (onSelectAmbiguousCandidate && ambiguousCandidates[0]) {
+                      } else if (
+                        isAmbiguous &&
+                        onSelectAmbiguousCandidate &&
+                        ambiguousCandidates[0]
+                      ) {
                         onSelectAmbiguousCandidate(unmatchedExe, ambiguousCandidates[0]);
                       }
                     }}

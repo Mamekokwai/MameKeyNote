@@ -262,6 +262,25 @@ function AppearancePopoverContent({
   );
 }
 
+const MAX_PICKER_RENDER_ITEMS = 80;
+
+function matchesCandidateQuery(
+  item: CandidatePopoverItem,
+  tokens: readonly string[],
+): boolean {
+  if (tokens.length === 0) return true;
+  const hay = [
+    item.name,
+    item.nameEn ?? "",
+    item.storeEntryId ?? "",
+    item.fileName ?? "",
+    ...(item.aliases ?? []),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return tokens.every((tk) => hay.includes(tk));
+}
+
 function CandidatesPopoverContent({
   initial,
   onSelect,
@@ -270,6 +289,77 @@ function CandidatesPopoverContent({
   readonly onSelect: (candidate: CandidatePopoverItem) => void;
 }) {
   const isEn = initial.locale === "en";
+  const hasCandidates = initial.candidates.length > 0;
+  const [mode, setMode] = useState<"candidates" | "all">(
+    initial.initialMode === "all" || !hasCandidates ? "all" : "candidates",
+  );
+  const [sourceFilter, setSourceFilter] = useState<"all" | "local" | "store">(
+    "all",
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const allOptions = useMemo(() => {
+    const raw =
+      initial.allOptions && initial.allOptions.length > 0
+        ? initial.allOptions
+        : initial.candidates;
+    return raw;
+  }, [initial.allOptions, initial.candidates]);
+
+  const counts = useMemo(() => {
+    let local = 0;
+    let store = 0;
+    for (const item of allOptions) {
+      if (item.source === "local") local += 1;
+      else store += 1;
+    }
+    return { all: allOptions.length, local, store };
+  }, [allOptions]);
+
+  const filteredAll = useMemo(() => {
+    const tokens = searchQuery
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    const list: CandidatePopoverItem[] = [];
+    for (const item of allOptions) {
+      if (sourceFilter !== "all" && item.source !== sourceFilter) continue;
+      if (!matchesCandidateQuery(item, tokens)) continue;
+      list.push(item);
+    }
+    if (tokens.length > 0) {
+      const q = tokens[0]!;
+      list.sort((a, b) => {
+        // 本地优先，其次名称前缀命中优先
+        if (a.source !== b.source) return a.source === "local" ? -1 : 1;
+        const aExact = a.name.toLowerCase().startsWith(q) ? 0 : 1;
+        const bExact = b.name.toLowerCase().startsWith(q) ? 0 : 1;
+        if (aExact !== bExact) return aExact - bExact;
+        return a.name.localeCompare(b.name);
+      });
+    }
+    return list;
+  }, [allOptions, searchQuery, sourceFilter]);
+
+  useEffect(() => {
+    if (mode !== "all") return;
+    const id = setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 30);
+    return () => clearTimeout(id);
+  }, [mode]);
+
+  const visibleItems =
+    mode === "candidates"
+      ? initial.candidates
+      : filteredAll.slice(0, MAX_PICKER_RENDER_ITEMS);
+  const truncatedCount =
+    mode === "all" && filteredAll.length > MAX_PICKER_RENDER_ITEMS
+      ? filteredAll.length - MAX_PICKER_RENDER_ITEMS
+      : 0;
+
   return (
     <div
       data-testid="reference-candidates-popover"
@@ -284,69 +374,202 @@ function CandidatesPopoverContent({
           backgroundColor: "var(--qp-bg-panel)",
         }}
       >
-        <span
-          className="min-w-0 truncate text-[11px] font-semibold"
-          data-tauri-drag-region=""
-          title={initial.exeName}
-        >
-          {isEn
-            ? `Match for ${initial.exeName}`
-            : `为 ${initial.exeName} 选择匹配`}
-        </span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          {mode === "all" && hasCandidates ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMode("candidates");
+                setSearchQuery("");
+                setSourceFilter("all");
+              }}
+              className="qp-ref-appear-btn qp-ref-appear-btn-secondary shrink-0 px-1.5 py-0.5 text-[10px]"
+            >
+              {isEn ? "← Back" : "← 返回"}
+            </button>
+          ) : null}
+          <span
+            className="min-w-0 truncate text-[11px] font-semibold"
+            data-tauri-drag-region=""
+            title={initial.exeName}
+          >
+            {mode === "candidates"
+              ? isEn
+                ? `Match for ${initial.exeName}`
+                : `为 ${initial.exeName} 选择匹配`
+              : isEn
+                ? `Assign ${initial.exeName}`
+                : `为 ${initial.exeName} 指定键位表`}
+          </span>
+        </div>
         <span
           className="shrink-0 text-[10px]"
           style={{ color: "var(--qp-text-tertiary)" }}
         >
-          {isEn
-            ? `${initial.candidates.length} options`
-            : `${initial.candidates.length} 项`}
+          {mode === "candidates"
+            ? isEn
+              ? `${initial.candidates.length} options`
+              : `${initial.candidates.length} 项`
+            : `${filteredAll.length}`}
         </span>
       </div>
+
+      {mode === "all" ? (
+        <div
+          className="flex flex-col gap-1.5 px-2 pt-2 pb-1.5"
+          style={{ borderBottom: "1px solid var(--qp-border-subtle)" }}
+        >
+          <div className="relative flex items-center">
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                isEn
+                  ? "Search app name or alias..."
+                  : "搜索软件名 / 英文名 / 别名..."
+              }
+              aria-label={isEn ? "Search keymaps" : "搜索键位表"}
+              className="w-full rounded px-2 py-1 pr-6 text-[11px] outline-none"
+              style={{
+                backgroundColor: "var(--qp-bg-control)",
+                border: "1px solid var(--qp-border-strong)",
+                color: "var(--qp-text-primary)",
+              }}
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                aria-label={isEn ? "Clear search" : "清空搜索"}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setSearchQuery("");
+                  searchInputRef.current?.focus();
+                }}
+                className="absolute right-1.5 rounded px-1 text-[11px]"
+                style={{ color: "var(--qp-text-tertiary)" }}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-1">
+            {(
+              [
+                ["all", isEn ? `All (${counts.all})` : `全部 (${counts.all})`],
+                [
+                  "local",
+                  isEn ? `Local (${counts.local})` : `本地 (${counts.local})`,
+                ],
+                [
+                  "store",
+                  isEn ? `Store (${counts.store})` : `商店 (${counts.store})`,
+                ],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={sourceFilter === key}
+                onClick={() => setSourceFilter(key)}
+                className={`qp-ref-appear-btn flex-1 justify-center text-[10px] ${
+                  sourceFilter === key
+                    ? "qp-ref-appear-btn-active"
+                    : "qp-ref-appear-btn-secondary"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div
         className="flex flex-col gap-0.5 overflow-y-auto p-1.5"
-        style={{ maxHeight: 224 }}
+        style={{ maxHeight: mode === "all" ? 216 : 204 }}
       >
-        {initial.candidates.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => onSelect(item)}
-            className="qp-ref-candidate-item flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[11.5px]"
-          >
-            <span className="min-w-0 flex-1 truncate font-medium">
-              {item.name}
-            </span>
-            <span className="flex shrink-0 items-center gap-1.5 text-[10px]">
-              {typeof item.shortcutCount === "number" && item.shortcutCount > 0 ? (
-                <span style={{ color: "var(--qp-text-tertiary)" }}>
-                  {item.shortcutCount}
-                </span>
-              ) : null}
-              <span
-                className="rounded px-1 py-0.5 text-[9.5px] font-medium"
-                style={{
-                  backgroundColor:
-                    item.source === "local"
-                      ? "var(--qp-accent-muted)"
-                      : "var(--qp-bg-control)",
-                  color:
-                    item.source === "local"
-                      ? "var(--qp-accent-default)"
-                      : "var(--qp-text-secondary)",
-                }}
-              >
-                {item.source === "local"
-                  ? isEn
-                    ? "Local"
-                    : "本地"
-                  : isEn
-                    ? "Store"
-                    : "商店"}
+        {visibleItems.length > 0 ? (
+          visibleItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelect(item)}
+              className="qp-ref-candidate-item flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[11.5px]"
+            >
+              <span className="min-w-0 flex-1 truncate font-medium">
+                {item.name}
               </span>
-            </span>
-          </button>
-        ))}
+              <span className="flex shrink-0 items-center gap-1.5 text-[10px]">
+                {typeof item.shortcutCount === "number" &&
+                item.shortcutCount > 0 ? (
+                  <span style={{ color: "var(--qp-text-tertiary)" }}>
+                    {item.shortcutCount}
+                  </span>
+                ) : null}
+                <span
+                  className="rounded px-1 py-0.5 text-[9.5px] font-medium"
+                  style={{
+                    backgroundColor:
+                      item.source === "local"
+                        ? "var(--qp-accent-muted)"
+                        : "var(--qp-bg-control)",
+                    color:
+                      item.source === "local"
+                        ? "var(--qp-accent-default)"
+                        : "var(--qp-text-secondary)",
+                  }}
+                >
+                  {item.source === "local"
+                    ? isEn
+                      ? "Local"
+                      : "本地"
+                    : isEn
+                      ? "Store"
+                      : "商店"}
+                </span>
+              </span>
+            </button>
+          ))
+        ) : (
+          <div
+            className="px-2 py-4 text-center text-[11px]"
+            style={{ color: "var(--qp-text-tertiary)" }}
+          >
+            {isEn ? "No matching keymaps" : "未找到匹配的键位表"}
+          </div>
+        )}
+        {truncatedCount > 0 ? (
+          <div
+            className="px-2 py-1 text-center text-[10px]"
+            style={{ color: "var(--qp-text-tertiary)" }}
+          >
+            {isEn
+              ? `+${truncatedCount} more — type to filter`
+              : `还有 ${truncatedCount} 项，请输入关键词缩小范围`}
+          </div>
+        ) : null}
       </div>
+
+      {mode === "candidates" && allOptions.length > 0 ? (
+        <div
+          className="px-1.5 pb-1.5"
+          style={{ borderTop: "1px solid var(--qp-border-subtle)", paddingTop: 6 }}
+        >
+          <button
+            type="button"
+            data-testid="reference-candidates-choose-other"
+            onClick={() => setMode("all")}
+            className="qp-ref-candidate-other-btn flex w-full items-center justify-center rounded px-2 py-1.5 text-[11px] font-medium"
+          >
+            {isEn
+              ? `Choose other (Local / Store · ${counts.all})...`
+              : `选择其他（本地 / 商店 · 共 ${counts.all} 项）...`}
+          </button>
+        </div>
+      ) : null}
+
       <div
         className="px-2.5 py-1 text-[10px]"
         style={{
@@ -467,7 +690,7 @@ export function PopoverRoot() {
         : undefined,
     );
     const focusPrimaryInput = () => {
-      if (payload.kind === "appearance" || payload.kind === "candidates") return;
+      if (payload.kind === "appearance") return;
       const root = contentWrapRef.current;
       if (!root) return;
       const active = document.activeElement;
@@ -512,14 +735,12 @@ export function PopoverRoot() {
           maxBottom = Math.max(maxBottom, r.bottom + 8);
         }
       });
-      // +2 预留外层容器上下 1px 边框；外观弹层不超过 362px，多候选列表不超过 286px
+      // +2 预留外层容器上下 1px 边框；外观弹层与全量选择列表不超过 362px
       const rawH = Math.ceil(maxBottom - rootRect.top) + 2;
       const nextH =
-        payload.kind === "appearance"
+        payload.kind === "appearance" || payload.kind === "candidates"
           ? Math.min(362, rawH)
-          : payload.kind === "candidates"
-            ? Math.min(286, rawH)
-            : rawH;
+          : rawH;
       if (nextH > 0 && nextH !== lastReportedHeightRef.current) {
         lastReportedHeightRef.current = nextH;
         resizePopoverWindowDesktop(nextH);

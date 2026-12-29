@@ -4736,7 +4736,43 @@ export function AppShell({
             ambiguousCandidates={referenceAmbiguousCandidates}
             onOpenCandidatesPopover={
               referenceController?.openCandidatesPopover
-                ? (req) => referenceController.openCandidatesPopover?.(req)
+                ? (req) => {
+                    const indexedByFile = new Map(
+                      (globalSearchIndexRef.current?.apps ?? []).map((entry) => [
+                        entry.fileName,
+                        entry.keymap,
+                      ]),
+                    );
+                    const localItems: AmbiguousCandidateItem[] = apps.map(
+                      (fileName) => {
+                        const km =
+                          fileName === currentAppFile && keymap
+                            ? keymap
+                            : indexedByFile.get(fileName);
+                        return {
+                          id: `local:${fileName}`,
+                          name: km?.app ?? fileName.replace(/\.json$/i, ""),
+                          source: "local",
+                          fileName,
+                          shortcutCount: km?.bindings.length,
+                        };
+                      },
+                    );
+                    const storeItems: AmbiguousCandidateItem[] =
+                      referenceStoreEntries.map((entry) => ({
+                        id: `store:${entry.id}`,
+                        name: entry.app || entry.name,
+                        nameEn: entry.nameEn,
+                        aliases: entry.aliases,
+                        source: "store",
+                        storeEntryId: entry.id,
+                        shortcutCount: entry.entryCount,
+                      }));
+                    referenceController.openCandidatesPopover?.({
+                      ...req,
+                      allOptions: [...localItems, ...storeItems],
+                    });
+                  }
                 : undefined
             }
             onSelectAmbiguousCandidate={(exeName, candidate) =>

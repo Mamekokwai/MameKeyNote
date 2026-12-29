@@ -445,6 +445,42 @@ export function matchForegroundApp(
           };
         }
       }
+      // 前缀根 ID 唯一胜出：如 solidworks 与 solidworks-drawings / solidworks-pdm 同分平局时
+      // （即便进程名是缩写 sldworks.exe），唯一作为其余所有候选前缀根的主表自动胜出
+      const getItemStem = (item: AppMatchCandidateScore): string =>
+        (
+          item.rule.storeEntryId ??
+          (item.rule.fileName ?? "").replace(/\.json$/i, "")
+        )
+          .trim()
+          .toLowerCase();
+      const tiedWithStems = allTied.map((item) => ({
+        item,
+        stem: getItemStem(item),
+      }));
+      if (tiedWithStems.every((x) => x.stem.length > 0)) {
+        const rootWinners = tiedWithStems.filter((candidate) =>
+          tiedWithStems.every(
+            (other) =>
+              other.stem === candidate.stem ||
+              other.stem.startsWith(`${candidate.stem}-`),
+          ),
+        );
+        if (rootWinners.length === 1) {
+          const winner = rootWinners[0]!.item;
+          return {
+            matched: true,
+            autoSwitch: true,
+            status: "matched",
+            rule: winner.rule,
+            source: winner.rule.source,
+            confidence: winner.score,
+            evidence: winner.evidence,
+            reason: `${formatEvidenceSummary(winner.evidence)}（主软件优先）`,
+            candidates: allTied,
+          };
+        }
+      }
       return {
         matched: false,
         autoSwitch: false,

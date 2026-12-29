@@ -79,6 +79,8 @@ export interface AppearancePopoverWindowPayload {
 export interface CandidatePopoverItem {
   readonly id: string;
   readonly name: string;
+  readonly nameEn?: string;
+  readonly aliases?: readonly string[];
   readonly source: "local" | "store";
   readonly fileName?: string;
   readonly storeEntryId?: string;
@@ -91,7 +93,9 @@ export interface CandidatesPopoverWindowPayload {
   readonly themeVariant: ThemeVariant;
   readonly colorScheme?: ColorScheme;
   readonly exeName: string;
+  readonly initialMode?: "candidates" | "all";
   readonly candidates: readonly CandidatePopoverItem[];
+  readonly allOptions?: readonly CandidatePopoverItem[];
 }
 
 export type PopoverWindowPayload =

@@ -169,6 +169,31 @@ describe("Foreground App Matcher (appMatcher)", () => {
     expect(designer.rule?.storeEntryId).toBe("affinity-designer");
   });
 
+  it("auto-matches SolidWorks for SLDWORKS.exe and solidwork.exe via prefix-root tie-breaking and hyphenated local names", () => {
+    const storeEntries: StoreMatchCandidate[] = [
+      { id: "solidworks", name: "SolidWorks", app: "SolidWorks" },
+      { id: "solidworks-drawings", name: "SolidWorks Drawings", app: "SolidWorks Drawings" },
+      { id: "solidworks-pdm", name: "SolidWorks PDM", app: "SolidWorks PDM" },
+    ];
+    const storeOnlyRules = buildAppMatchRulesFromLocalAndStore([], storeEntries);
+    const sld = matchForegroundApp({ processName: "SLDWORKS.exe" }, storeOnlyRules);
+    expect(sld.autoSwitch).toBe(true);
+    expect(sld.rule?.storeEntryId).toBe("solidworks");
+
+    const swExe = matchForegroundApp({ processName: "solidwork.exe" }, storeOnlyRules);
+    expect(swExe.autoSwitch).toBe(true);
+    expect(swExe.rule?.storeEntryId).toBe("solidworks");
+
+    const localRules = buildAppMatchRulesFromLocalAndStore(
+      [{ fileName: "Solid-Works.json", app: "Solid-Works" }],
+      storeEntries,
+    );
+    const localHit = matchForegroundApp({ processName: "solidwork.exe" }, localRules);
+    expect(localHit.autoSwitch).toBe(true);
+    expect(localHit.source).toBe("local");
+    expect(localHit.rule?.fileName).toBe("Solid-Works.json");
+  });
+
   it("prioritizes local keymap over store entry, and falls back to store when local is absent", () => {
     const storeEntries: StoreMatchCandidate[] = [
       {

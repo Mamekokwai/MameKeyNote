@@ -62,7 +62,10 @@ export const BUILTIN_PROCESS_RULES: readonly BuiltinProcessRule[] = [
   { appPatterns: ["substance 3d painter", "substance painter"], executables: ["adobe substance 3d painter.exe", "substance painter.exe"] },
   { appPatterns: ["substance 3d designer"], executables: ["adobe substance 3d designer.exe"] },
   { appPatterns: ["marvelous designer"], executables: ["marvelousdesigner.exe"] },
-  { appPatterns: ["solidworks"], executables: ["sldworks.exe"] },
+  {
+    appPatterns: ["solidworks", "solid-works", "solidwork"],
+    executables: ["sldworks.exe", "solidworks.exe", "solidwork.exe"],
+  },
   { appPatterns: ["autocad"], executables: ["acad.exe"] },
   { appPatterns: ["fusion 360", "autodesk fusion"], executables: ["fusion360.exe"] },
   { appPatterns: ["revit"], executables: ["revit.exe"] },
