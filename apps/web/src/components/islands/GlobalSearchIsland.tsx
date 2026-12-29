@@ -112,7 +112,11 @@ export function GlobalSearchIsland({
       results.comboMatches.length > 0 ||
       results.actionMatches.length > 0);
 
-  const appHref = (id: string) => (isEn ? `/en/apps/${id}/` : `/apps/${id}/`);
+  const appHref = (id: string, q?: string) => {
+    const base = isEn ? `/en/apps/${id}/` : `/apps/${id}/`;
+    const trimmed = q?.trim();
+    return trimmed ? `${base}?q=${encodeURIComponent(trimmed)}` : base;
+  };
   const hotQueries = isEn ? HOT_QUERIES_EN : HOT_QUERIES_ZH;
 
   return (
@@ -271,10 +275,15 @@ export function GlobalSearchIsland({
                       : `按键组合反查：${results.normalizedCombo}（${results.comboMatches.length}）`}
                   </div>
                   <div className="divide-y rounded border" style={{ borderColor: "var(--qp-border-subtle)" }}>
-                    {results.comboMatches.map(({ app, action }, idx) => (
+                    {results.comboMatches.map(({ app, action }, idx) => {
+                      const actionLabel = isEn
+                        ? action.ae || action.az
+                        : action.az || action.ae;
+                      return (
                       <a
                         key={`${app.id}-${action.c}-${idx}`}
-                        href={appHref(app.id)}
+                        href={appHref(app.id, actionLabel)}
+                        onClick={() => recordWebAppClick(app.id)}
                         className="flex min-w-0 items-center justify-between gap-3 px-3 py-2 text-xs no-underline"
                         style={{
                           borderColor: "var(--qp-border-subtle)",
@@ -282,7 +291,7 @@ export function GlobalSearchIsland({
                         }}
                       >
                         <div className="min-w-0 flex-1">
-                          <span className="font-medium">{isEn ? action.ae || action.az : action.az || action.ae}</span>
+                          <span className="font-medium">{actionLabel}</span>
                           <span className="ml-2 text-[11px]" style={{ color: "var(--qp-text-secondary)" }}>
                             {isEn ? app.nameEn : app.name}
                           </span>
@@ -302,7 +311,8 @@ export function GlobalSearchIsland({
                           ))}
                         </div>
                       </a>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -318,10 +328,15 @@ export function GlobalSearchIsland({
                       : `匹配功能操作（${results.actionMatches.length}）`}
                   </div>
                   <div className="divide-y rounded border" style={{ borderColor: "var(--qp-border-subtle)" }}>
-                    {results.actionMatches.map(({ app, action }, idx) => (
+                    {results.actionMatches.map(({ app, action }, idx) => {
+                      const actionLabel = isEn
+                        ? action.ae || action.az
+                        : action.az || action.ae;
+                      return (
                       <a
                         key={`${app.id}-${action.c}-${idx}`}
-                        href={appHref(app.id)}
+                        href={appHref(app.id, actionLabel)}
+                        onClick={() => recordWebAppClick(app.id)}
                         className="flex min-w-0 items-center justify-between gap-3 px-3 py-2 text-xs no-underline"
                         style={{
                           borderColor: "var(--qp-border-subtle)",
@@ -330,7 +345,7 @@ export function GlobalSearchIsland({
                       >
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-medium">
-                            {isEn ? action.ae || action.az : action.az || action.ae}
+                            {actionLabel}
                           </div>
                           <div className="truncate text-[11px]" style={{ color: "var(--qp-text-secondary)" }}>
                             {isEn ? app.nameEn : app.name} · {isEn ? action.ce || action.cz : action.cz || action.ce}
@@ -351,7 +366,8 @@ export function GlobalSearchIsland({
                           ))}
                         </div>
                       </a>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
