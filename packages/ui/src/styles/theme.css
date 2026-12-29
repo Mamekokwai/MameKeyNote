@@ -1868,10 +1868,16 @@
   border-color: var(--qp-accent-default);
 }
 
-.qp-keycap-mod-active {
-  border-color: var(--qp-accent-default);
-  background-color: var(--qp-accent-muted);
+.qp-keycap-mod-active,
+.qp-keycap-live-pressed {
+  border-color: var(--qp-accent-default) !important;
+  background-color: var(--qp-accent-muted) !important;
   color: var(--qp-accent-default);
+}
+
+.qp-keycap-live-pressed {
+  box-shadow: inset 0 0 0 1.5px var(--qp-accent-default);
+  z-index: 11;
 }
 
 .qp-keycap-selected {
@@ -4049,6 +4055,7 @@ body.qp-popover-host {
 
 .qp-ref-body .qp-keycap-bound:not([data-has-category-color="true"]),
 .qp-ref-body .qp-keycap-mod-active,
+.qp-ref-body .qp-keycap-live-pressed,
 :root[data-theme="light"] .qp-ref-body .qp-keycap-layer-switch {
   background-image: linear-gradient(
     color-mix(in srgb, var(--qp-accent-muted) var(--qp-ref-bound-keycap-bg-pct, 100%), transparent),
@@ -4059,6 +4066,22 @@ body.qp-popover-host {
     var(--qp-bg-panel) var(--qp-ref-bound-keycap-bg-pct, 100%),
     transparent
   ) !important;
+}
+
+.qp-ref-body .qp-keycap-live-pressed,
+.qp-ref-body .qp-keycap-bound.qp-keycap-live-pressed,
+.qp-ref-body .qp-keycap-bound[data-has-category-color="true"].qp-keycap-live-pressed {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--qp-accent-muted) 92%, transparent),
+    color-mix(in srgb, var(--qp-accent-muted) 92%, transparent)
+  ) !important;
+  background-color: color-mix(
+    in srgb,
+    var(--qp-bg-panel) 92%,
+    transparent
+  ) !important;
+  border-color: var(--qp-accent-default) !important;
+  color: var(--qp-accent-default);
 }
 
 /* 顶栏 0% 隐藏时左上角键帽风格铭牌（与当前键帽风格/圆角一致） */
@@ -4154,7 +4177,7 @@ body.qp-popover-host {
   padding: 0 5px;
   border-radius: 4px;
   border: 1px solid transparent;
-  background-color: transparent;
+  background-color: rgba(128, 128, 128, 0.004);
   color: var(--qp-text-tertiary);
   font-size: 10.5px;
   font-weight: 600;
@@ -4227,14 +4250,11 @@ body.qp-popover-host {
   height: 22px;
   border-radius: 4px;
   border: 1px solid transparent;
-  background-color: transparent;
+  /* 透明窗口下保留极微弱非零 Alpha 命中面，防止 Windows DWM 命中测试穿透导致悬停闪烁 */
+  background-color: rgba(128, 128, 128, 0.004);
   color: var(--qp-text-secondary);
   font-size: 10.5px;
   cursor: pointer;
-  transition:
-    background-color 110ms var(--qp-motion-ease),
-    color 110ms var(--qp-motion-ease),
-    border-color 110ms var(--qp-motion-ease);
 }
 
 .qp-ref-icon-btn {

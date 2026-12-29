@@ -338,6 +338,8 @@ export interface DeviceSettings {
   readonly referenceHeaderGlass: ReferenceLayerGlass;
   /** 查阅窗口：键帽独立毛玻璃配置 */
   readonly referenceKeycapGlass: ReferenceLayerGlass;
+  /** 查阅窗口：按压显示开关（开启后所有物理按键按下时实时高亮，支持多键同时显示） */
+  readonly referenceLiveKeyPress: boolean;
   /** 查阅窗口：按软件名独立的覆盖外观配置（当用户选择「仅当前软件」时写入） */
   readonly referencePerAppAppearance: Readonly<
     Record<string, ReferencePerAppAppearance>
@@ -607,6 +609,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referenceFrostCorner: "round",
   referenceHeaderGlass: DEFAULT_HEADER_GLASS,
   referenceKeycapGlass: DEFAULT_KEYCAP_GLASS,
+  referenceLiveKeyPress: false,
   referencePerAppAppearance: {},
   autoCheckUpdates: true,
 };
@@ -1075,6 +1078,10 @@ export function normalizeDeviceSettings(
         tint: raw.tint === "light" || raw.tint === "dark" ? raw.tint : "auto",
       };
     })(),
+    referenceLiveKeyPress:
+      typeof parsed.referenceLiveKeyPress === "boolean"
+        ? parsed.referenceLiveKeyPress
+        : DEFAULT_DEVICE_SETTINGS.referenceLiveKeyPress,
     referencePerAppAppearance: (() => {
       const raw = parsed.referencePerAppAppearance;
       if (!raw || typeof raw !== "object") return {};

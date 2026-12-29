@@ -450,6 +450,7 @@ export function AppShell({
   });
   const [referenceClickThrough, setReferenceClickThrough] = useState(false);
   const [referenceLiveMods, setReferenceLiveMods] = useState<Modifier[]>([]);
+  const [referenceLivePressedCodes, setReferenceLivePressedCodes] = useState<string[]>([]);
   const [referenceLiveHitCode, setReferenceLiveHitCode] = useState<string | null>(null);
   const [referenceLiveLayer, setReferenceLiveLayer] = useState<number | null>(null);
   const referenceLiveHitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -4043,6 +4044,7 @@ export function AppShell({
     onPassthroughDisabled: () => void;
     onLiveMods: (mods: string[]) => void;
     onLiveKeyHit: (code: string, mods: string[]) => void;
+    onLiveKeys: (codes: string[]) => void;
     onLiveLayer: (layer: number) => void;
     onPopoverSave: (
       layer: readonly Modifier[],
@@ -4077,6 +4079,7 @@ export function AppShell({
       readonly frostCorner?: "round" | "small" | "square";
       readonly headerGlass?: ReferenceLayerGlass;
       readonly keycapGlass?: ReferenceLayerGlass;
+      readonly liveKeyPress?: boolean;
       readonly themeVariant?: "light" | "dark";
       readonly colorScheme?: ColorScheme;
     }) => void;
@@ -4089,6 +4092,7 @@ export function AppShell({
     onPassthroughDisabled: () => {},
     onLiveMods: () => {},
     onLiveKeyHit: () => {},
+    onLiveKeys: () => {},
     onLiveLayer: () => {},
     onPopoverSave: () => {},
     onPopoverDelete: () => {},
@@ -4224,6 +4228,10 @@ export function AppShell({
         referenceLiveHitTimerRef.current = null;
       }, 850);
     },
+    onLiveKeys: (codes) => {
+      if (windowMode !== "reference") return;
+      setReferenceLivePressedCodes(codes);
+    },
     onLiveLayer: (layer) => {
       if (windowMode === "reference") {
         setReferenceLiveLayer(layer);
@@ -4328,6 +4336,9 @@ export function AppShell({
             : {}),
           ...(patch.headerGlass ? { referenceHeaderGlass: patch.headerGlass } : {}),
           ...(patch.keycapGlass ? { referenceKeycapGlass: patch.keycapGlass } : {}),
+          ...(typeof patch.liveKeyPress === "boolean"
+            ? { referenceLiveKeyPress: patch.liveKeyPress }
+            : {}),
         });
       } else {
         const dsPatch: Partial<DeviceSettings> = {
@@ -4367,6 +4378,9 @@ export function AppShell({
           ...(patch.frostCorner ? { referenceFrostCorner: patch.frostCorner } : {}),
           ...(patch.headerGlass ? { referenceHeaderGlass: patch.headerGlass } : {}),
           ...(patch.keycapGlass ? { referenceKeycapGlass: patch.keycapGlass } : {}),
+          ...(typeof patch.liveKeyPress === "boolean"
+            ? { referenceLiveKeyPress: patch.liveKeyPress }
+            : {}),
         };
         if (targetApp && patch.scope === "global" && targetApp in deviceSettings.referencePerAppAppearance) {
           const rest = { ...deviceSettings.referencePerAppAppearance };
@@ -4421,6 +4435,7 @@ export function AppShell({
       onLiveMods: (mods) => referenceHandlersRef.current.onLiveMods(mods),
       onLiveKeyHit: (code, mods) =>
         referenceHandlersRef.current.onLiveKeyHit(code, mods),
+      onLiveKeys: (codes) => referenceHandlersRef.current.onLiveKeys(codes),
       onLiveLayer: (layer) => referenceHandlersRef.current.onLiveLayer(layer),
       onPopoverSave: (layer, code, payload) =>
         referenceHandlersRef.current.onPopoverSave(layer, code, payload),
@@ -4445,6 +4460,7 @@ export function AppShell({
     if (windowMode !== "reference") {
       setReferenceLiveHitCode(null);
       setReferenceLiveMods([]);
+      setReferenceLivePressedCodes([]);
       setReferenceLiveLayer(null);
       return;
     }
@@ -4454,6 +4470,15 @@ export function AppShell({
       : [];
     void referenceController?.updateTrackingWhitelist?.(codes);
   }, [keymap, referenceController, referenceStoreKeymap, windowMode]);
+
+  useEffect(() => {
+    const enabled =
+      windowMode === "reference" && Boolean(deviceSettings.referenceLiveKeyPress);
+    if (!enabled) {
+      setReferenceLivePressedCodes([]);
+    }
+    void referenceController?.setLiveKeyPress?.(enabled);
+  }, [deviceSettings.referenceLiveKeyPress, referenceController, windowMode]);
 
   useEffect(() => {
     return () => {
@@ -4538,6 +4563,7 @@ export function AppShell({
             layout={layout}
             activeMods={activeMods}
             liveMods={referenceLiveMods}
+            livePressedCodes={referenceLivePressedCodes}
             liveLayoutLayer={referenceLiveLayer}
             onChangeMods={(mods) => setActiveMods(normalizeModifiers(mods))}
             themeVariant={resolvedThemeVariant}

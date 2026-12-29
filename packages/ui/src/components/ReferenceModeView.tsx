@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Lock,
   Maximize2,
@@ -76,6 +76,7 @@ export interface ReferenceEventHandlers {
   readonly onPassthroughDisabled?: () => void;
   readonly onLiveMods?: (mods: string[]) => void;
   readonly onLiveKeyHit?: (code: string, mods: string[]) => void;
+  readonly onLiveKeys?: (codes: string[]) => void;
   /** 固件（QMK Raw HID）上报的当前生效配列层 */
   readonly onLiveLayer?: (layer: number) => void;
   /** 独立子窗回传：保存单条键位编辑（payload 为 PopoverSavePayload） */
@@ -114,6 +115,7 @@ export interface ReferenceEventHandlers {
     readonly frostCorner?: "round" | "small" | "square";
     readonly headerGlass?: ReferenceLayerGlass;
     readonly keycapGlass?: ReferenceLayerGlass;
+    readonly liveKeyPress?: boolean;
     readonly themeVariant?: ThemeVariant;
     readonly colorScheme?: ColorScheme;
   }) => void;
@@ -170,6 +172,7 @@ export interface ReferenceModeController {
   updateTrackingWhitelist?(allowedCodes: readonly string[]): Promise<void>;
   setClickThrough(enabled: boolean): Promise<void>;
   setAutoSwitch(enabled: boolean): Promise<void>;
+  setLiveKeyPress?(enabled: boolean): Promise<void>;
   requestFocus?(): Promise<void>;
   releaseFocus(): Promise<void>;
   registerHotkey(combo: string): Promise<ReferenceHotkeyResult>;
@@ -221,6 +224,7 @@ export interface ReferenceModeController {
     readonly frostCorner: "round" | "small" | "square";
     readonly headerGlass: ReferenceLayerGlass;
     readonly keycapGlass: ReferenceLayerGlass;
+    readonly liveKeyPress?: boolean;
     readonly anchor: {
       readonly x: number;
       readonly y: number;
@@ -236,6 +240,8 @@ export interface ReferenceModeViewProps {
   readonly layout: KeyboardLayout;
   readonly activeMods: readonly Modifier[];
   readonly liveMods?: readonly Modifier[];
+  /** 按压显示开启时，当前同时按下的物理按键 code 列表 */
+  readonly livePressedCodes?: readonly string[];
   /** 固件上报的当前生效配列层（0 为默认层；按住 TT/MO 换层键时由键盘 Raw HID 实时推送） */
   readonly liveLayoutLayer?: number | null;
   readonly onChangeMods: (mods: Modifier[]) => void;
@@ -376,6 +382,7 @@ export function ReferenceModeView({
   layout,
   activeMods,
   liveMods = [],
+  livePressedCodes = [],
   liveLayoutLayer = null,
   onChangeMods,
   themeVariant,
@@ -438,6 +445,38 @@ export function ReferenceModeView({
   const [searchExpanded, setSearchExpanded] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const hoverLeaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleShellMouseEnter = useCallback(() => {
+    if (hoverLeaveTimerRef.current) {
+      clearTimeout(hoverLeaveTimerRef.current);
+      hoverLeaveTimerRef.current = null;
+    }
+    setHovered(true);
+  }, []);
+  const handleShellMouseLeave = useCallback(() => {
+    if (hoverLeaveTimerRef.current) {
+      clearTimeout(hoverLeaveTimerRef.current);
+    }
+    hoverLeaveTimerRef.current = setTimeout(() => {
+      hoverLeaveTimerRef.current = null;
+      setHovered(false);
+    }, 140);
+  }, []);
+  useEffect(() => {
+    return () => {
+      if (hoverLeaveTimerRef.current) {
+        clearTimeout(hoverLeaveTimerRef.current);
+        hoverLeaveTimerRef.current = null;
+      }
+    };
+  }, []);
+  const pressedCodesSet = useMemo(
+    () =>
+      deviceSettings.referenceLiveKeyPress && livePressedCodes.length > 0
+        ? new Set(livePressedCodes)
+        : undefined,
+    [deviceSettings.referenceLiveKeyPress, livePressedCodes],
+  );
   const [lockedMods, setLockedMods] = useState<StandardModifier[]>([]);
   const [activeLayoutLayer, setActiveLayoutLayer] = useState(0);
   const [idleCollapsed, setIdleCollapsed] = useState(false);
@@ -485,6 +524,24 @@ export function ReferenceModeView({
   const keyboardMeasureRef = useRef<HTMLDivElement>(null);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const focusSearchInputWithRetry = useCallback((selectText = false) => {
+    const focusNow = () => {
+      const el = searchInputRef.current;
+      if (!el) return;
+      el.focus();
+      if (selectText) el.select();
+    };
+    focusNow();
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        const el = searchInputRef.current;
+        if (el && document.activeElement !== el) {
+          focusNow();
+        }
+      });
+    }
+  }, []);
+
   // 全局热键唤起搜索：自动展开胶囊与搜索框并聚焦
   useEffect(() => {
     if (focusSearchSignal <= 0) return;
@@ -492,11 +549,10 @@ export function ReferenceModeView({
     setSearchExpanded(true);
     onRequestFocus?.();
     const id = setTimeout(() => {
-      searchInputRef.current?.focus();
-      searchInputRef.current?.select();
+      focusSearchInputWithRetry(true);
     }, 0);
     return () => clearTimeout(id);
-  }, [focusSearchSignal, onRequestFocus]);
+  }, [focusSearchSignal, onRequestFocus, focusSearchInputWithRetry]);
 
   // 合并实体按住修饰键与点击锁定的修饰键；同步窗口失焦时回退到 lockedMods
   const lockedModsRef = useRef(lockedMods);
@@ -703,6 +759,10 @@ export function ReferenceModeView({
   // 开启点击穿透时强制清空悬停态，避免窗口忽略鼠标事件后 hovered 卡死导致菜单栏变回实底
   useEffect(() => {
     if (clickThrough) {
+      if (hoverLeaveTimerRef.current) {
+        clearTimeout(hoverLeaveTimerRef.current);
+        hoverLeaveTimerRef.current = null;
+      }
       setHovered(false);
     }
   }, [clickThrough]);
@@ -917,8 +977,8 @@ export function ReferenceModeView({
       <div
         data-testid="reference-idle-pill"
         data-tauri-drag-region
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
+        onMouseEnter={handleShellMouseEnter}
+        onMouseLeave={handleShellMouseLeave}
         onClick={() => setIdleCollapsed(false)}
         className="qp-ref-pill flex h-full w-full cursor-pointer items-center justify-between gap-1.5 px-2 select-none"
         style={{
@@ -952,8 +1012,8 @@ export function ReferenceModeView({
     <div
       data-testid="reference-mode-view"
       data-window-scale={safeScale}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseEnter={handleShellMouseEnter}
+      onMouseLeave={handleShellMouseLeave}
       className="qp-ref-shell relative flex h-full min-h-0 w-full flex-col overflow-hidden"
       style={{
         borderRadius: frostRadiusPx,
@@ -1257,6 +1317,7 @@ export function ReferenceModeView({
                     frostCorner,
                     headerGlass,
                     keycapGlass,
+                    liveKeyPress: deviceSettings.referenceLiveKeyPress,
                     anchor: {
                       x: rect.left,
                       y: rect.top,
@@ -1357,7 +1418,7 @@ export function ReferenceModeView({
                   e.currentTarget.blur();
                   setSearchExpanded(true);
                   onRequestFocus?.();
-                  setTimeout(() => searchInputRef.current?.focus(), 0);
+                  setTimeout(() => focusSearchInputWithRetry(false), 0);
                 }}
                 className="qp-ref-icon-btn"
               >
@@ -1617,6 +1678,7 @@ export function ReferenceModeView({
                 searchActive={Boolean(query.trim())}
                 searchMatches={searchMatches}
                 radarHighlightCode={liveHitCode}
+                pressedCodes={pressedCodesSet}
               />
             </div>
           </div>

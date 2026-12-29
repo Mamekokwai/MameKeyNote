@@ -79,6 +79,9 @@ function AppearancePopoverContent({
   const [keycapGlass, setKeycapGlass] = useState<ReferenceLayerGlass>(
     initial.keycapGlass ?? DEFAULT_KEYCAP_GLASS,
   );
+  const [liveKeyPress, setLiveKeyPress] = useState<boolean>(
+    Boolean(initial.liveKeyPress),
+  );
   const [variant, setVariant] = useState<ThemeVariant>(initial.themeVariant);
   const [scheme, setScheme] = useState<ColorScheme>(initial.colorScheme);
 
@@ -175,6 +178,10 @@ function AppearancePopoverContent({
       setKeycapGlass(patch.keycapGlass);
       emitScoped({ keycapGlass: patch.keycapGlass });
     }
+    if (patch.liveKeyPress !== undefined) {
+      setLiveKeyPress(patch.liveKeyPress);
+      emitPopoverAppearanceDesktop({ liveKeyPress: patch.liveKeyPress });
+    }
   };
 
   const handleReset = () => {
@@ -212,6 +219,7 @@ function AppearancePopoverContent({
       frostCorner: "round",
       headerGlass: DEFAULT_HEADER_GLASS,
       keycapGlass: DEFAULT_KEYCAP_GLASS,
+      liveKeyPress: false,
     });
   };
 
@@ -243,6 +251,7 @@ function AppearancePopoverContent({
         frostCorner,
         headerGlass,
         keycapGlass,
+        liveKeyPress,
       }}
       onChange={handleChange}
       onReset={handleReset}
@@ -332,10 +341,34 @@ export function PopoverRoot() {
       payload.themeVariant,
       payload.kind === "appearance" ? payload.colorScheme : undefined,
     );
+    const focusPrimaryInput = () => {
+      if (payload.kind === "appearance") return;
+      const root = contentWrapRef.current;
+      if (!root) return;
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        root.contains(active) &&
+        (active.tagName === "INPUT" ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "SELECT" ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
+      const input = root.querySelector<HTMLInputElement>("input:not([type='hidden']):not(:disabled)");
+      input?.focus();
+    };
     const timer = setTimeout(() => {
       notifyPopoverReadyDesktop();
+      setTimeout(focusPrimaryInput, 40);
     }, 16);
-    return () => clearTimeout(timer);
+    const onWinFocus = () => focusPrimaryInput();
+    window.addEventListener("focus", onWinFocus);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", onWinFocus);
+    };
   }, [payload, revision, syncMainTheme]);
 
   // 内容高度变化时（含说明框垂直缩放、分类下拉展开/收起、切换外观面板）实时同步外层子窗高度
@@ -434,6 +467,18 @@ export function PopoverRoot() {
   const handleRootMouseLeave = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (!hasMouseEnteredRef.current || e.buttons !== 0) return;
+      // 键位编辑弹窗或输入框聚焦时不因移出/打字隐藏光标/输入法候选框触发自动关闭
+      if (payload?.kind !== "appearance") return;
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        (active.tagName === "INPUT" ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "SELECT" ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
       clearLeaveTimer();
       leaveTimerRef.current = setTimeout(() => {
         leaveTimerRef.current = null;
@@ -442,7 +487,7 @@ export function PopoverRoot() {
         }
       }, LEAVE_CLOSE_DELAY_MS);
     },
-    [clearLeaveTimer, handleClose],
+    [clearLeaveTimer, handleClose, payload?.kind],
   );
 
   const handleSave = useCallback(

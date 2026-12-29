@@ -41,6 +41,7 @@ export interface AppearancePopoverPatch {
   readonly frostCorner?: "round" | "small" | "square";
   readonly headerGlass?: ReferenceLayerGlass;
   readonly keycapGlass?: ReferenceLayerGlass;
+  readonly liveKeyPress?: boolean;
   readonly themeVariant?: ThemeVariant;
   readonly colorScheme?: ColorScheme;
 }
@@ -72,6 +73,7 @@ export interface AppearancePopoverWindowPayload {
   readonly frostCorner: "round" | "small" | "square";
   readonly headerGlass: ReferenceLayerGlass;
   readonly keycapGlass: ReferenceLayerGlass;
+  readonly liveKeyPress?: boolean;
 }
 
 export type PopoverWindowPayload =

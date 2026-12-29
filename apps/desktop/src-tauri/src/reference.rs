@@ -10,6 +10,7 @@ static WINDOW_MODE: AtomicU8 = AtomicU8::new(MODE_EDITOR);
 static ALLOW_EXIT: AtomicBool = AtomicBool::new(false);
 static WATCHER_GEN: AtomicU32 = AtomicU32::new(0);
 static KEY_TRACKING_RUNNING: AtomicBool = AtomicBool::new(false);
+static LIVE_KEY_PRESS_ENABLED: AtomicBool = AtomicBool::new(false);
 static HOTKEY_THREAD_STOP: AtomicBool = AtomicBool::new(false);
 static PREV_FOREGROUND_HWND: AtomicIsize = AtomicIsize::new(0);
 
@@ -61,6 +62,118 @@ struct LiveKeyHitEvent {
     mods: Vec<String>,
     code: String,
 }
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LiveKeysEvent {
+    codes: Vec<String>,
+}
+
+const ALL_TRACKABLE_KEYS: &[(i32, &str)] = &[
+    (0x1B, "Escape"),
+    (0x70, "F1"),
+    (0x71, "F2"),
+    (0x72, "F3"),
+    (0x73, "F4"),
+    (0x74, "F5"),
+    (0x75, "F6"),
+    (0x76, "F7"),
+    (0x77, "F8"),
+    (0x78, "F9"),
+    (0x79, "F10"),
+    (0x7A, "F11"),
+    (0x7B, "F12"),
+    (0x2C, "PrintScreen"),
+    (0x91, "ScrollLock"),
+    (0x13, "Pause"),
+    (0xC0, "Backquote"),
+    (0x31, "Digit1"),
+    (0x32, "Digit2"),
+    (0x33, "Digit3"),
+    (0x34, "Digit4"),
+    (0x35, "Digit5"),
+    (0x36, "Digit6"),
+    (0x37, "Digit7"),
+    (0x38, "Digit8"),
+    (0x39, "Digit9"),
+    (0x30, "Digit0"),
+    (0xBD, "Minus"),
+    (0xBB, "Equal"),
+    (0x08, "Backspace"),
+    (0x09, "Tab"),
+    (0x51, "KeyQ"),
+    (0x57, "KeyW"),
+    (0x45, "KeyE"),
+    (0x52, "KeyR"),
+    (0x54, "KeyT"),
+    (0x59, "KeyY"),
+    (0x55, "KeyU"),
+    (0x49, "KeyI"),
+    (0x4F, "KeyO"),
+    (0x50, "KeyP"),
+    (0xDB, "BracketLeft"),
+    (0xDD, "BracketRight"),
+    (0xDC, "Backslash"),
+    (0x14, "CapsLock"),
+    (0x41, "KeyA"),
+    (0x53, "KeyS"),
+    (0x44, "KeyD"),
+    (0x46, "KeyF"),
+    (0x47, "KeyG"),
+    (0x48, "KeyH"),
+    (0x4A, "KeyJ"),
+    (0x4B, "KeyK"),
+    (0x4C, "KeyL"),
+    (0xBA, "Semicolon"),
+    (0xDE, "Quote"),
+    (0x0D, "Enter"),
+    (0xA0, "ShiftLeft"),
+    (0x5A, "KeyZ"),
+    (0x58, "KeyX"),
+    (0x43, "KeyC"),
+    (0x56, "KeyV"),
+    (0x42, "KeyB"),
+    (0x4E, "KeyN"),
+    (0x4D, "KeyM"),
+    (0xBC, "Comma"),
+    (0xBE, "Period"),
+    (0xBF, "Slash"),
+    (0xA1, "ShiftRight"),
+    (0xA2, "ControlLeft"),
+    (0x5B, "MetaLeft"),
+    (0xA4, "AltLeft"),
+    (0x20, "Space"),
+    (0xA5, "AltRight"),
+    (0x5C, "MetaRight"),
+    (0x5D, "ContextMenu"),
+    (0xA3, "ControlRight"),
+    (0x2D, "Insert"),
+    (0x24, "Home"),
+    (0x21, "PageUp"),
+    (0x2E, "Delete"),
+    (0x23, "End"),
+    (0x22, "PageDown"),
+    (0x26, "ArrowUp"),
+    (0x25, "ArrowLeft"),
+    (0x28, "ArrowDown"),
+    (0x27, "ArrowRight"),
+    (0x90, "NumLock"),
+    (0x6F, "NumpadDivide"),
+    (0x6A, "NumpadMultiply"),
+    (0x6D, "NumpadSubtract"),
+    (0x67, "Numpad7"),
+    (0x68, "Numpad8"),
+    (0x69, "Numpad9"),
+    (0x6B, "NumpadAdd"),
+    (0x64, "Numpad4"),
+    (0x65, "Numpad5"),
+    (0x66, "Numpad6"),
+    (0x61, "Numpad1"),
+    (0x62, "Numpad2"),
+    (0x63, "Numpad3"),
+    (0x60, "Numpad0"),
+    (0x6E, "NumpadDecimal"),
+];
 
 static TRACKING_WHITELIST: OnceLock<Mutex<Vec<(i32, String)>>> = OnceLock::new();
 
@@ -262,6 +375,7 @@ mod win32 {
     const SWP_NOZORDER: u32 = 0x0004;
     const SWP_NOACTIVATE: u32 = 0x0010;
     const SWP_FRAMECHANGED: u32 = 0x0020;
+    const SWP_NOOWNERZORDER: u32 = 0x0200;
     const MONITOR_DEFAULTTONULL: u32 = 0;
     const SPI_GETWORKAREA: u32 = 0x0030;
     const FLASHW_ALL: u32 = 0x0000_0003;
@@ -477,7 +591,7 @@ mod win32 {
     }
 
     pub fn focus_for_search_atomic(window: &WebviewWindow) {
-        let Some(hwnd) = window_hwnd(window) else { return };
+        let Some(_hwnd) = window_hwnd(window) else { return };
         let win_clone = window.clone();
         let _ = window.run_on_main_thread(move || unsafe {
             let Some(hwnd) = window_hwnd(&win_clone) else { return };
@@ -506,6 +620,20 @@ mod win32 {
             let _ = SetForegroundWindow(hwnd);
             let _ = win_clone.set_focus();
 
+            if GetForegroundWindow() != hwnd {
+                let _ = SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER,
+                );
+                let _ = SetForegroundWindow(hwnd);
+                let _ = win_clone.set_focus();
+            }
+
             if attached_target {
                 let _ = AttachThreadInput(cur_tid, target_tid, 0);
             }
@@ -516,15 +644,46 @@ mod win32 {
     }
 
     pub fn release_focus_to_previous(window: &WebviewWindow) {
-        if is_reference_mode() {
-            set_no_activate(window, true);
-        }
-        let prev = PREV_FOREGROUND_HWND.swap(0, Ordering::SeqCst) as HWND;
-        if !prev.is_null() {
-            unsafe {
-                SetForegroundWindow(prev);
+        let win_clone = window.clone();
+        let _ = window.run_on_main_thread(move || unsafe {
+            if is_reference_mode() {
+                set_no_activate(&win_clone, true);
             }
-        }
+            let prev = PREV_FOREGROUND_HWND.swap(0, Ordering::SeqCst) as HWND;
+            if !prev.is_null() {
+                let Some(hwnd) = window_hwnd(&win_clone) else {
+                    let _ = SetForegroundWindow(prev);
+                    return;
+                };
+                if prev != hwnd {
+                    let cur_fg = GetForegroundWindow();
+                    let cur_tid = GetCurrentThreadId();
+                    let fg_tid = if !cur_fg.is_null() {
+                        GetWindowThreadProcessId(cur_fg, std::ptr::null_mut())
+                    } else {
+                        0
+                    };
+                    let prev_tid = GetWindowThreadProcessId(prev, std::ptr::null_mut());
+                    let attached_fg = fg_tid != 0
+                        && fg_tid != cur_tid
+                        && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
+                    let attached_prev = prev_tid != 0
+                        && prev_tid != cur_tid
+                        && prev_tid != fg_tid
+                        && AttachThreadInput(cur_tid, prev_tid, 1) != 0;
+
+                    let _ = SetForegroundWindow(prev);
+                    let _ = BringWindowToTop(prev);
+
+                    if attached_prev {
+                        let _ = AttachThreadInput(cur_tid, prev_tid, 0);
+                    }
+                    if attached_fg {
+                        let _ = AttachThreadInput(cur_tid, fg_tid, 0);
+                    }
+                }
+            }
+        });
     }
 
     unsafe fn get_class_name(hwnd: HWND) -> String {
@@ -773,6 +932,7 @@ mod win32 {
         std::thread::spawn(move || {
             let mut prev_mods: Vec<String> = Vec::new();
             let mut prev_down: std::collections::HashSet<i32> = std::collections::HashSet::new();
+            let mut prev_live_keys: Vec<String> = Vec::new();
             while KEY_TRACKING_RUNNING.load(Ordering::SeqCst) && is_reference_mode() {
                 let mut cur_mods: Vec<String> = Vec::with_capacity(4);
                 unsafe {
@@ -824,6 +984,31 @@ mod win32 {
                     }
                 }
                 prev_down = next_down;
+
+                if LIVE_KEY_PRESS_ENABLED.load(Ordering::SeqCst) {
+                    let mut cur_live_keys: Vec<String> = Vec::with_capacity(8);
+                    for &(vk, code) in ALL_TRACKABLE_KEYS {
+                        let is_down = unsafe { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 };
+                        if is_down {
+                            cur_live_keys.push(code.to_string());
+                        }
+                    }
+                    if cur_live_keys != prev_live_keys {
+                        prev_live_keys = cur_live_keys.clone();
+                        let _ = app.emit(
+                            "reference://live-keys",
+                            LiveKeysEvent {
+                                codes: cur_live_keys,
+                            },
+                        );
+                    }
+                } else if !prev_live_keys.is_empty() {
+                    prev_live_keys.clear();
+                    let _ = app.emit(
+                        "reference://live-keys",
+                        LiveKeysEvent { codes: Vec::new() },
+                    );
+                }
 
                 std::thread::sleep(std::time::Duration::from_millis(24));
             }
@@ -1495,6 +1680,12 @@ pub fn set_reference_auto_switch(app: AppHandle, enabled: bool) -> Result<(), St
     }
     #[cfg(not(target_os = "windows"))]
     let _ = (app, enabled);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_reference_live_key_press(enabled: bool) -> Result<(), String> {
+    LIVE_KEY_PRESS_ENABLED.store(enabled, Ordering::SeqCst);
     Ok(())
 }
 

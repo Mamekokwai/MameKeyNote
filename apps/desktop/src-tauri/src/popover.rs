@@ -72,6 +72,149 @@ fn ensure_above_main(app: &AppHandle, pop: &tauri::WebviewWindow) {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn focus_popover_window(pop: &tauri::WebviewWindow) {
+    type HWND = *mut core::ffi::c_void;
+    type BOOL = i32;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOOWNERZORDER: u32 = 0x0200;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> HWND;
+        fn GetWindowThreadProcessId(hwnd: HWND, process_id: *mut u32) -> u32;
+        fn AttachThreadInput(id_attach: u32, id_attach_to: u32, attach: BOOL) -> BOOL;
+        fn BringWindowToTop(hwnd: HWND) -> BOOL;
+        fn SetForegroundWindow(hwnd: HWND) -> BOOL;
+        fn SetWindowPos(
+            hwnd: HWND,
+            hwnd_insert_after: HWND,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            flags: u32,
+        ) -> BOOL;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentThreadId() -> u32;
+    }
+
+    let win_clone = pop.clone();
+    let _ = pop.run_on_main_thread(move || unsafe {
+        let Ok(raw_hwnd) = win_clone.hwnd() else {
+            return;
+        };
+        let hwnd = raw_hwnd.0 as HWND;
+        let cur_fg = GetForegroundWindow();
+        let cur_tid = GetCurrentThreadId();
+        let target_tid = GetWindowThreadProcessId(hwnd, std::ptr::null_mut());
+        let fg_tid = if !cur_fg.is_null() && cur_fg != hwnd {
+            GetWindowThreadProcessId(cur_fg, std::ptr::null_mut())
+        } else {
+            0
+        };
+
+        let attached_fg =
+            fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
+        let attached_target = target_tid != 0
+            && target_tid != cur_tid
+            && target_tid != fg_tid
+            && AttachThreadInput(cur_tid, target_tid, 1) != 0;
+
+        let _ = BringWindowToTop(hwnd);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = win_clone.set_focus();
+
+        if GetForegroundWindow() != hwnd {
+            let _ = SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER,
+            );
+            let _ = SetForegroundWindow(hwnd);
+            let _ = win_clone.set_focus();
+        }
+
+        if attached_target {
+            let _ = AttachThreadInput(cur_tid, target_tid, 0);
+        }
+        if attached_fg {
+            let _ = AttachThreadInput(cur_tid, fg_tid, 0);
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+fn focus_popover_window(pop: &tauri::WebviewWindow) {
+    let _ = pop.set_focus();
+}
+
+#[cfg(target_os = "windows")]
+fn is_foreground_external_non_ime() -> bool {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+
+    type HWND = *mut core::ffi::c_void;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> HWND;
+        fn GetWindowThreadProcessId(hwnd: HWND, process_id: *mut u32) -> u32;
+        fn GetClassNameW(hwnd: HWND, buf: *mut u16, max_count: i32) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcessId() -> u32;
+    }
+
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_null() {
+            return false;
+        }
+        let mut fg_pid = 0u32;
+        GetWindowThreadProcessId(fg, &mut fg_pid);
+        if fg_pid == 0 || fg_pid == GetCurrentProcessId() {
+            return false;
+        }
+        let mut buf = [0u16; 256];
+        let len = GetClassNameW(fg, buf.as_mut_ptr(), buf.len() as i32);
+        if len > 0 {
+            let cls = OsString::from_wide(&buf[..len as usize])
+                .to_string_lossy()
+                .to_ascii_lowercase();
+            if cls.contains("ime")
+                || cls.contains("cicero")
+                || cls.contains("msctf")
+                || cls.contains("candidate")
+                || cls.contains("sopy")
+                || cls.contains("sogou")
+                || cls.contains("qqpinyin")
+                || cls.contains("wetype")
+                || cls.contains("baidu")
+                || cls.contains("rime")
+            {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_foreground_external_non_ime() -> bool {
+    true
+}
+
 #[cfg(not(target_os = "windows"))]
 fn ensure_above_main(_app: &AppHandle, _pop: &tauri::WebviewWindow) {}
 
@@ -214,7 +357,7 @@ pub async fn open_keybinding_popover(
         let _ = win.emit("popover://update", payload);
         ensure_above_main(&app, &win);
         let _ = win.show();
-        let _ = win.set_focus();
+        focus_popover_window(&win);
         return Ok(());
     }
 
@@ -290,7 +433,7 @@ pub async fn open_keybinding_popover(
                 #[cfg(debug_assertions)]
                 eprintln!("[mkn-popover] fallback show()");
                 let _ = w.show();
-                let _ = w.set_focus();
+                focus_popover_window(&w);
             }
         }
     });
@@ -316,7 +459,7 @@ pub fn popover_ready(app: AppHandle) -> Result<(), String> {
         }
         ensure_above_main(&app, &win);
         let _ = win.show();
-        let _ = win.set_focus();
+        focus_popover_window(&win);
     }
     Ok(())
 }
@@ -344,7 +487,7 @@ pub fn handle_popover_blur(app: AppHandle) {
             .get_webview_window("main")
             .and_then(|m| m.is_focused().ok())
             .unwrap_or(false);
-        if !pop_focused && !main_focused {
+        if !pop_focused && !main_focused && is_foreground_external_non_ime() {
             let _ = pop.hide();
         }
     });

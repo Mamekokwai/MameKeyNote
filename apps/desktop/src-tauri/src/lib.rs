@@ -1687,6 +1687,7 @@ pub fn run() {
             reference::set_reference_window_effect,
             reference::set_reference_click_through,
             reference::set_reference_auto_switch,
+            reference::set_reference_live_key_press,
             reference::reference_request_focus,
             reference::reference_release_focus,
             reference::register_reference_hotkey,

@@ -56,6 +56,7 @@ export interface ReferenceAppearanceState {
   readonly frostCorner: "round" | "small" | "square";
   readonly headerGlass: ReferenceLayerGlass;
   readonly keycapGlass: ReferenceLayerGlass;
+  readonly liveKeyPress?: boolean;
 }
 
 export interface ReferenceAppearancePatch {
@@ -77,6 +78,7 @@ export interface ReferenceAppearancePatch {
   readonly frostCorner?: "round" | "small" | "square";
   readonly headerGlass?: ReferenceLayerGlass;
   readonly keycapGlass?: ReferenceLayerGlass;
+  readonly liveKeyPress?: boolean;
 }
 
 export interface ReferenceAppearancePanelProps {
@@ -375,6 +377,27 @@ export function ReferenceAppearancePanel({
               )}
             </span>
           ) : null}
+        </div>
+
+        {/* 按压显示开关（全键同步高亮，支持多键同时按压展示） */}
+        <div
+          className="qp-ref-appear-row"
+          data-setting-id="reference.liveKeyPress"
+        >
+          <span
+            className="qp-ref-appear-label"
+            title={t(
+              "开启后，任意物理按键按下时都会同步高亮显示，支持多键同时按下",
+              "Highlight all pressed physical keys simultaneously like a key viewer",
+            )}
+          >
+            {t("按压显示", "Key press display")}
+          </span>
+          <QuietSwitch
+            checked={Boolean(value.liveKeyPress)}
+            onChange={(checked) => onChange({ liveKeyPress: checked })}
+            aria-label={t("按压显示", "Key press display")}
+          />
         </div>
 
         {/* === 第二层：「高级」折叠区（三层透明度 + 窗口材质/毛玻璃 + 键帽大小） === */}

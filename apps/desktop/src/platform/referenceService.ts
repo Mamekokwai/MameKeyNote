@@ -70,6 +70,11 @@ export const desktopReferenceController: ReferenceModeController = {
     await invoke<void>("set_reference_auto_switch", { enabled });
   },
 
+  async setLiveKeyPress(enabled) {
+    if (!isTauriRuntime()) return;
+    await invoke<void>("set_reference_live_key_press", { enabled });
+  },
+
   async requestFocus() {
     if (!isTauriRuntime()) return;
     await invoke<void>("reference_request_focus");
@@ -174,6 +179,9 @@ export const desktopReferenceController: ReferenceModeController = {
     });
     bind<{ mods: string[]; code: string }>("reference://live-key-hit", (p) => {
       if (p?.code) handlers.onLiveKeyHit?.(p.code, Array.isArray(p.mods) ? p.mods : []);
+    });
+    bind<{ codes: string[] }>("reference://live-keys", (p) => {
+      if (Array.isArray(p?.codes)) handlers.onLiveKeys?.(p.codes);
     });
     bind<{ layer: number }>("reference://live-layer", (p) => {
       if (typeof p?.layer === "number") handlers.onLiveLayer?.(p.layer);

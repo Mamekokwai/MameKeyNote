@@ -1198,6 +1198,7 @@ export function SettingsView({
                             deviceSettings.referenceHeaderGlass ?? DEFAULT_HEADER_GLASS,
                           keycapGlass:
                             deviceSettings.referenceKeycapGlass ?? DEFAULT_KEYCAP_GLASS,
+                          liveKeyPress: deviceSettings.referenceLiveKeyPress,
                         }}
                         onChange={(patch) => {
                           if (patch.themeVariant !== undefined) {
@@ -1258,6 +1259,9 @@ export function SettingsView({
                             ...(patch.keycapGlass !== undefined
                               ? { referenceKeycapGlass: patch.keycapGlass }
                               : {}),
+                            ...(patch.liveKeyPress !== undefined
+                              ? { referenceLiveKeyPress: patch.liveKeyPress }
+                              : {}),
                           };
                           if (Object.keys(devPatch).length > 0) {
                             onChangeDeviceSettings(devPatch);
@@ -1272,6 +1276,7 @@ export function SettingsView({
                             referenceKeycapOpacity: 100,
                             referenceUnboundKeycapMinOpacity: 15,
                             referenceBoundKeycapMinOpacity: 60,
+                            referenceLiveKeyPress: false,
                             referenceWindowEffect: "none",
                             referenceFrostStrength: 35,
                             referenceFrostBlurRadius: 14,

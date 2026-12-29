@@ -164,6 +164,8 @@ export interface KeyboardViewProps {
   radarHighlightCode?: string | null;
   wrongHighlightCode?: string | null;
   hintHighlightCode?: string | null;
+  /** 可选：按压显示开启时，当前同时按下的物理按键 code 集合（多键不互斥，与修饰键一致高亮） */
+  pressedCodes?: ReadonlySet<string>;
 }
 
 export const KeyboardView = memo(function KeyboardView({
@@ -208,6 +210,7 @@ export const KeyboardView = memo(function KeyboardView({
   radarHighlightCode = null,
   wrongHighlightCode = null,
   hintHighlightCode = null,
+  pressedCodes,
 }: KeyboardViewProps) {
   const locale = useLocale();
   const t = (zh: string, en: string) => pickText(locale, zh, en);
@@ -568,6 +571,7 @@ export const KeyboardView = memo(function KeyboardView({
             const isRadar = radarHighlightCode === keyDef.code;
             const isWrong = wrongHighlightCode === keyDef.code;
             const isHint = hintHighlightCode === keyDef.code;
+            const isLivePressed = Boolean(pressedCodes?.has(keyDef.code));
 
             const stateClasses: string[] = ["qp-keycap", "qp-sparse-keycap"];
             if (!hideBindingActions) {
@@ -585,6 +589,9 @@ export const KeyboardView = memo(function KeyboardView({
               stateClasses.push("qp-keycap-match-current");
             } else if (isOtherMatch) {
               stateClasses.push("qp-keycap-match-other");
+            }
+            if (isLivePressed) {
+              stateClasses.push("qp-keycap-live-pressed");
             }
             if (searchActive && !isCurrentMatch && !isSelected) {
               stateClasses.push(
@@ -759,6 +766,7 @@ export const KeyboardView = memo(function KeyboardView({
                 otherMatchLayers && otherMatchLayers.length > 0,
               );
               const isActiveModKey = isKeyHeldAsModifier(keyDef, activeModSet);
+              const isLivePressed = Boolean(pressedCodes?.has(keyDef.code));
               const isRadar = !isBlockedKey && !isLayerTrigger && radarHighlightCode === keyDef.code;
               const isWrong = !isBlockedKey && !isLayerTrigger && wrongHighlightCode === keyDef.code;
               const isHint = !isBlockedKey && !isLayerTrigger && hintHighlightCode === keyDef.code;
@@ -777,6 +785,7 @@ export const KeyboardView = memo(function KeyboardView({
               if (
                 isTransparentKey &&
                 !isActiveModKey &&
+                !isLivePressed &&
                 !isLayerTrigger &&
                 (!binding || !showTransparentBindings)
               ) {
@@ -796,6 +805,9 @@ export const KeyboardView = memo(function KeyboardView({
                 stateClasses.push("qp-keycap-match-other");
               } else if (isActiveModKey && !binding) {
                 stateClasses.push("qp-keycap-mod-active");
+              }
+              if (isLivePressed) {
+                stateClasses.push("qp-keycap-live-pressed");
               }
               if (searchActive && !isCurrentMatch && !isSelected) {
                 stateClasses.push(
