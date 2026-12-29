@@ -126,6 +126,49 @@ describe("Foreground App Matcher (appMatcher)", () => {
     expect(res.candidates).toHaveLength(2);
   });
 
+  it("auto-selects exact primary product over plugin/topic sub-entries on store tie (e.g. obsidian vs obsidian-dataview)", () => {
+    const storeEntries: StoreMatchCandidate[] = [
+      { id: "obsidian", name: "Obsidian 默认键位", app: "Obsidian" },
+      { id: "obsidian-dataview", name: "Obsidian Dataview", app: "Obsidian Dataview" },
+      { id: "obsidian-templater", name: "Obsidian Templater", app: "Obsidian Templater" },
+    ];
+    const rules = buildAppMatchRulesFromLocalAndStore([], storeEntries);
+    const res = matchForegroundApp({ processName: "Obsidian.exe" }, rules);
+    expect(res.autoSwitch).toBe(true);
+    expect(res.status).toBe("matched");
+    expect(res.rule?.storeEntryId).toBe("obsidian");
+  });
+
+  it("honors user-saved process preferences with highest priority over ambiguous candidates", () => {
+    const storeEntries: StoreMatchCandidate[] = [
+      { id: "obsidian-dataview", name: "Obsidian Dataview", app: "Obsidian Dataview" },
+      { id: "obsidian-templater", name: "Obsidian Templater", app: "Obsidian Templater" },
+    ];
+    const rules = buildAppMatchRulesFromLocalAndStore([], storeEntries, {
+      "obsidian.exe": { source: "store", targetId: "obsidian-templater" },
+    });
+    const res = matchForegroundApp({ processName: "Obsidian.exe" }, rules);
+    expect(res.autoSwitch).toBe(true);
+    expect(res.status).toBe("matched");
+    expect(res.rule?.storeEntryId).toBe("obsidian-templater");
+  });
+
+  it("matches unified Affinity Studio (Affinity.exe) without colliding with legacy Affinity Photo/Designer/Publisher", () => {
+    const storeEntries: StoreMatchCandidate[] = [
+      { id: "affinity", name: "Affinity", app: "Affinity" },
+      { id: "affinity-designer", name: "Affinity Designer 2", app: "Affinity Designer 2" },
+      { id: "affinity-photo", name: "Affinity Photo 2", app: "Affinity Photo 2" },
+    ];
+    const rules = buildAppMatchRulesFromLocalAndStore([], storeEntries);
+    const unified = matchForegroundApp({ processName: "Affinity.exe" }, rules);
+    expect(unified.autoSwitch).toBe(true);
+    expect(unified.rule?.storeEntryId).toBe("affinity");
+
+    const designer = matchForegroundApp({ processName: "Designer.exe" }, rules);
+    expect(designer.autoSwitch).toBe(true);
+    expect(designer.rule?.storeEntryId).toBe("affinity-designer");
+  });
+
   it("prioritizes local keymap over store entry, and falls back to store when local is absent", () => {
     const storeEntries: StoreMatchCandidate[] = [
       {

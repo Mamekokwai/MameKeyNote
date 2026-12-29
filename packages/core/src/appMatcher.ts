@@ -120,6 +120,14 @@ export interface AppMatchOptions {
   readonly candidateThreshold?: number;
 }
 
+/** 用户手动消歧并永久记住的进程 -> 键位表映射 */
+export interface ProcessMatchPreference {
+  readonly source: AppMatchSource;
+  /** 本地为 fileName，商店为 storeEntryId */
+  readonly targetId: string;
+  readonly name?: string;
+}
+
 /** 常见纯厂商品牌词：严禁作为独立产品别名触发自动切换 */
 const VENDOR_ONLY_TOKENS = new Set([
   "adobe",
@@ -405,6 +413,38 @@ export function matchForegroundApp(
       ties.every((t) => (t.rule.lastUsedAt ?? 0) < top.rule.lastUsedAt!);
 
     if (ties.length > 0 && !hasDistinctRecent) {
+      const allTied = [top, ...ties];
+      const normExe = normalizeProcessExeName(signal.processName ?? "");
+      const exeStem = normExe.replace(/\.(exe|bin|app)$/i, "");
+      if (exeStem) {
+        const primaryHits = allTied.filter((item) => {
+          const storeId = (item.rule.storeEntryId ?? "").trim().toLowerCase();
+          const fileStem = (item.rule.fileName ?? "")
+            .replace(/\.json$/i, "")
+            .trim()
+            .toLowerCase();
+          const normName = normalizeText(item.rule.name);
+          return (
+            storeId === exeStem ||
+            fileStem === exeStem ||
+            normName === exeStem
+          );
+        });
+        if (primaryHits.length === 1) {
+          const winner = primaryHits[0]!;
+          return {
+            matched: true,
+            autoSwitch: true,
+            status: "matched",
+            rule: winner.rule,
+            source: winner.rule.source,
+            confidence: winner.score,
+            evidence: winner.evidence,
+            reason: `${formatEvidenceSummary(winner.evidence)}（主软件优先）`,
+            candidates: allTied,
+          };
+        }
+      }
       return {
         matched: false,
         autoSwitch: false,
@@ -413,8 +453,8 @@ export function matchForegroundApp(
         source: null,
         confidence: top.score,
         evidence: top.evidence,
-        reason: `存在多个同分候选（${[top, ...ties].map((x) => x.rule.name).join(" / ")}），拒绝自动切换`,
-        candidates: [top, ...ties],
+        reason: `存在多个同分候选（${allTied.map((x) => x.rule.name).join(" / ")}），点击选择并记住默认匹配`,
+        candidates: allTied,
       };
     }
 
@@ -647,8 +687,45 @@ export function deriveStoreExecutables(entry: StoreMatchCandidate): string[] {
 export function buildAppMatchRulesFromLocalAndStore(
   localCandidates: readonly ProcessMatchCandidate[],
   storeEntries: readonly StoreMatchCandidate[] = [],
+  preferences?: Readonly<Record<string, ProcessMatchPreference>>,
 ): AppMatchRule[] {
   const rules: AppMatchRule[] = [];
+
+  // 0. 用户手动选定并记忆的进程偏好（sourcePriority = 40，最高优先级）
+  if (preferences) {
+    const localByFile = new Map(localCandidates.map((c) => [c.fileName, c]));
+    const storeById = new Map(storeEntries.map((e) => [e.id, e]));
+    for (const [rawExe, pref] of Object.entries(preferences)) {
+      const exe = normalizeProcessExeName(rawExe);
+      if (!exe || !pref?.targetId) continue;
+      if (pref.source === "local") {
+        const local = localByFile.get(pref.targetId);
+        if (local) {
+          rules.push({
+            appId: `pref:local:${local.fileName}`,
+            name: local.app,
+            source: "local",
+            sourcePriority: 40,
+            processNames: [exe],
+            fileName: local.fileName,
+            lastUsedAt: local.lastUsedAt,
+          });
+        }
+      } else if (pref.source === "store") {
+        const store = storeById.get(pref.targetId);
+        if (store) {
+          rules.push({
+            appId: `pref:store:${store.id}`,
+            name: store.app || store.name,
+            source: "store",
+            sourcePriority: 40,
+            processNames: [exe],
+            storeEntryId: store.id,
+          });
+        }
+      }
+    }
+  }
 
   for (const c of localCandidates) {
     const customProcs = (c.matchProcesses ?? [])

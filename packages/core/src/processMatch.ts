@@ -32,6 +32,11 @@ export const BUILTIN_PROCESS_RULES: readonly BuiltinProcessRule[] = [
   { appPatterns: ["indesign"], executables: ["indesign.exe"] },
   { appPatterns: ["lightroom"], executables: ["lightroom.exe", "lightroomcc.exe"] },
   { appPatterns: ["figma"], excludePatterns: ["figjam"], executables: ["figma.exe"] },
+  {
+    appPatterns: ["affinity", "affinity studio"],
+    excludePatterns: ["affinity photo", "affinity designer", "affinity publisher"],
+    executables: ["affinity.exe", "aflaunch.exe"],
+  },
   { appPatterns: ["affinity photo"], executables: ["photo.exe", "affinityphoto2.exe"] },
   { appPatterns: ["affinity designer"], executables: ["designer.exe", "affinitydesigner2.exe"] },
   { appPatterns: ["affinity publisher"], executables: ["publisher.exe", "affinitypublisher2.exe"] },
