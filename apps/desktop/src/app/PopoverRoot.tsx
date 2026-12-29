@@ -265,6 +265,8 @@ export function PopoverRoot() {
 
   // 记录「鼠标曾进入过编辑窗口」，只有先进入再移出时才自动关闭
   const hasMouseEnteredRef = useRef(false);
+  const isComposingRef = useRef(false);
+  const lastKeyDownAtRef = useRef(0);
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const contentWrapRef = useRef<HTMLDivElement | null>(null);
   const lastReportedHeightRef = useRef<number>(0);
@@ -297,13 +299,31 @@ export function PopoverRoot() {
     document.body.classList.add("qp-popover-host");
     syncMainTheme();
     const onStorage = () => syncMainTheme();
+    const onCompositionStart = () => {
+      isComposingRef.current = true;
+      clearLeaveTimer();
+    };
+    const onCompositionEnd = () => {
+      isComposingRef.current = false;
+      lastKeyDownAtRef.current = Date.now();
+    };
+    const onKeyDown = () => {
+      lastKeyDownAtRef.current = Date.now();
+      clearLeaveTimer();
+    };
     window.addEventListener("storage", onStorage);
+    window.addEventListener("compositionstart", onCompositionStart, true);
+    window.addEventListener("compositionend", onCompositionEnd, true);
+    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.documentElement.classList.remove("qp-popover-host");
       document.body.classList.remove("qp-popover-host");
       window.removeEventListener("storage", onStorage);
+      window.removeEventListener("compositionstart", onCompositionStart, true);
+      window.removeEventListener("compositionend", onCompositionEnd, true);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [syncMainTheme]);
+  }, [clearLeaveTimer, syncMainTheme]);
 
   useEffect(() => {
     let active = true;
@@ -467,27 +487,24 @@ export function PopoverRoot() {
   const handleRootMouseLeave = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (!hasMouseEnteredRef.current || e.buttons !== 0) return;
-      // 键位编辑弹窗或输入框聚焦时不因移出/打字隐藏光标/输入法候选框触发自动关闭
-      if (payload?.kind !== "appearance") return;
-      const active = document.activeElement;
-      if (
-        active instanceof HTMLElement &&
-        (active.tagName === "INPUT" ||
-          active.tagName === "TEXTAREA" ||
-          active.tagName === "SELECT" ||
-          active.isContentEditable)
-      ) {
+      // 仅在中文输入法组合态或刚按键 350ms 内（规避 Windows 打字隐藏指针触发的假 mouseleave）忽略移出关闭；
+      // 其余情况（包含皮肤面板滑块/开关、键位编辑框移出鼠标）均正常自动关闭
+      if (isComposingRef.current || Date.now() - lastKeyDownAtRef.current < 350) {
         return;
       }
       clearLeaveTimer();
       leaveTimerRef.current = setTimeout(() => {
         leaveTimerRef.current = null;
-        if (hasMouseEnteredRef.current) {
+        if (
+          hasMouseEnteredRef.current &&
+          !isComposingRef.current &&
+          Date.now() - lastKeyDownAtRef.current >= 350
+        ) {
           handleClose();
         }
       }, LEAVE_CLOSE_DELAY_MS);
     },
-    [clearLeaveTimer, handleClose, payload?.kind],
+    [clearLeaveTimer, handleClose],
   );
 
   const handleSave = useCallback(

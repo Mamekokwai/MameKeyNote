@@ -708,6 +708,50 @@ describe("AppShell UI", () => {
     expect(res.sha256).toBe(expectedHash);
   });
 
+  it("checkForAppUpdate prefers official latest.json manifest and avoids GitHub API 403 rate limits", async () => {
+    const expectedHash = "e".repeat(64);
+    const mockFetch = vi.fn(async (input: string) => {
+      if (input === "https://mamekeynote.nywerya.xyz/downloads/latest.json") {
+        return new Response(
+          JSON.stringify({
+            schemaVersion: 1,
+            version: "9.8.7",
+            publishedAt: "2026-12-29T04:18:27.000Z",
+            installerFileName: "MameKeyNote_9.8.7_x64-setup.exe",
+            downloadUrl:
+              "https://mamekeynote.nywerya.xyz/downloads/MameKeyNote_9.8.7_x64-setup.exe",
+            sha256: expectedHash,
+            fallbackUrl:
+              "https://github.com/Mamekokwai/MameKeyNote/releases/tag/9.8.7",
+            releaseNotes: "## 更新内容\n- 新增官网直连更新检查",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (input.includes("api.github.com")) {
+        return new Response("API rate limit exceeded", { status: 403 });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const res = await checkForAppUpdate(
+      { releaseRepo: "Mamekokwai/MameKeyNote", channel: "stable" },
+      mockFetch,
+    );
+    expect(res.status).toBe("available");
+    expect(res.latestVersion).toBe("9.8.7");
+    expect(res.downloadUrl).toBe(
+      "https://mamekeynote.nywerya.xyz/downloads/MameKeyNote_9.8.7_x64-setup.exe",
+    );
+    expect(res.sha256).toBe(expectedHash);
+    expect(res.releaseNotes).toContain("新增官网直连更新检查");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledWith(
+      "https://mamekeynote.nywerya.xyz/downloads/latest.json",
+      expect.any(Object),
+    );
+  });
+
   it("supports renaming and deleting software from the software dropdown", async () => {
     const user = userEvent.setup();
     const { storage, renameSpy, removeSpy } = createMemoryStorage({

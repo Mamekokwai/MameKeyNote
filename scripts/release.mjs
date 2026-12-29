@@ -313,18 +313,25 @@ function deployToServer({
   setupShaPath,
   portablePath,
   portableShaPath,
+  latestManifest,
 }) {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   const tarName = `mkn-site-${ts}.tar.gz`;
   const tmpTar = path.join(os.tmpdir(), tarName);
+  const tmpLatestJson = path.join(os.tmpdir(), `mkn-latest-${ts}.json`);
   const webDist = path.join(ROOT, "apps", "web", "dist");
 
   if (!fs.existsSync(path.join(webDist, "index.html"))) {
     throw new Error(`未找到官网构建产物：${webDist}`);
   }
 
+  fs.writeFileSync(
+    tmpLatestJson,
+    `${JSON.stringify(latestManifest, null, 2)}\n`,
+    "utf8",
+  );
   runCmd("tar", ["-czf", tmpTar, "-C", webDist, "."]);
   try {
     runCmd("scp", [
@@ -336,6 +343,7 @@ function deployToServer({
       setupShaPath,
       portablePath,
       portableShaPath,
+      tmpLatestJson,
       tmpTar,
       `${server}:/tmp/`,
     ]);
@@ -344,12 +352,14 @@ function deployToServer({
     const setupShaName = path.basename(setupShaPath);
     const portableName = path.basename(portablePath);
     const portableShaName = path.basename(portableShaPath);
+    const latestJsonTmpName = path.basename(tmpLatestJson);
 
     const remoteScript = [
       "set -e",
       `sudo mv "/tmp/${setupName}" "/tmp/${setupShaName}" "/tmp/${portableName}" "/tmp/${portableShaName}" /var/www/mamekeynote/downloads/`,
-      `sudo chown root:root "/var/www/mamekeynote/downloads/${setupName}" "/var/www/mamekeynote/downloads/${setupShaName}" "/var/www/mamekeynote/downloads/${portableName}" "/var/www/mamekeynote/downloads/${portableShaName}"`,
-      `sudo chmod 644 "/var/www/mamekeynote/downloads/${setupName}" "/var/www/mamekeynote/downloads/${setupShaName}" "/var/www/mamekeynote/downloads/${portableName}" "/var/www/mamekeynote/downloads/${portableShaName}"`,
+      `sudo mv "/tmp/${latestJsonTmpName}" /var/www/mamekeynote/downloads/latest.json`,
+      `sudo chown root:root "/var/www/mamekeynote/downloads/${setupName}" "/var/www/mamekeynote/downloads/${setupShaName}" "/var/www/mamekeynote/downloads/${portableName}" "/var/www/mamekeynote/downloads/${portableShaName}" /var/www/mamekeynote/downloads/latest.json`,
+      `sudo chmod 644 "/var/www/mamekeynote/downloads/${setupName}" "/var/www/mamekeynote/downloads/${setupShaName}" "/var/www/mamekeynote/downloads/${portableName}" "/var/www/mamekeynote/downloads/${portableShaName}" /var/www/mamekeynote/downloads/latest.json`,
       "cd /var/www/mamekeynote/downloads",
       `sha256sum -c "${setupShaName}" "${portableShaName}"`,
       `REL_DIR="/var/www/mamekeynote/releases/${ts}"`,
@@ -375,6 +385,7 @@ function deployToServer({
     ]);
   } finally {
     fs.rmSync(tmpTar, { force: true });
+    fs.rmSync(tmpLatestJson, { force: true });
   }
 }
 
@@ -544,22 +555,7 @@ function main() {
   runPnpm(["run", "pack:obsidian"]);
   runPnpm(["run", "build:site"]);
 
-  // 4. 部署到官网服务器
-  if (!opts.skipDeploy) {
-    step(`4/7 部署安装包、便携版与官网至 ${opts.server}`);
-    deployToServer({
-      server: opts.server,
-      version: targetVersion,
-      setupPath,
-      setupShaPath,
-      portablePath,
-      portableShaPath,
-    });
-  } else {
-    step("4/7 已跳过官网部署（--skip-deploy）");
-  }
-
-  // 提前构建 Release Notes（在生成 release commit 前收集业务提交摘要）
+  // 提前构建 Release Notes 与官网 latest.json 清单（在生成 release commit 前收集业务提交摘要）
   const refreshedSsot = parseStrictYaml(fs.readFileSync(SSOT_PATH, "utf8"));
   const releaseNotes = generateReleaseNotes({
     ssot: refreshedSsot,
@@ -571,6 +567,36 @@ function main() {
     portableSha,
     customNotesFile: opts.notesFile,
   });
+  const dlBase = refreshedSsot.website.officialDownloadBaseUrl.replace(/\/$/, "");
+  const latestManifest = {
+    schemaVersion: 1,
+    version: targetVersion,
+    publishedAt: new Date().toISOString(),
+    installerFileName: setupName,
+    downloadUrl: `${dlBase}/${setupName}`,
+    sha256: setupSha,
+    portableFileName: portableName,
+    portableUrl: `${dlBase}/${portableName}`,
+    portableSha256: portableSha,
+    fallbackUrl: `${refreshedSsot.repository.url}/releases/tag/${targetVersion}`,
+    releaseNotes,
+  };
+
+  // 4. 部署到官网服务器
+  if (!opts.skipDeploy) {
+    step(`4/7 部署安装包、便携版、latest.json 与官网至 ${opts.server}`);
+    deployToServer({
+      server: opts.server,
+      version: targetVersion,
+      setupPath,
+      setupShaPath,
+      portablePath,
+      portableShaPath,
+      latestManifest,
+    });
+  } else {
+    step("4/7 已跳过官网部署（--skip-deploy）");
+  }
 
   // 5. 精准暂存 15 个发布文件、提交并打 Tag
   step(`5/7 提交发布版本 ${targetVersion} 并打无 v 前缀 Tag`);

@@ -22,6 +22,21 @@ export function officialDownloadUrl(fileName: string): string {
   return `${OFFICIAL_DOWNLOAD_BASE_URL}/${encodeURIComponent(fileName)}`;
 }
 
+/** 官网最新版本清单地址（用于稳定版优先检查更新，彻底避免 GitHub API 匿名 403 限流）。 */
+export const OFFICIAL_LATEST_MANIFEST_URL = `${OFFICIAL_DOWNLOAD_BASE_URL}/latest.json`;
+
+/** 官网 `/downloads/latest.json` 清单结构。 */
+export interface OfficialLatestManifest {
+  readonly schemaVersion?: number;
+  readonly version?: string;
+  readonly publishedAt?: string;
+  readonly installerFileName?: string;
+  readonly downloadUrl?: string;
+  readonly sha256?: string;
+  readonly fallbackUrl?: string;
+  readonly releaseNotes?: string;
+}
+
 export type UpdateChannel = "stable" | "beta";
 
 export interface UpdateChannelConfig {
@@ -237,8 +252,102 @@ export function resolveInstallerFromRelease(
   };
 }
 
+function buildUpdateResultFromFields(input: {
+  readonly latestVersion: string;
+  readonly publishedAt?: string;
+  readonly releaseNotes?: string;
+  readonly downloadUrl: string;
+  readonly fallbackUrl?: string;
+  readonly sha256: string;
+  readonly installerFileName: string;
+}): UpdateCheckResult {
+  if (compareSemver(input.latestVersion, APP_VERSION) > 0) {
+    return {
+      status: "available",
+      currentVersion: APP_VERSION,
+      latestVersion: input.latestVersion,
+      publishedAt: input.publishedAt,
+      releaseNotes: input.releaseNotes?.trim() || "包含功能优化与问题修复。",
+      downloadUrl: input.downloadUrl,
+      fallbackUrl: input.fallbackUrl,
+      sha256: input.sha256,
+      installerFileName: input.installerFileName,
+      message: `发现新版本 v${input.latestVersion}，可前往下载安装包更新。`,
+    };
+  }
+
+  return {
+    status: "up-to-date",
+    currentVersion: APP_VERSION,
+    latestVersion: input.latestVersion,
+    publishedAt: input.publishedAt,
+    downloadUrl: input.downloadUrl,
+    fallbackUrl: input.fallbackUrl,
+    sha256: input.sha256,
+    installerFileName: input.installerFileName,
+    message: `当前 v${APP_VERSION} 已是最新版本（线上最新 v${input.latestVersion}）。`,
+  };
+}
+
+async function tryCheckOfficialManifest(
+  repo: string,
+  fetchImpl: UpdateFetcher,
+  signal: AbortSignal,
+): Promise<UpdateCheckResult | null> {
+  try {
+    const res = await fetchImpl(OFFICIAL_LATEST_MANIFEST_URL, {
+      signal,
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as OfficialLatestManifest | null;
+    const rawVersion =
+      typeof data?.version === "string"
+        ? data.version.replace(/^v/i, "").trim()
+        : "";
+    if (!rawVersion || !/^\d+\.\d+\.\d+/.test(rawVersion)) {
+      return null;
+    }
+
+    const installerFileName =
+      typeof data?.installerFileName === "string" && data.installerFileName.trim()
+        ? data.installerFileName.trim()
+        : `MameKeyNote_${rawVersion}_x64-setup.exe`;
+    const downloadUrl =
+      typeof data?.downloadUrl === "string" && data.downloadUrl.trim()
+        ? data.downloadUrl.trim()
+        : officialDownloadUrl(installerFileName);
+    const rawSha =
+      typeof data?.sha256 === "string"
+        ? data.sha256.replace(/^sha256:/i, "").trim()
+        : "";
+    const sha256 = SHA256_PATTERN.test(rawSha) ? rawSha.toLowerCase() : "";
+    const fallbackUrl =
+      typeof data?.fallbackUrl === "string" && data.fallbackUrl.trim()
+        ? data.fallbackUrl.trim()
+        : `https://github.com/${repo}/releases/tag/${rawVersion}`;
+
+    return buildUpdateResultFromFields({
+      latestVersion: rawVersion,
+      publishedAt:
+        typeof data?.publishedAt === "string" ? data.publishedAt : undefined,
+      releaseNotes:
+        typeof data?.releaseNotes === "string" ? data.releaseNotes : undefined,
+      downloadUrl,
+      fallbackUrl,
+      sha256,
+      installerFileName,
+    });
+  } catch {
+    return null;
+  }
+}
+
 /**
- * 检查配置的 GitHub Releases 公开仓库是否存在新版本。
+ * 检查应用是否存在新版本：
+ * - 官方仓库稳定版优先读取官网 `/downloads/latest.json`（无速率限制、国内直连稳定）；
+ * - 官网清单不可达、测试版通道或自定义分发仓库时，自动回退至 GitHub Releases API。
  * 保持 packages/ui 零 Tauri 依赖，网络请求默认使用 fetch，支持外部注入。
  */
 export async function checkForAppUpdate(
@@ -267,6 +376,22 @@ export async function checkForAppUpdate(
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 7000);
   try {
+    // 1. 官方仓库稳定版优先读取官网版本清单，彻底规避 GitHub API 匿名 403 限流
+    if (
+      config.channel === "stable" &&
+      repo.toLowerCase() === PROJECT_REPO_SLUG.toLowerCase()
+    ) {
+      const officialResult = await tryCheckOfficialManifest(
+        repo,
+        fetchImpl,
+        controller.signal,
+      );
+      if (officialResult) {
+        return officialResult;
+      }
+    }
+
+    // 2. 备用 / 测试版 / 自定义仓库：请求 GitHub Releases API
     const endpoint =
       config.channel === "beta"
         ? `https://api.github.com/repos/${repo}/releases?per_page=10`
@@ -322,37 +447,16 @@ export async function checkForAppUpdate(
         // 浏览器/WebView2 若受 CORS 限制无法直接读取 .sha256，交由桌面端 Rust 更新器拉取校验。
       }
     }
-    const installer: ReleaseInstallerInfo = {
-      ...baseInstaller,
-      sha256: resolvedSha256,
-    };
 
-    if (compareSemver(latestTag, APP_VERSION) > 0) {
-      return {
-        status: "available",
-        currentVersion: APP_VERSION,
-        latestVersion: latestTag,
-        publishedAt: data.published_at,
-        releaseNotes: data.body?.trim() || "包含功能优化与问题修复。",
-        downloadUrl: installer.downloadUrl,
-        fallbackUrl: installer.fallbackUrl,
-        sha256: installer.sha256,
-        installerFileName: installer.installerFileName,
-        message: `发现新版本 v${latestTag}，可前往下载安装包更新。`,
-      };
-    }
-
-    return {
-      status: "up-to-date",
-      currentVersion: APP_VERSION,
+    return buildUpdateResultFromFields({
       latestVersion: latestTag,
       publishedAt: data.published_at,
-      downloadUrl: installer.downloadUrl,
-      fallbackUrl: installer.fallbackUrl,
-      sha256: installer.sha256,
-      installerFileName: installer.installerFileName,
-      message: `当前 v${APP_VERSION} 已是最新版本（线上最新 v${latestTag}）。`,
-    };
+      releaseNotes: data.body,
+      downloadUrl: baseInstaller.downloadUrl,
+      fallbackUrl: baseInstaller.fallbackUrl,
+      sha256: resolvedSha256,
+      installerFileName: baseInstaller.installerFileName,
+    });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     return {
