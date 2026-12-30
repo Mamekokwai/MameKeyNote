@@ -52,10 +52,17 @@ export const desktopReferenceController: ReferenceModeController = {
 
   async resizeWindow(width, height, anchorEdge) {
     if (!isTauriRuntime()) return;
+    const dpr =
+      typeof window !== "undefined" &&
+      Number.isFinite(window.devicePixelRatio) &&
+      window.devicePixelRatio > 0
+        ? window.devicePixelRatio
+        : null;
     await invoke<void>("resize_reference_window", {
       width,
       height,
       anchorEdge: anchorEdge ?? null,
+      dpr,
     });
   },
 

@@ -5,6 +5,7 @@ import {
   computeReferenceEffectiveOpacities,
   computeReferencePhysicalSize,
   computeReferencePillSize,
+  computeReferenceViewportDeficit,
   computeReferenceWindowSize,
   computeScaledMinFontSizePx,
   REFERENCE_BOUND_KEYCAP_MIN_EFFECTIVE_OPACITY,
@@ -124,35 +125,54 @@ describe("referenceLayout pure sizing helpers", () => {
     expect(stripMeta.hoverWidth).toBe(REFERENCE_EDGE_STRIP_HOVER_WIDTH);
   });
 
-  it("scales logical pill and edge-strip sizes accurately across 100%, 125%, 150%, and 200% DPI", () => {
+  it("scales logical pill and edge-strip sizes accurately across 100%, 125%, 150%, 175%, and 200% DPI using ceil", () => {
     const pill = computeReferencePillSize({ appName: "VS Code" });
     const strip = computeReferenceEdgeDockSize("strip");
     const halfPill = computeReferenceEdgeDockSize("half-pill");
-    for (const dpi of [1, 1.25, 1.5, 2]) {
+    for (const dpi of [1, 1.25, 1.5, 1.75, 2]) {
       const phys = computeReferencePhysicalSize(
         pill.windowWidth,
         pill.windowHeight,
         dpi,
       );
-      expect(phys.width).toBe(Math.round(pill.windowWidth * dpi));
-      expect(phys.height).toBe(Math.round(pill.windowHeight * dpi));
+      expect(phys.width).toBe(Math.ceil(pill.windowWidth * dpi));
+      expect(phys.height).toBe(Math.ceil(pill.windowHeight * dpi));
 
       const stripPhys = computeReferencePhysicalSize(
         strip.windowWidth,
         strip.windowHeight,
         dpi,
       );
-      expect(stripPhys.width).toBe(Math.round(strip.windowWidth * dpi));
-      expect(stripPhys.height).toBe(Math.round(strip.windowHeight * dpi));
+      expect(stripPhys.width).toBe(Math.ceil(strip.windowWidth * dpi));
+      expect(stripPhys.height).toBe(Math.ceil(strip.windowHeight * dpi));
 
       const halfPillPhys = computeReferencePhysicalSize(
         halfPill.windowWidth,
         halfPill.windowHeight,
         dpi,
       );
-      expect(halfPillPhys.width).toBe(Math.round(halfPill.windowWidth * dpi));
-      expect(halfPillPhys.height).toBe(Math.round(halfPill.windowHeight * dpi));
+      expect(halfPillPhys.width).toBe(Math.ceil(halfPill.windowWidth * dpi));
+      expect(halfPillPhys.height).toBe(Math.ceil(halfPill.windowHeight * dpi));
     }
+
+    // 视口缺口自愈计算：实测 innerWidth 小于目标宽度时返回准确补偿量，正常或溢出时不误触发
+    expect(
+      computeReferenceViewportDeficit({
+        targetWidth: 826,
+        targetHeight: 382,
+        actualInnerWidth: 799,
+        actualInnerHeight: 380,
+      }),
+    ).toEqual({ deficitWidth: 27, deficitHeight: 2 });
+
+    expect(
+      computeReferenceViewportDeficit({
+        targetWidth: 826,
+        targetHeight: 382,
+        actualInnerWidth: 826,
+        actualInnerHeight: 382,
+      }),
+    ).toEqual({ deficitWidth: 0, deficitHeight: 0 });
   });
 
   it("accounts for click-through and privacy banners without adding scrollbars", () => {

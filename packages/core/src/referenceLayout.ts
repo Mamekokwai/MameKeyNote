@@ -223,7 +223,8 @@ export function computeReferencePillSize(
 }
 
 /**
- * 将逻辑像素尺寸按显示器 DPI 缩放因子（如 1.0 / 1.25 / 1.5 / 2.0）换算为物理像素尺寸。
+ * 将逻辑像素尺寸按显示器 DPI 缩放因子（如 1.0 / 1.25 / 1.5 / 1.75 / 2.0）换算为物理像素尺寸。
+ * 使用向上取整（ceil），避免 125% / 175% 等非整数缩放因向下舍入少 1px 触发右侧或底侧裁切。
  */
 export function computeReferencePhysicalSize(
   logicalWidth: number,
@@ -235,8 +236,38 @@ export function computeReferencePhysicalSize(
       ? Math.max(0.5, scaleFactor)
       : 1;
   return {
-    width: Math.max(6, Math.round(Math.max(6, logicalWidth) * safeScale)),
-    height: Math.max(24, Math.round(Math.max(24, logicalHeight) * safeScale)),
+    width: Math.max(6, Math.ceil(Math.max(6, logicalWidth) * safeScale)),
+    height: Math.max(24, Math.ceil(Math.max(24, logicalHeight) * safeScale)),
+  };
+}
+
+/**
+ * 计算查阅窗口实际 CSS 视口与目标逻辑尺寸之间的缺口（应对 Windows 11 26H2 /
+ * 非整数 DPI / WebView2 视口偏窄导致的右侧或底侧裁切），单次补偿钳位在 0..=160px。
+ */
+export function computeReferenceViewportDeficit(input: {
+  readonly targetWidth: number;
+  readonly targetHeight: number;
+  readonly actualInnerWidth: number;
+  readonly actualInnerHeight: number;
+  readonly maxCompensationPx?: number;
+}): { readonly deficitWidth: number; readonly deficitHeight: number } {
+  const cap = Math.max(0, Math.round(input.maxCompensationPx ?? 160));
+  const rawW =
+    Number.isFinite(input.actualInnerWidth) &&
+    input.actualInnerWidth > 0 &&
+    input.actualInnerWidth < input.targetWidth
+      ? Math.ceil(input.targetWidth - input.actualInnerWidth)
+      : 0;
+  const rawH =
+    Number.isFinite(input.actualInnerHeight) &&
+    input.actualInnerHeight > 0 &&
+    input.actualInnerHeight < input.targetHeight
+      ? Math.ceil(input.targetHeight - input.actualInnerHeight)
+      : 0;
+  return {
+    deficitWidth: Math.min(cap, rawW),
+    deficitHeight: Math.min(cap, rawH),
   };
 }
 

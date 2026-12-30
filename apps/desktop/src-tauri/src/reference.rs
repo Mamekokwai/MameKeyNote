@@ -654,8 +654,8 @@ mod win32 {
         width: u32,
         height: u32,
     ) -> ReferenceBounds {
-        let w = width.clamp(6, 3200);
-        let h = height.clamp(24, 2400);
+        let w = width.clamp(6, 4096);
+        let h = height.clamp(24, 3072);
         let work = get_monitor_work_area_for_rect(x, y, w, h);
         let valid_pos = x > i32::MIN / 4 && y > i32::MIN / 4;
         if !valid_pos {
@@ -1824,13 +1824,19 @@ pub fn resize_reference_window(
     width: f64,
     height: f64,
     anchor_edge: Option<String>,
+    dpr: Option<f64>,
 ) -> Result<(), String> {
     if !is_reference_mode() {
         return Ok(());
     }
-    let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
-    let phys_w = (width.clamp(6.0, 1600.0) * scale).round().max(6.0) as u32;
-    let phys_h = (height.clamp(24.0, 1000.0) * scale).round().max(24.0) as u32;
+    let win_scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+    // 优先采用 WebView2 实际 CSS devicePixelRatio，避免 Windows 11 26H2 或非整数 DPI（125%/175%）
+    // 场景下宿主 scale_factor 与 WebView2 视口比例短暂/持续偏差导致右侧裁切；并用 ceil 向上取整防少 1px。
+    let scale = dpr
+        .filter(|d| d.is_finite() && *d >= 0.5 && *d <= 4.0)
+        .unwrap_or(win_scale);
+    let phys_w = (width.clamp(6.0, 2400.0) * scale).ceil().max(6.0) as u32;
+    let phys_h = (height.clamp(24.0, 1600.0) * scale).ceil().max(24.0) as u32;
     let pos = window.outer_position().ok();
     let cur_x = pos.map(|p| p.x).unwrap_or(i32::MIN / 2);
     let cur_y = pos.map(|p| p.y).unwrap_or(i32::MIN / 2);

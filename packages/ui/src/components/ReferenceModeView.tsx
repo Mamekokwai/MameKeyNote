@@ -15,6 +15,7 @@ import {
   clampKeycapRadius,
   clampReferenceWindowScale,
   computeReferenceEffectiveOpacities,
+  computeReferenceViewportDeficit,
   computeReferenceWindowSize,
   findBinding,
   findKeyDef,
@@ -731,18 +732,6 @@ export function ReferenceModeView({
     height: number;
   } | null>(null);
 
-  useEffect(() => {
-    setMeasuredKbSize(null);
-  }, [
-    layout.id,
-    layout.width,
-    layout.height,
-    deviceSettings.keyboardScale,
-    deviceSettings.compactMode,
-    deviceSettings.sparseLayerCompact,
-    deviceSettings.sparseLayerThreshold,
-  ]);
-
   useLayoutEffect(() => {
     if (isCompactView) return;
     const el = keyboardMeasureRef.current;
@@ -752,8 +741,8 @@ export function ReferenceModeView({
     );
     if (!canvas) return;
     const updateSize = () => {
-      const w = Math.ceil(canvas.offsetWidth);
-      const h = Math.ceil(canvas.offsetHeight);
+      const w = Math.ceil(Math.max(canvas.offsetWidth, canvas.scrollWidth));
+      const h = Math.ceil(Math.max(canvas.offsetHeight, canvas.scrollHeight));
       if (w > 0 && h > 0) {
         setMeasuredKbSize((prev) =>
           prev && prev.width === w && prev.height === h ? prev : { width: w, height: h },
@@ -768,6 +757,8 @@ export function ReferenceModeView({
   }, [
     isCompactView,
     layout.id,
+    layout.width,
+    layout.height,
     effectiveLayoutLayer,
     activeModsKey,
     deviceSettings.keyboardScale,
@@ -807,6 +798,56 @@ export function ReferenceModeView({
     ],
   );
 
+  // 监听显示器 DPI（devicePixelRatio）变化：切系统缩放比例（如 100% <-> 125% <-> 150% <-> 175%）
+  // 或跨不同 DPI 显示器拖动时，主动触发一次窗口物理尺寸重算。
+  const [viewportDpr, setViewportDpr] = useState<number>(() =>
+    typeof window !== "undefined" && Number.isFinite(window.devicePixelRatio)
+      ? window.devicePixelRatio
+      : 1,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let mql: MediaQueryList | null = null;
+    const syncDpr = () => {
+      const next = Number.isFinite(window.devicePixelRatio)
+        ? window.devicePixelRatio
+        : 1;
+      setViewportDpr((prev) => (Math.abs(prev - next) > 0.001 ? next : prev));
+    };
+    const bindMedia = () => {
+      if (typeof window.matchMedia !== "function") return;
+      const cur = Number.isFinite(window.devicePixelRatio)
+        ? window.devicePixelRatio
+        : 1;
+      mql = window.matchMedia(`(resolution: ${cur}dppx)`);
+      if (typeof mql.addEventListener === "function") {
+        mql.addEventListener("change", onMediaChange);
+      }
+    };
+    const onMediaChange = () => {
+      if (mql && typeof mql.removeEventListener === "function") {
+        mql.removeEventListener("change", onMediaChange);
+      }
+      syncDpr();
+      bindMedia();
+    };
+    bindMedia();
+    window.addEventListener("resize", syncDpr);
+    return () => {
+      window.removeEventListener("resize", syncDpr);
+      if (mql && typeof mql.removeEventListener === "function") {
+        mql.removeEventListener("change", onMediaChange);
+      }
+    };
+  }, []);
+
+  const deficitRetryRef = useRef<{ key: string; count: number; compW: number; compH: number }>({
+    key: "",
+    count: 0,
+    compW: 0,
+    compH: 0,
+  });
+
   // 通知桌面端同步自适应固定窗口尺寸（严格由内容决定；折叠前先关毛玻璃防闪烁）
   useEffect(() => {
     if (isCompactView) {
@@ -829,6 +870,35 @@ export function ReferenceModeView({
     if (!edgeDockedSide && lastDockedEdgeRef.current) {
       lastDockedEdgeRef.current = null;
     }
+
+    // 自愈视口校验：若 Windows 11 26H2 / 非整数 DPI 导致实际 WebView 视口窄于目标逻辑尺寸，
+    // 按实测缺口自动补偿一次窗口宽高，杜绝右侧或底侧裁切。
+    if (!onRequestResizeWindow || typeof window === "undefined") return;
+    const planKey = `${sizePlan.width}x${sizePlan.height}@${viewportDpr}`;
+    if (deficitRetryRef.current.key !== planKey) {
+      deficitRetryRef.current = { key: planKey, count: 0, compW: 0, compH: 0 };
+    }
+    const timer = window.setTimeout(() => {
+      const state = deficitRetryRef.current;
+      if (state.key !== planKey || state.count >= 2) return;
+      const { deficitWidth, deficitHeight } = computeReferenceViewportDeficit({
+        targetWidth: sizePlan.width,
+        targetHeight: sizePlan.height,
+        actualInnerWidth: window.innerWidth,
+        actualInnerHeight: window.innerHeight,
+      });
+      if (deficitWidth > 0 || deficitHeight > 0) {
+        state.count += 1;
+        state.compW = Math.min(160, state.compW + deficitWidth);
+        state.compH = Math.min(160, state.compH + deficitHeight);
+        onRequestResizeWindow(
+          sizePlan.width + state.compW,
+          sizePlan.height + state.compH,
+          anchorEdge,
+        );
+      }
+    }, 80);
+    return () => window.clearTimeout(timer);
   }, [
     edgeDockedSide,
     isCompactView,
@@ -837,6 +907,7 @@ export function ReferenceModeView({
     sizePlan.height,
     sizePlan.width,
     themeVariant,
+    viewportDpr,
   ]);
 
   // 测量所有键帽与顶栏的精确位置和圆角（供 SVG 镂空遮罩与 WinRT 三层电子玻璃裁切共用）

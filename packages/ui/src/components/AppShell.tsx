@@ -3758,7 +3758,8 @@ export function AppShell({
       savedBounds = null;
     }
     void globalSearchIndexRef.current?.ensureBuilt();
-    setWindowMode("reference");
+    // 先等待宿主进入查阅态并设置 WINDOW_MODE，再挂载 ReferenceModeView，
+    // 避免首帧 resize_reference_window 因竞态被丢弃或被旧 DPI 的 savedBounds 覆写导致右侧裁切。
     if (referenceController) {
       await referenceController.enterReferenceMode({
         bounds: savedBounds,
@@ -3766,6 +3767,7 @@ export function AppShell({
         autoSwitch: referenceAutoSwitch,
       });
     }
+    setWindowMode("reference");
   }, [
     activeTab,
     currentAppFile,

@@ -883,4 +883,93 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
     rerender(<ReferenceModeView {...makeProps(2, 4)} />);
     expect(requestFocusCalls).toEqual([2]);
   });
+
+  it("compensates right-edge viewport deficit automatically when fractional DPI yields narrower innerWidth", () => {
+    vi.useFakeTimers();
+    const layout = getLayoutOrDefault("ansi-87");
+    const km: Keymap = {
+      version: 1,
+      app: "REAPER",
+      layout: "ansi-87",
+      bindings: [
+        { mods: [], code: "Escape", action: "取消选区", note: "", category: "通用" },
+        { mods: [], code: "KeyS", action: "分割片段", note: "", category: "编辑" },
+      ],
+    };
+    const noop = () => {};
+    const resizeSpy = vi.fn();
+    const prevInnerWidth = window.innerWidth;
+    const prevInnerHeight = window.innerHeight;
+    // 模拟 Windows 11 非整数 DPI 下实际视口比预期宽度少 28px
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 798,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 400,
+    });
+    const isKbTarget = (el: HTMLElement) =>
+      el.classList?.contains("qp-keyboard-canvas") ||
+      el.classList?.contains("qp-sparse-strip");
+    const widthSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return isKbTarget(this) ? 810 : 0;
+      });
+    const heightSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return isKbTarget(this) ? 338 : 0;
+      });
+
+    try {
+      render(
+        <ReferenceModeView
+          keymap={km}
+          layout={layout}
+          activeMods={[]}
+          liveMods={[]}
+          onChangeMods={noop}
+          themeVariant="dark"
+          deviceSettings={{
+            ...DEFAULT_DEVICE_SETTINGS,
+            sparseLayerCompact: false,
+          }}
+          locked={false}
+          onToggleLock={noop}
+          opacity={94}
+          onCycleOpacity={noop}
+          clickThrough={false}
+          onToggleClickThrough={noop}
+          onRequestResizeWindow={resizeSpy}
+          autoSwitch={true}
+          onDisableAutoSwitch={noop}
+          unmatchedExe={null}
+          focusSearchSignal={0}
+          onReleaseFocus={noop}
+          onExitReferenceMode={noop}
+        />,
+      );
+
+      // 首次请求预期宽度 810 + 16 = 826
+      expect(resizeSpy).toHaveBeenCalledWith(826, 382, null);
+
+      // 80ms 自愈校验检测到 innerWidth=798 < 826（缺口 28px），自动补偿请求 854
+      vi.advanceTimersByTime(100);
+      expect(resizeSpy).toHaveBeenLastCalledWith(854, 382, null);
+    } finally {
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: prevInnerWidth,
+      });
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: prevInnerHeight,
+      });
+      vi.useRealTimers();
+    }
+  });
 });
