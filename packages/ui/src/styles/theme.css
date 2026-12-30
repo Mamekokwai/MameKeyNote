@@ -4036,6 +4036,7 @@
   height: 100%;
   padding-top: 6px;
   padding-bottom: 6px;
+  overflow: hidden;
   background-color: transparent;
 }
 
@@ -4211,6 +4212,25 @@
 html.qp-ref-transparent-host,
 body.qp-ref-transparent-host {
   background-color: transparent;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  scrollbar-width: none;
+}
+
+body.qp-ref-transparent-host > #root {
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+}
+
+html.qp-ref-transparent-host::-webkit-scrollbar,
+body.qp-ref-transparent-host::-webkit-scrollbar,
+.qp-ref-edge-strip-host::-webkit-scrollbar,
+.qp-ref-pill-host::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 html.qp-popover-host,
