@@ -705,4 +705,136 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
       vi.useRealTimers();
     }
   });
+
+  it("re-measures keyboard canvas size and updates window resize when switching Shift layer in compact mode", () => {
+    const layout = getLayoutOrDefault("ansi-87");
+    const km: Keymap = {
+      version: 1,
+      app: "Adobe Illustrator",
+      layout: "ansi-87",
+      bindings: [
+        { mods: [], code: "Escape", action: "退出", note: "", category: "通用" },
+        { mods: [], code: "KeyA", action: "直接选", note: "", category: "工具" },
+        { mods: [], code: "KeyT", action: "文字", note: "", category: "工具" },
+        { mods: [], code: "KeyP", action: "钢笔", note: "", category: "工具" },
+        { mods: [], code: "KeyF", action: "屏幕", note: "", category: "视图" },
+        { mods: [], code: "KeyH", action: "抓手", note: "", category: "视图" },
+        { mods: [], code: "KeyL", action: "椭圆", note: "", category: "工具" },
+        { mods: ["Shift"], code: "KeyM", action: "形状生成", note: "", category: "工具" },
+      ],
+    };
+    const noop = () => {};
+    const resizeSpy = vi.fn();
+
+    let mockedHeight = 324;
+    const isKbTarget = (el: HTMLElement) =>
+      el.classList?.contains("qp-keyboard-canvas") ||
+      el.classList?.contains("qp-sparse-strip");
+    const widthSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return isKbTarget(this) ? 810 : 0;
+      });
+    const heightSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockImplementation(function (this: HTMLElement) {
+        return isKbTarget(this) ? mockedHeight : 0;
+      });
+
+    try {
+      const { rerender } = render(
+        <ReferenceModeView
+          keymap={km}
+          layout={layout}
+          activeMods={[]}
+          liveMods={[]}
+          onChangeMods={noop}
+          themeVariant="light"
+          deviceSettings={{
+            ...DEFAULT_DEVICE_SETTINGS,
+            compactMode: true,
+          }}
+          locked={false}
+          onToggleLock={noop}
+          opacity={94}
+          onCycleOpacity={noop}
+          clickThrough={false}
+          onToggleClickThrough={noop}
+          onRequestResizeWindow={resizeSpy}
+          autoSwitch={true}
+          onDisableAutoSwitch={noop}
+          unmatchedExe={null}
+          focusSearchSignal={0}
+          onReleaseFocus={noop}
+          onExitReferenceMode={noop}
+        />,
+      );
+
+      // 切到 Shift 层（更矮），再切回默认层（更高）：必须同步重测高度，不能锁死在 Shift 层高度导致底行被裁切
+      mockedHeight = 270;
+      rerender(
+        <ReferenceModeView
+          keymap={km}
+          layout={layout}
+          activeMods={["Shift"]}
+          liveMods={["Shift"]}
+          onChangeMods={noop}
+          themeVariant="light"
+          deviceSettings={{
+            ...DEFAULT_DEVICE_SETTINGS,
+            compactMode: true,
+          }}
+          locked={false}
+          onToggleLock={noop}
+          opacity={94}
+          onCycleOpacity={noop}
+          clickThrough={false}
+          onToggleClickThrough={noop}
+          onRequestResizeWindow={resizeSpy}
+          autoSwitch={true}
+          onDisableAutoSwitch={noop}
+          unmatchedExe={null}
+          focusSearchSignal={0}
+          onReleaseFocus={noop}
+          onExitReferenceMode={noop}
+        />,
+      );
+      const shiftResize = resizeSpy.mock.calls[resizeSpy.mock.calls.length - 1];
+      expect(shiftResize?.[1]).toBe(270 + 44);
+
+      mockedHeight = 324;
+      rerender(
+        <ReferenceModeView
+          keymap={km}
+          layout={layout}
+          activeMods={[]}
+          liveMods={[]}
+          onChangeMods={noop}
+          themeVariant="light"
+          deviceSettings={{
+            ...DEFAULT_DEVICE_SETTINGS,
+            compactMode: true,
+          }}
+          locked={false}
+          onToggleLock={noop}
+          opacity={94}
+          onCycleOpacity={noop}
+          clickThrough={false}
+          onToggleClickThrough={noop}
+          onRequestResizeWindow={resizeSpy}
+          autoSwitch={true}
+          onDisableAutoSwitch={noop}
+          unmatchedExe={null}
+          focusSearchSignal={0}
+          onReleaseFocus={noop}
+          onExitReferenceMode={noop}
+        />,
+      );
+      const baseResize = resizeSpy.mock.calls[resizeSpy.mock.calls.length - 1];
+      expect(baseResize?.[1]).toBe(324 + 44);
+    } finally {
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+    }
+  });
 });

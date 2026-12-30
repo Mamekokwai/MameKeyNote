@@ -709,10 +709,13 @@ export function ReferenceModeView({
   ]);
 
   const isCompactView = idleCollapsed || edgeDockedSide !== null;
+  const activeModsKey = activeMods.join("+");
   const pillDisplayName =
     keymap?.app || t("未选择软件", "No app");
 
-  // 键盘内容自然宽高（仅在配列/缩放预设/紧凑设置变化时更新，换层时保持尺寸不变）
+  // 键盘内容自然宽高：紧凑模式下不同修饰层（如默认层含 F 区、Shift 层隐藏 F 区）高度可能不同，
+  // 必须随 activeMods / isCompactView 及 .qp-keyboard-canvas ResizeObserver 同步重测，
+  // 彻底避免按住 Shift 展开/切层后锁死在较矮高度导致底行被裁切或 SVG 镂空遮罩错位。
   const unitPx = resolveKeyboardUnitPx(deviceSettings.keyboardScale);
   const fallbackKbWidth = Math.round(layout.width * unitPx);
   const fallbackKbHeight = Math.round(layout.height * unitPx);
@@ -723,26 +726,47 @@ export function ReferenceModeView({
 
   useEffect(() => {
     setMeasuredKbSize(null);
-  }, [layout.id, layout.width, layout.height, deviceSettings.keyboardScale, deviceSettings.compactMode]);
-
-  useEffect(() => {
-    if (idleCollapsed) return;
-    const el = keyboardMeasureRef.current;
-    if (!el) return;
-    const canvas = el.querySelector<HTMLElement>(".qp-keyboard-canvas");
-    if (!canvas) return;
-    const w = Math.ceil(canvas.offsetWidth);
-    const h = Math.ceil(canvas.offsetHeight);
-    if (w > 0 && h > 0) {
-      setMeasuredKbSize((prev) =>
-        prev && prev.width === w && prev.height === h ? prev : { width: w, height: h },
-      );
-    }
   }, [
-    idleCollapsed,
     layout.id,
+    layout.width,
+    layout.height,
     deviceSettings.keyboardScale,
     deviceSettings.compactMode,
+    deviceSettings.sparseLayerCompact,
+    deviceSettings.sparseLayerThreshold,
+  ]);
+
+  useLayoutEffect(() => {
+    if (isCompactView) return;
+    const el = keyboardMeasureRef.current;
+    if (!el) return;
+    const canvas = el.querySelector<HTMLElement>(
+      ".qp-keyboard-canvas, .qp-sparse-strip",
+    );
+    if (!canvas) return;
+    const updateSize = () => {
+      const w = Math.ceil(canvas.offsetWidth);
+      const h = Math.ceil(canvas.offsetHeight);
+      if (w > 0 && h > 0) {
+        setMeasuredKbSize((prev) =>
+          prev && prev.width === w && prev.height === h ? prev : { width: w, height: h },
+        );
+      }
+    };
+    updateSize();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => updateSize());
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, [
+    isCompactView,
+    layout.id,
+    effectiveLayoutLayer,
+    activeModsKey,
+    deviceSettings.keyboardScale,
+    deviceSettings.compactMode,
+    deviceSettings.sparseLayerCompact,
+    deviceSettings.sparseLayerThreshold,
     keymap?.app,
   ]);
 
@@ -810,7 +834,7 @@ export function ReferenceModeView({
 
   // 测量所有键帽与顶栏的精确位置和圆角（供 SVG 镂空遮罩与 WinRT 三层电子玻璃裁切共用）
   useLayoutEffect(() => {
-    if (idleCollapsed) {
+    if (isCompactView) {
       setKeycapCutouts([]);
       setKeycapWindowRects([]);
       setHeaderWindowRect(null);
@@ -860,16 +884,25 @@ export function ReferenceModeView({
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => measure());
     ro.observe(bodyEl);
+    const canvasEl = bodyEl.querySelector<HTMLElement>(
+      ".qp-keyboard-canvas, .qp-sparse-strip",
+    );
+    if (canvasEl) ro.observe(canvasEl);
     if (headerRef.current) ro.observe(headerRef.current);
     return () => ro.disconnect();
   }, [
-    idleCollapsed,
+    isCompactView,
     layout.id,
     effectiveLayoutLayer,
+    activeModsKey,
+    naturalKbWidth,
+    naturalKbHeight,
     sizePlan.width,
     sizePlan.height,
     sizePlan.scaleFactor,
     deviceSettings.compactMode,
+    deviceSettings.sparseLayerCompact,
+    deviceSettings.sparseLayerThreshold,
     deviceSettings.keycapRadius,
     deviceSettings.keyGap,
     deviceSettings.keyboardScale,
@@ -2067,6 +2100,8 @@ export function ReferenceModeView({
                 }}
                 disabled={false}
                 compactMode={deviceSettings.compactMode}
+                sparseLayerCompact={deviceSettings.sparseLayerCompact}
+                sparseLayerThreshold={deviceSettings.sparseLayerThreshold}
                 showSubLabels={deviceSettings.showSubLabels}
                 showTransparentBindings={deviceSettings.showTransparentBindings}
                 fourCharMode={deviceSettings.fourCharMode}
