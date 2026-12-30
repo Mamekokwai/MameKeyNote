@@ -343,8 +343,10 @@ export interface DeviceSettings {
   readonly referenceKeycapGlass: ReferenceLayerGlass;
   /** 查阅窗口：按压显示开关（开启后所有物理按键按下时实时高亮，支持多键同时显示） */
   readonly referenceLiveKeyPress: boolean;
-  /** 查阅窗口：拖到屏幕左右边缘时自动收成 6px 细条（默认开启） */
+  /** 查阅窗口：拖到屏幕左右边缘时自动收成细条/半截胶囊（默认关闭） */
   readonly referenceEdgeDock: boolean;
+  /** 查阅窗口：贴边收起样式（strip 细条 / half-pill 露出半截胶囊，默认 half-pill） */
+  readonly referenceEdgeDockStyle: "strip" | "half-pill";
   /** 查阅窗口：用户手动消歧后记住的「前台进程 exe -> 目标键位表」最高优先级映射 */
   readonly referenceProcessPreferences: Readonly<
     Record<string, ProcessMatchPreference>
@@ -621,7 +623,8 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referenceHeaderGlass: DEFAULT_HEADER_GLASS,
   referenceKeycapGlass: DEFAULT_KEYCAP_GLASS,
   referenceLiveKeyPress: false,
-  referenceEdgeDock: true,
+  referenceEdgeDock: false,
+  referenceEdgeDockStyle: "half-pill",
   referenceProcessPreferences: {},
   referencePerAppAppearance: {},
   autoCheckUpdates: true,
@@ -1100,6 +1103,11 @@ export function normalizeDeviceSettings(
       typeof parsed.referenceEdgeDock === "boolean"
         ? parsed.referenceEdgeDock
         : DEFAULT_DEVICE_SETTINGS.referenceEdgeDock,
+    referenceEdgeDockStyle:
+      parsed.referenceEdgeDockStyle === "strip" ||
+      parsed.referenceEdgeDockStyle === "half-pill"
+        ? parsed.referenceEdgeDockStyle
+        : DEFAULT_DEVICE_SETTINGS.referenceEdgeDockStyle,
     referenceProcessPreferences: (() => {
       const raw = parsed.referenceProcessPreferences;
       if (!raw || typeof raw !== "object") return {};

@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   clampReferenceWindowScale,
+  computeReferenceEdgeDockSize,
   computeReferenceEffectiveOpacities,
   computeReferencePhysicalSize,
   computeReferencePillSize,
   computeReferenceWindowSize,
   computeScaledMinFontSizePx,
   REFERENCE_BOUND_KEYCAP_MIN_EFFECTIVE_OPACITY,
+  REFERENCE_EDGE_HALF_PILL_HEIGHT,
+  REFERENCE_EDGE_HALF_PILL_HOVER_WIDTH,
+  REFERENCE_EDGE_HALF_PILL_PAD_X,
+  REFERENCE_EDGE_HALF_PILL_PAD_Y,
   REFERENCE_EDGE_STRIP_HEIGHT,
+  REFERENCE_EDGE_STRIP_HOVER_WIDTH,
   REFERENCE_EDGE_STRIP_PAD_X,
   REFERENCE_EDGE_STRIP_PAD_Y,
   REFERENCE_EDGE_STRIP_WIDTH,
@@ -83,21 +89,45 @@ describe("referenceLayout pure sizing helpers", () => {
     expect(pillLong.pillWidth).toBe(REFERENCE_PILL_MAX_WIDTH);
     expect(pillLong.pillHeight).toBe(REFERENCE_PILL_HEIGHT);
 
-    // 贴边细条态（6px 宽可视细条 + 4px 单侧阴影留白）
-    const docked = computeReferenceWindowSize({
+    // 贴边样式 A：细条（8px 可视，悬停 14px + 6px 阴影留白 = 20×60）
+    const dockedStrip = computeReferenceWindowSize({
       keyboardWidthPx: 810,
       keyboardHeightPx: 270,
       scalePercent: 100,
       edgeDocked: "right",
+      edgeDockStyle: "strip",
     });
-    expect(docked.width).toBe(REFERENCE_EDGE_STRIP_WIDTH + REFERENCE_EDGE_STRIP_PAD_X);
-    expect(docked.height).toBe(
+    expect(dockedStrip.width).toBe(
+      REFERENCE_EDGE_STRIP_HOVER_WIDTH + REFERENCE_EDGE_STRIP_PAD_X,
+    );
+    expect(dockedStrip.height).toBe(
       REFERENCE_EDGE_STRIP_HEIGHT + REFERENCE_EDGE_STRIP_PAD_Y * 2,
     );
+
+    // 贴边样式 B：露出半截胶囊（20px 可视，悬停 28px + 6px 阴影留白 = 34×44）
+    const dockedHalfPill = computeReferenceWindowSize({
+      keyboardWidthPx: 810,
+      keyboardHeightPx: 270,
+      scalePercent: 100,
+      edgeDocked: "left",
+      edgeDockStyle: "half-pill",
+    });
+    expect(dockedHalfPill.width).toBe(
+      REFERENCE_EDGE_HALF_PILL_HOVER_WIDTH + REFERENCE_EDGE_HALF_PILL_PAD_X,
+    );
+    expect(dockedHalfPill.height).toBe(
+      REFERENCE_EDGE_HALF_PILL_HEIGHT + REFERENCE_EDGE_HALF_PILL_PAD_Y * 2,
+    );
+
+    const stripMeta = computeReferenceEdgeDockSize("strip");
+    expect(stripMeta.visibleWidth).toBe(REFERENCE_EDGE_STRIP_WIDTH);
+    expect(stripMeta.hoverWidth).toBe(REFERENCE_EDGE_STRIP_HOVER_WIDTH);
   });
 
   it("scales logical pill and edge-strip sizes accurately across 100%, 125%, 150%, and 200% DPI", () => {
     const pill = computeReferencePillSize({ appName: "VS Code" });
+    const strip = computeReferenceEdgeDockSize("strip");
+    const halfPill = computeReferenceEdgeDockSize("half-pill");
     for (const dpi of [1, 1.25, 1.5, 2]) {
       const phys = computeReferencePhysicalSize(
         pill.windowWidth,
@@ -106,10 +136,23 @@ describe("referenceLayout pure sizing helpers", () => {
       );
       expect(phys.width).toBe(Math.round(pill.windowWidth * dpi));
       expect(phys.height).toBe(Math.round(pill.windowHeight * dpi));
-    }
 
-    const stripPhys200 = computeReferencePhysicalSize(10, 56, 2);
-    expect(stripPhys200).toEqual({ width: 20, height: 112 });
+      const stripPhys = computeReferencePhysicalSize(
+        strip.windowWidth,
+        strip.windowHeight,
+        dpi,
+      );
+      expect(stripPhys.width).toBe(Math.round(strip.windowWidth * dpi));
+      expect(stripPhys.height).toBe(Math.round(strip.windowHeight * dpi));
+
+      const halfPillPhys = computeReferencePhysicalSize(
+        halfPill.windowWidth,
+        halfPill.windowHeight,
+        dpi,
+      );
+      expect(halfPillPhys.width).toBe(Math.round(halfPill.windowWidth * dpi));
+      expect(halfPillPhys.height).toBe(Math.round(halfPill.windowHeight * dpi));
+    }
   });
 
   it("accounts for click-through and privacy banners without adding scrollbars", () => {

@@ -4943,6 +4943,7 @@ export function AppShell({
             }}
             idleCollapse={referenceIdleCollapse}
             edgeDock={deviceSettings.referenceEdgeDock}
+            edgeDockStyle={deviceSettings.referenceEdgeDockStyle}
             onChangeOpacity={(next) => {
               const clamped = Math.min(100, Math.max(25, Math.round(next)));
               setReferenceOpacity(clamped);

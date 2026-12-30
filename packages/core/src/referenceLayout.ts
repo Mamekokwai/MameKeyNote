@@ -106,13 +106,58 @@ export const REFERENCE_PILL_HEIGHT = 28;
 export const REFERENCE_PILL_SHADOW_PAD_X = 6;
 export const REFERENCE_PILL_SHADOW_PAD_Y = 6;
 
-/** 贴边细条可视尺寸与内侧阴影留白（仅贴边收成细条开启时生效） */
-export const REFERENCE_EDGE_STRIP_WIDTH = 6;
+/** 贴边细条可视尺寸与内侧透明留白（含悬停展开至 14px 与淡阴影空间） */
+export const REFERENCE_EDGE_STRIP_WIDTH = 8;
+export const REFERENCE_EDGE_STRIP_HOVER_WIDTH = 14;
 export const REFERENCE_EDGE_STRIP_HEIGHT = 48;
-export const REFERENCE_EDGE_STRIP_PAD_X = 4;
-export const REFERENCE_EDGE_STRIP_PAD_Y = 4;
+export const REFERENCE_EDGE_STRIP_PAD_X = 6;
+export const REFERENCE_EDGE_STRIP_PAD_Y = 6;
+
+/** 露出半截胶囊贴边样式可视尺寸（宽约 20px 带图标，悬停展开至 28px，与胶囊同材质） */
+export const REFERENCE_EDGE_HALF_PILL_WIDTH = 20;
+export const REFERENCE_EDGE_HALF_PILL_HOVER_WIDTH = 28;
+export const REFERENCE_EDGE_HALF_PILL_HEIGHT = 32;
+export const REFERENCE_EDGE_HALF_PILL_PAD_X = 6;
+export const REFERENCE_EDGE_HALF_PILL_PAD_Y = 6;
 
 export type ReferenceEdgeDockSide = "left" | "right";
+export type ReferenceEdgeDockStyle = "strip" | "half-pill";
+
+export interface ReferenceEdgeDockSizeResult {
+  readonly visibleWidth: number;
+  readonly hoverWidth: number;
+  readonly visibleHeight: number;
+  readonly windowWidth: number;
+  readonly windowHeight: number;
+}
+
+/**
+ * 计算贴边收起态（细条 / 露出半截胶囊）的可视尺寸与宿主窗口逻辑尺寸：
+ * - 窗口宽度预留悬停展开宽度 + 单侧 6px 透明阴影留白，确保悬停展开与外阴影均不被裁切；
+ * - 窗口高度仅包裹可视高度 + 上下 6px 透明留白，避免在屏幕右侧遮挡应用滚动条。
+ */
+export function computeReferenceEdgeDockSize(
+  style: ReferenceEdgeDockStyle = "half-pill",
+): ReferenceEdgeDockSizeResult {
+  if (style === "strip") {
+    return {
+      visibleWidth: REFERENCE_EDGE_STRIP_WIDTH,
+      hoverWidth: REFERENCE_EDGE_STRIP_HOVER_WIDTH,
+      visibleHeight: REFERENCE_EDGE_STRIP_HEIGHT,
+      windowWidth: REFERENCE_EDGE_STRIP_HOVER_WIDTH + REFERENCE_EDGE_STRIP_PAD_X,
+      windowHeight: REFERENCE_EDGE_STRIP_HEIGHT + REFERENCE_EDGE_STRIP_PAD_Y * 2,
+    };
+  }
+  return {
+    visibleWidth: REFERENCE_EDGE_HALF_PILL_WIDTH,
+    hoverWidth: REFERENCE_EDGE_HALF_PILL_HOVER_WIDTH,
+    visibleHeight: REFERENCE_EDGE_HALF_PILL_HEIGHT,
+    windowWidth:
+      REFERENCE_EDGE_HALF_PILL_HOVER_WIDTH + REFERENCE_EDGE_HALF_PILL_PAD_X,
+    windowHeight:
+      REFERENCE_EDGE_HALF_PILL_HEIGHT + REFERENCE_EDGE_HALF_PILL_PAD_Y * 2,
+  };
+}
 
 export interface ReferencePillSizeInput {
   readonly appName?: string;
@@ -207,6 +252,7 @@ export interface ReferenceWindowSizeInput {
   readonly scalePercent: number;
   readonly collapsed?: boolean;
   readonly edgeDocked?: ReferenceEdgeDockSide | null;
+  readonly edgeDockStyle?: ReferenceEdgeDockStyle;
   readonly pillAppName?: string;
   readonly pillActiveMods?: readonly string[];
   readonly hasClickThroughBanner?: boolean;
@@ -250,9 +296,12 @@ export function computeReferenceWindowSize(
   const scaledKeyboardHeight = Math.ceil(Math.max(1, input.keyboardHeightPx) * scaleFactor);
 
   if (input.edgeDocked) {
+    const dockSize = computeReferenceEdgeDockSize(
+      input.edgeDockStyle ?? "half-pill",
+    );
     return {
-      width: REFERENCE_EDGE_STRIP_WIDTH + REFERENCE_EDGE_STRIP_PAD_X,
-      height: REFERENCE_EDGE_STRIP_HEIGHT + REFERENCE_EDGE_STRIP_PAD_Y * 2,
+      width: dockSize.windowWidth,
+      height: dockSize.windowHeight,
       scaledKeyboardWidth,
       scaledKeyboardHeight,
       scaleFactor,

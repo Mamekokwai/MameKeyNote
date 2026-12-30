@@ -4034,55 +4034,174 @@
   align-items: center;
   width: 100%;
   height: 100%;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  padding-top: 6px;
+  padding-bottom: 6px;
   background-color: transparent;
 }
 
 .qp-ref-edge-strip-host-left {
   justify-content: flex-start;
   padding-left: 0;
-  padding-right: 4px;
+  padding-right: 6px;
 }
 
 .qp-ref-edge-strip-host-right {
   justify-content: flex-end;
-  padding-left: 4px;
+  padding-left: 6px;
   padding-right: 0;
 }
 
+/* 扩大点击热区至 12px（仅限条高度），避免遮挡右侧应用滚动条 */
+.qp-ref-edge-hit {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  cursor: pointer;
+}
+
+.qp-ref-edge-hit-left {
+  justify-content: flex-start;
+  padding-right: 4px;
+}
+
+.qp-ref-edge-hit-right {
+  justify-content: flex-end;
+  padding-left: 4px;
+}
+
+/* 样式 A：贴边细条（8px 宽 × 48px 高，贴屏侧平直、朝内侧完整半圆角，悬停展开至 14px） */
 .qp-ref-edge-strip {
   box-sizing: border-box;
-  width: 6px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 8px;
   height: 48px;
-  background-color: color-mix(in srgb, var(--qp-bg-panel) 92%, transparent);
-  border: 1px solid var(--qp-border-strong);
-  box-shadow: 0 1px 4px color-mix(in srgb, black 24%, transparent);
-  opacity: 0.72;
-  cursor: pointer;
+  background-color: color-mix(in srgb, var(--qp-bg-panel) 94%, transparent);
+  color: var(--qp-text-secondary);
+  border: 1px solid color-mix(in srgb, var(--qp-text-primary) 24%, var(--qp-border-strong));
+  box-shadow: 0 2px 6px color-mix(in srgb, black 22%, transparent);
+  opacity: 0.5;
   transition:
+    width 140ms var(--qp-motion-ease),
     opacity 140ms var(--qp-motion-ease),
+    border-color 140ms var(--qp-motion-ease),
     background-color 140ms var(--qp-motion-ease);
 }
 
 .qp-ref-edge-strip-left {
   border-left: 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 9999px 9999px 0;
 }
 
 .qp-ref-edge-strip-right {
   border-right: 0;
-  border-radius: 4px 0 0 4px;
+  border-radius: 9999px 0 0 9999px;
 }
 
-.qp-ref-edge-strip:hover {
+.qp-ref-edge-strip-tracking {
+  border-color: color-mix(in srgb, var(--qp-accent-default) 72%, var(--qp-text-primary) 16%);
+  color: var(--qp-accent-default);
+}
+
+.qp-ref-edge-hit:hover .qp-ref-edge-strip,
+.qp-ref-edge-hit:focus-visible .qp-ref-edge-strip,
+.qp-ref-edge-strip-active {
+  width: 14px;
   opacity: 1;
+}
+
+.qp-ref-edge-grip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.qp-ref-edge-grip-dot {
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 9999px;
+  background-color: currentColor;
+}
+
+.qp-ref-edge-tracking-ring {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
   background-color: var(--qp-accent-default);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--qp-accent-default) 32%, transparent);
+  flex-shrink: 0;
+}
+
+.qp-ref-edge-arrow {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: currentColor;
+}
+
+.qp-ref-edge-hit:hover .qp-ref-edge-grip,
+.qp-ref-edge-hit:focus-visible .qp-ref-edge-grip {
+  display: none;
+}
+
+.qp-ref-edge-hit:hover .qp-ref-edge-arrow,
+.qp-ref-edge-hit:focus-visible .qp-ref-edge-arrow {
+  display: inline-flex;
+}
+
+/* 样式 B：露出半截胶囊（宽 20px 带软件图标与状态点，悬停延展至 28px，与胶囊同一套材质） */
+.qp-ref-edge-half-pill {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 20px;
+  height: 32px;
+  padding: 0 3px;
+  background-color: color-mix(in srgb, var(--qp-bg-panel) 94%, transparent);
+  color: var(--qp-text-primary);
+  border: 1px solid color-mix(in srgb, var(--qp-text-primary) 24%, var(--qp-border-strong));
+  box-shadow: 0 2px 6px color-mix(in srgb, black 22%, transparent);
+  opacity: 0.52;
+  transition:
+    width 140ms var(--qp-motion-ease),
+    opacity 140ms var(--qp-motion-ease),
+    border-color 140ms var(--qp-motion-ease);
+}
+
+.qp-ref-edge-half-pill-left {
+  border-left: 0;
+  border-radius: 0 16px 16px 0;
+}
+
+.qp-ref-edge-half-pill-right {
+  border-right: 0;
+  border-radius: 16px 0 0 16px;
+}
+
+.qp-ref-edge-half-pill-tracking {
+  border-color: color-mix(in srgb, var(--qp-accent-default) 72%, var(--qp-text-primary) 16%);
+}
+
+.qp-ref-edge-hit:hover .qp-ref-edge-half-pill,
+.qp-ref-edge-hit:focus-visible .qp-ref-edge-half-pill,
+.qp-ref-edge-half-pill-active {
+  width: 28px;
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .qp-ref-pill,
   .qp-ref-edge-strip,
+  .qp-ref-edge-half-pill,
   .qp-ref-shell {
     transition: none;
   }

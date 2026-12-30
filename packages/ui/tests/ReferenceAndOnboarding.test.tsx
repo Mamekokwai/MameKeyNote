@@ -595,7 +595,7 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
     }
   });
 
-  it("docks into a 6px edge strip when edgeDock is enabled at screen edge and expands on click", async () => {
+  it("docks into strip or half-pill at screen edge with tracking indicator and expands on click", async () => {
     vi.useFakeTimers();
     try {
       const layout = getLayoutOrDefault("ansi-87");
@@ -604,7 +604,7 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
       const resizeSpy = vi.fn();
       const queryEdgeSpy = vi.fn(async () => "right" as const);
 
-      render(
+      const { unmount } = render(
         <ReferenceModeView
           keymap={km}
           layout={layout}
@@ -615,6 +615,7 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
           deviceSettings={{
             ...DEFAULT_DEVICE_SETTINGS,
             referenceEdgeDock: true,
+            referenceEdgeDockStyle: "strip",
           }}
           locked={false}
           onToggleLock={noop}
@@ -622,11 +623,12 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
           onCycleOpacity={noop}
           idleCollapse={false}
           edgeDock={true}
+          edgeDockStyle="strip"
           clickThrough={false}
           onToggleClickThrough={noop}
           onRequestResizeWindow={resizeSpy}
           onQueryEdgeDockSide={queryEdgeSpy}
-          autoSwitch={false}
+          autoSwitch={true}
           onDisableAutoSwitch={noop}
           unmatchedExe={null}
           focusSearchSignal={0}
@@ -641,14 +643,64 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
       });
 
       const strip = screen.getByTestId("reference-edge-strip");
-      expect(strip).toBeTruthy();
+      expect(strip.getAttribute("data-edge-style")).toBe("strip");
+      expect(strip.getAttribute("data-tracking")).toBe("active");
       const lastResize = resizeSpy.mock.calls[resizeSpy.mock.calls.length - 1];
-      expect(lastResize?.[0]).toBe(10); // 6px visible strip + 4px transparent margin
-      expect(lastResize?.[1]).toBe(56);
+      expect(lastResize?.[0]).toBe(20); // 14px hover strip + 6px transparent shadow margin
+      expect(lastResize?.[1]).toBe(60); // 48px strip + 12px vertical shadow margin
       expect(lastResize?.[2]).toBe("right");
 
       fireEvent.click(strip);
       expect(screen.getByTestId("reference-mode-view")).toBeTruthy();
+      unmount();
+
+      // Half-pill edge style
+      const resizeSpy2 = vi.fn();
+      render(
+        <ReferenceModeView
+          keymap={km}
+          layout={layout}
+          activeMods={[]}
+          liveMods={[]}
+          onChangeMods={noop}
+          themeVariant="dark"
+          deviceSettings={{
+            ...DEFAULT_DEVICE_SETTINGS,
+            referenceEdgeDock: true,
+            referenceEdgeDockStyle: "half-pill",
+          }}
+          locked={false}
+          onToggleLock={noop}
+          opacity={94}
+          onCycleOpacity={noop}
+          idleCollapse={false}
+          edgeDock={true}
+          edgeDockStyle="half-pill"
+          clickThrough={false}
+          onToggleClickThrough={noop}
+          onRequestResizeWindow={resizeSpy2}
+          onQueryEdgeDockSide={async () => "left"}
+          autoSwitch={false}
+          onDisableAutoSwitch={noop}
+          unmatchedExe={null}
+          focusSearchSignal={0}
+          onReleaseFocus={noop}
+          onExitReferenceMode={noop}
+        />,
+      );
+
+      await act(async () => {
+        vi.advanceTimersByTime(1100);
+        await Promise.resolve();
+      });
+
+      const halfPill = screen.getByTestId("reference-edge-strip");
+      expect(halfPill.getAttribute("data-edge-style")).toBe("half-pill");
+      expect(halfPill.getAttribute("data-tracking")).toBe("inactive");
+      const lastResize2 = resizeSpy2.mock.calls[resizeSpy2.mock.calls.length - 1];
+      expect(lastResize2?.[0]).toBe(34); // 28px hover half-pill + 6px shadow margin
+      expect(lastResize2?.[1]).toBe(44); // 32px half-pill + 12px vertical shadow margin
+      expect(lastResize2?.[2]).toBe("left");
     } finally {
       vi.useRealTimers();
     }

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronLeft,
+  ChevronRight,
   Lock,
   Maximize2,
   MousePointerClick,
@@ -299,8 +301,10 @@ export interface ReferenceModeViewProps {
   readonly onChangeWindowScale?: (nextScale: number) => void;
   /** 闲置折叠胶囊开关（默认关闭） */
   readonly idleCollapse?: boolean;
-  /** 拖到屏幕左右边缘时自动收成 6px 细条（默认关闭） */
+  /** 拖到屏幕左右边缘时自动收起（默认关闭） */
   readonly edgeDock?: boolean;
+  /** 贴边收起样式：细条 / 露出半截胶囊 */
+  readonly edgeDockStyle?: "strip" | "half-pill";
   readonly clickThrough: boolean;
   readonly onToggleClickThrough: () => void;
   readonly hotkeyLabel?: string;
@@ -456,6 +460,7 @@ export function ReferenceModeView({
   onChangeWindowScale: _onChangeWindowScale,
   idleCollapse = false,
   edgeDock = false,
+  edgeDockStyle = "half-pill",
   clickThrough,
   onToggleClickThrough,
   hotkeyLabel,
@@ -548,6 +553,17 @@ export function ReferenceModeView({
   );
   /** 记住刚刚贴边的一侧，展开键盘时直接对齐到该侧屏内边缘展开，避免在屏外遮挡处原地展开 */
   const lastDockedEdgeRef = useRef<"left" | "right" | null>(null);
+  const edgeHoverExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  useEffect(() => {
+    return () => {
+      if (edgeHoverExpandTimerRef.current) {
+        clearTimeout(edgeHoverExpandTimerRef.current);
+        edgeHoverExpandTimerRef.current = null;
+      }
+    };
+  }, []);
   const [importingStore, setImportingStore] = useState(false);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -741,6 +757,7 @@ export function ReferenceModeView({
         scalePercent: safeScale,
         collapsed: idleCollapsed,
         edgeDocked: edgeDockedSide,
+        edgeDockStyle,
         pillAppName: pillDisplayName,
         pillActiveMods: liveMods,
         hasClickThroughBanner: clickThrough,
@@ -748,6 +765,7 @@ export function ReferenceModeView({
       }),
     [
       clickThrough,
+      edgeDockStyle,
       edgeDockedSide,
       idleCollapsed,
       liveMods,
@@ -1127,28 +1145,102 @@ export function ReferenceModeView({
       : undefined;
   const bodyOnlyBorder = undefined;
 
-  // === 贴边收成 6px 细条态 ===
+  // === 贴边收起态（样式 A：8px 细条抓手 / 样式 B：20px 露出半截胶囊） ===
   if (edgeDockedSide) {
+    const trackingActive = autoSwitch;
+    const activeEdge = hovered || hasLiveModHeld;
+    const trackingHint = trackingActive
+      ? t("实体追踪中", "Live tracking active")
+      : t("未追踪", "Tracking off");
+    const edgeTitle = t(
+      `${appDisplayName}（${trackingHint}）· 点击或移入展开查阅键盘`,
+      `${appDisplayName} (${trackingHint}) · Click or hover to expand`,
+    );
+    const inwardArrow =
+      edgeDockedSide === "left" ? (
+        <ChevronRight size={11} strokeWidth={2.2} aria-hidden="true" />
+      ) : (
+        <ChevronLeft size={11} strokeWidth={2.2} aria-hidden="true" />
+      );
+
+    const handleEdgeMouseEnter = () => {
+      if (edgeHoverExpandTimerRef.current) {
+        clearTimeout(edgeHoverExpandTimerRef.current);
+      }
+      // 先让细条/半截胶囊在 140ms 内过渡到展开抓手与朝内箭头，短暂停留（340ms）后自动展开整张键盘
+      edgeHoverExpandTimerRef.current = setTimeout(() => {
+        edgeHoverExpandTimerRef.current = null;
+        setEdgeDockedSide(null);
+        handleShellMouseEnter();
+      }, 340);
+    };
+    const handleEdgeMouseLeave = () => {
+      if (edgeHoverExpandTimerRef.current) {
+        clearTimeout(edgeHoverExpandTimerRef.current);
+        edgeHoverExpandTimerRef.current = null;
+      }
+    };
+    const handleEdgeClick = () => {
+      if (edgeHoverExpandTimerRef.current) {
+        clearTimeout(edgeHoverExpandTimerRef.current);
+        edgeHoverExpandTimerRef.current = null;
+      }
+      setEdgeDockedSide(null);
+      handleShellMouseEnter();
+    };
+
     return (
       <div
         data-testid="reference-edge-strip-host"
+        data-edge-side={edgeDockedSide}
+        data-edge-style={edgeDockStyle}
         className={`qp-ref-edge-strip-host qp-ref-edge-strip-host-${edgeDockedSide}`}
-        onMouseEnter={() => {
-          setEdgeDockedSide(null);
-          handleShellMouseEnter();
-        }}
       >
         <button
           type="button"
           data-testid="reference-edge-strip"
-          onClick={() => setEdgeDockedSide(null)}
-          className={`qp-ref-edge-strip qp-ref-edge-strip-${edgeDockedSide}`}
-          title={t(
-            `${appDisplayName} · 移入鼠标或点击展开查阅键盘`,
-            `${appDisplayName} · Hover or click to expand`,
-          )}
+          data-edge-side={edgeDockedSide}
+          data-edge-style={edgeDockStyle}
+          data-tracking={trackingActive ? "active" : "inactive"}
+          onMouseEnter={handleEdgeMouseEnter}
+          onMouseLeave={handleEdgeMouseLeave}
+          onClick={handleEdgeClick}
+          className={`qp-ref-edge-hit qp-ref-edge-hit-${edgeDockedSide}`}
+          title={edgeTitle}
           aria-label={t("展开查阅悬浮窗", "Expand Reference Window")}
-        />
+        >
+          {edgeDockStyle === "half-pill" ? (
+            <span
+              className={`qp-ref-edge-half-pill qp-ref-edge-half-pill-${edgeDockedSide}${trackingActive ? " qp-ref-edge-half-pill-tracking" : ""}${activeEdge ? " qp-ref-edge-half-pill-active" : ""}`}
+            >
+              <span
+                className={`qp-ref-app-icon${isImageAppIcon ? " qp-ref-app-icon-native" : ""}`}
+                aria-hidden="true"
+              >
+                {appIconNode}
+              </span>
+              {trackingActive ? (
+                <span className="qp-ref-edge-tracking-ring" aria-hidden="true" />
+              ) : null}
+            </span>
+          ) : (
+            <span
+              className={`qp-ref-edge-strip qp-ref-edge-strip-${edgeDockedSide}${trackingActive ? " qp-ref-edge-strip-tracking" : ""}${activeEdge ? " qp-ref-edge-strip-active" : ""}`}
+            >
+              {trackingActive ? (
+                <span className="qp-ref-edge-tracking-ring" aria-hidden="true" />
+              ) : null}
+              <span className="qp-ref-edge-grip" aria-hidden="true">
+                <span className="qp-ref-edge-grip-dot" />
+                <span className="qp-ref-edge-grip-dot" />
+                <span className="qp-ref-edge-grip-dot" />
+              </span>
+              <span className="qp-ref-edge-arrow" aria-hidden="true">
+                {inwardArrow}
+              </span>
+            </span>
+          )}
+        </button>
       </div>
     );
   }

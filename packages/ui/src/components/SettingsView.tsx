@@ -1478,23 +1478,69 @@ export function SettingsView({
                   ) : null}
 
                   {deviceSettings && onChangeDeviceSettings ? (
-                    <QuietSettingRow
-                      dataSettingId="reference.edgeDock"
-                      title={t("贴边收成细条", "Dock to screen edge")}
-                      description={t(
-                        "默认开启；拖到屏幕左右边缘时自动收成 6px 细条，按住修饰键、点击或鼠标移入展开",
-                        "On by default; collapses to a 6px edge strip when dragged to left/right screen edge",
-                      )}
-                      control={
-                        <QuietSwitch
-                          label={t("贴边收成细条", "Dock to screen edge")}
-                          checked={deviceSettings.referenceEdgeDock}
-                          onChange={(next) =>
-                            onChangeDeviceSettings({ referenceEdgeDock: next })
+                    <>
+                      <QuietSettingRow
+                        dataSettingId="reference.edgeDock"
+                        title={t("贴边收成细条", "Dock to screen edge")}
+                        description={t(
+                          "默认关闭；开启后拖到屏幕左右边缘（或被边缘遮挡）时自动收起，按住修饰键、点击或鼠标移入展开",
+                          "Off by default; docks to left/right screen edge when dragged near or past it",
+                        )}
+                        control={
+                          <QuietSwitch
+                            label={t("贴边收成细条", "Dock to screen edge")}
+                            checked={deviceSettings.referenceEdgeDock}
+                            onChange={(next) =>
+                              onChangeDeviceSettings({ referenceEdgeDock: next })
+                            }
+                          />
+                        }
+                      />
+                      {deviceSettings.referenceEdgeDock ? (
+                        <QuietSettingRow
+                          dataSettingId="reference.edgeDockStyle"
+                          title={t("贴边样式", "Edge dock style")}
+                          description={t(
+                            "细条（8px 抓手，极简省空间）或露出半截胶囊（约 20px 带软件图标，与胶囊同材质）",
+                            "Slim strip (8px grip) or half-pill (~20px with app icon)",
+                          )}
+                          control={
+                            <div className="inline-flex items-center gap-1">
+                              {(
+                                [
+                                  { id: "strip", zh: "细条", en: "Strip" },
+                                  {
+                                    id: "half-pill",
+                                    zh: "露出半截胶囊",
+                                    en: "Half pill",
+                                  },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  aria-pressed={
+                                    deviceSettings.referenceEdgeDockStyle === opt.id
+                                  }
+                                  onClick={() =>
+                                    onChangeDeviceSettings({
+                                      referenceEdgeDockStyle: opt.id,
+                                    })
+                                  }
+                                  className={`qp-btn qp-btn-sm ${
+                                    deviceSettings.referenceEdgeDockStyle === opt.id
+                                      ? "qp-btn-primary"
+                                      : "qp-btn-secondary"
+                                  }`}
+                                >
+                                  {t(opt.zh, opt.en)}
+                                </button>
+                              ))}
+                            </div>
                           }
                         />
-                      }
-                    />
+                      ) : null}
+                    </>
                   ) : null}
 
                   {onChangeReferenceLocked ? (
