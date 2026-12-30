@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } fro
 import type { StoreCategory } from "@mamekeynote/core";
 import {
   buildOnlineIconCandidates,
+  resolveBrandTileIcon,
   resolveBuiltinAppIconPath,
 } from "../utils/storeAppIcons.js";
 
@@ -210,13 +211,14 @@ export function StoreAppIcon({
   cycleTooltip,
 }: StoreAppIconProps) {
   const slot = CATEGORY_COLOR_SLOT[category] ?? 0;
-  const svgPath = resolveBuiltinAppIconPath(id, name);
+  const brandTile = resolveBrandTileIcon(id, name);
+  const svgPath = brandTile ? undefined : resolveBuiltinAppIconPath(id, name);
   const onlineCandidates = useMemo(
     () =>
-      !svgPath && allowOnlineFallback
+      !brandTile && !svgPath && allowOnlineFallback
         ? buildOnlineIconCandidates(id, name, homepage)
         : [],
-    [allowOnlineFallback, homepage, id, name, svgPath],
+    [allowOnlineFallback, brandTile, homepage, id, name, svgPath],
   );
   const [onlineIdx, setOnlineIdx] = useState(0);
   useEffect(() => {
@@ -242,7 +244,38 @@ export function StoreAppIcon({
     ...resolveVisualStyle(slot, iconStyle, radiusPx),
   };
 
-  const content = svgPath ? (
+  const content = brandTile ? (
+    <svg
+      width={iconPx + 4}
+      height={iconPx + 4}
+      viewBox="0 0 24 24"
+      focusable="false"
+      aria-hidden="true"
+    >
+      <rect
+        x="1"
+        y="1"
+        width="22"
+        height="22"
+        rx="5"
+        fill={brandTile.bg}
+        stroke={brandTile.border}
+        strokeWidth="1.5"
+      />
+      <text
+        x="12"
+        y="12.5"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill={brandTile.fg}
+        fontSize={brandTile.code.length >= 3 ? "8.5" : "11"}
+        fontWeight="700"
+        fontFamily="system-ui, -apple-system, sans-serif"
+      >
+        {brandTile.code}
+      </text>
+    </svg>
+  ) : svgPath ? (
     <svg
       width={iconPx}
       height={iconPx}

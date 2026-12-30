@@ -187,10 +187,160 @@ export function resolveBuiltinAppIconPath(
 }
 
 /**
+ * 官方双字母/产品专属品牌徽标（如 Adobe Creative Cloud 全系 Ps / Pr / Ae / Ai / Id / Lr 等）。
+ * 离线内置 SVG 渲染，彻底避免多产品厂商官网 Favicon 把所有 Adobe 软件都显示成同一个红色 A 图标。
+ */
+export interface BrandTileIcon {
+  readonly code: string;
+  readonly bg: string;
+  readonly fg: string;
+  readonly border: string;
+}
+
+const BRAND_TILE_RULES: readonly {
+  readonly patterns: readonly string[];
+  readonly tile: BrandTileIcon;
+}[] = [
+  {
+    patterns: ["photoshop"],
+    tile: { code: "Ps", bg: "#001E36", fg: "#31A8FF", border: "#31A8FF" },
+  },
+  {
+    patterns: ["premiere-rush", "premiere rush"],
+    tile: { code: "Ru", bg: "#00005B", fg: "#B980FF", border: "#B980FF" },
+  },
+  {
+    patterns: ["premiere"],
+    tile: { code: "Pr", bg: "#00005B", fg: "#9999FF", border: "#9999FF" },
+  },
+  {
+    patterns: ["after-effects", "after effects"],
+    tile: { code: "Ae", bg: "#00005B", fg: "#D291FF", border: "#D291FF" },
+  },
+  {
+    patterns: ["illustrator"],
+    tile: { code: "Ai", bg: "#330000", fg: "#FF9A00", border: "#FF9A00" },
+  },
+  {
+    patterns: ["indesign"],
+    tile: { code: "Id", bg: "#49021F", fg: "#FF3366", border: "#FF3366" },
+  },
+  {
+    patterns: ["incopy"],
+    tile: { code: "Ic", bg: "#49021F", fg: "#FF5C8A", border: "#FF5C8A" },
+  },
+  {
+    patterns: ["lightroom-classic", "lightroom classic"],
+    tile: { code: "LrC", bg: "#001E36", fg: "#31A8FF", border: "#31A8FF" },
+  },
+  {
+    patterns: ["lightroom"],
+    tile: { code: "Lr", bg: "#001E36", fg: "#31A8FF", border: "#31A8FF" },
+  },
+  {
+    patterns: ["audition"],
+    tile: { code: "Au", bg: "#00005B", fg: "#9999FF", border: "#9999FF" },
+  },
+  {
+    patterns: ["adobe-xd", "adobe xd"],
+    tile: { code: "Xd", bg: "#470137", fg: "#FF61F6", border: "#FF61F6" },
+  },
+  {
+    patterns: ["adobe-animate", "adobe animate"],
+    tile: { code: "An", bg: "#00005B", fg: "#9999FF", border: "#9999FF" },
+  },
+  {
+    patterns: ["media-encoder", "media encoder"],
+    tile: { code: "Me", bg: "#00005B", fg: "#9999FF", border: "#9999FF" },
+  },
+  {
+    patterns: ["character-animator", "character animator"],
+    tile: { code: "Ch", bg: "#00005B", fg: "#9999FF", border: "#9999FF" },
+  },
+  {
+    patterns: ["adobe-dimension", "adobe dimension"],
+    tile: { code: "Dn", bg: "#00332C", fg: "#54E3A1", border: "#54E3A1" },
+  },
+  {
+    patterns: ["adobe-fresco", "adobe fresco"],
+    tile: { code: "Fr", bg: "#001E36", fg: "#38D6B5", border: "#38D6B5" },
+  },
+  {
+    patterns: ["adobe-aero", "adobe aero"],
+    tile: { code: "Ar", bg: "#00332C", fg: "#4BE3B5", border: "#4BE3B5" },
+  },
+  {
+    patterns: ["adobe-bridge", "adobe bridge"],
+    tile: { code: "Br", bg: "#201A00", fg: "#FFB400", border: "#FFB400" },
+  },
+  {
+    patterns: ["dreamweaver"],
+    tile: { code: "Dw", bg: "#07260B", fg: "#35FA00", border: "#35FA00" },
+  },
+  {
+    patterns: ["acrobat"],
+    tile: { code: "Ac", bg: "#3B0505", fg: "#FF3B30", border: "#FF3B30" },
+  },
+  {
+    patterns: ["substance-3d-painter", "substance painter", "substance 3d painter"],
+    tile: { code: "Sp", bg: "#1E2E05", fg: "#99E838", border: "#99E838" },
+  },
+  {
+    patterns: ["substance-3d-designer", "substance designer", "substance 3d designer"],
+    tile: { code: "Sd", bg: "#1E2E05", fg: "#99E838", border: "#99E838" },
+  },
+  {
+    patterns: ["substance-3d-stager", "substance stager", "substance 3d stager"],
+    tile: { code: "Sg", bg: "#1E2E05", fg: "#99E838", border: "#99E838" },
+  },
+  {
+    patterns: ["substance-3d-modeler", "substance modeler", "substance 3d modeler"],
+    tile: { code: "Sm", bg: "#1E2E05", fg: "#99E838", border: "#99E838" },
+  },
+  {
+    patterns: ["adobe-prelude", "adobe prelude"],
+    tile: { code: "Pl", bg: "#00005B", fg: "#9999FF", border: "#9999FF" },
+  },
+];
+
+/** 按 ID 或软件名匹配产品专属双字母品牌徽标（优先于通用厂商 Favicon）。 */
+export function resolveBrandTileIcon(
+  id?: string | null,
+  name?: string | null,
+): BrandTileIcon | undefined {
+  const haystack = `${id ?? ""} ${name ?? ""}`.trim().toLowerCase();
+  if (!haystack) return undefined;
+  for (const rule of BRAND_TILE_RULES) {
+    if (rule.patterns.some((p) => haystack.includes(p))) {
+      return rule.tile;
+    }
+  }
+  return undefined;
+}
+
+/** 多产品聚合厂商域名：禁止抓取根域名 Favicon，避免旗下几十款软件全都显示同一个厂商 Logo。 */
+const MULTI_PRODUCT_VENDOR_HOSTS = new Set([
+  "adobe.com",
+  "www.adobe.com",
+  "autodesk.com",
+  "www.autodesk.com",
+  "microsoft.com",
+  "www.microsoft.com",
+  "apple.com",
+  "www.apple.com",
+  "jetbrains.com",
+  "www.jetbrains.com",
+  "steinberg.net",
+  "www.steinberg.net",
+  "avid.com",
+  "www.avid.com",
+]);
+
+/**
  * 生成安全的在线多源图标候选 URL（仅桌面端/Web 可选回退，Obsidian 插件保持零外链）：
  * 1. Simple Icons CDN（基于清理后的英文产品 slug）
- * 2. 官网 homepage 的 DuckDuckGo Favicon
- * 3. 官网 homepage 的 Google S2 Favicon
+ * 2. 官网 homepage 的 DuckDuckGo Favicon（跳过多产品厂商根域名）
+ * 3. 官网 homepage 的 Google S2 Favicon（跳过多产品厂商根域名）
  */
 export function buildOnlineIconCandidates(
   id?: string | null,
@@ -208,8 +358,8 @@ export function buildOnlineIconCandidates(
   }
   if (homepage && /^https?:\/\//i.test(homepage)) {
     try {
-      const host = new URL(homepage).hostname;
-      if (host && host.includes(".")) {
+      const host = new URL(homepage).hostname.toLowerCase();
+      if (host && host.includes(".") && !MULTI_PRODUCT_VENDOR_HOSTS.has(host)) {
         urls.push(`https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`);
         urls.push(
           `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`,

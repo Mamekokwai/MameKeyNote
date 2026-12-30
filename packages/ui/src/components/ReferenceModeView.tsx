@@ -37,6 +37,7 @@ import { QuietButton, QuietTooltip } from "../shared/index.js";
 import type { ColorScheme, ThemeVariant } from "../theme/presets.js";
 import {
   buildOnlineIconCandidates,
+  resolveBrandTileIcon,
   resolveBuiltinAppIconPath,
 } from "../utils/storeAppIcons.js";
 import {
@@ -959,19 +960,27 @@ export function ReferenceModeView({
 
   const appDisplayName = keymap?.app ?? t("未选择软件", "No App");
   const appMonogram = deriveAppMonogram(appDisplayName);
-  const builtinIconSvgPath = useMemo(
-    () => resolveBuiltinAppIconPath(storeEntryId, appDisplayName),
+  const brandTileIcon = useMemo(
+    () => resolveBrandTileIcon(storeEntryId, appDisplayName),
     [storeEntryId, appDisplayName],
+  );
+  const builtinIconSvgPath = useMemo(
+    () =>
+      brandTileIcon
+        ? undefined
+        : resolveBuiltinAppIconPath(storeEntryId, appDisplayName),
+    [brandTileIcon, storeEntryId, appDisplayName],
   );
   const onlineIconCandidates = useMemo(
     () =>
-      !appIconDataUrl && !builtinIconSvgPath && allowOnlineIconFallback
+      !appIconDataUrl && !brandTileIcon && !builtinIconSvgPath && allowOnlineIconFallback
         ? buildOnlineIconCandidates(storeEntryId, appDisplayName, storeHomepage)
         : [],
     [
       allowOnlineIconFallback,
       appDisplayName,
       appIconDataUrl,
+      brandTileIcon,
       builtinIconSvgPath,
       storeEntryId,
       storeHomepage,
@@ -994,6 +1003,37 @@ export function ReferenceModeView({
       draggable={false}
       onError={() => setNativeIconFailed(true)}
     />
+  ) : brandTileIcon ? (
+    <svg
+      width={15}
+      height={15}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect
+        x="1"
+        y="1"
+        width="22"
+        height="22"
+        rx="5"
+        fill={brandTileIcon.bg}
+        stroke={brandTileIcon.border}
+        strokeWidth="1.5"
+      />
+      <text
+        x="12"
+        y="12.5"
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill={brandTileIcon.fg}
+        fontSize={brandTileIcon.code.length >= 3 ? "8.5" : "11"}
+        fontWeight="700"
+        fontFamily="system-ui, -apple-system, sans-serif"
+      >
+        {brandTileIcon.code}
+      </text>
+    </svg>
   ) : builtinIconSvgPath ? (
     <svg
       width={12}
