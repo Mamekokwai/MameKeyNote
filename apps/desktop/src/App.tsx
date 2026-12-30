@@ -50,6 +50,7 @@ import {
   quitApplicationDesktop,
   registerCloseRequestHandler,
   setAutostartConfigDesktop,
+  setEditorWindowShadowDesktop,
 } from "./platform/windowService.js";
 
 export function App() {
@@ -283,6 +284,9 @@ export function App() {
         onHideToTray={isTauriRuntime() ? hideWindowToTrayDesktop : undefined}
         onQuitApp={isTauriRuntime() ? quitApplicationDesktop : undefined}
         autostartBridge={autostartBridge}
+        onSetEditorWindowShadow={
+          isTauriRuntime() ? setEditorWindowShadowDesktop : undefined
+        }
         showOnboardingOnFirstRun={isTauriRuntime()}
         resolveObsidianPath={resolveObsidianPathDesktop}
         saveToPickedVaultDir={saveToPickedVaultDirDesktop}

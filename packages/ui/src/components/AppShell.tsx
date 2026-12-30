@@ -370,6 +370,8 @@ export interface AppShellProps {
   onQuitApp?: () => Promise<void> | void;
   /** 桌面端：开机自启动桥接（含静默启动到托盘） */
   autostartBridge?: AutostartBridge;
+  /** 桌面端：开关编辑主窗口系统阴影与 Win11 边框 */
+  onSetEditorWindowShadow?: (enabled: boolean) => Promise<void> | void;
   /** 是否在全新安装首次启动时自动弹出 4 步首次启动引导（默认 false，桌面端显式开启） */
   showOnboardingOnFirstRun?: boolean;
   /** 可选注入的快捷键商店客户端（默认使用三源 HTTPS 官方源） */
@@ -417,6 +419,7 @@ export function AppShell({
   onHideToTray,
   onQuitApp,
   autostartBridge,
+  onSetEditorWindowShadow,
   showOnboardingOnFirstRun = false,
   storeClient,
   onRegisterBeforeClose,
@@ -3919,6 +3922,11 @@ export function AppShell({
     }
   }, [enterReferenceSignal, handleEnterReferenceMode]);
 
+  useEffect(() => {
+    if (windowMode !== "editor" || !onSetEditorWindowShadow) return;
+    void onSetEditorWindowShadow(deviceSettings.editorWindowShadow);
+  }, [deviceSettings.editorWindowShadow, onSetEditorWindowShadow, windowMode]);
+
   // 桌面端开机自启动真实状态与修改
   const [autostartStatus, setAutostartStatus] = useState<AutostartStatus | null>(
     null,
@@ -5082,8 +5090,15 @@ export function AppShell({
   return (
     <LocaleContext.Provider value={resolvedLocale}>
     <div
-      className="mkn-root flex h-screen min-h-[600px] flex-col overflow-hidden"
+      className={`mkn-root flex h-screen min-h-[600px] flex-col overflow-hidden${onSetEditorWindowShadow ? " qp-editor-window" : ""}`}
       data-theme={resolvedThemeVariant}
+      data-editor-shadow={
+        onSetEditorWindowShadow
+          ? deviceSettings.editorWindowShadow
+            ? "on"
+            : "off"
+          : undefined
+      }
       onPointerOver={hoverIcons}
     >
       {titleBar}
@@ -6299,6 +6314,7 @@ export function AppShell({
                   void referenceController?.setClickThrough(next);
                 }}
                 canMinimizeToTray={Boolean(onHideToTray)}
+                canConfigureEditorShadow={Boolean(onSetEditorWindowShadow)}
                 autostartStatus={autostartStatus}
                 autostartBusy={autostartBusy}
                 autostartError={autostartError}

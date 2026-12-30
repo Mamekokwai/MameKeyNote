@@ -157,6 +157,8 @@ export interface SettingsViewProps {
   onChangeReferenceClickThrough?: (next: boolean) => void;
   /** 桌面端：是否支持最小化到系统托盘（显示「关闭窗口时的行为」设置项） */
   canMinimizeToTray?: boolean;
+  /** 桌面端支持开关编辑窗口系统阴影 */
+  canConfigureEditorShadow?: boolean;
   /** 桌面端：开机自启动真实状态与修改回调 */
   autostartStatus?: {
     readonly enabled: boolean;
@@ -269,6 +271,7 @@ export function SettingsView({
   referenceClickThrough = false,
   onChangeReferenceClickThrough,
   canMinimizeToTray = false,
+  canConfigureEditorShadow = false,
   autostartStatus = null,
   autostartBusy = false,
   autostartError = null,
@@ -1059,6 +1062,25 @@ export function SettingsView({
                         />
                       }
                     />
+                    {canConfigureEditorShadow ? (
+                      <QuietSettingRow
+                        dataSettingId="appearance.editorWindowShadow"
+                        title={t("编辑窗口阴影", "Editor window shadow")}
+                        description={t(
+                          "默认开启；关闭后不绘制系统阴影，并自动增强窗口外边框以清晰区分边界",
+                          "On by default; turning off disables OS shadow and strengthens the window border for clear separation",
+                        )}
+                        control={
+                          <QuietSwitch
+                            label={t("编辑窗口阴影", "Editor window shadow")}
+                            checked={deviceSettings.editorWindowShadow}
+                            onChange={(editorWindowShadow) =>
+                              onChangeDeviceSettings({ editorWindowShadow })
+                            }
+                          />
+                        }
+                      />
+                    ) : null}
                     {switchRow(
                       "autoCheckUpdates",
                       t("启动时自动检查并下载更新", "Auto-check & download updates"),

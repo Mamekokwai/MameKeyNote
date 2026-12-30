@@ -1677,6 +1677,10 @@ pub fn run() {
                 })
                 .build(app)?;
 
+            // 无边框透明主窗默认缺少 DWM 投影：启动时立即开启编辑窗口阴影与 Win11 边框
+            if let Some(win) = app.get_webview_window("main") {
+                reference::apply_editor_window_shadow(&win, true);
+            }
             // 开机静默自启：启动后立即隐藏主窗口驻留托盘
             if start_hidden_to_tray {
                 if let Some(win) = app.get_webview_window("main") {
@@ -1744,6 +1748,7 @@ pub fn run() {
             reference::update_reference_tracking_whitelist,
             reference::set_reference_opacity,
             reference::set_reference_shadow,
+            reference::set_editor_window_shadow,
             reference::set_reference_window_effect,
             reference::set_reference_click_through,
             reference::set_reference_auto_switch,

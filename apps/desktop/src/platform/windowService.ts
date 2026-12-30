@@ -18,6 +18,14 @@ export async function openDataDirDesktop(): Promise<void> {
   await invoke<void>("open_data_dir");
 }
 
+/** 开关桌面端编辑主窗口系统阴影与 Win11 外边框。 */
+export async function setEditorWindowShadowDesktop(
+  enabled: boolean,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke<void>("set_editor_window_shadow", { enabled });
+}
+
 /** 读取桌面端系统与 WebView2 版本（来自 Rust 原生接口，不触碰 navigator）。 */
 export async function getRuntimeDiagnosticsDesktop(): Promise<{
   readonly osInfo: string;

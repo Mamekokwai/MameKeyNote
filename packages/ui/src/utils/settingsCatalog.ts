@@ -87,6 +87,16 @@ export const SETTINGS_CATALOG: readonly SettingsCatalogItem[] = [
     keywords: ["nav", "navigation", "side", "top", "rail", "导航", "侧边栏", "顶栏"],
   },
   {
+    id: "appearance.editorWindowShadow",
+    group: "settings",
+    section: "appearance",
+    title: "编辑窗口阴影",
+    titleEn: "Editor window shadow",
+    description: "开启系统窗口投影；关闭或系统禁用阴影时自动使用清晰外边框区分窗口边界",
+    descriptionEn: "Show native window shadow; enhances window border when off or disabled by OS",
+    keywords: ["shadow", "border", "frame", "window", "阴影", "边界", "边框", "窗口"],
+  },
+  {
     id: "appearance.autoCheckUpdates",
     group: "settings",
     section: "appearance",

@@ -359,6 +359,8 @@ export interface DeviceSettings {
   readonly autoCheckUpdates: boolean;
   /** 桌面端点击关闭窗口时的行为（ask=每次询问，tray=最小化到托盘，exit=直接退出） */
   readonly closeWindowBehavior: CloseWindowBehavior;
+  /** 桌面端编辑窗口系统阴影开关（默认开启；关闭后自动增强外边框以清晰区分窗口边界） */
+  readonly editorWindowShadow: boolean;
 }
 
 export interface KeycapScaleProfile {
@@ -629,6 +631,7 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referencePerAppAppearance: {},
   autoCheckUpdates: true,
   closeWindowBehavior: "ask",
+  editorWindowShadow: true,
 };
 
 export function resolveExportTheme(
@@ -1151,6 +1154,10 @@ export function normalizeDeviceSettings(
       typeof parsed.autoCheckUpdates === "boolean"
         ? parsed.autoCheckUpdates
         : DEFAULT_DEVICE_SETTINGS.autoCheckUpdates,
+    editorWindowShadow:
+      typeof parsed.editorWindowShadow === "boolean"
+        ? parsed.editorWindowShadow
+        : DEFAULT_DEVICE_SETTINGS.editorWindowShadow,
     closeWindowBehavior:
       parsed.closeWindowBehavior === "tray" ||
       parsed.closeWindowBehavior === "exit" ||

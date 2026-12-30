@@ -24,6 +24,16 @@
   cursor: default;
 }
 
+/* 桌面端编辑主窗口边界保护：开启阴影时提供 1px 细边框兜底（兼容系统关闭“窗口下显示阴影”的环境），关闭阴影时强化边界对比 */
+.mkn-root.qp-editor-window[data-editor-shadow="on"] {
+  border: 1px solid var(--qp-border-subtle);
+}
+
+.mkn-root.qp-editor-window[data-editor-shadow="off"] {
+  border: 1px solid var(--qp-border-strong);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--qp-text-primary) 10%, transparent);
+}
+
 /* 仅实际可编辑文本输入框、多行域与显式可复制文本保留 I 型文本光标与选中能力 */
 .mkn-root :is(
   input:not(:disabled):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="button"]):not([type="submit"]),

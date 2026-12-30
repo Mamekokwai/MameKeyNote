@@ -1336,7 +1336,7 @@ pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBoun
         None,
         None,
     );
-    let _ = window.set_shadow(true);
+    apply_editor_window_shadow(&window, EDITOR_WINDOW_SHADOW.load(Ordering::SeqCst));
     let _ = window.set_always_on_top(false);
     let _ = window.set_skip_taskbar(false);
     let _ = window.set_resizable(true);
@@ -1409,6 +1409,55 @@ pub fn set_reference_opacity(window: WebviewWindow, opacity: u8) -> Result<(), S
 }
 
 static LAST_SHADOW_STATE: AtomicU8 = AtomicU8::new(0);
+static EDITOR_WINDOW_SHADOW: AtomicBool = AtomicBool::new(true);
+
+/// 为编辑主窗口统一施加系统阴影、Win11 边框色与圆角偏好：
+/// - `transparent: true` + `decorations: false` 窗口启动时默认缺少 DWM 阴影，必须显式调用 `set_shadow(true)`；
+/// - 从查阅模式返回编辑模式时同步恢复 `DWMWA_BORDER_COLOR = DEFAULT`，防止残留 `COLOR_NONE` 导致无边界。
+pub fn apply_editor_window_shadow(window: &WebviewWindow, enabled: bool) {
+    let _ = window.set_shadow(enabled);
+    #[cfg(target_os = "windows")]
+    if let Ok(hwnd) = window.hwnd() {
+        const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+        const DWMWA_BORDER_COLOR: u32 = 34;
+        // 0xFFFFFFFF = DWMWA_COLOR_DEFAULT，0xFFFFFFFE = DWMWA_COLOR_NONE
+        let border_color: u32 = if enabled { 0xFFFF_FFFF } else { 0xFFFF_FFFE };
+        let corner_pref: u32 = 2; // DWMWCP_ROUND (8px)
+        #[link(name = "dwmapi")]
+        extern "system" {
+            fn DwmSetWindowAttribute(
+                hwnd: *mut core::ffi::c_void,
+                dw_attribute: u32,
+                pv_attribute: *const core::ffi::c_void,
+                cb_attribute: u32,
+            ) -> i32;
+        }
+        unsafe {
+            let raw_hwnd = hwnd.0 as *mut core::ffi::c_void;
+            let _ = DwmSetWindowAttribute(
+                raw_hwnd,
+                DWMWA_BORDER_COLOR,
+                &border_color as *const u32 as *const core::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+            let _ = DwmSetWindowAttribute(
+                raw_hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &corner_pref as *const u32 as *const core::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
+}
+
+#[tauri::command]
+pub fn set_editor_window_shadow(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    EDITOR_WINDOW_SHADOW.store(enabled, Ordering::SeqCst);
+    if !is_reference_mode() {
+        apply_editor_window_shadow(&window, enabled);
+    }
+    Ok(())
+}
 
 #[tauri::command]
 pub fn set_reference_shadow(window: WebviewWindow, enabled: bool) -> Result<(), String> {
