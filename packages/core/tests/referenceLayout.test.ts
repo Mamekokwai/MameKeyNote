@@ -2,12 +2,21 @@ import { describe, expect, it } from "vitest";
 import {
   clampReferenceWindowScale,
   computeReferenceEffectiveOpacities,
+  computeReferencePhysicalSize,
+  computeReferencePillSize,
   computeReferenceWindowSize,
   computeScaledMinFontSizePx,
   REFERENCE_BOUND_KEYCAP_MIN_EFFECTIVE_OPACITY,
+  REFERENCE_EDGE_STRIP_HEIGHT,
+  REFERENCE_EDGE_STRIP_PAD_X,
+  REFERENCE_EDGE_STRIP_PAD_Y,
+  REFERENCE_EDGE_STRIP_WIDTH,
   REFERENCE_MIN_READABLE_FONT_PX,
   REFERENCE_PILL_HEIGHT,
-  REFERENCE_PILL_WIDTH,
+  REFERENCE_PILL_MAX_WIDTH,
+  REFERENCE_PILL_MIN_WIDTH,
+  REFERENCE_PILL_SHADOW_PAD_X,
+  REFERENCE_PILL_SHADOW_PAD_Y,
   REFERENCE_READABILITY_WARNING_THRESHOLD,
 } from "../src/index.js";
 
@@ -50,15 +59,57 @@ describe("referenceLayout pure sizing helpers", () => {
     // 70% 面积显著小于 100%
     expect(s70.width * s70.height).toBeLessThan(s100.width * s100.height * 0.6);
 
-    // 折叠胶囊态返回约 144x30
-    const pill = computeReferenceWindowSize({
+    // 折叠胶囊态返回约 28px 高（窗口含 6px 四周透明阴影留白），宽随内容自适应且 <= 180px
+    const pillShort = computeReferenceWindowSize({
       keyboardWidthPx: 810,
       keyboardHeightPx: 270,
       scalePercent: 100,
       collapsed: true,
+      pillAppName: "微信",
     });
-    expect(pill.width).toBe(REFERENCE_PILL_WIDTH);
-    expect(pill.height).toBe(REFERENCE_PILL_HEIGHT);
+    expect(pillShort.pillHeight).toBe(REFERENCE_PILL_HEIGHT);
+    expect(pillShort.pillWidth).toBeGreaterThanOrEqual(REFERENCE_PILL_MIN_WIDTH);
+    expect(pillShort.pillWidth).toBeLessThanOrEqual(REFERENCE_PILL_MAX_WIDTH);
+    expect(pillShort.width).toBe(
+      (pillShort.pillWidth ?? 0) + REFERENCE_PILL_SHADOW_PAD_X * 2,
+    );
+    expect(pillShort.height).toBe(
+      REFERENCE_PILL_HEIGHT + REFERENCE_PILL_SHADOW_PAD_Y * 2,
+    );
+
+    const pillLong = computeReferencePillSize({
+      appName: "Adobe Premiere Pro 2025 Enterprise",
+    });
+    expect(pillLong.pillWidth).toBe(REFERENCE_PILL_MAX_WIDTH);
+    expect(pillLong.pillHeight).toBe(REFERENCE_PILL_HEIGHT);
+
+    // 贴边细条态（6px 宽可视细条 + 4px 单侧阴影留白）
+    const docked = computeReferenceWindowSize({
+      keyboardWidthPx: 810,
+      keyboardHeightPx: 270,
+      scalePercent: 100,
+      edgeDocked: "right",
+    });
+    expect(docked.width).toBe(REFERENCE_EDGE_STRIP_WIDTH + REFERENCE_EDGE_STRIP_PAD_X);
+    expect(docked.height).toBe(
+      REFERENCE_EDGE_STRIP_HEIGHT + REFERENCE_EDGE_STRIP_PAD_Y * 2,
+    );
+  });
+
+  it("scales logical pill and edge-strip sizes accurately across 100%, 125%, 150%, and 200% DPI", () => {
+    const pill = computeReferencePillSize({ appName: "VS Code" });
+    for (const dpi of [1, 1.25, 1.5, 2]) {
+      const phys = computeReferencePhysicalSize(
+        pill.windowWidth,
+        pill.windowHeight,
+        dpi,
+      );
+      expect(phys.width).toBe(Math.round(pill.windowWidth * dpi));
+      expect(phys.height).toBe(Math.round(pill.windowHeight * dpi));
+    }
+
+    const stripPhys200 = computeReferencePhysicalSize(10, 56, 2);
+    expect(stripPhys200).toEqual({ width: 20, height: 112 });
   });
 
   it("accounts for click-through and privacy banners without adding scrollbars", () => {

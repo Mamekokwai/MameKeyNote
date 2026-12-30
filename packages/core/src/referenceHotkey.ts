@@ -5,9 +5,10 @@ import type { Keymap, Modifier } from "./types.js";
 
 /**
  * 默认全局唤起/切换查阅模式热键：
- * 选用三修饰键 `Ctrl+Alt+Shift+K`，避免与主流 IDE/设计软件及 Windows 系统 `Win+*` 热键冲突。
+ * 实测 Windows 11 下 `Win+Alt+K` 被系统麦克风静音占用、`Ctrl+Alt+Shift+K` 易被桌面工具占用，
+ * 而 `Ctrl+Alt+Shift+Space` 经 Win32 RegisterHotKey 实测可直接注册成功且几乎无应用冲突。
  */
-export const DEFAULT_REFERENCE_HOTKEY = "Ctrl+Alt+Shift+K";
+export const DEFAULT_REFERENCE_HOTKEY = "Ctrl+Alt+Shift+Space";
 
 export interface ReferenceHotkeyCandidate {
   readonly combo: string;
@@ -17,19 +18,24 @@ export interface ReferenceHotkeyCandidate {
 
 export const REFERENCE_HOTKEY_CANDIDATES: readonly ReferenceHotkeyCandidate[] = [
   {
-    combo: "Ctrl+Alt+Shift+K",
-    reasonZh: "推荐默认 · 三修饰键，几乎不与任何软件或系统快捷键冲突",
-    reasonEn: "Recommended · 3 modifiers, virtually conflict-free across apps & OS",
-  },
-  {
-    combo: "Win+Alt+K",
-    reasonZh: "带 Win 键 · 极少被应用占用，单手易按",
-    reasonEn: "With Win key · Rarely bound by desktop apps",
-  },
-  {
     combo: "Ctrl+Alt+Shift+Space",
-    reasonZh: "三修饰键 + 空格 · 盲按定位极快，适合高频切换",
-    reasonEn: "3 modifiers + Space · Easy blind press for frequent toggling",
+    reasonZh: "推荐默认 · 实测 Win11 可稳定注册，盲按定位快且几乎无冲突",
+    reasonEn: "Recommended · Verified free on Win11, easy blind press",
+  },
+  {
+    combo: "Ctrl+Alt+Shift+M",
+    reasonZh: "三修饰键 + M · 极少被系统或主流软件占用",
+    reasonEn: "3 modifiers + M · Rarely bound by OS or desktop apps",
+  },
+  {
+    combo: "Alt+Shift+F9",
+    reasonZh: "功能键组合 · 几乎不与编辑器或设计软件冲突",
+    reasonEn: "Function key combo · Virtually conflict-free across apps",
+  },
+  {
+    combo: "Ctrl+Alt+Shift+K",
+    reasonZh: "备选三修饰键组合（若未与其他桌面工具冲突可选用）",
+    reasonEn: "Alternate 3-modifier combo",
   },
 ];
 

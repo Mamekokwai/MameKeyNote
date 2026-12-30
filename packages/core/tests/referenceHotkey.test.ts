@@ -46,8 +46,8 @@ const SAMPLE_BLENDER: Keymap = {
 };
 
 describe("referenceHotkey default, parsing, and conflict detection", () => {
-  it("uses an uncommon 3-modifier default hotkey and exposes 3 curated candidates", () => {
-    expect(DEFAULT_REFERENCE_HOTKEY).toBe("Ctrl+Alt+Shift+K");
+  it("uses an uncommon 3-modifier default hotkey and exposes curated candidates", () => {
+    expect(DEFAULT_REFERENCE_HOTKEY).toBe("Ctrl+Alt+Shift+Space");
     expect(REFERENCE_HOTKEY_CANDIDATES.length).toBeGreaterThanOrEqual(3);
     expect(REFERENCE_HOTKEY_CANDIDATES.map((c) => c.combo)).toContain(
       DEFAULT_REFERENCE_HOTKEY,

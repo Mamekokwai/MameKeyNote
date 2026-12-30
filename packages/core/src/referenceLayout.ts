@@ -98,8 +98,102 @@ export function computeScaledMinFontSizePx(input: {
   };
 }
 
-export const REFERENCE_PILL_WIDTH = 144;
-export const REFERENCE_PILL_HEIGHT = 30;
+export const REFERENCE_PILL_WIDTH = 140;
+export const REFERENCE_PILL_MIN_WIDTH = 92;
+export const REFERENCE_PILL_MAX_WIDTH = 180;
+export const REFERENCE_PILL_HEIGHT = 28;
+/** 胶囊外圈透明留白，防止淡阴影被透明窗口边缘裁切 */
+export const REFERENCE_PILL_SHADOW_PAD_X = 6;
+export const REFERENCE_PILL_SHADOW_PAD_Y = 6;
+
+/** 贴边细条可视尺寸与内侧阴影留白（仅贴边收成细条开启时生效） */
+export const REFERENCE_EDGE_STRIP_WIDTH = 6;
+export const REFERENCE_EDGE_STRIP_HEIGHT = 48;
+export const REFERENCE_EDGE_STRIP_PAD_X = 4;
+export const REFERENCE_EDGE_STRIP_PAD_Y = 4;
+
+export type ReferenceEdgeDockSide = "left" | "right";
+
+export interface ReferencePillSizeInput {
+  readonly appName?: string;
+  readonly activeMods?: readonly string[];
+  readonly measuredContentWidthPx?: number;
+}
+
+export interface ReferencePillSizeResult {
+  readonly pillWidth: number;
+  readonly pillHeight: number;
+  readonly windowWidth: number;
+  readonly windowHeight: number;
+}
+
+function estimatePillTextWidthPx(text: string): number {
+  let width = 0;
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    // CJK / 全角字符按 12px 估算，ASCII/半角按 7px 估算（对应 12px 字号）
+    width += code > 0x2e7f ? 12 : 7;
+  }
+  return width;
+}
+
+/**
+ * 计算闲置折叠胶囊本体与透明宿主窗口的逻辑像素尺寸：
+ * - 胶囊本体固定高度 28px，圆角 14px（高度一半）；
+ * - 宽度由软件名与按住修饰键标签决定，钳位在 92–180px，超出省略并在气泡显示全名；
+ * - 窗口四周额外保留 6px 完全透明留白，确保淡阴影不被窗口边缘裁切。
+ */
+export function computeReferencePillSize(
+  input: ReferencePillSizeInput = {},
+): ReferencePillSizeResult {
+  const pillHeight = REFERENCE_PILL_HEIGHT;
+  let rawWidth: number;
+
+  if (
+    typeof input.measuredContentWidthPx === "number" &&
+    Number.isFinite(input.measuredContentWidthPx) &&
+    input.measuredContentWidthPx > 0
+  ) {
+    rawWidth = Math.ceil(input.measuredContentWidthPx);
+  } else {
+    const name = (input.appName ?? "").trim();
+    const modsCount = input.activeMods?.length ?? 0;
+    // 左右内边距(18) + 图标(16) + 间距(6) + 文字 + 间距(6) + 状态点(10) = 56px 固定开销
+    const textWidth = name ? estimatePillTextWidthPx(name) : 56;
+    const modsWidth = modsCount > 0 ? modsCount * 32 + 4 : 0;
+    rawWidth = Math.ceil(56 + textWidth + modsWidth);
+  }
+
+  const pillWidth = Math.min(
+    REFERENCE_PILL_MAX_WIDTH,
+    Math.max(REFERENCE_PILL_MIN_WIDTH, rawWidth),
+  );
+
+  return {
+    pillWidth,
+    pillHeight,
+    windowWidth: pillWidth + REFERENCE_PILL_SHADOW_PAD_X * 2,
+    windowHeight: pillHeight + REFERENCE_PILL_SHADOW_PAD_Y * 2,
+  };
+}
+
+/**
+ * 将逻辑像素尺寸按显示器 DPI 缩放因子（如 1.0 / 1.25 / 1.5 / 2.0）换算为物理像素尺寸。
+ */
+export function computeReferencePhysicalSize(
+  logicalWidth: number,
+  logicalHeight: number,
+  scaleFactor: number,
+): { readonly width: number; readonly height: number } {
+  const safeScale =
+    Number.isFinite(scaleFactor) && scaleFactor > 0
+      ? Math.max(0.5, scaleFactor)
+      : 1;
+  return {
+    width: Math.max(6, Math.round(Math.max(6, logicalWidth) * safeScale)),
+    height: Math.max(24, Math.round(Math.max(24, logicalHeight) * safeScale)),
+  };
+}
 
 export const REFERENCE_HEADER_HEIGHT = 28;
 export const REFERENCE_SHELL_PAD_X = 16; // 6px*2 padding + 2px*2 border
@@ -112,6 +206,9 @@ export interface ReferenceWindowSizeInput {
   readonly keyboardHeightPx: number;
   readonly scalePercent: number;
   readonly collapsed?: boolean;
+  readonly edgeDocked?: ReferenceEdgeDockSide | null;
+  readonly pillAppName?: string;
+  readonly pillActiveMods?: readonly string[];
   readonly hasClickThroughBanner?: boolean;
   readonly hasPrivacyBanner?: boolean;
 }
@@ -119,6 +216,8 @@ export interface ReferenceWindowSizeInput {
 export interface ReferenceWindowSizeResult {
   readonly width: number;
   readonly height: number;
+  readonly pillWidth?: number;
+  readonly pillHeight?: number;
   readonly scaledKeyboardWidth: number;
   readonly scaledKeyboardHeight: number;
   readonly scaleFactor: number;
@@ -150,10 +249,26 @@ export function computeReferenceWindowSize(
   const scaledKeyboardWidth = Math.ceil(Math.max(1, input.keyboardWidthPx) * scaleFactor);
   const scaledKeyboardHeight = Math.ceil(Math.max(1, input.keyboardHeightPx) * scaleFactor);
 
-  if (input.collapsed) {
+  if (input.edgeDocked) {
     return {
-      width: REFERENCE_PILL_WIDTH,
-      height: REFERENCE_PILL_HEIGHT,
+      width: REFERENCE_EDGE_STRIP_WIDTH + REFERENCE_EDGE_STRIP_PAD_X,
+      height: REFERENCE_EDGE_STRIP_HEIGHT + REFERENCE_EDGE_STRIP_PAD_Y * 2,
+      scaledKeyboardWidth,
+      scaledKeyboardHeight,
+      scaleFactor,
+    };
+  }
+
+  if (input.collapsed) {
+    const pill = computeReferencePillSize({
+      appName: input.pillAppName,
+      activeMods: input.pillActiveMods,
+    });
+    return {
+      width: pill.windowWidth,
+      height: pill.windowHeight,
+      pillWidth: pill.pillWidth,
+      pillHeight: pill.pillHeight,
       scaledKeyboardWidth,
       scaledKeyboardHeight,
       scaleFactor,
