@@ -3,17 +3,18 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { Maximize2, Move, PlusSquare, RotateCcw, X } from "lucide-react";
 import {
   boxesOverlap,
   canDeleteKeycapGridBox,
   COMMON_KEYCAP_WIDTH_PRESETS,
+  DEFAULT_KEYCAP_GRID_CONFIG,
   formatWidthRuleKey,
   KEYBOARD_SCALE_UNIT_PX,
-  resolveKeyboardUnitPx,
   validateCustomKeyWidthU,
   type FontWeightValue,
   type GridHAlign,
@@ -40,13 +41,16 @@ export interface KeycapGridDesignerProps {
   readonly systemFonts?: readonly string[];
   readonly onChange: (next: KeycapGridConfig) => void;
   readonly onChangeKeyboardScale: (scale: KeyboardScalePreset) => void;
+  /** 可选：当前键帽尺寸对应的默认网格配置（仅用于重置当前键帽尺寸，不影响其余两档） */
+  readonly defaultGridForScale?: KeycapGridConfig;
   readonly onReset?: () => void;
   /** 可选：将「当前方框属性」面板传送渲染到右侧吸顶预览下方（仅选中方框时显示） */
   readonly boxInspectorHost?: HTMLElement | null;
 }
 
-/** 编辑器画布单 1u 高度固定为 180px，按 zoom 等比放大实时预览。 */
-const EDITOR_UNIT_PX = 180;
+/** 编辑器画布单 1u 高度紧凑固定为 136px，宽限制在 136–248px，元素文字按真实字号比例显示不放大。 */
+const EDITOR_UNIT_PX = 136;
+const EDITOR_MAX_CANVAS_W = 248;
 const FONT_WEIGHTS: readonly FontWeightValue[] = [300, 400, 500, 600, 700];
 const SCALE_PRESETS: readonly KeyboardScalePreset[] = [
   "small",
@@ -195,7 +199,10 @@ function removeBoxFromRule(
 }
 
 function computeCanvasWidthPx(widthU: number): number {
-  return Math.round(Math.min(widthU, 2.75) * EDITOR_UNIT_PX);
+  return Math.min(
+    EDITOR_MAX_CANVAS_W,
+    Math.max(EDITOR_UNIT_PX, Math.round(widthU * EDITOR_UNIT_PX)),
+  );
 }
 
 function computeCellSize(rule: KeycapWidthRule): {
@@ -225,6 +232,7 @@ export function KeycapGridDesigner({
   systemFonts,
   onChange,
   onChangeKeyboardScale,
+  defaultGridForScale = DEFAULT_KEYCAP_GRID_CONFIG,
   onReset,
   boxInspectorHost,
 }: KeycapGridDesignerProps) {
@@ -236,11 +244,101 @@ export function KeycapGridDesigner({
   const [focusedKind, setFocusedKind] = useState<KeycapElementKind>("label");
   const [customWidthDraft, setCustomWidthDraft] = useState<string>("");
   const [customWidthError, setCustomWidthError] = useState<string | null>(null);
+  const [undoState, setUndoState] = useState<{
+    readonly prevConfig: KeycapGridConfig;
+    readonly scopeLabel: string;
+  } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [dragGhost, setDragGhost] = useState<{
     readonly kind: KeycapElementKind;
     readonly x: number;
     readonly y: number;
   } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) {
+        clearTimeout(undoTimerRef.current);
+        undoTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  function scheduleUndoBanner(prevConfig: KeycapGridConfig, scopeLabel: string): void {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+    }
+    setUndoState({ prevConfig, scopeLabel });
+    undoTimerRef.current = setTimeout(() => {
+      undoTimerRef.current = null;
+      setUndoState(null);
+    }, 6000);
+  }
+
+  function handleResetCurrentWidth(): void {
+    const prev = value;
+    const scaleLabel =
+      keyboardScale === "small"
+        ? t("小 (44px)", "Small (44px)")
+        : keyboardScale === "medium"
+          ? t("中 (54px)", "Medium (54px)")
+          : t("大 (64px)", "Large (64px)");
+    const defaultBase = defaultGridForScale.base1u;
+    if (activeWidthKey === "1") {
+      onChange({ ...value, base1u: defaultBase });
+    } else {
+      const targetWidthU = activeRule.widthU;
+      onChange({
+        ...value,
+        overrides: {
+          ...value.overrides,
+          [activeWidthKey]: { ...defaultBase, widthU: targetWidthU },
+        },
+      });
+    }
+    setSelectedBoxId(null);
+    scheduleUndoBanner(
+      prev,
+      t(
+        `已恢复「${scaleLabel} · 仅 ${activeWidthKey}u 键宽」默认排布`,
+        `Reset ${scaleLabel} (${activeWidthKey}u only) to default`,
+      ),
+    );
+  }
+
+  function handleResetAllWidthsForScale(): void {
+    const prev = value;
+    const scaleLabel =
+      keyboardScale === "small"
+        ? t("小 (44px)", "Small (44px)")
+        : keyboardScale === "medium"
+          ? t("中 (54px)", "Medium (54px)")
+          : t("大 (64px)", "Large (64px)");
+    if (onReset) {
+      onReset();
+    } else {
+      onChange(defaultGridForScale);
+    }
+    setActiveWidthKey("1");
+    setSelectedBoxId(null);
+    scheduleUndoBanner(
+      prev,
+      t(
+        `已恢复「${scaleLabel} · 全部键宽与字体」默认设置（不影响其余尺寸）`,
+        `Reset all widths & typography for ${scaleLabel} (other sizes unchanged)`,
+      ),
+    );
+  }
+
+  function handleUndoReset(): void {
+    if (!undoState) return;
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    onChange(undoState.prevConfig);
+    setUndoState(null);
+  }
 
   const dragRef = useRef<DragState>(null);
   const cardDragRef = useRef<{
@@ -270,9 +368,48 @@ export function KeycapGridDesigner({
     ? (activeRule.boxes.find((b) => b.id === selectedBoxId) ?? null)
     : null;
 
-  const unitPx = resolveKeyboardUnitPx(keyboardScale);
-  const zoom = EDITOR_UNIT_PX / unitPx;
   const canvasWidthPx = computeCanvasWidthPx(activeRule.widthU);
+
+  function selectBox(box: KeycapGridBox): void {
+    setSelectedBoxId(box.id);
+    setFocusedKind(box.kind);
+  }
+
+  function handleBoxKeyDown(
+    e: ReactKeyboardEvent<HTMLDivElement>,
+    box: KeycapGridBox,
+  ): void {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      selectBox(box);
+      return;
+    }
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      const check = canDeleteKeycapGridBox(activeRule, box.id);
+      if (check.allowed) {
+        emitRule(removeBoxFromRule(activeRule, box.id));
+        setSelectedBoxId(null);
+      }
+      return;
+    }
+    const delta: Record<string, [number, number]> = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    };
+    const move = delta[e.key];
+    if (move) {
+      e.preventDefault();
+      selectBox(box);
+      applyBoxEdit({
+        ...box,
+        col: clampInt(box.col + move[0], 0, activeRule.cols - box.colSpan),
+        row: clampInt(box.row + move[1], 0, activeRule.rows - box.rowSpan),
+      });
+    }
+  }
 
   const hAlignOptions: readonly { value: GridHAlign; label: string }[] = [
     { value: "left", label: t("左", "Left") },
@@ -476,7 +613,7 @@ export function KeycapGridDesigner({
     if (typeof e.button === "number" && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    setSelectedBoxId(box.id);
+    selectBox(box);
     const el = e.currentTarget;
     try {
       el.setPointerCapture?.(e.pointerId);
@@ -501,7 +638,7 @@ export function KeycapGridDesigner({
   ): void {
     if (e.button !== 0) return;
     e.stopPropagation();
-    setSelectedBoxId(box.id);
+    selectBox(box);
     const el = e.currentTarget;
     try {
       el.setPointerCapture?.(e.pointerId);
@@ -792,167 +929,215 @@ export function KeycapGridDesigner({
   ) : null;
 
   return (
-    <div className="keycap-grid-designer space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h4 className="qp-section-title">
-          {t("键帽网格排版器", "Keycap Grid Designer")}
-        </h4>
-        {onReset ? (
-          <QuietButton
-            size="sm"
-            variant="ghost"
-            data-testid="reset-designer"
-            onClick={onReset}
-          >
-            {t("重置", "Reset")}
-          </QuietButton>
-        ) : null}
-      </div>
-
-      {/* ① 固定键盘基准尺寸（真实 1:1 键帽卡片） */}
-      <section className="space-y-2">
-        <div className="qp-caption">
-          {t(
-            "键盘基准尺寸（真实 1:1 键帽）",
-            "Keyboard scale (real 1:1 keycap)",
-          )}
+    <div className="keycap-grid-designer space-y-3">
+      {/* 顶部全局影响说明 + 仅重置当前尺寸的恢复默认操作 */}
+      <div className="qp-kgrid-header">
+        <div className="min-w-0">
+          <p className="qp-caption m-0">
+            {t(
+              "修改这里会影响所有键盘显示；仅作用于当前所选键帽尺寸，不影响其余两档。",
+              "Changes here apply to all keyboards; scoped to the active keycap size only.",
+            )}
+          </p>
         </div>
-        <div className="flex flex-wrap items-start gap-2">
-          {SCALE_PRESETS.map((s) => {
-            const px = KEYBOARD_SCALE_UNIT_PX[s];
-            const active = keyboardScale === s;
-            const label =
-              s === "small"
-                ? t("小", "Small")
-                : s === "medium"
-                  ? t("中", "Medium")
-                  : t("大", "Large");
-            return (
-              <button
-                key={s}
-                type="button"
-                data-testid={`scale-preset-${s}`}
-                onClick={() => onChangeKeyboardScale(s)}
-                aria-pressed={active}
-                className={`qp-btn qp-btn-sm ${active ? "qp-btn-primary" : "qp-btn-secondary"}`}
-                style={{ flexDirection: "column", gap: 6, padding: "8px 12px" }}
-              >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    display: "block",
-                    width: px,
-                    height: px,
-                    borderRadius: "var(--qp-radius-control)",
-                    border: "1px solid var(--qp-border-default)",
-                    backgroundColor: "var(--qp-bg-panel)",
-                  }}
-                />
-                <span>
-                  {label} ({px}px)
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* ② 键宽排版规则管理栏 */}
-      <section className="space-y-2">
-        <div className="qp-caption">
-          {t("键宽排版规则", "Key width rules")}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="width-tab-1"
-            onClick={() => setActiveWidthKey("1")}
-            aria-pressed={activeWidthKey === "1"}
-            className={`qp-btn qp-btn-sm ${activeWidthKey === "1" ? "qp-btn-primary" : "qp-btn-secondary"}`}
-          >
-            {t("1u 默认基准", "1u default")}
-          </button>
-          {overrideKeys.map((key) => (
-            <button
-              key={key}
-              type="button"
-              data-testid={`width-tab-${key}`}
-              onClick={() => setActiveWidthKey(key)}
-              aria-pressed={activeWidthKey === key}
-              className={`qp-btn qp-btn-sm ${activeWidthKey === key ? "qp-btn-primary" : "qp-btn-secondary"}`}
-            >
-              {key}u
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {COMMON_KEYCAP_WIDTH_PRESETS.map((widthU) => {
-            const key = formatWidthRuleKey(widthU);
-            const active = activeWidthKey === key;
-            return (
-              <button
-                key={widthU}
-                type="button"
-                data-testid={`width-preset-${widthU}`}
-                onClick={() => handlePresetClick(widthU)}
-                aria-pressed={active}
-                className={`qp-btn qp-btn-sm ${active ? "qp-btn-primary" : "qp-btn-secondary"}`}
-              >
-                {widthU}u
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="number"
-            step={0.25}
-            min={1.25}
-            max={10}
-            className="qp-input qp-input-sm"
-            style={{ width: 96 }}
-            data-testid="custom-width-input"
-            value={customWidthDraft}
-            placeholder="1.5"
-            onChange={(e) => {
-              setCustomWidthDraft(e.target.value);
-              if (customWidthError) setCustomWidthError(null);
-            }}
-            aria-label={t("自定义键宽", "Custom key width")}
-          />
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <QuietButton
             size="sm"
             variant="secondary"
-            data-testid="create-width-button"
-            onClick={handleCreateCustom}
+            data-testid="reset-current-width"
+            onClick={handleResetCurrentWidth}
           >
-            {t("新建键宽", "New width")}
+            <RotateCcw size={12} aria-hidden="true" />
+            {t(`恢复仅 ${activeWidthKey}u 默认`, `Reset ${activeWidthKey}u only`)}
           </QuietButton>
-          {customWidthError ? (
-            <span
-              data-testid="custom-width-error"
-              className="qp-caption"
-              style={{ color: "var(--qp-status-danger)" }}
-            >
-              {customWidthError}
-            </span>
-          ) : null}
-        </div>
-        {activeWidthKey !== "1" ? (
           <QuietButton
             size="sm"
-            variant="danger"
-            data-testid="delete-width-button"
-            onClick={handleDeleteWidth}
+            variant="secondary"
+            data-testid="reset-designer"
+            onClick={handleResetAllWidthsForScale}
           >
-            {t("删除当前键宽规则（恢复继承 1u）", "Delete current width rule (inherit 1u)")}
+            {t("恢复当前尺寸全部键宽", "Reset all widths (this size)")}
           </QuietButton>
-        ) : null}
+        </div>
+      </div>
+
+      {undoState ? (
+        <div
+          role="status"
+          data-testid="designer-undo-banner"
+          className="qp-kgrid-undo-bar"
+        >
+          <span className="min-w-0 flex-1 truncate">{undoState.scopeLabel}</span>
+          <QuietButton
+            size="sm"
+            variant="primary"
+            data-testid="designer-undo-button"
+            onClick={handleUndoReset}
+          >
+            {t("撤销", "Undo")}
+          </QuietButton>
+        </div>
+      ) : null}
+
+      {/* ① 键帽与键宽 */}
+      <section className="qp-kgrid-step-card">
+        <div className="qp-kgrid-step-title">
+          <span className="qp-kgrid-step-num" aria-hidden="true">1</span>
+          <span>{t("键帽与键宽", "Keycap Scale & Width")}</span>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="qp-caption">
+            {t("基准尺寸（真实 1:1 键帽，三档属性独立）", "Base scale (real 1:1 keycap, independent per size)")}
+          </div>
+          <div className="qp-kgrid-scale-grid">
+            {SCALE_PRESETS.map((s) => {
+              const px = KEYBOARD_SCALE_UNIT_PX[s];
+              const active = keyboardScale === s;
+              const label =
+                s === "small"
+                  ? t("小", "Small")
+                  : s === "medium"
+                    ? t("中", "Medium")
+                    : t("大", "Large");
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  data-testid={`scale-preset-${s}`}
+                  onClick={() => onChangeKeyboardScale(s)}
+                  aria-pressed={active}
+                  className={`qp-kgrid-scale-card${active ? " qp-kgrid-scale-card-active" : ""}`}
+                >
+                  <span className="qp-kgrid-scale-thumb-slot" aria-hidden="true">
+                    <span
+                      style={{
+                        display: "block",
+                        width: px,
+                        height: px,
+                        borderRadius: "var(--qp-radius-control)",
+                        border: active
+                          ? "1.5px solid var(--qp-accent-default)"
+                          : "1px solid var(--qp-border-strong)",
+                        backgroundColor: "var(--qp-bg-control)",
+                      }}
+                    />
+                  </span>
+                  <span className="text-[11px] font-medium leading-none">
+                    {label} ({px}px)
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="qp-caption">
+            {t("当前编辑的键宽", "Editing key width")}
+          </div>
+          <div className="qp-kgrid-seg-wrap">
+            <button
+              type="button"
+              data-testid="width-tab-1"
+              onClick={() => setActiveWidthKey("1")}
+              aria-pressed={activeWidthKey === "1"}
+              className={`qp-btn qp-btn-sm ${activeWidthKey === "1" ? "qp-btn-primary" : "qp-btn-secondary"}`}
+            >
+              {t("1u 默认基准", "1u default")}
+            </button>
+            {COMMON_KEYCAP_WIDTH_PRESETS.map((widthU) => {
+              const key = formatWidthRuleKey(widthU);
+              const active = activeWidthKey === key;
+              return (
+                <button
+                  key={widthU}
+                  type="button"
+                  data-testid={`width-preset-${widthU}`}
+                  onClick={() => handlePresetClick(widthU)}
+                  aria-pressed={active}
+                  className={`qp-btn qp-btn-sm ${active ? "qp-btn-primary" : "qp-btn-secondary"}`}
+                >
+                  {widthU}u
+                </button>
+              );
+            })}
+            {overrideKeys
+              .filter(
+                (key) =>
+                  !COMMON_KEYCAP_WIDTH_PRESETS.some(
+                    (w) => formatWidthRuleKey(w) === key,
+                  ),
+              )
+              .map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  data-testid={`width-tab-${key}`}
+                  onClick={() => setActiveWidthKey(key)}
+                  aria-pressed={activeWidthKey === key}
+                  className={`qp-btn qp-btn-sm ${activeWidthKey === key ? "qp-btn-primary" : "qp-btn-secondary"}`}
+                >
+                  {key}u
+                </button>
+              ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="number"
+              step={0.25}
+              min={1.25}
+              max={10}
+              className="qp-input qp-input-sm"
+              style={{ width: 148 }}
+              data-testid="custom-width-input"
+              value={customWidthDraft}
+              placeholder={t("自定义宽度，单位 u", "Custom width in u")}
+              onChange={(e) => {
+                setCustomWidthDraft(e.target.value);
+                if (customWidthError) setCustomWidthError(null);
+              }}
+              aria-label={t("自定义键宽", "Custom key width")}
+            />
+            <QuietButton
+              size="sm"
+              variant="secondary"
+              data-testid="create-width-button"
+              onClick={handleCreateCustom}
+            >
+              {t("新建键宽", "New width")}
+            </QuietButton>
+            {activeWidthKey !== "1" ? (
+              <QuietButton
+                size="sm"
+                variant="danger"
+                data-testid="delete-width-button"
+                onClick={handleDeleteWidth}
+              >
+                {t("删除此键宽（恢复继承 1u）", "Delete width (inherit 1u)")}
+              </QuietButton>
+            ) : null}
+            {customWidthError ? (
+              <span
+                role="alert"
+                data-testid="custom-width-error"
+                className="qp-caption"
+                style={{ color: "var(--qp-status-danger)" }}
+              >
+                {customWidthError}
+              </span>
+            ) : null}
+          </div>
+        </div>
       </section>
 
-      {/* ③ 网格阶数（cols × rows，范围 2..6） */}
-      <section className="space-y-2">
-        <div className="qp-caption">{t("网格阶数", "Grid order")}</div>
+      {/* ② 摆放元素（网格阶数 + 真实比例画布 + 当前元素） */}
+      <section className="qp-kgrid-step-card">
+        <div className="qp-kgrid-step-title">
+          <span className="qp-kgrid-step-num" aria-hidden="true">2</span>
+          <span>{t("摆放元素", "Arrange Elements")}</span>
+        </div>
+
         <div className="flex flex-wrap items-end gap-4">
           <div className="flex flex-col gap-1">
             <label className="qp-field-label">{t("列数", "Columns")}</label>
@@ -973,232 +1158,266 @@ export function KeycapGridDesigner({
             />
           </div>
         </div>
-      </section>
 
-      {/* ④ 等比放大 N×N 交互网格画布（窄布局时选中方框属性紧贴画布右侧空位显示） */}
-      <section className="space-y-2">
-        <div className="qp-caption">
-          {t(
-            "等比放大预览（拖拽方框移动 / 右下角手柄缩放 / 点击空白格新增）",
-            "Zoomed preview (drag box to move / bottom-right handle to resize / click empty cell to add)",
-          )}
+        <div className="qp-kgrid-hints" aria-label={t("画布操作提示", "Canvas shortcuts")}>
+          <span className="qp-kgrid-hint-item">
+            <Move size={12} aria-hidden="true" />
+            {t("拖拽方框移动（或方向键微调）", "Drag or use arrows to move")}
+          </span>
+          <span className="qp-kgrid-hint-item">
+            <Maximize2 size={12} aria-hidden="true" />
+            {t("拖右下圆点缩放", "Drag corner dot to resize")}
+          </span>
+          <span className="qp-kgrid-hint-item">
+            <PlusSquare size={12} aria-hidden="true" />
+            {t("点空白格新增当前元素", "Click empty cell to add")}
+          </span>
         </div>
+
         <div className="flex flex-wrap items-start gap-3">
-        <div
-          data-testid="grid-canvas"
-          className="relative shrink-0 overflow-hidden select-none"
-          style={{
-            width: canvasWidthPx,
-            height: EDITOR_UNIT_PX,
-            backgroundColor: "var(--qp-bg-subpanel)",
-            borderRadius: "var(--qp-radius-control)",
-            userSelect: "none",
-          }}
-        >
-          {Array.from({ length: activeRule.rows }, (_, row) =>
-            Array.from({ length: activeRule.cols }, (_, col) => {
-              const occupied = activeRule.boxes.some(
-                (b) =>
-                  col >= b.col &&
-                  col < b.col + b.colSpan &&
-                  row >= b.row &&
-                  row < b.row + b.rowSpan,
-              );
+          <div
+            data-testid="grid-canvas"
+            className="relative shrink-0 overflow-hidden select-none"
+            style={{
+              width: canvasWidthPx,
+              height: EDITOR_UNIT_PX,
+              backgroundColor: "var(--qp-bg-panel)",
+              border: "1px solid var(--qp-border-default)",
+              borderRadius: "var(--qp-radius-control)",
+              userSelect: "none",
+            }}
+          >
+            {Array.from({ length: activeRule.rows }, (_, row) =>
+              Array.from({ length: activeRule.cols }, (_, col) => {
+                const occupied = activeRule.boxes.some(
+                  (b) =>
+                    col >= b.col &&
+                    col < b.col + b.colSpan &&
+                    row >= b.row &&
+                    row < b.row + b.rowSpan,
+                );
+                return (
+                  <div
+                    key={`cell-${col}-${row}`}
+                    data-testid={`grid-cell-${col}-${row}`}
+                    onClick={() => handleCellClick(col, row)}
+                    className="absolute"
+                    style={{
+                      left: `${(col / activeRule.cols) * 100}%`,
+                      top: `${(row / activeRule.rows) * 100}%`,
+                      width: `${(1 / activeRule.cols) * 100}%`,
+                      height: `${(1 / activeRule.rows) * 100}%`,
+                      border: "1px dashed var(--qp-border-default)",
+                      cursor: occupied ? "default" : "cell",
+                    }}
+                  />
+                );
+              }),
+            )}
+            {activeRule.boxes.map((box) => {
+              const typo = value.elements[box.kind];
+              const fontFamily = formatCssFontStack(typo.family, "var(--qp-font-sans)");
+              const isSelected = selectedBoxId === box.id;
               return (
                 <div
-                  key={`cell-${col}-${row}`}
-                  data-testid={`grid-cell-${col}-${row}`}
-                  onClick={() => handleCellClick(col, row)}
-                  className="absolute"
-                  style={{
-                    left: `${(col / activeRule.cols) * 100}%`,
-                    top: `${(row / activeRule.rows) * 100}%`,
-                    width: `${(1 / activeRule.cols) * 100}%`,
-                    height: `${(1 / activeRule.rows) * 100}%`,
-                    border: "1px dashed var(--qp-border-subtle)",
-                    cursor: occupied ? "default" : "pointer",
-                  }}
-                />
-              );
-            }),
-          )}
-          {activeRule.boxes.map((box) => {
-            const typo = value.elements[box.kind];
-            const fontSize = Math.round(typo.sizePx * zoom * 10) / 10;
-            const fontFamily = formatCssFontStack(typo.family, "var(--qp-font-sans)");
-            const isSelected = selectedBoxId === box.id;
-            return (
-              <div
-                key={box.id}
-                data-testid={`grid-box-${box.id}`}
-                role="button"
-                tabIndex={0}
-                aria-label={`${elementLabel(box.kind)} (${box.col},${box.row}) ${box.colSpan}×${box.rowSpan}`}
-                onPointerDown={(e) => startMove(e, box)}
-                onPointerMove={handleBoxMove}
-                onPointerUp={endDrag}
-                onPointerCancel={endDrag}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setSelectedBoxId(box.id);
-                  }
-                }}
-                className="absolute select-none"
-                style={{
-                  left: `${(box.col / activeRule.cols) * 100}%`,
-                  top: `${(box.row / activeRule.rows) * 100}%`,
-                  width: `${(box.colSpan / activeRule.cols) * 100}%`,
-                  height: `${(box.rowSpan / activeRule.rows) * 100}%`,
-                  border: `1px solid ${isSelected ? "var(--qp-accent-default)" : "var(--qp-border-default)"}`,
-                  borderRadius: "var(--qp-radius-button)",
-                  backgroundColor: "var(--qp-bg-panel)",
-                  zIndex: 2,
-                  display: "flex",
-                  justifyContent: hAlignToJustify(box.hAlign),
-                  alignItems: vAlignToAlign(box.vAlign),
-                  padding: 4,
-                  cursor: "move",
-                  userSelect: "none",
-                }}
-              >
-                {box.kind === "action" ? (
-                  <span
-                    style={{
-                      fontSize,
-                      fontFamily,
-                      fontWeight: typo.weight,
-                      lineHeight: 1.1,
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                    }}
-                  >
-                    <span>{t("显示", "Show")}</span>
-                    <span>{t("隐藏", "Hide")}</span>
-                  </span>
-                ) : (
-                  <span
-                    style={{
-                      fontSize,
-                      fontFamily,
-                      fontWeight: typo.weight,
-                      lineHeight: 1.1,
-                    }}
-                  >
-                    {box.kind === "label" ? "Q" : "!"}
-                  </span>
-                )}
-                <div
-                  data-testid={`grid-box-resize-${box.id}`}
-                  onPointerDown={(e) => startResize(e, box)}
-                  onPointerMove={handleBoxResize}
+                  key={box.id}
+                  data-testid={`grid-box-${box.id}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  aria-label={`${elementLabel(box.kind)} (${box.col},${box.row}) ${box.colSpan}×${box.rowSpan}`}
+                  onPointerDown={(e) => startMove(e, box)}
+                  onPointerMove={handleBoxMove}
                   onPointerUp={endDrag}
                   onPointerCancel={endDrag}
-                  className="absolute"
+                  onKeyDown={(e) => handleBoxKeyDown(e, box)}
+                  className="absolute select-none"
                   style={{
-                    right: 0,
-                    bottom: 0,
-                    width: 14,
-                    height: 14,
-                    backgroundColor: "var(--qp-accent-default)",
-                    borderRadius: 2,
-                    cursor: "nwse-resize",
-                    zIndex: 3,
+                    left: `${(box.col / activeRule.cols) * 100}%`,
+                    top: `${(box.row / activeRule.rows) * 100}%`,
+                    width: `${(box.colSpan / activeRule.cols) * 100}%`,
+                    height: `${(box.rowSpan / activeRule.rows) * 100}%`,
+                    border: `${isSelected ? "1.5px" : "1px"} solid ${isSelected ? "var(--qp-accent-default)" : "var(--qp-border-strong)"}`,
+                    borderRadius: "var(--qp-radius-button)",
+                    backgroundColor: isSelected
+                      ? "var(--qp-accent-muted)"
+                      : "var(--qp-bg-control)",
+                    zIndex: isSelected ? 3 : 2,
+                    display: "flex",
+                    justifyContent: hAlignToJustify(box.hAlign),
+                    alignItems: vAlignToAlign(box.vAlign),
+                    padding: 4,
+                    cursor: "move",
+                    userSelect: "none",
                   }}
-                  aria-hidden="true"
-                />
-              </div>
-            );
-          })}
+                >
+                  {box.kind === "action" ? (
+                    <span
+                      style={{
+                        fontSize: typo.sizePx,
+                        fontFamily,
+                        fontWeight: typo.weight,
+                        lineHeight: 1.15,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                      }}
+                    >
+                      <span>{t("显示", "Show")}</span>
+                      <span>{t("隐藏", "Hide")}</span>
+                    </span>
+                  ) : (
+                    <span
+                      style={{
+                        fontSize: typo.sizePx,
+                        fontFamily,
+                        fontWeight: typo.weight,
+                        lineHeight: 1.15,
+                      }}
+                    >
+                      {box.kind === "label" ? "Q" : "!"}
+                    </span>
+                  )}
+                  <div
+                    data-testid={`grid-box-resize-${box.id}`}
+                    onPointerDown={(e) => startResize(e, box)}
+                    onPointerMove={handleBoxResize}
+                    onPointerUp={endDrag}
+                    onPointerCancel={endDrag}
+                    className={`qp-kgrid-handle${isSelected ? " qp-kgrid-handle-selected" : ""}`}
+                    aria-hidden="true"
+                  />
+                </div>
+              );
+            })}
+          </div>
+          {!boxInspectorHost ? selectedBoxInspectorPanel : null}
         </div>
-        {!boxInspectorHost ? selectedBoxInspectorPanel : null}
+
+        <div className="space-y-1.5 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="qp-field-label">
+              {t("当前元素", "Current element")}
+            </span>
+            <span className="qp-caption">
+              {selectedBox
+                ? t(
+                    `已选中画布中的「${elementLabel(selectedBox.kind)}」方框（方向键移动 / Delete 删除）`,
+                    `Selected "${elementLabel(selectedBox.kind)}" box (arrows to move, Delete to remove)`,
+                  )
+                : t(
+                    "未选中画布方框：点击画布元素调整对齐，或点空白格新增当前元素",
+                    "No box selected: click a box to edit alignment, or click an empty cell to add",
+                  )}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(["label", "symbol", "action"] as const).map((kind) => {
+              const typo = value.elements[kind];
+              const fontFamily = formatCssFontStack(typo.family, "var(--qp-font-sans)");
+              const isFocused = focusedKind === kind;
+              const preview =
+                kind === "label"
+                  ? "Q"
+                  : kind === "symbol"
+                    ? "!"
+                    : t("显示/隐藏", "Show/Hide");
+              const desc =
+                kind === "label"
+                  ? t("物理键名", "Key label")
+                  : kind === "symbol"
+                    ? t("副符号", "Sub-symbol")
+                    : t("动作名称", "Action text");
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  data-testid={`element-card-${kind}`}
+                  onPointerDown={(e) => startCardDrag(e, kind)}
+                  onPointerMove={moveCardDrag}
+                  onPointerUp={endCardDrag}
+                  onPointerCancel={cancelCardDrag}
+                  aria-pressed={isFocused}
+                  className={`qp-btn select-none ${isFocused ? "qp-btn-primary" : "qp-btn-secondary"}`}
+                  style={{
+                    flexDirection: "column",
+                    gap: 3,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    minWidth: 96,
+                    minHeight: 58,
+                    height: "auto",
+                    padding: "7px 12px",
+                    userSelect: "none",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontFamily,
+                      fontWeight: typo.weight,
+                      fontSize: typo.sizePx,
+                      lineHeight: 1.15,
+                    }}
+                  >
+                    {preview}
+                  </span>
+                  <span
+                    className="text-[11px] font-medium leading-tight"
+                    style={{
+                      color: isFocused
+                        ? "var(--qp-text-on-accent)"
+                        : "var(--qp-text-primary)",
+                    }}
+                  >
+                    {elementLabel(kind)} · {desc}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* ⑤ 双层属性编辑面板 */}
-      <section className="space-y-3">
-        <div className="qp-caption">
-          {t("顶层元素（点击聚焦 / 拖入空白格新建）", "Top elements (click to focus / drag into empty cell to create)")}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {(["label", "symbol", "action"] as const).map((kind) => {
-            const typo = value.elements[kind];
-            const fontFamily = formatCssFontStack(typo.family, "var(--qp-font-sans)");
-            const isFocused = focusedKind === kind;
-            const preview =
-              kind === "label"
-                ? "Q"
-                : kind === "symbol"
-                  ? "!"
-                  : t("显示/隐藏", "Show/Hide");
-            return (
-              <button
-                key={kind}
-                type="button"
-                data-testid={`element-card-${kind}`}
-                onPointerDown={(e) => startCardDrag(e, kind)}
-                onPointerMove={moveCardDrag}
-                onPointerUp={endCardDrag}
-                onPointerCancel={cancelCardDrag}
-                aria-pressed={isFocused}
-                className={`qp-btn select-none ${isFocused ? "qp-btn-primary" : "qp-btn-secondary"}`}
-                style={{
-                  flexDirection: "column",
-                  gap: 4,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  minWidth: 84,
-                  minHeight: 54,
-                  height: "auto",
-                  padding: "8px 14px",
-                  userSelect: "none",
-                }}
-              >
-                <span
-                  style={{
-                    fontFamily,
-                    fontWeight: typo.weight,
-                    fontSize: typo.sizePx,
-                    lineHeight: 1.15,
-                  }}
-                >
-                  {preview}
-                </span>
-                <span
-                  className="text-[11px] font-medium leading-tight"
-                  style={{
-                    color: isFocused
-                      ? "var(--qp-text-on-accent)"
-                      : "var(--qp-text-secondary)",
-                  }}
-                >
-                  {elementLabel(kind)}
-                </span>
-              </button>
-            );
-          })}
+      {/* ③ 样式（字体、字号滑块、字重） */}
+      <section className="qp-kgrid-step-card">
+        <div className="qp-kgrid-step-title">
+          <span className="qp-kgrid-step-num" aria-hidden="true">3</span>
+          <span>
+            {t(`样式（${elementLabel(focusedKind)}）`, `Style (${elementLabel(focusedKind)})`)}
+          </span>
         </div>
 
-        <div className="qp-subpanel-inset grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-1">
             <label className="qp-field-label">{t("字体", "Font")}</label>
             <FontPickerInput
               ariaLabel={elementLabel(focusedKind)}
               value={focusedTypo.family}
+              placeholder={t("默认字体", "Default font")}
               fonts={systemFonts ?? []}
               onChange={handleFamilyChange}
             />
           </div>
           <div className="flex min-w-0 flex-col gap-1">
-            <QuietInput
-              type="number"
-              label={t("基准字号 (8-18 px)", "Base size (8-18 px)")}
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="kgrid-element-size" className="qp-field-label">
+                {t("基准字号", "Base size")}
+              </label>
+              <span className="qp-caption qp-mono tabular-nums">
+                {focusedTypo.sizePx}px
+              </span>
+            </div>
+            <input
+              id="kgrid-element-size"
+              type="range"
               min={8}
               max={18}
+              step={1}
               data-testid="element-size-input"
               value={focusedTypo.sizePx}
               onChange={handleSizeChange}
+              aria-label={t("基准字号 (8-18 px)", "Base size (8-18 px)")}
+              className="qp-kgrid-neutral-range mt-1.5 w-full"
             />
           </div>
           <div className="flex min-w-0 flex-col gap-1 sm:col-span-2">

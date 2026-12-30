@@ -331,6 +331,161 @@
   border-bottom: 0;
 }
 
+/* === 键帽网格排版器：三步轻卡片、统一分段与中性色控件 === */
+.qp-kgrid-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--qp-border-subtle);
+}
+
+.qp-kgrid-step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-subpanel);
+}
+
+.qp-kgrid-step-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--qp-font-size-body);
+  font-weight: var(--qp-font-weight-emphasis);
+  color: var(--qp-text-primary);
+}
+
+.qp-kgrid-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  background-color: var(--qp-bg-control);
+  color: var(--qp-text-secondary);
+  border: 1px solid var(--qp-border-default);
+  flex-shrink: 0;
+}
+
+.qp-kgrid-scale-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 360px;
+}
+
+.qp-kgrid-scale-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 108px;
+  padding: 10px 8px 8px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-panel);
+  color: var(--qp-text-primary);
+  cursor: pointer;
+  transition:
+    border-color 120ms var(--qp-motion-ease),
+    background-color 120ms var(--qp-motion-ease);
+}
+
+.qp-kgrid-scale-card:hover {
+  border-color: var(--qp-border-strong);
+  background-color: var(--qp-bg-control);
+}
+
+.qp-kgrid-scale-card-active {
+  border-color: var(--qp-accent-default);
+  background-color: var(--qp-accent-muted);
+  box-shadow: inset 0 0 0 1px var(--qp-accent-default);
+}
+
+.qp-kgrid-scale-thumb-slot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 64px;
+  width: 100%;
+}
+
+.qp-kgrid-seg-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-subtle);
+  background-color: var(--qp-bg-panel);
+}
+
+.qp-kgrid-hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--qp-text-secondary);
+}
+
+.qp-kgrid-hint-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.qp-kgrid-handle {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background-color: var(--qp-bg-panel);
+  border: 1.5px solid var(--qp-border-strong);
+  cursor: nwse-resize;
+  z-index: 4;
+  transition:
+    border-color 120ms var(--qp-motion-ease),
+    background-color 120ms var(--qp-motion-ease);
+}
+
+.qp-kgrid-handle-selected {
+  border-color: var(--qp-accent-default);
+  background-color: var(--qp-accent-muted);
+}
+
+.qp-kgrid-neutral-range {
+  accent-color: var(--qp-text-secondary);
+  cursor: pointer;
+}
+
+.qp-kgrid-undo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--qp-radius-control);
+  border: 1px solid var(--qp-border-default);
+  background-color: var(--qp-bg-control);
+  font-size: 12px;
+  color: var(--qp-text-primary);
+}
+
 /* 全局搜索/设置筛选定位后的短暂高亮，仅消费语义 Token。 */
 .qp-setting-row-highlight {
   background-color: var(--qp-accent-muted);

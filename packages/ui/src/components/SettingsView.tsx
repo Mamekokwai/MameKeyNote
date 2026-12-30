@@ -58,6 +58,7 @@ import {
   DEFAULT_DEVICE_SETTINGS,
   DEFAULT_HEADER_GLASS,
   DEFAULT_KEYCAP_GLASS,
+  DEFAULT_KEYCAP_SCALE_PROFILES,
   DEFAULT_UI_FONT_SIZE,
   exportPersonalizationJson,
   matchPersonalizationPreset,
@@ -2056,6 +2057,9 @@ export function SettingsView({
                         {advancedKeycapsOpen ? (<KeycapGridDesigner
                           value={deviceSettings.keycapGrid}
                           keyboardScale={deviceSettings.keyboardScale}
+                          defaultGridForScale={
+                            DEFAULT_KEYCAP_SCALE_PROFILES[deviceSettings.keyboardScale].keycapGrid
+                          }
                           systemFonts={systemFonts}
                           onChange={(nextGrid) =>
                             onChangeDeviceSettings({
@@ -2070,6 +2074,15 @@ export function SettingsView({
                               },
                             })
                           }
+                          onReset={() => {
+                            const preset =
+                              DEFAULT_KEYCAP_SCALE_PROFILES[deviceSettings.keyboardScale];
+                            onChangeDeviceSettings({
+                              keycapGrid: preset.keycapGrid,
+                              keyLabelFont: preset.keyLabelFont,
+                              keyActionFont: preset.keyActionFont,
+                            });
+                          }}
                           onChangeKeyboardScale={(keyboardScale) =>
                             onChangeDeviceSettings({ keyboardScale })
                           }

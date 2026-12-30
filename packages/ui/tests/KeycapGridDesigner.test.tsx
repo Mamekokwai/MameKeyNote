@@ -190,4 +190,53 @@ describe("KeycapGridDesigner", () => {
     fireEvent(labelCard, new MouseEvent("pointercancel", { bubbles: true }));
     expect(screen.queryByTestId("grid-drag-ghost")).not.toBeInTheDocument();
   });
+
+  it("supports per-width & current-scale reset with undo banner, keyboard box movement/delete, and default font placeholder", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderDesigner();
+
+    // 字体下拉无自定义字体时显示“默认字体”，新建键宽显示“自定义宽度，单位 u”
+    expect(screen.getByPlaceholderText("默认字体")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("自定义宽度，单位 u")).toBeInTheDocument();
+
+    // 选中符号方框后，方向键移动并支持 Delete 删除
+    const symbolBox = screen.getByTestId("grid-box-symbol-default");
+    fireEvent.keyDown(symbolBox, { key: "ArrowLeft" });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        base1u: expect.objectContaining({
+          boxes: expect.arrayContaining([
+            expect.objectContaining({ id: "symbol-default", col: 1 }),
+          ]),
+        }),
+      }),
+    );
+
+    // 选中画布方框联动聚焦“当前元素”卡片
+    expect(screen.getByTestId("element-card-symbol")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.keyDown(screen.getByTestId("grid-box-symbol-default"), {
+      key: "Delete",
+    });
+    expect(
+      screen.queryByTestId("grid-box-symbol-default"),
+    ).not.toBeInTheDocument();
+
+    // 点击「恢复仅 1u 默认」→ 恢复符号方框并弹出可撤销提示条
+    await user.click(screen.getByTestId("reset-current-width"));
+    expect(screen.getByTestId("grid-box-symbol-default")).toBeInTheDocument();
+    expect(screen.getByTestId("designer-undo-banner")).toBeInTheDocument();
+
+    // 点击撤销 → 回到删除符号方框后的状态
+    await user.click(screen.getByTestId("designer-undo-button"));
+    expect(
+      screen.queryByTestId("grid-box-symbol-default"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("designer-undo-banner"),
+    ).not.toBeInTheDocument();
+  });
 });
