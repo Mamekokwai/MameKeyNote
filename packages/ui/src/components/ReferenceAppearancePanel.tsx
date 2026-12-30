@@ -89,6 +89,10 @@ export interface ReferenceAppearancePanelProps {
   readonly onReset?: () => void;
   /** 是否展示「应用于：全部软件 / 仅当前软件」切换（弹层模式默认开启，设置页可关闭） */
   readonly showScope?: boolean;
+  /** 是否展示皮肤/主题选择区（弹层模式默认开启；设置页顶部已有全局主题设置时可关闭避免重复） */
+  readonly showTheme?: boolean;
+  /** 是否展示「键帽大小」快捷切换（弹层模式默认开启；设置页「键帽与布局」已有唯一入口时关闭避免重复） */
+  readonly showKeycapSize?: boolean;
   /** 顶部是否带可拖拽标题栏（仅独立弹层子窗使用） */
   readonly showHeader?: boolean;
   /** 高级区域默认展开态（弹层默认 false，设置页默认 false） */
@@ -109,6 +113,8 @@ export function ReferenceAppearancePanel({
   onChange,
   onReset,
   showScope = mode === "popover",
+  showTheme = mode === "popover",
+  showKeycapSize = mode === "popover",
   showHeader = mode === "popover",
   defaultAdvancedOpen = false,
   locale: localeProp,
@@ -181,120 +187,134 @@ export function ReferenceAppearancePanel({
       ) : null}
 
       <div className={isPopover ? "qp-ref-appear-scroll" : "flex flex-col gap-3"}>
-        {/* === 第一层（默认可见）：皮肤缩略图 + 浅/深切换 + 应用范围 + 全局透明 + 窗口缩放 === */}
-        <div className="flex flex-col gap-2">
-          {/* 皮肤标题与浅/深切换 */}
-          <div className="flex items-center justify-between gap-2">
-            <span className="qp-ref-appear-label">
-              {t("皮肤", "Theme")}
-              <span className="qp-ref-appear-sub"> · {activeSchemeLabel}</span>
-            </span>
-            <div className="inline-flex items-center gap-1">
-              {(["light", "dark"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={value.themeVariant === v}
-                  onClick={() => onChange({ themeVariant: v })}
-                  className={`qp-ref-appear-btn ${
-                    value.themeVariant === v
-                      ? "qp-ref-appear-btn-active"
-                      : "qp-ref-appear-btn-secondary"
-                  }`}
-                >
-                  {v === "light" ? t("浅色", "Light") : t("深色", "Dark")}
-                </button>
-              ))}
-              {!showHeader && onReset ? (
-                <button
-                  type="button"
-                  className="qp-ref-appear-reset ml-1"
-                  title={t("恢复默认外观", "Reset appearance defaults")}
-                  onClick={onReset}
-                >
-                  <RotateCcw size={11} aria-hidden="true" />
-                  <span>{t("重置", "Reset")}</span>
-                </button>
-              ) : null}
+        {/* === 第一层（默认可见）：皮肤缩略图（可选）+ 应用范围 + 全局透明 + 窗口缩放 === */}
+        {showTheme ? (
+          <div className="flex flex-col gap-2">
+            {/* 皮肤标题与浅/深切换 */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="qp-ref-appear-label">
+                {t("皮肤", "Theme")}
+                <span className="qp-ref-appear-sub"> · {activeSchemeLabel}</span>
+              </span>
+              <div className="inline-flex items-center gap-1">
+                {(["light", "dark"] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={value.themeVariant === v}
+                    onClick={() => onChange({ themeVariant: v })}
+                    className={`qp-ref-appear-btn ${
+                      value.themeVariant === v
+                        ? "qp-ref-appear-btn-active"
+                        : "qp-ref-appear-btn-secondary"
+                    }`}
+                  >
+                    {v === "light" ? t("浅色", "Light") : t("深色", "Dark")}
+                  </button>
+                ))}
+                {!showHeader && onReset ? (
+                  <button
+                    type="button"
+                    className="qp-ref-appear-reset ml-1"
+                    title={t("恢复默认外观", "Reset appearance defaults")}
+                    onClick={onReset}
+                  >
+                    <RotateCcw size={11} aria-hidden="true" />
+                    <span>{t("重置", "Reset")}</span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {/* 迷你键盘色块皮肤缩略图（6 列 × 2 行，每格模拟迷你键盘） */}
+            <div
+              className="grid grid-cols-6 gap-1.5"
+              role="radiogroup"
+              aria-label={t("选择软件皮肤", "Select color scheme")}
+            >
+              {COLOR_SCHEMES.map((s) => {
+                const preset = THEME_PRESETS[value.themeVariant][s];
+                const selected = value.colorScheme === s;
+                const label = SCHEME_LABELS[s];
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={label}
+                    title={label}
+                    onMouseEnter={() => setHoveredScheme(s)}
+                    onMouseLeave={() => setHoveredScheme(null)}
+                    onFocus={() => setHoveredScheme(s)}
+                    onBlur={() => setHoveredScheme(null)}
+                    onClick={() => onChange({ colorScheme: s })}
+                    className={`qp-theme-mini-kb ${
+                      selected ? "qp-theme-mini-kb-active" : ""
+                    }`}
+                    style={{
+                      backgroundColor: preset.surface,
+                      borderColor: selected ? preset.accent : preset.borderStrong,
+                    }}
+                  >
+                    <span className="qp-theme-mini-kb-row" aria-hidden="true">
+                      <span
+                        className="qp-theme-mini-key"
+                        style={{
+                          backgroundColor: preset.accent,
+                          borderColor: preset.accent,
+                        }}
+                      />
+                      <span
+                        className="qp-theme-mini-key"
+                        style={{
+                          backgroundColor: preset.borderSubtle,
+                          borderColor: preset.borderStrong,
+                        }}
+                      />
+                      <span
+                        className="qp-theme-mini-key"
+                        style={{
+                          backgroundColor: preset.borderSubtle,
+                          borderColor: preset.borderStrong,
+                        }}
+                      />
+                    </span>
+                    <span className="qp-theme-mini-kb-row" aria-hidden="true">
+                      <span
+                        className="qp-theme-mini-key"
+                        style={{
+                          backgroundColor: preset.borderSubtle,
+                          borderColor: preset.borderStrong,
+                        }}
+                      />
+                      <span
+                        className="qp-theme-mini-key qp-theme-mini-key-wide"
+                        style={{
+                          backgroundColor: preset.ink,
+                          opacity: 0.24,
+                          borderColor: preset.borderStrong,
+                        }}
+                      />
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
-
-          {/* 迷你键盘色块皮肤缩略图（6 列 × 2 行，每格模拟迷你键盘） */}
-          <div
-            className="grid grid-cols-6 gap-1.5"
-            role="radiogroup"
-            aria-label={t("选择软件皮肤", "Select color scheme")}
-          >
-            {COLOR_SCHEMES.map((s) => {
-              const preset = THEME_PRESETS[value.themeVariant][s];
-              const selected = value.colorScheme === s;
-              const label = SCHEME_LABELS[s];
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  aria-label={label}
-                  title={label}
-                  onMouseEnter={() => setHoveredScheme(s)}
-                  onMouseLeave={() => setHoveredScheme(null)}
-                  onFocus={() => setHoveredScheme(s)}
-                  onBlur={() => setHoveredScheme(null)}
-                  onClick={() => onChange({ colorScheme: s })}
-                  className={`qp-theme-mini-kb ${
-                    selected ? "qp-theme-mini-kb-active" : ""
-                  }`}
-                  style={{
-                    backgroundColor: preset.surface,
-                    borderColor: selected ? preset.accent : preset.borderStrong,
-                  }}
-                >
-                  <span className="qp-theme-mini-kb-row" aria-hidden="true">
-                    <span
-                      className="qp-theme-mini-key"
-                      style={{
-                        backgroundColor: preset.accent,
-                        borderColor: preset.accent,
-                      }}
-                    />
-                    <span
-                      className="qp-theme-mini-key"
-                      style={{
-                        backgroundColor: preset.borderSubtle,
-                        borderColor: preset.borderStrong,
-                      }}
-                    />
-                    <span
-                      className="qp-theme-mini-key"
-                      style={{
-                        backgroundColor: preset.borderSubtle,
-                        borderColor: preset.borderStrong,
-                      }}
-                    />
-                  </span>
-                  <span className="qp-theme-mini-kb-row" aria-hidden="true">
-                    <span
-                      className="qp-theme-mini-key"
-                      style={{
-                        backgroundColor: preset.borderSubtle,
-                        borderColor: preset.borderStrong,
-                      }}
-                    />
-                    <span
-                      className="qp-theme-mini-key qp-theme-mini-key-wide"
-                      style={{
-                        backgroundColor: preset.ink,
-                        opacity: 0.24,
-                        borderColor: preset.borderStrong,
-                      }}
-                    />
-                  </span>
-                </button>
-              );
-            })}
+        ) : !showHeader && onReset ? (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              className="qp-ref-appear-reset"
+              title={t("恢复默认外观", "Reset appearance defaults")}
+              onClick={onReset}
+            >
+              <RotateCcw size={11} aria-hidden="true" />
+              <span>{t("重置外观", "Reset appearance")}</span>
+            </button>
           </div>
-        </div>
+        ) : null}
 
         {/* 应用范围：全部软件 / 仅当前软件 */}
         {showScope ? (
@@ -428,31 +448,33 @@ export function ReferenceAppearancePanel({
 
           {advancedOpen ? (
             <div className="qp-ref-appear-adv-body">
-              {/* 键帽大小 */}
-              <div className="qp-ref-appear-row">
-                <span className="qp-ref-appear-label">{t("键帽大小", "Keycap size")}</span>
-                <div className="inline-flex items-center gap-1">
-                  {(["small", "medium", "large"] as const).map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      aria-pressed={value.keyboardScale === sz}
-                      onClick={() => onChange({ keyboardScale: sz })}
-                      className={`qp-ref-appear-btn ${
-                        value.keyboardScale === sz
-                          ? "qp-ref-appear-btn-active"
-                          : "qp-ref-appear-btn-secondary"
-                      }`}
-                    >
-                      {sz === "small"
-                        ? t("小", "S")
-                        : sz === "medium"
-                          ? t("中", "M")
-                          : t("大", "L")}
-                    </button>
-                  ))}
+              {/* 键帽大小（仅查阅弹层快捷调节展示；设置页「键帽与布局」已有唯一入口） */}
+              {showKeycapSize ? (
+                <div className="qp-ref-appear-row">
+                  <span className="qp-ref-appear-label">{t("键帽大小", "Keycap size")}</span>
+                  <div className="inline-flex items-center gap-1">
+                    {(["small", "medium", "large"] as const).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        aria-pressed={value.keyboardScale === sz}
+                        onClick={() => onChange({ keyboardScale: sz })}
+                        className={`qp-ref-appear-btn ${
+                          value.keyboardScale === sz
+                            ? "qp-ref-appear-btn-active"
+                            : "qp-ref-appear-btn-secondary"
+                        }`}
+                      >
+                        {sz === "small"
+                          ? t("小", "S")
+                          : sz === "medium"
+                            ? t("中", "M")
+                            : t("大", "L")}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              ) : null}
 
               {/* 三层切换标签：背景底板 / 菜单栏 / 键帽 */}
               <div className="grid grid-cols-3 gap-1" role="tablist">
@@ -566,30 +588,32 @@ export function ReferenceAppearancePanel({
                         </div>
                       </label>
 
-                      <div className="qp-ref-appear-row" data-setting-id="reference.frostTint">
-                        <span className="qp-ref-appear-label">{t("磨砂色调", "Tone")}</span>
-                        <div className="inline-flex items-center gap-1">
-                          {(["auto", "light", "dark"] as const).map((tone) => (
-                            <button
-                              key={tone}
-                              type="button"
-                              aria-pressed={value.frostTint === tone}
-                              onClick={() => onChange({ frostTint: tone })}
-                              className={`qp-ref-appear-btn ${
-                                value.frostTint === tone
-                                  ? "qp-ref-appear-btn-active"
-                                  : "qp-ref-appear-btn-secondary"
-                              }`}
-                            >
-                              {tone === "auto"
-                                ? t("跟随", "Auto")
-                                : tone === "light"
-                                  ? t("浅白", "Light")
-                                  : t("深烟", "Dark")}
-                            </button>
-                          ))}
+                      {showTheme ? (
+                        <div className="qp-ref-appear-row" data-setting-id="reference.frostTint">
+                          <span className="qp-ref-appear-label">{t("磨砂色调", "Tone")}</span>
+                          <div className="inline-flex items-center gap-1">
+                            {(["auto", "light", "dark"] as const).map((tone) => (
+                              <button
+                                key={tone}
+                                type="button"
+                                aria-pressed={value.frostTint === tone}
+                                onClick={() => onChange({ frostTint: tone })}
+                                className={`qp-ref-appear-btn ${
+                                  value.frostTint === tone
+                                    ? "qp-ref-appear-btn-active"
+                                    : "qp-ref-appear-btn-secondary"
+                                }`}
+                              >
+                                {tone === "auto"
+                                  ? t("跟随", "Auto")
+                                  : tone === "light"
+                                    ? t("浅白", "Light")
+                                    : t("深烟", "Dark")}
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                      </div>
+                      ) : null}
 
                       <div className="qp-ref-appear-row">
                         <span className="qp-ref-appear-label">{t("窗口圆角", "Corner")}</span>
@@ -692,30 +716,32 @@ export function ReferenceAppearancePanel({
                         </div>
                       </label>
 
-                      <div className="qp-ref-appear-row">
-                        <span className="qp-ref-appear-label">{t("磨砂色调", "Tone")}</span>
-                        <div className="inline-flex items-center gap-1">
-                          {(["auto", "light", "dark"] as const).map((tone) => (
-                            <button
-                              key={tone}
-                              type="button"
-                              aria-pressed={value.headerGlass.tint === tone}
-                              onClick={() => updateHeaderGlass({ tint: tone })}
-                              className={`qp-ref-appear-btn ${
-                                value.headerGlass.tint === tone
-                                  ? "qp-ref-appear-btn-active"
-                                  : "qp-ref-appear-btn-secondary"
-                              }`}
-                            >
-                              {tone === "auto"
-                                ? t("跟随", "Auto")
-                                : tone === "light"
-                                  ? t("浅白", "Light")
-                                  : t("深烟", "Dark")}
-                            </button>
-                          ))}
+                      {showTheme ? (
+                        <div className="qp-ref-appear-row">
+                          <span className="qp-ref-appear-label">{t("磨砂色调", "Tone")}</span>
+                          <div className="inline-flex items-center gap-1">
+                            {(["auto", "light", "dark"] as const).map((tone) => (
+                              <button
+                                key={tone}
+                                type="button"
+                                aria-pressed={value.headerGlass.tint === tone}
+                                onClick={() => updateHeaderGlass({ tint: tone })}
+                                className={`qp-ref-appear-btn ${
+                                  value.headerGlass.tint === tone
+                                    ? "qp-ref-appear-btn-active"
+                                    : "qp-ref-appear-btn-secondary"
+                                }`}
+                              >
+                                {tone === "auto"
+                                  ? t("跟随", "Auto")
+                                  : tone === "light"
+                                    ? t("浅白", "Light")
+                                    : t("深烟", "Dark")}
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                      </div>
+                      ) : null}
                     </>
                   ) : null}
                 </div>

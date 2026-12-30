@@ -2,6 +2,8 @@ export {
   AppShell,
   type AppShellProps,
   type AppViewTab,
+  type AutostartBridge,
+  type AutostartStatus,
   type KeypressTrackerBridge,
   type MigratePortableResult,
   type PortableStatus,

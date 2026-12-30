@@ -31,6 +31,8 @@ export type DefaultEmbedView = "keyboard-and-list" | "keyboard-only";
 
 export type NavPosition = "side" | "top";
 export type UiMotionPreference = "auto" | "on" | "off";
+/** 桌面端点击关闭按钮时的行为：ask=弹窗询问（首次默认），tray=最小化到托盘，exit=直接退出 */
+export type CloseWindowBehavior = "ask" | "tray" | "exit";
 
 /** 全局基础字号范围（px）：11–18，默认 13（等比派生基准）。 */
 export const MIN_UI_FONT_SIZE = 11;
@@ -341,6 +343,8 @@ export interface DeviceSettings {
   readonly referenceKeycapGlass: ReferenceLayerGlass;
   /** 查阅窗口：按压显示开关（开启后所有物理按键按下时实时高亮，支持多键同时显示） */
   readonly referenceLiveKeyPress: boolean;
+  /** 查阅窗口：拖到屏幕左右边缘时自动收成 6px 细条（默认开启） */
+  readonly referenceEdgeDock: boolean;
   /** 查阅窗口：用户手动消歧后记住的「前台进程 exe -> 目标键位表」最高优先级映射 */
   readonly referenceProcessPreferences: Readonly<
     Record<string, ProcessMatchPreference>
@@ -351,6 +355,8 @@ export interface DeviceSettings {
   >;
   /** 启动桌面端时是否自动检查并后台下载新版本（默认开启 true） */
   readonly autoCheckUpdates: boolean;
+  /** 桌面端点击关闭窗口时的行为（ask=每次询问，tray=最小化到托盘，exit=直接退出） */
+  readonly closeWindowBehavior: CloseWindowBehavior;
 }
 
 export interface KeycapScaleProfile {
@@ -615,9 +621,11 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   referenceHeaderGlass: DEFAULT_HEADER_GLASS,
   referenceKeycapGlass: DEFAULT_KEYCAP_GLASS,
   referenceLiveKeyPress: false,
+  referenceEdgeDock: true,
   referenceProcessPreferences: {},
   referencePerAppAppearance: {},
   autoCheckUpdates: true,
+  closeWindowBehavior: "ask",
 };
 
 export function resolveExportTheme(
@@ -1088,6 +1096,10 @@ export function normalizeDeviceSettings(
       typeof parsed.referenceLiveKeyPress === "boolean"
         ? parsed.referenceLiveKeyPress
         : DEFAULT_DEVICE_SETTINGS.referenceLiveKeyPress,
+    referenceEdgeDock:
+      typeof parsed.referenceEdgeDock === "boolean"
+        ? parsed.referenceEdgeDock
+        : DEFAULT_DEVICE_SETTINGS.referenceEdgeDock,
     referenceProcessPreferences: (() => {
       const raw = parsed.referenceProcessPreferences;
       if (!raw || typeof raw !== "object") return {};
@@ -1131,6 +1143,12 @@ export function normalizeDeviceSettings(
       typeof parsed.autoCheckUpdates === "boolean"
         ? parsed.autoCheckUpdates
         : DEFAULT_DEVICE_SETTINGS.autoCheckUpdates,
+    closeWindowBehavior:
+      parsed.closeWindowBehavior === "tray" ||
+      parsed.closeWindowBehavior === "exit" ||
+      parsed.closeWindowBehavior === "ask"
+        ? parsed.closeWindowBehavior
+        : DEFAULT_DEVICE_SETTINGS.closeWindowBehavior,
   };
 }
 

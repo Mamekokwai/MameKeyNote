@@ -42,10 +42,14 @@ import {
   type PreparedUpdateTarget,
 } from "./platform/updateService.js";
 import {
+  getAutostartStatusDesktop,
   getRuntimeDiagnosticsDesktop,
+  hideWindowToTrayDesktop,
   openDataDirDesktop,
   openExternalUrlDesktop,
-  registerCloseGuard,
+  quitApplicationDesktop,
+  registerCloseRequestHandler,
+  setAutostartConfigDesktop,
 } from "./platform/windowService.js";
 
 export function App() {
@@ -77,17 +81,33 @@ export function App() {
   );
 
   const flushRef = useRef<(() => Promise<boolean>) | undefined>(undefined);
+  const [closeRequestSignal, setCloseRequestSignal] = useState(0);
+
+  const autostartBridge = useMemo(
+    () =>
+      isTauriRuntime()
+        ? {
+            getStatus: getAutostartStatusDesktop,
+            setConfig: setAutostartConfigDesktop,
+          }
+        : undefined,
+    [],
+  );
+
+  const handleRequestClose = useCallback(() => {
+    setCloseRequestSignal((n) => n + 1);
+  }, []);
 
   const handleRegisterBeforeClose = useCallback(
     (flush: () => Promise<boolean>) => {
       flushRef.current = flush;
-      const cleanup = registerCloseGuard(flush);
+      const cleanup = registerCloseRequestHandler(handleRequestClose);
       return () => {
         flushRef.current = undefined;
         if (cleanup) cleanup();
       };
     },
-    [],
+    [handleRequestClose],
   );
 
   const handleRegisterAutoMerged = useCallback(
@@ -242,6 +262,7 @@ export function App() {
         titleBar={
           <TitleBar
             onBeforeClose={handleTitleBarClose}
+            onRequestClose={handleRequestClose}
             onOpenReleaseNotes={() => setReleaseNotesOpen(true)}
             onEnterReferenceMode={() => setEnterReferenceSignal((n) => n + 1)}
             readyUpdate={
@@ -258,6 +279,10 @@ export function App() {
         referenceController={desktopReferenceController}
         keypressTracker={desktopKeypressTracker}
         enterReferenceSignal={enterReferenceSignal}
+        closeRequestSignal={closeRequestSignal}
+        onHideToTray={isTauriRuntime() ? hideWindowToTrayDesktop : undefined}
+        onQuitApp={isTauriRuntime() ? quitApplicationDesktop : undefined}
+        autostartBridge={autostartBridge}
         showOnboardingOnFirstRun={isTauriRuntime()}
         resolveObsidianPath={resolveObsidianPathDesktop}
         saveToPickedVaultDir={saveToPickedVaultDirDesktop}

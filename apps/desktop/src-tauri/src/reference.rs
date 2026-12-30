@@ -376,7 +376,7 @@ mod win32 {
     const SWP_NOACTIVATE: u32 = 0x0010;
     const SWP_FRAMECHANGED: u32 = 0x0020;
     const SWP_NOOWNERZORDER: u32 = 0x0200;
-    const MONITOR_DEFAULTTONULL: u32 = 0;
+    const MONITOR_DEFAULTTONEAREST: u32 = 2;
     const SPI_GETWORKAREA: u32 = 0x0030;
     const FLASHW_ALL: u32 = 0x0000_0003;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
@@ -394,6 +394,14 @@ mod win32 {
         pub top: i32,
         pub right: i32,
         pub bottom: i32,
+    }
+
+    #[repr(C)]
+    struct MONITORINFO {
+        cb_size: u32,
+        rc_monitor: RECT,
+        rc_work: RECT,
+        dw_flags: u32,
     }
 
     #[repr(C)]
@@ -441,6 +449,7 @@ mod win32 {
         fn BringWindowToTop(hwnd: HWND) -> BOOL;
         fn FlashWindowEx(pfwi: *const FLASHWINFO) -> BOOL;
         fn MonitorFromRect(lprc: *const RECT, dw_flags: u32) -> HMONITOR;
+        fn GetMonitorInfoW(hmonitor: HMONITOR, lpmi: *mut MONITORINFO) -> BOOL;
         fn SystemParametersInfoW(
             ui_action: u32,
             ui_param: u32,
@@ -546,48 +555,117 @@ mod win32 {
         });
     }
 
-    /// 校验窗口矩形是否与任一显示器可见工作区相交；否则回落到主屏右下角安全可见区。
-    pub fn clamp_bounds_to_visible_monitor(
-        x: i32,
-        y: i32,
-        width: u32,
-        height: u32,
-    ) -> ReferenceBounds {
-        let w = width.clamp(360, 1600);
-        let h = height.clamp(200, 1200);
-        let rect = RECT {
-            left: x,
-            top: y,
-            right: x.saturating_add(w as i32),
-            bottom: y.saturating_add(h as i32),
+    /// 获取窗口所在（或最近）显示器的可见工作区（多显示器与不同 DPI 均准确）。
+    pub fn get_monitor_work_area_for_rect(x: i32, y: i32, width: u32, height: u32) -> RECT {
+        let mut work = RECT {
+            left: 0,
+            top: 0,
+            right: 1280,
+            bottom: 720,
         };
         unsafe {
-            let mon = MonitorFromRect(&rect, MONITOR_DEFAULTTONULL);
-            if !mon.is_null() {
-                return ReferenceBounds { x, y, width: w, height: h };
+            let valid_pos = x > i32::MIN / 4 && y > i32::MIN / 4;
+            if valid_pos {
+                let rect = RECT {
+                    left: x,
+                    top: y,
+                    right: x.saturating_add(width.max(1) as i32),
+                    bottom: y.saturating_add(height.max(1) as i32),
+                };
+                let mon = MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
+                if !mon.is_null() {
+                    let mut info = MONITORINFO {
+                        cb_size: std::mem::size_of::<MONITORINFO>() as u32,
+                        rc_monitor: work,
+                        rc_work: work,
+                        dw_flags: 0,
+                    };
+                    if GetMonitorInfoW(mon, &mut info) != 0 {
+                        return info.rc_work;
+                    }
+                }
             }
-            let mut work = RECT {
-                left: 0,
-                top: 0,
-                right: 1280,
-                bottom: 720,
-            };
             SystemParametersInfoW(
                 SPI_GETWORKAREA,
                 0,
                 (&mut work as *mut RECT) as *mut core::ffi::c_void,
                 0,
             );
+            work
+        }
+    }
+
+    /// 校验窗口矩形并将其钳位在所在显示器可见工作区内（兼容 6px 贴边细条、28px 胶囊与 200% DPI 展开键盘）。
+    pub fn clamp_bounds_to_visible_monitor(
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+    ) -> ReferenceBounds {
+        let w = width.clamp(6, 3200);
+        let h = height.clamp(24, 2400);
+        let work = get_monitor_work_area_for_rect(x, y, w, h);
+        let valid_pos = x > i32::MIN / 4 && y > i32::MIN / 4;
+        if !valid_pos {
             let margin = 24;
             let safe_x = (work.right - w as i32 - margin).max(work.left + margin);
             let safe_y = (work.bottom - h as i32 - margin).max(work.top + margin);
-            ReferenceBounds {
+            return ReferenceBounds {
                 x: safe_x,
                 y: safe_y,
                 width: w,
                 height: h,
-            }
+            };
         }
+        let max_x = (work.right - w as i32).max(work.left);
+        let max_y = (work.bottom - h as i32).max(work.top);
+        let safe_x = x.clamp(work.left, max_x);
+        let safe_y = y.clamp(work.top, max_y);
+        ReferenceBounds {
+            x: safe_x,
+            y: safe_y,
+            width: w,
+            height: h,
+        }
+    }
+
+    /// 纯几何判定：窗口紧贴或已被显示器左右边缘遮挡（超出工作区左右边界）时均判定为对应侧贴边。
+    pub fn detect_edge_dock_side_in_work_area(
+        work: RECT,
+        x: i32,
+        width: u32,
+        threshold_px: i32,
+    ) -> Option<&'static str> {
+        let right = x.saturating_add(width as i32);
+        let near_or_past_left = x <= work.left.saturating_add(threshold_px);
+        let near_or_past_right = right >= work.right.saturating_sub(threshold_px);
+        match (near_or_past_left, near_or_past_right) {
+            (true, false) => Some("left"),
+            (false, true) => Some("right"),
+            (true, true) => {
+                // 极窄屏幕或超宽窗口同时触及两侧时，按越界更深 / 距离更近的一侧贴边
+                let left_overhang = work.left.saturating_sub(x);
+                let right_overhang = right.saturating_sub(work.right);
+                if left_overhang >= right_overhang {
+                    Some("left")
+                } else {
+                    Some("right")
+                }
+            }
+            (false, false) => None,
+        }
+    }
+
+    /// 检测窗口当前是否紧贴或已被所在显示器工作区的左/右边缘遮挡。
+    pub fn detect_edge_dock_side(
+        x: i32,
+        y: i32,
+        width: u32,
+        height: u32,
+        threshold_px: i32,
+    ) -> Option<&'static str> {
+        let work = get_monitor_work_area_for_rect(x, y, width, height);
+        detect_edge_dock_side_in_work_area(work, x, width, threshold_px)
     }
 
     pub fn focus_for_search_atomic(window: &WebviewWindow) {
@@ -1109,7 +1187,7 @@ mod win32 {
                 ok: false,
                 conflict: true,
                 combo: combo_owned,
-                message: format!("快捷键 {combo} 已被其他软件占用，请在设置中更换其他组合"),
+                message: format!("{combo} 已被其他软件占用，请选择其他组合"),
             },
             Ok(Err(code)) => HotkeyRegisterResult {
                 ok: false,
@@ -1162,8 +1240,8 @@ pub fn enter_reference_mode(
     WINDOW_MODE.store(MODE_REFERENCE, Ordering::SeqCst);
     LAST_SHADOW_STATE.store(0, Ordering::SeqCst);
     let _ = window.set_min_size(Some(PhysicalSize {
-        width: 120,
-        height: 26,
+        width: 6,
+        height: 24,
     }));
 
     let desired = bounds.unwrap_or(ReferenceBounds {
@@ -1505,8 +1583,12 @@ pub fn set_reference_window_effect(
             // 始终关闭 DWMSBT_TRANSIENTWINDOW（避免系统 80% 浓底色且失焦自动失效）
             let dwm_backdrop_none: u32 = 1;
             // Win11 圆角偏好：1 = DONOTROUND, 2 = ROUND (8px), 3 = ROUNDSMALL (4px)
-            let corner_pref: u32 = if !is_reference_mode() || !is_frosted {
+            // 非毛玻璃/胶囊态必须设为 DONOTROUND(1)，否则 Win11 DWM 会给透明宿主窗口套一层 8px 圆角矩形外壳与阴影，
+            // 与内部 14px 胶囊圆角明显错位。
+            let corner_pref: u32 = if !is_reference_mode() {
                 2
+            } else if !is_frosted {
+                1
             } else {
                 match corner {
                     "small" => 3,
@@ -1626,26 +1708,44 @@ pub fn resize_reference_window(
     window: WebviewWindow,
     width: f64,
     height: f64,
+    anchor_edge: Option<String>,
 ) -> Result<(), String> {
     if !is_reference_mode() {
         return Ok(());
     }
     let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
-    let phys_w = (width.clamp(120.0, 1400.0) * scale).round() as u32;
-    let phys_h = (height.clamp(26.0, 900.0) * scale).round() as u32;
+    let phys_w = (width.clamp(6.0, 1600.0) * scale).round().max(6.0) as u32;
+    let phys_h = (height.clamp(24.0, 1000.0) * scale).round().max(24.0) as u32;
     let pos = window.outer_position().ok();
     let cur_x = pos.map(|p| p.x).unwrap_or(i32::MIN / 2);
     let cur_y = pos.map(|p| p.y).unwrap_or(i32::MIN / 2);
 
     #[cfg(target_os = "windows")]
-    let clamped = win32::clamp_bounds_to_visible_monitor(cur_x, cur_y, phys_w, phys_h);
+    let mut clamped = win32::clamp_bounds_to_visible_monitor(cur_x, cur_y, phys_w, phys_h);
     #[cfg(not(target_os = "windows"))]
-    let clamped = ReferenceBounds {
+    let mut clamped = ReferenceBounds {
         x: cur_x,
         y: cur_y,
         width: phys_w,
         height: phys_h,
     };
+
+    #[cfg(target_os = "windows")]
+    if let Some(edge) = anchor_edge.as_deref() {
+        let work = win32::get_monitor_work_area_for_rect(
+            clamped.x,
+            clamped.y,
+            clamped.width,
+            clamped.height,
+        );
+        if edge == "left" {
+            clamped.x = work.left;
+        } else if edge == "right" {
+            clamped.x = (work.right - clamped.width as i32).max(work.left);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = anchor_edge;
 
     let _ = window.set_size(PhysicalSize {
         width: clamped.width,
@@ -1657,6 +1757,33 @@ pub fn resize_reference_window(
     });
     crate::frost_glass::sync_position();
     Ok(())
+}
+
+#[tauri::command]
+pub fn get_reference_edge_dock(window: WebviewWindow) -> Result<Option<String>, String> {
+    if !is_reference_mode() {
+        return Ok(None);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+        let threshold = (14.0 * scale).round() as i32;
+        let Ok(pos) = window.outer_position() else {
+            return Ok(None);
+        };
+        let Ok(size) = window.outer_size() else {
+            return Ok(None);
+        };
+        Ok(
+            win32::detect_edge_dock_side(pos.x, pos.y, size.width, size.height, threshold)
+                .map(|s| s.to_string()),
+        )
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window;
+        Ok(None)
+    }
 }
 
 #[tauri::command]
@@ -1761,6 +1888,40 @@ mod tests {
         assert!(err.starts_with("ERR_REFERENCE_READ_ONLY"));
 
         WINDOW_MODE.store(MODE_EDITOR, Ordering::SeqCst);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn detect_edge_dock_treats_flush_and_occluded_edges_as_docked() {
+        let work = win32::RECT {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1040,
+        };
+        // 居中未贴边
+        assert_eq!(
+            win32::detect_edge_dock_side_in_work_area(work, 500, 600, 14),
+            None
+        );
+        // 紧贴左边缘 & 被左边缘遮挡（拖出屏外）
+        assert_eq!(
+            win32::detect_edge_dock_side_in_work_area(work, 10, 600, 14),
+            Some("left")
+        );
+        assert_eq!(
+            win32::detect_edge_dock_side_in_work_area(work, -180, 600, 14),
+            Some("left")
+        );
+        // 紧贴右边缘 & 被右边缘遮挡（拖出屏外）
+        assert_eq!(
+            win32::detect_edge_dock_side_in_work_area(work, 1315, 600, 14),
+            Some("right")
+        );
+        assert_eq!(
+            win32::detect_edge_dock_side_in_work_area(work, 1520, 600, 14),
+            Some("right")
+        );
     }
 
     #[cfg(target_os = "windows")]

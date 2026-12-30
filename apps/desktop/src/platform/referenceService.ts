@@ -50,9 +50,18 @@ export const desktopReferenceController: ReferenceModeController = {
     });
   },
 
-  async resizeWindow(width, height) {
+  async resizeWindow(width, height, anchorEdge) {
     if (!isTauriRuntime()) return;
-    await invoke<void>("resize_reference_window", { width, height });
+    await invoke<void>("resize_reference_window", {
+      width,
+      height,
+      anchorEdge: anchorEdge ?? null,
+    });
+  },
+
+  async getEdgeDockSide() {
+    if (!isTauriRuntime()) return null;
+    return invoke<"left" | "right" | null>("get_reference_edge_dock");
   },
 
   async updateTrackingWhitelist(allowedCodes) {

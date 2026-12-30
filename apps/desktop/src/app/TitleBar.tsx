@@ -14,6 +14,7 @@ import {
 
 export interface TitleBarProps {
   onBeforeClose?: () => Promise<boolean>;
+  onRequestClose?: () => void;
   onOpenReleaseNotes?: () => void;
   onEnterReferenceMode?: () => void;
   readyUpdate?: {
@@ -25,6 +26,7 @@ export interface TitleBarProps {
 
 export function TitleBar({
   onBeforeClose,
+  onRequestClose,
   onOpenReleaseNotes,
   onEnterReferenceMode,
   readyUpdate,
@@ -217,7 +219,13 @@ export function TitleBar({
           <button
             type="button"
             aria-label={t("关闭窗口", "Close window")}
-            onClick={() => void requestCloseWindow(onBeforeClose)}
+            onClick={() => {
+              if (onRequestClose) {
+                onRequestClose();
+              } else {
+                void requestCloseWindow(onBeforeClose);
+              }
+            }}
             className="qp-titlebar-btn qp-titlebar-btn-close"
           >
             <X size={14} aria-hidden="true" />

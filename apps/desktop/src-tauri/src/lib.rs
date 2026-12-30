@@ -1,3 +1,4 @@
+mod autostart;
 mod frost_glass;
 mod generated_meta;
 mod keyboard_hid;
@@ -16,8 +17,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
-use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WindowEvent};
 
 const EXAMPLE_SOLIDWORKS: &str = include_str!("../../../../data/examples/SolidWorks.json");
 const EXAMPLE_VSCODE: &str = include_str!("../../../../data/examples/VSCode.json");
@@ -1580,6 +1581,30 @@ fn open_external_url(url: String) -> Result<(), String> {
     }
 }
 
+fn show_main_window(app: &AppHandle) {
+    memory::cancel_scheduled_trim();
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+#[tauri::command]
+fn hide_main_window_to_tray(window: WebviewWindow) -> Result<(), String> {
+    let _ = window.hide();
+    memory::schedule_trim_process_tree(std::time::Duration::from_secs(1));
+    Ok(())
+}
+
+#[tauri::command]
+fn quit_application(app: AppHandle) {
+    reference::mark_allow_exit();
+    popover::destroy(&app);
+    reference::cleanup_on_exit();
+    app.exit(0);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _single_instance_guard = match single_instance::acquire_or_focus_existing() {
@@ -1587,10 +1612,13 @@ pub fn run() {
         None => return,
     };
     portable::init_portable_mode();
+    let start_hidden_to_tray = autostart::is_autostart_launch();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
+            let show_item =
+                MenuItemBuilder::with_id("tray_show_main", "显示主窗口").build(app)?;
             let toggle_item =
                 MenuItemBuilder::with_id("tray_toggle_ref", "切换查阅模式 / 恢复编辑窗口")
                     .build(app)?;
@@ -1600,18 +1628,37 @@ pub fn run() {
             let quit_item =
                 MenuItemBuilder::with_id("tray_quit", "退出 MameKeyNote").build(app)?;
             let menu = MenuBuilder::new(app)
-                .items(&[&toggle_item, &disable_pt_item, &quit_item])
+                .items(&[&show_item, &toggle_item, &disable_pt_item, &quit_item])
                 .build()?;
 
             let mut tray_builder = TrayIconBuilder::with_id("mamekeynote-tray")
                 .menu(&menu)
+                .show_menu_on_left_click(false)
                 .tooltip("MameKeyNote");
             if let Some(icon) = app.default_window_icon() {
                 tray_builder = tray_builder.icon(icon.clone());
             }
             tray_builder
+                .on_tray_icon_event(|tray, event| match event {
+                    TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    }
+                    | TrayIconEvent::DoubleClick {
+                        button: MouseButton::Left,
+                        ..
+                    } => {
+                        show_main_window(tray.app_handle());
+                    }
+                    _ => {}
+                })
                 .on_menu_event(|app, event| match event.id().as_ref() {
+                    "tray_show_main" => {
+                        show_main_window(app);
+                    }
                     "tray_toggle_ref" => {
+                        show_main_window(app);
                         let _ = app.emit("reference://toggle-requested", ());
                     }
                     "tray_disable_passthrough" => {
@@ -1622,12 +1669,20 @@ pub fn run() {
                     }
                     "tray_quit" => {
                         reference::mark_allow_exit();
+                        popover::destroy(app);
                         reference::cleanup_on_exit();
                         app.exit(0);
                     }
                     _ => {}
                 })
                 .build(app)?;
+
+            // 开机静默自启：启动后立即隐藏主窗口驻留托盘
+            if start_hidden_to_tray {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.hide();
+                }
+            }
             // 启动冷页沉淀后执行一次轻量工作集回收
             memory::schedule_trim_process_tree(std::time::Duration::from_secs(8));
             // 编辑模式下也启动 QMK Raw HID 换层监听，方便实时捕捉 TT 等固件换层
@@ -1678,9 +1733,14 @@ pub fn run() {
             get_runtime_diagnostics,
             open_data_dir,
             open_external_url,
+            hide_main_window_to_tray,
+            quit_application,
+            autostart::get_autostart_status,
+            autostart::set_autostart_config,
             reference::enter_reference_mode,
             reference::exit_reference_mode,
             reference::resize_reference_window,
+            reference::get_reference_edge_dock,
             reference::update_reference_tracking_whitelist,
             reference::set_reference_opacity,
             reference::set_reference_shadow,

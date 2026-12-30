@@ -118,6 +118,79 @@ export async function requestCloseWindow(
   await getCurrentWindow().destroy();
 }
 
+export interface AutostartStatusDesktop {
+  readonly enabled: boolean;
+  readonly silent: boolean;
+  readonly supported: boolean;
+}
+
+/** 读取系统开机自启动真实状态（Windows 注册表）。 */
+export async function getAutostartStatusDesktop(): Promise<AutostartStatusDesktop> {
+  if (!isTauriRuntime()) {
+    return { enabled: false, silent: false, supported: false };
+  }
+  return invoke<AutostartStatusDesktop>("get_autostart_status");
+}
+
+/** 设置开机自启动与静默隐藏到托盘。 */
+export async function setAutostartConfigDesktop(
+  enabled: boolean,
+  silent: boolean,
+): Promise<AutostartStatusDesktop> {
+  if (!isTauriRuntime()) {
+    return { enabled: false, silent: false, supported: false };
+  }
+  return invoke<AutostartStatusDesktop>("set_autostart_config", {
+    enabled,
+    silent,
+  });
+}
+
+/** 隐藏主窗口至系统托盘并触发轻量内存回收。 */
+export async function hideWindowToTrayDesktop(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke<void>("hide_main_window_to_tray");
+}
+
+/** 真正退出桌面端程序（清理查阅态与子窗）。 */
+export async function quitApplicationDesktop(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke<void>("quit_application");
+}
+
+/** 拦截系统级关闭请求（如 Alt+F4 / 任务栏关闭），转交给前端统一关闭策略处理。 */
+export function registerCloseRequestHandler(
+  onCloseIntent: () => void,
+): (() => void) | undefined {
+  if (!isTauriRuntime()) {
+    return undefined;
+  }
+
+  const appWindow = getCurrentWindow();
+  let disposed = false;
+  let unlisten: (() => void) | null = null;
+
+  void appWindow
+    .onCloseRequested((event) => {
+      event.preventDefault();
+      onCloseIntent();
+    })
+    .then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    });
+
+  return () => {
+    disposed = true;
+    if (unlisten) {
+      unlisten();
+    }
+  };
+}
+
 export function registerCloseGuard(
   flush: () => Promise<boolean>,
 ): (() => void) | undefined {

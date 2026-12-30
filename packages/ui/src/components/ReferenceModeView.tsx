@@ -184,7 +184,12 @@ export interface ReferenceModeController {
       }[];
     },
   ): Promise<void>;
-  resizeWindow?(width: number, height: number): Promise<void>;
+  resizeWindow?(
+    width: number,
+    height: number,
+    anchorEdge?: "left" | "right" | null,
+  ): Promise<void>;
+  getEdgeDockSide?(): Promise<"left" | "right" | null>;
   updateTrackingWhitelist?(allowedCodes: readonly string[]): Promise<void>;
   setClickThrough(enabled: boolean): Promise<void>;
   setAutoSwitch(enabled: boolean): Promise<void>;
@@ -294,11 +299,18 @@ export interface ReferenceModeViewProps {
   readonly onChangeWindowScale?: (nextScale: number) => void;
   /** 闲置折叠胶囊开关（默认关闭） */
   readonly idleCollapse?: boolean;
+  /** 拖到屏幕左右边缘时自动收成 6px 细条（默认关闭） */
+  readonly edgeDock?: boolean;
   readonly clickThrough: boolean;
   readonly onToggleClickThrough: () => void;
   readonly hotkeyLabel?: string;
   readonly liveHitCode?: string | null;
-  readonly onRequestResizeWindow?: (width: number, height: number) => void;
+  readonly onRequestResizeWindow?: (
+    width: number,
+    height: number,
+    anchorEdge?: "left" | "right" | null,
+  ) => void;
+  readonly onQueryEdgeDockSide?: () => Promise<"left" | "right" | null>;
   readonly onRequestSetShadow?: (enabled: boolean) => void;
   readonly onRequestSetWindowEffect?: (
     effect: "none" | "acrylic",
@@ -443,11 +455,13 @@ export function ReferenceModeView({
   windowScale = REFERENCE_SCALE_DEFAULT,
   onChangeWindowScale: _onChangeWindowScale,
   idleCollapse = false,
+  edgeDock = false,
   clickThrough,
   onToggleClickThrough,
   hotkeyLabel,
   liveHitCode = null,
   onRequestResizeWindow,
+  onQueryEdgeDockSide,
   onRequestSetShadow,
   onRequestSetWindowEffect,
   autoSwitch,
@@ -529,6 +543,11 @@ export function ReferenceModeView({
   const [lockedMods, setLockedMods] = useState<StandardModifier[]>([]);
   const [activeLayoutLayer, setActiveLayoutLayer] = useState(0);
   const [idleCollapsed, setIdleCollapsed] = useState(false);
+  const [edgeDockedSide, setEdgeDockedSide] = useState<"left" | "right" | null>(
+    null,
+  );
+  /** 记住刚刚贴边的一侧，展开键盘时直接对齐到该侧屏内边缘展开，避免在屏外遮挡处原地展开 */
+  const lastDockedEdgeRef = useRef<"left" | "right" | null>(null);
   const [importingStore, setImportingStore] = useState(false);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -612,24 +631,49 @@ export function ReferenceModeView({
   useEffect(() => { if (typeof window === "undefined") return; const onBlur = () => onChangeModsRef.current(normalizeModifiers(lockedModsRef.current)); window.addEventListener("blur", onBlur); return () => window.removeEventListener("blur", onBlur); }, []);
   const handleToggleLockMod = (mod: StandardModifier) => { setLockedMods((prev) => { const next = prev.includes(mod) ? prev.filter((m) => m !== mod) : [...prev, mod]; queueMicrotask(() => onChangeModsRef.current(normalizeModifiers([...next, ...liveMods]))); return next; }); };
 
-  // 闲置折叠胶囊逻辑（默认关闭；按住修饰键、鼠标移入、搜索展开时立即展开）
+  // 闲置折叠胶囊与贴边细条逻辑：
+  // 鼠标移入、按住修饰键/换层键、搜索展开或编辑子窗打开时立即展开键盘。
   const hasLiveModHeld = liveMods.length > 0 || autoLayoutLayer > 0;
   useEffect(() => {
     if (idleTimerRef.current) {
       clearTimeout(idleTimerRef.current);
       idleTimerRef.current = null;
     }
-    if (!idleCollapse) {
+    if (!idleCollapse && !edgeDock) {
       setIdleCollapsed(false);
+      setEdgeDockedSide(null);
       return;
     }
     if (hovered || hasLiveModHeld || searchExpanded || searchFocused || editingPopover) {
       setIdleCollapsed(false);
+      setEdgeDockedSide(null);
       return;
     }
     idleTimerRef.current = setTimeout(() => {
-      setIdleCollapsed(true);
       idleTimerRef.current = null;
+      if (edgeDock && onQueryEdgeDockSide) {
+        void onQueryEdgeDockSide()
+          .then((side) => {
+            if (side) {
+              lastDockedEdgeRef.current = side;
+              setEdgeDockedSide(side);
+              setIdleCollapsed(false);
+            } else if (idleCollapse) {
+              lastDockedEdgeRef.current = null;
+              setEdgeDockedSide(null);
+              setIdleCollapsed(true);
+            } else {
+              lastDockedEdgeRef.current = null;
+            }
+          })
+          .catch(() => {
+            if (idleCollapse) setIdleCollapsed(true);
+          });
+      } else if (idleCollapse) {
+        lastDockedEdgeRef.current = null;
+        setEdgeDockedSide(null);
+        setIdleCollapsed(true);
+      }
     }, 1000);
     return () => {
       if (idleTimerRef.current) {
@@ -637,7 +681,20 @@ export function ReferenceModeView({
         idleTimerRef.current = null;
       }
     };
-  }, [hovered, hasLiveModHeld, idleCollapse, searchExpanded, searchFocused, editingPopover]);
+  }, [
+    hovered,
+    hasLiveModHeld,
+    idleCollapse,
+    edgeDock,
+    onQueryEdgeDockSide,
+    searchExpanded,
+    searchFocused,
+    editingPopover,
+  ]);
+
+  const isCompactView = idleCollapsed || edgeDockedSide !== null;
+  const pillDisplayName =
+    keymap?.app || t("未选择软件", "No app");
 
   // 键盘内容自然宽高（仅在配列/缩放预设/紧凑设置变化时更新，换层时保持尺寸不变）
   const unitPx = resolveKeyboardUnitPx(deviceSettings.keyboardScale);
@@ -683,22 +740,55 @@ export function ReferenceModeView({
         keyboardHeightPx: naturalKbHeight,
         scalePercent: safeScale,
         collapsed: idleCollapsed,
+        edgeDocked: edgeDockedSide,
+        pillAppName: pillDisplayName,
+        pillActiveMods: liveMods,
         hasClickThroughBanner: clickThrough,
         hasPrivacyBanner: false,
       }),
     [
       clickThrough,
+      edgeDockedSide,
       idleCollapsed,
+      liveMods,
       naturalKbHeight,
       naturalKbWidth,
+      pillDisplayName,
       safeScale,
     ],
   );
 
-  // 通知桌面端同步自适应固定窗口尺寸（严格由键盘内容决定，不被编辑弹窗撑大）
+  // 通知桌面端同步自适应固定窗口尺寸（严格由内容决定；折叠前先关毛玻璃防闪烁）
   useEffect(() => {
-    onRequestResizeWindow?.(sizePlan.width, sizePlan.height);
-  }, [onRequestResizeWindow, sizePlan.height, sizePlan.width]);
+    if (isCompactView) {
+      onRequestSetWindowEffect?.("none", {
+        darkMode: themeVariant === "dark",
+        frostStrength: 0,
+        frostOpacity: 0,
+        blurRadius: 0,
+        frostStyle: "acrylic",
+        frostCorner: "round",
+        frostTint: "auto",
+        headerGlass: { enabled: false, blurRadius: 0, glassOpacity: 0 },
+        headerRect: null,
+        keycapGlass: { enabled: false, blurRadius: 0, glassOpacity: 0 },
+        keycapRects: [],
+      });
+    }
+    const anchorEdge = edgeDockedSide ?? lastDockedEdgeRef.current;
+    onRequestResizeWindow?.(sizePlan.width, sizePlan.height, anchorEdge);
+    if (!edgeDockedSide && lastDockedEdgeRef.current) {
+      lastDockedEdgeRef.current = null;
+    }
+  }, [
+    edgeDockedSide,
+    isCompactView,
+    onRequestResizeWindow,
+    onRequestSetWindowEffect,
+    sizePlan.height,
+    sizePlan.width,
+    themeVariant,
+  ]);
 
   // 测量所有键帽与顶栏的精确位置和圆角（供 SVG 镂空遮罩与 WinRT 三层电子玻璃裁切共用）
   useLayoutEffect(() => {
@@ -941,8 +1031,9 @@ export function ReferenceModeView({
     (opacityPlan.effectiveBoundKeycapPct / 100).toFixed(3),
   );
 
-  // 驱动 WinRT HostBackdropBrush 三层独立 GPU 高斯模糊（底板 / 顶栏 / 键帽）
-  const frostNativeEnabled = isFrosted;
+  // 驱动 WinRT HostBackdropBrush 三层独立 GPU 高斯模糊（底板 / 顶栏 / 键帽）；
+  // 胶囊或贴边细条态强制关闭系统毛玻璃，避免矩形底色/毛玻璃残影，展开时下一帧恢复防闪烁。
+  const frostNativeEnabled = isFrosted && !isCompactView;
   const effectiveHeaderGlassOpacity = Number(
     ((headerGlass.opacity * effectiveGlobalOpacity) / 10000).toFixed(3),
   );
@@ -950,29 +1041,45 @@ export function ReferenceModeView({
     ((keycapGlass.opacity * effectiveGlobalOpacity) / 10000).toFixed(3),
   );
   useEffect(() => {
-    onRequestSetWindowEffect?.(frostNativeEnabled ? "acrylic" : "none", {
-      darkMode: themeVariant === "dark",
-      frostStrength: 0,
-      frostOpacity: frostNativeEnabled ? effectiveFrostOpacity : 0,
-      blurRadius: frostBlurRadius,
-      frostStyle,
-      frostCorner,
-      frostTint,
-      headerGlass: {
-        enabled: headerGlass.enabled && !headerAutoHidden,
-        blurRadius: headerGlass.blurRadius,
-        glassOpacity: effectiveHeaderGlassOpacity,
-      },
-      headerRect: headerGlass.enabled && !headerAutoHidden ? headerWindowRect : null,
-      keycapGlass: {
-        enabled: keycapGlass.enabled,
-        blurRadius: keycapGlass.blurRadius,
-        glassOpacity: effectiveKeycapGlassOpacity,
-      },
-      keycapRects: keycapGlass.enabled ? keycapWindowRects : [],
-    });
+    const applyEffect = () => {
+      onRequestSetWindowEffect?.(frostNativeEnabled ? "acrylic" : "none", {
+        darkMode: themeVariant === "dark",
+        frostStrength: 0,
+        frostOpacity: frostNativeEnabled ? effectiveFrostOpacity : 0,
+        blurRadius: frostBlurRadius,
+        frostStyle,
+        frostCorner,
+        frostTint,
+        headerGlass: {
+          enabled: !isCompactView && headerGlass.enabled && !headerAutoHidden,
+          blurRadius: headerGlass.blurRadius,
+          glassOpacity: effectiveHeaderGlassOpacity,
+        },
+        headerRect:
+          !isCompactView && headerGlass.enabled && !headerAutoHidden
+            ? headerWindowRect
+            : null,
+        keycapGlass: {
+          enabled: !isCompactView && keycapGlass.enabled,
+          blurRadius: keycapGlass.blurRadius,
+          glassOpacity: effectiveKeycapGlassOpacity,
+        },
+        keycapRects:
+          !isCompactView && keycapGlass.enabled ? keycapWindowRects : [],
+      });
+    };
+    if (isCompactView) {
+      applyEffect();
+      return;
+    }
+    if (typeof requestAnimationFrame === "function") {
+      const rafId = requestAnimationFrame(applyEffect);
+      return () => cancelAnimationFrame(rafId);
+    }
+    applyEffect();
   }, [
     onRequestSetWindowEffect,
+    isCompactView,
     frostNativeEnabled,
     effectiveFrostOpacity,
     frostBlurRadius,
@@ -1020,39 +1127,100 @@ export function ReferenceModeView({
       : undefined;
   const bodyOnlyBorder = undefined;
 
-  // === 闲置折叠胶囊态（约 144×30） ===
-  if (idleCollapsed) {
+  // === 贴边收成 6px 细条态 ===
+  if (edgeDockedSide) {
     return (
       <div
-        data-testid="reference-idle-pill"
-        data-tauri-drag-region
-        onMouseEnter={handleShellMouseEnter}
-        onMouseLeave={handleShellMouseLeave}
-        onClick={() => setIdleCollapsed(false)}
-        className="qp-ref-pill flex h-full w-full cursor-pointer items-center justify-between gap-1.5 px-2 select-none"
-        style={{
-          border: clickThrough
-            ? "1.5px solid var(--qp-status-warning)"
-            : "1px solid var(--qp-border-strong)",
-          backgroundColor: "var(--qp-bg-panel)",
+        data-testid="reference-edge-strip-host"
+        className={`qp-ref-edge-strip-host qp-ref-edge-strip-host-${edgeDockedSide}`}
+        onMouseEnter={() => {
+          setEdgeDockedSide(null);
+          handleShellMouseEnter();
         }}
-        title={t("移入鼠标或按住修饰键展开查阅键盘", "Hover or hold modifier to expand")}
       >
-        <div className="flex min-w-0 items-center gap-1.5" data-tauri-drag-region>
-          <span
-            className={`qp-ref-app-icon${isImageAppIcon ? " qp-ref-app-icon-native" : ""}`}
-            aria-hidden="true"
-          >
-            {appIconNode}
-          </span>
-          <span className="truncate text-[11px] font-semibold" data-tauri-drag-region>
-            {appDisplayName}
-          </span>
-        </div>
-        <span
-          className="qp-ref-live-dot"
-          aria-label={t("实体追踪已开启", "Live tracking active")}
+        <button
+          type="button"
+          data-testid="reference-edge-strip"
+          onClick={() => setEdgeDockedSide(null)}
+          className={`qp-ref-edge-strip qp-ref-edge-strip-${edgeDockedSide}`}
+          title={t(
+            `${appDisplayName} · 移入鼠标或点击展开查阅键盘`,
+            `${appDisplayName} · Hover or click to expand`,
+          )}
+          aria-label={t("展开查阅悬浮窗", "Expand Reference Window")}
         />
+      </div>
+    );
+  }
+
+  // === 闲置折叠胶囊态（高 28px、宽随内容最大 180px、圆角 14px，外圈 6px 全透明留白承载淡阴影） ===
+  if (idleCollapsed) {
+    const pillTrackingActive = autoSwitch;
+    const pillActive = hovered || hasLiveModHeld;
+    const trackingLabel = pillTrackingActive
+      ? t("实体追踪中（自动跟随前台软件与修饰键）", "Live tracking active")
+      : t("实体追踪未开启", "Live tracking inactive");
+    return (
+      <div
+        data-testid="reference-idle-pill-host"
+        className="qp-ref-pill-host"
+      >
+        <div
+          data-testid="reference-idle-pill"
+          data-tauri-drag-region
+          data-pill-width={sizePlan.pillWidth}
+          data-pill-height={sizePlan.pillHeight}
+          onMouseEnter={handleShellMouseEnter}
+          onMouseLeave={handleShellMouseLeave}
+          onClick={() => setIdleCollapsed(false)}
+          className={`qp-ref-pill flex cursor-pointer items-center justify-between gap-1.5 select-none${pillActive ? " qp-ref-pill-active" : ""}`}
+          style={{
+            width: sizePlan.pillWidth ? `${sizePlan.pillWidth}px` : undefined,
+            height: `${sizePlan.pillHeight ?? 28}px`,
+            borderColor: clickThrough ? "var(--qp-status-warning)" : undefined,
+          }}
+          title={t(
+            `${appDisplayName} · 移入鼠标或点击展开查阅键盘`,
+            `${appDisplayName} · Hover or click to expand`,
+          )}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-1.5" data-tauri-drag-region>
+            <span
+              className={`qp-ref-app-icon${isImageAppIcon ? " qp-ref-app-icon-native" : ""}`}
+              aria-hidden="true"
+              data-tauri-drag-region
+            >
+              {appIconNode}
+            </span>
+            <span
+              className="min-w-0 truncate text-[12px] font-medium leading-none"
+              style={{ color: "var(--qp-text-primary)" }}
+              title={appDisplayName}
+              data-tauri-drag-region
+            >
+              {appDisplayName}
+            </span>
+            {liveMods.length > 0 ? (
+              <span
+                className="flex shrink-0 items-center gap-0.5"
+                data-testid="reference-pill-mods"
+              >
+                {MODIFIER_ORDER.filter((m) => liveMods.includes(m)).map((mod) => (
+                  <span key={mod} className="qp-ref-pill-mod-tag">
+                    {MOD_SHORT_LABEL[mod]}
+                  </span>
+                ))}
+              </span>
+            ) : null}
+          </div>
+          <span
+            data-testid="reference-pill-status-dot"
+            data-tracking={pillTrackingActive ? "active" : "inactive"}
+            className={`qp-ref-pill-dot ${pillTrackingActive ? "qp-ref-pill-dot-active" : "qp-ref-pill-dot-inactive"}`}
+            title={trackingLabel}
+            aria-label={trackingLabel}
+          />
+        </div>
       </div>
     );
   }

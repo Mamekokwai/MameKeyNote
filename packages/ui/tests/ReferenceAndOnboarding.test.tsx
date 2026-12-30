@@ -500,4 +500,157 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
     expect(saveSnapshotSpy).toHaveBeenCalledTimes(1);
     expect(saveSpy).not.toHaveBeenCalled();
   });
+
+  it("collapses into a 28px pill, disables native glass, and auto-expands when holding a modifier key", async () => {
+    vi.useFakeTimers();
+    try {
+      const layout = getLayoutOrDefault("ansi-87");
+      const km = SAMPLE_KEYMAPS["Blender.json"]!;
+      const noop = () => {};
+      const resizeSpy = vi.fn();
+      const effectSpy = vi.fn();
+
+      const { rerender } = render(
+        <ReferenceModeView
+          keymap={km}
+          layout={layout}
+          activeMods={[]}
+          liveMods={[]}
+          onChangeMods={noop}
+          themeVariant="dark"
+          deviceSettings={{
+            ...DEFAULT_DEVICE_SETTINGS,
+            referenceWindowEffect: "acrylic",
+          }}
+          locked={false}
+          onToggleLock={noop}
+          opacity={94}
+          onCycleOpacity={noop}
+          idleCollapse={true}
+          clickThrough={false}
+          onToggleClickThrough={noop}
+          onRequestResizeWindow={resizeSpy}
+          onRequestSetWindowEffect={effectSpy}
+          autoSwitch={true}
+          onDisableAutoSwitch={noop}
+          unmatchedExe={null}
+          focusSearchSignal={0}
+          onReleaseFocus={noop}
+          onExitReferenceMode={noop}
+        />,
+      );
+
+      // Initially expanded
+      expect(screen.getByTestId("reference-mode-view")).toBeTruthy();
+
+      // After idle timeout, collapses to 28px pill and disables frosted glass
+      act(() => {
+        vi.advanceTimersByTime(1100);
+      });
+      const pill = screen.getByTestId("reference-idle-pill");
+      expect(pill.getAttribute("data-pill-height")).toBe("28");
+      expect(Number(pill.getAttribute("data-pill-width"))).toBeLessThanOrEqual(180);
+      expect(screen.getByTestId("reference-pill-status-dot").getAttribute("data-tracking")).toBe("active");
+
+      const lastResize = resizeSpy.mock.calls[resizeSpy.mock.calls.length - 1];
+      expect(lastResize?.[0]).toBeLessThanOrEqual(192);
+      expect(lastResize?.[1]).toBe(40);
+
+      const lastEffect = effectSpy.mock.calls[effectSpy.mock.calls.length - 1];
+      expect(lastEffect?.[0]).toBe("none");
+
+      // Holding a modifier immediately auto-expands back to the full keyboard
+      rerender(
+        <ReferenceModeView
+          keymap={km}
+          layout={layout}
+          activeMods={["Ctrl"]}
+          liveMods={["Ctrl"]}
+          onChangeMods={noop}
+          themeVariant="dark"
+          deviceSettings={{
+            ...DEFAULT_DEVICE_SETTINGS,
+            referenceWindowEffect: "acrylic",
+          }}
+          locked={false}
+          onToggleLock={noop}
+          opacity={94}
+          onCycleOpacity={noop}
+          idleCollapse={true}
+          clickThrough={false}
+          onToggleClickThrough={noop}
+          onRequestResizeWindow={resizeSpy}
+          onRequestSetWindowEffect={effectSpy}
+          autoSwitch={true}
+          onDisableAutoSwitch={noop}
+          unmatchedExe={null}
+          focusSearchSignal={0}
+          onReleaseFocus={noop}
+          onExitReferenceMode={noop}
+        />,
+      );
+      expect(screen.getByTestId("reference-mode-view")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("docks into a 6px edge strip when edgeDock is enabled at screen edge and expands on click", async () => {
+    vi.useFakeTimers();
+    try {
+      const layout = getLayoutOrDefault("ansi-87");
+      const km = SAMPLE_KEYMAPS["VS Code.json"]!;
+      const noop = () => {};
+      const resizeSpy = vi.fn();
+      const queryEdgeSpy = vi.fn(async () => "right" as const);
+
+      render(
+        <ReferenceModeView
+          keymap={km}
+          layout={layout}
+          activeMods={[]}
+          liveMods={[]}
+          onChangeMods={noop}
+          themeVariant="light"
+          deviceSettings={{
+            ...DEFAULT_DEVICE_SETTINGS,
+            referenceEdgeDock: true,
+          }}
+          locked={false}
+          onToggleLock={noop}
+          opacity={94}
+          onCycleOpacity={noop}
+          idleCollapse={false}
+          edgeDock={true}
+          clickThrough={false}
+          onToggleClickThrough={noop}
+          onRequestResizeWindow={resizeSpy}
+          onQueryEdgeDockSide={queryEdgeSpy}
+          autoSwitch={false}
+          onDisableAutoSwitch={noop}
+          unmatchedExe={null}
+          focusSearchSignal={0}
+          onReleaseFocus={noop}
+          onExitReferenceMode={noop}
+        />,
+      );
+
+      await act(async () => {
+        vi.advanceTimersByTime(1100);
+        await Promise.resolve();
+      });
+
+      const strip = screen.getByTestId("reference-edge-strip");
+      expect(strip).toBeTruthy();
+      const lastResize = resizeSpy.mock.calls[resizeSpy.mock.calls.length - 1];
+      expect(lastResize?.[0]).toBe(10); // 6px visible strip + 4px transparent margin
+      expect(lastResize?.[1]).toBe(56);
+      expect(lastResize?.[2]).toBe("right");
+
+      fireEvent.click(strip);
+      expect(screen.getByTestId("reference-mode-view")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

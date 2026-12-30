@@ -25,7 +25,10 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { REFERENCE_HOTKEY_CANDIDATES } from "@mamekeynote/core";
+import {
+  DEFAULT_REFERENCE_HOTKEY,
+  REFERENCE_HOTKEY_CANDIDATES,
+} from "@mamekeynote/core";
 import {
   COLOR_SCHEMES,
   SCHEME_LABELS,
@@ -67,6 +70,7 @@ import {
   type DeviceSettings,
   type ExportImageScale,
   type ExportImageTheme,
+  type CloseWindowBehavior,
   type FontSetting,
   type NavPosition,
   type UiMotionPreference,
@@ -142,6 +146,26 @@ export interface SettingsViewProps {
   /** 查阅窗口闲置折叠胶囊（默认关闭） */
   referenceIdleCollapse?: boolean;
   onChangeReferenceIdleCollapse?: (next: boolean) => void;
+  /** 查阅窗口锁定当前软件（阻止自动切表） */
+  referenceLocked?: boolean;
+  onChangeReferenceLocked?: (next: boolean) => void;
+  /** 查阅窗口自动随前台软件切表 */
+  referenceAutoSwitch?: boolean;
+  onChangeReferenceAutoSwitch?: (next: boolean) => void;
+  /** 查阅窗口鼠标点击穿透（会话态） */
+  referenceClickThrough?: boolean;
+  onChangeReferenceClickThrough?: (next: boolean) => void;
+  /** 桌面端：是否支持最小化到系统托盘（显示「关闭窗口时的行为」设置项） */
+  canMinimizeToTray?: boolean;
+  /** 桌面端：开机自启动真实状态与修改回调 */
+  autostartStatus?: {
+    readonly enabled: boolean;
+    readonly silent: boolean;
+    readonly supported: boolean;
+  } | null;
+  autostartBusy?: boolean;
+  autostartError?: string | null;
+  onChangeAutostart?: (enabled: boolean, silent: boolean) => void;
   onResetDeviceSettings?: () => void;
   listSystemFonts?: () => Promise<string[]>;
   /** 受控分区，供全局搜索/页面跳转定位。 */
@@ -228,7 +252,7 @@ export function SettingsView({
   onResetDataDir,
   deviceSettings,
   onChangeDeviceSettings,
-  referenceHotkey = "Ctrl+Alt+Shift+K",
+  referenceHotkey = DEFAULT_REFERENCE_HOTKEY,
   referenceHotkeyError = null,
   referenceHotkeyConflict = null,
   onChangeReferenceHotkey,
@@ -238,6 +262,17 @@ export function SettingsView({
   onChangeReferenceWindowScale,
   referenceIdleCollapse = false,
   onChangeReferenceIdleCollapse,
+  referenceLocked = false,
+  onChangeReferenceLocked,
+  referenceAutoSwitch = true,
+  onChangeReferenceAutoSwitch,
+  referenceClickThrough = false,
+  onChangeReferenceClickThrough,
+  canMinimizeToTray = false,
+  autostartStatus = null,
+  autostartBusy = false,
+  autostartError = null,
+  onChangeAutostart,
   onResetDeviceSettings,
   listSystemFonts,
   activeSection,
@@ -1033,6 +1068,85 @@ export function SettingsView({
                       ),
                       "appearance.autoCheckUpdates",
                     )}
+                    {canMinimizeToTray ? (
+                      <QuietSettingRow
+                        dataSettingId="appearance.closeWindowBehavior"
+                        title={t("关闭窗口时的行为", "When closing window")}
+                        description={t(
+                          "点击窗口关闭按钮时，选择每次弹窗询问、缩小到系统托盘驻留，或直接退出程序",
+                          "Choose whether clicking close asks each time, minimizes to the system tray, or exits",
+                        )}
+                        control={
+                          <QuietSegmented<CloseWindowBehavior>
+                            ariaLabel={t("关闭窗口时的行为", "When closing window")}
+                            value={deviceSettings.closeWindowBehavior}
+                            onChange={(closeWindowBehavior) =>
+                              onChangeDeviceSettings({ closeWindowBehavior })
+                            }
+                            options={[
+                              { value: "ask", label: t("每次询问", "Ask") },
+                              { value: "tray", label: t("缩小到托盘", "Tray") },
+                              { value: "exit", label: t("直接退出", "Exit") },
+                            ]}
+                          />
+                        }
+                      />
+                    ) : null}
+                    {autostartStatus?.supported && onChangeAutostart ? (
+                      <>
+                        <QuietSettingRow
+                          dataSettingId="appearance.autostart"
+                          title={t("开机自动启动", "Launch on system startup")}
+                          description={
+                            autostartError
+                              ? autostartError
+                              : t(
+                                  "Windows 登录系统时自动启动 MameKeyNote（兼容安装版与便携版，无需管理员权限）",
+                                  "Automatically launch MameKeyNote on Windows sign-in (works for both installed and portable builds)",
+                                )
+                          }
+                          control={
+                            <QuietSwitch
+                              label={t("开机自动启动", "Launch on system startup")}
+                              checked={autostartStatus.enabled}
+                              disabled={autostartBusy}
+                              onChange={(enabled) =>
+                                onChangeAutostart(
+                                  enabled,
+                                  enabled ? autostartStatus.silent || true : false,
+                                )
+                              }
+                            />
+                          }
+                        />
+                        {autostartStatus.enabled ? (
+                          <QuietSettingRow
+                            dataSettingId="appearance.autostartSilent"
+                            title={t(
+                              "自启时静默最小化到托盘",
+                              "Start minimized to tray on startup",
+                            )}
+                            description={t(
+                              "开机自启时不弹出主窗口，直接驻留系统托盘，随时通过托盘图标或全局热键唤起",
+                              "Hide the main window into the system tray on auto-start until you open it or press the hotkey",
+                            )}
+                            control={
+                              <QuietSwitch
+                                label={t(
+                                  "自启时静默最小化到托盘",
+                                  "Start minimized to tray on startup",
+                                )}
+                                checked={autostartStatus.silent}
+                                disabled={autostartBusy}
+                                onChange={(silent) =>
+                                  onChangeAutostart(true, silent)
+                                }
+                              />
+                            }
+                          />
+                        ) : null}
+                      </>
+                    ) : null}
                   </>
                 ) : null}
               </QuietSection>
@@ -1173,6 +1287,7 @@ export function SettingsView({
                         mode="settings"
                         showHeader={false}
                         showScope={false}
+                        showTheme={false}
                         value={{
                           scope: "global",
                           themeVariant: resolveThemeVariant(themePrefs.variant),
@@ -1294,45 +1409,49 @@ export function SettingsView({
                   {onChangeReferenceHotkey ? (
                     <QuietSettingRow
                       dataSettingId="reference.hotkey"
+                      className="qp-setting-row-hotkey"
                       title={t("全局唤起热键", "Global toggle hotkey")}
                       description={t(
                         "在任意软件中一键切换查阅模式与恢复点击穿透；设置时会自动检测当前与已导入软件的快捷键冲突",
                         "Toggles Reference Mode & click-through from any app; checks conflicts against imported keymaps",
                       )}
                       control={
-                        <div className="flex flex-col items-end gap-1.5">
-                          <div className="flex flex-wrap items-center justify-end gap-1">
-                            {REFERENCE_HOTKEY_CANDIDATES.map((cand) => (
-                              <button
-                                key={cand.combo}
-                                type="button"
-                                title={t(cand.reasonZh, cand.reasonEn)}
-                                onClick={() => onChangeReferenceHotkey(cand.combo)}
-                                className={`qp-btn qp-btn-sm ${referenceHotkey === cand.combo
-                                  ? "qp-btn-primary"
-                                  : "qp-btn-secondary"
-                                  }`}
+                        <div className="flex w-full flex-col items-end gap-1.5">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {REFERENCE_HOTKEY_CANDIDATES.map((cand) => {
+                              const isSelected = referenceHotkey === cand.combo;
+                              return (
+                                <button
+                                  key={cand.combo}
+                                  type="button"
+                                  title={t(cand.reasonZh, cand.reasonEn)}
+                                  onClick={() => onChangeReferenceHotkey(cand.combo)}
+                                  className={`qp-btn qp-btn-sm ${isSelected
+                                    ? "qp-btn-primary"
+                                    : "qp-btn-secondary"
+                                    }`}
+                                >
+                                  {cand.combo}
+                                </button>
+                              );
+                            })}
+                            {referenceHotkeyError ? (
+                              <span
+                                role="alert"
+                                className="qp-caption text-right text-[11px] leading-snug"
+                                style={{ color: "var(--qp-status-danger)" }}
                               >
-                                {cand.combo}
-                              </button>
-                            ))}
+                                {referenceHotkeyError}
+                              </span>
+                            ) : null}
                           </div>
                           {referenceHotkeyConflict ? (
                             <span
                               role="status"
-                              className="qp-caption text-[11px]"
+                              className="qp-caption text-right text-[11px] leading-snug"
                               style={{ color: "var(--qp-status-warning)" }}
                             >
                               {referenceHotkeyConflict}
-                            </span>
-                          ) : null}
-                          {referenceHotkeyError ? (
-                            <span
-                              role="alert"
-                              className="qp-caption text-[11px]"
-                              style={{ color: "var(--qp-status-danger)" }}
-                            >
-                              {referenceHotkeyError}
                             </span>
                           ) : null}
                         </div>
@@ -1345,8 +1464,8 @@ export function SettingsView({
                       dataSettingId="reference.idleCollapse"
                       title={t("闲置折叠胶囊", "Idle collapsed pill")}
                       description={t(
-                        "默认关闭；开启后闲置时折叠为约 140×28 胶囊（显示图标与软件名），按住修饰键或鼠标移入自动展开",
-                        "Off by default; collapses to a ~140×28 pill when idle and expands on modifier hold or hover",
+                        "默认关闭；开启后闲置时折叠为 28px 高胶囊（显示图标与软件名），按住修饰键或鼠标移入自动展开",
+                        "Off by default; collapses to a 28px pill when idle and expands on modifier hold or hover",
                       )}
                       control={
                         <QuietSwitch
@@ -1354,6 +1473,104 @@ export function SettingsView({
                           checked={referenceIdleCollapse}
                           onChange={onChangeReferenceIdleCollapse}
                         />
+                      }
+                    />
+                  ) : null}
+
+                  {deviceSettings && onChangeDeviceSettings ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.edgeDock"
+                      title={t("贴边收成细条", "Dock to screen edge")}
+                      description={t(
+                        "默认开启；拖到屏幕左右边缘时自动收成 6px 细条，按住修饰键、点击或鼠标移入展开",
+                        "On by default; collapses to a 6px edge strip when dragged to left/right screen edge",
+                      )}
+                      control={
+                        <QuietSwitch
+                          label={t("贴边收成细条", "Dock to screen edge")}
+                          checked={deviceSettings.referenceEdgeDock}
+                          onChange={(next) =>
+                            onChangeDeviceSettings({ referenceEdgeDock: next })
+                          }
+                        />
+                      }
+                    />
+                  ) : null}
+
+                  {onChangeReferenceLocked ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.lockApp"
+                      title={t("锁定当前软件", "Lock current app")}
+                      description={t(
+                        "开启后查阅模式不会随前台软件切换键位表，保持当前选定软件",
+                        "Prevents automatic keymap switching when foreground app changes",
+                      )}
+                      control={
+                        <QuietSwitch
+                          label={t("锁定当前软件", "Lock current app")}
+                          checked={referenceLocked}
+                          onChange={onChangeReferenceLocked}
+                        />
+                      }
+                    />
+                  ) : null}
+
+                  {onChangeReferenceAutoSwitch ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.autoSwitch"
+                      title={t("自动随前台切表", "Auto-switch by foreground app")}
+                      description={t(
+                        "根据前台窗口进程自动匹配本地或商店键位表；关闭后需手动切换或锁定",
+                        "Automatically switches keymaps based on the active foreground application",
+                      )}
+                      control={
+                        <QuietSwitch
+                          label={t("自动随前台切表", "Auto-switch by foreground app")}
+                          checked={referenceAutoSwitch}
+                          onChange={onChangeReferenceAutoSwitch}
+                        />
+                      }
+                    />
+                  ) : null}
+
+                  {onChangeReferenceClickThrough ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.clickThrough"
+                      title={t("鼠标点击穿透", "Click-through mode")}
+                      description={t(
+                        "仅当前会话生效；开启后鼠标事件穿透到下方软件，可通过热键、托盘或再次启动恢复",
+                        "Session-only; passes pointer events through to underlying windows",
+                      )}
+                      control={
+                        <QuietSwitch
+                          label={t("鼠标点击穿透", "Click-through mode")}
+                          checked={referenceClickThrough}
+                          onChange={onChangeReferenceClickThrough}
+                        />
+                      }
+                    />
+                  ) : null}
+
+                  {onChangeDeviceSettings &&
+                  Object.keys(deviceSettings?.referenceProcessPreferences ?? {})
+                    .length > 0 ? (
+                    <QuietSettingRow
+                      dataSettingId="reference.processPreferences"
+                      title={t("已记住的进程匹配", "Saved process preferences")}
+                      description={t(
+                        `已保存 ${Object.keys(deviceSettings?.referenceProcessPreferences ?? {}).length} 条手动消歧偏好，清除后恢复自动匹配`,
+                        `${Object.keys(deviceSettings?.referenceProcessPreferences ?? {}).length} saved manual overrides; clear to restore auto-matching`,
+                      )}
+                      control={
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeDeviceSettings({ referenceProcessPreferences: {} })
+                          }
+                          className="qp-btn qp-btn-sm qp-btn-secondary"
+                        >
+                          {t("清除偏好", "Clear overrides")}
+                        </button>
                       }
                     />
                   ) : null}

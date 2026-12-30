@@ -31,6 +31,7 @@ import {
   Sun,
   Target,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   APP_BRAND_NAME,
@@ -48,6 +49,7 @@ import {
   type KeyboardScalePreset,
   type KeymapHistoryState,
   DEFAULT_REFERENCE_HOTKEY,
+  REFERENCE_HOTKEY_CANDIDATES,
   findHotkeyConflicts,
   formatHotkeyConflictMessage,
   clampReferenceWindowScale,
@@ -288,6 +290,17 @@ export interface KeypressTrackerBridge {
   drainCounts(): Promise<Record<string, number>>;
 }
 
+export interface AutostartStatus {
+  readonly enabled: boolean;
+  readonly silent: boolean;
+  readonly supported: boolean;
+}
+
+export interface AutostartBridge {
+  getStatus(): Promise<AutostartStatus>;
+  setConfig(enabled: boolean, silent: boolean): Promise<AutostartStatus>;
+}
+
 export interface AppShellProps {
   storage: Storage;
   autoSaveDelayMs?: number;
@@ -349,6 +362,14 @@ export interface AppShellProps {
   keypressTracker?: KeypressTrackerBridge;
   /** 外部触发进入查阅模式的递增信号（例如主标题栏按钮） */
   enterReferenceSignal?: number;
+  /** 桌面端：外部触发关闭窗口（标题栏叉叉或系统 Alt+F4）的递增信号 */
+  closeRequestSignal?: number;
+  /** 桌面端：将主窗口缩小隐藏到系统托盘 */
+  onHideToTray?: () => Promise<void> | void;
+  /** 桌面端：真正退出应用程序 */
+  onQuitApp?: () => Promise<void> | void;
+  /** 桌面端：开机自启动桥接（含静默启动到托盘） */
+  autostartBridge?: AutostartBridge;
   /** 是否在全新安装首次启动时自动弹出 4 步首次启动引导（默认 false，桌面端显式开启） */
   showOnboardingOnFirstRun?: boolean;
   /** 可选注入的快捷键商店客户端（默认使用三源 HTTPS 官方源） */
@@ -392,6 +413,10 @@ export function AppShell({
   referenceController,
   keypressTracker,
   enterReferenceSignal = 0,
+  closeRequestSignal = 0,
+  onHideToTray,
+  onQuitApp,
+  autostartBridge,
   showOnboardingOnFirstRun = false,
   storeClient,
   onRegisterBeforeClose,
@@ -3713,6 +3738,14 @@ export function AppShell({
     setReferenceClickThrough(false);
     setReferenceUnmatchedExe(null);
     setReferenceUnmatchedStatus(null);
+    setReferenceAmbiguousCandidates([]);
+    // 继承编辑态当前选中的非内置软件到查阅模式，避免首屏回退到内置 MameKeyNote
+    if (currentAppFile && !isViewingSelfApp && keymap) {
+      setReferenceStoreKeymap(null);
+      setReferenceStoreEntryId(null);
+      setReferenceAppIconDataUrl(null);
+      setReferenceLastMatchReason(`${keymap.app} · 本地（继承编辑态）`);
+    }
     let savedBounds: ReferenceBounds | null = null;
     try {
       const raw = localStorage.getItem("mamekeynote.reference.bounds.v1");
@@ -3733,6 +3766,8 @@ export function AppShell({
     activeTab,
     currentAppFile,
     flushPendingSave,
+    isViewingSelfApp,
+    keymap,
     referenceAutoSwitch,
     referenceController,
     referenceOpacity,
@@ -3800,10 +3835,14 @@ export function AppShell({
       setReferenceHotkeyError(
         res.ok
           ? null
-          : res.message ||
+          : res.conflict
+            ? resolvedLocale === "en"
+              ? `${nextCombo} is already occupied by another app. Please choose another combination.`
+              : `${nextCombo} 已被其他软件占用，请选择其他组合`
+            : res.message ||
               (resolvedLocale === "en"
-                ? `Hotkey ${nextCombo} is already occupied by another program.`
-                : `热键 ${nextCombo} 注册失败（可能已被其他程序占用），请更换组合。`),
+                ? `Failed to register ${nextCombo}. Please choose another combination.`
+                : `${nextCombo} 已被其他软件占用，请选择其他组合`),
       );
     },
     [apps, currentAppFile, keymap, referenceController, resolvedLocale, storage],
@@ -3831,9 +3870,43 @@ export function AppShell({
 
   useEffect(() => {
     if (!referenceController) return;
-    void referenceController.registerHotkey(referenceHotkey).then((res) => {
-      setReferenceHotkeyError(res.ok ? null : res.message);
-    });
+    let cancelled = false;
+    void (async () => {
+      const first = await referenceController.registerHotkey(referenceHotkey);
+      if (cancelled) return;
+      if (first.ok) {
+        setReferenceHotkeyError(null);
+        return;
+      }
+      // 首次注册被占用时，自动顺位尝试下一个候选组合，尽量开箱即用
+      if (first.conflict) {
+        for (const cand of REFERENCE_HOTKEY_CANDIDATES) {
+          if (cand.combo === referenceHotkey) continue;
+          const retry = await referenceController.registerHotkey(cand.combo);
+          if (cancelled) return;
+          if (retry.ok) {
+            setReferenceHotkey(cand.combo);
+            try {
+              localStorage.setItem("mamekeynote.reference.hotkey.v1", cand.combo);
+            } catch {
+              // ignore storage quota
+            }
+            setReferenceHotkeyError(null);
+            return;
+          }
+        }
+      }
+      setReferenceHotkeyError(
+        first.conflict
+          ? resolvedLocale === "en"
+            ? `${referenceHotkey} is already occupied by another app. Please choose another combination.`
+            : `${referenceHotkey} 已被其他软件占用，请选择其他组合`
+          : first.message,
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
     // 仅在挂载时按初始快捷键注册一次
     // eslint-disable-next-line react-hooks/exhaustive-deps -- register initial global hotkey on mount only
   }, [referenceController]);
@@ -3845,6 +3918,131 @@ export function AppShell({
       void handleEnterReferenceMode();
     }
   }, [enterReferenceSignal, handleEnterReferenceMode]);
+
+  // 桌面端开机自启动真实状态与修改
+  const [autostartStatus, setAutostartStatus] = useState<AutostartStatus | null>(
+    null,
+  );
+  const [autostartBusy, setAutostartBusy] = useState(false);
+  const [autostartError, setAutostartError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!autostartBridge) return;
+    let active = true;
+    void autostartBridge
+      .getStatus()
+      .then((status) => {
+        if (active) setAutostartStatus(status);
+      })
+      .catch(() => {
+        if (active) {
+          setAutostartStatus({ enabled: false, silent: false, supported: false });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [autostartBridge]);
+
+  const handleChangeAutostart = useCallback(
+    (enabled: boolean, silent: boolean) => {
+      if (!autostartBridge || autostartBusy) return;
+      setAutostartBusy(true);
+      setAutostartError(null);
+      void autostartBridge
+        .setConfig(enabled, silent)
+        .then((next) => {
+          setAutostartStatus(next);
+        })
+        .catch((error) => {
+          setAutostartError(
+            error instanceof Error ? error.message : String(error),
+          );
+        })
+        .finally(() => {
+          setAutostartBusy(false);
+        });
+    },
+    [autostartBridge, autostartBusy],
+  );
+
+  // 桌面端关闭窗口策略：首次默认弹窗选择「最小化到托盘」或「直接退出」，支持「不再询问」
+  const [closeDialogOpen, setCloseDialogOpen] = useState(false);
+  const [closeDialogDontAsk, setCloseDialogDontAsk] = useState(false);
+  const closeBusyRef = useRef(false);
+
+  const executeCloseAction = useCallback(
+    async (action: "tray" | "exit") => {
+      if (closeBusyRef.current) return;
+      closeBusyRef.current = true;
+      try {
+        const savedOk = await flushPendingSave();
+        if (!savedOk) return;
+        if (action === "tray" && onHideToTray) {
+          await onHideToTray();
+        } else if (onQuitApp) {
+          await onQuitApp();
+        }
+      } finally {
+        closeBusyRef.current = false;
+      }
+    },
+    [flushPendingSave, onHideToTray, onQuitApp],
+  );
+
+  const lastCloseSignalRef = useRef(closeRequestSignal);
+  useEffect(() => {
+    if (closeRequestSignal <= lastCloseSignalRef.current) return;
+    lastCloseSignalRef.current = closeRequestSignal;
+    if (windowMode === "reference") {
+      // 查阅态关闭仅退回编辑窗口，不触发退出/托盘弹窗
+      return;
+    }
+    if (!onHideToTray) {
+      void executeCloseAction("exit");
+      return;
+    }
+    const behavior = deviceSettings.closeWindowBehavior;
+    if (behavior === "tray") {
+      void executeCloseAction("tray");
+      return;
+    }
+    if (behavior === "exit") {
+      void executeCloseAction("exit");
+      return;
+    }
+    setCloseDialogDontAsk(false);
+    setCloseDialogOpen(true);
+  }, [
+    closeRequestSignal,
+    deviceSettings.closeWindowBehavior,
+    executeCloseAction,
+    onHideToTray,
+    windowMode,
+  ]);
+
+  useEffect(() => {
+    if (!closeDialogOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setCloseDialogOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [closeDialogOpen]);
+
+  const handleConfirmCloseDialog = useCallback(
+    (choice: "tray" | "exit") => {
+      if (closeDialogDontAsk) {
+        handleUpdateDeviceSettings({ closeWindowBehavior: choice });
+      }
+      setCloseDialogOpen(false);
+      void executeCloseAction(choice);
+    },
+    [closeDialogDontAsk, executeCloseAction, handleUpdateDeviceSettings],
+  );
 
   // 进入查阅模式时刷新商店索引，确保商店更新或刚缓存的新 keymap 无需重启即可参与自动切表
   useEffect(() => {
@@ -4727,7 +4925,7 @@ export function AppShell({
             colorScheme={themePrefs.scheme}
             deviceSettings={deviceSettings}
             categorySlots={categorySlotMap}
-            locked={referenceLocked}
+            locked={referenceLocked || referenceAutoSwitch === false}
             onToggleLock={() => setReferenceLocked((v) => !v)}
             opacity={referenceOpacity}
             windowScale={referenceWindowScale}
@@ -4744,6 +4942,7 @@ export function AppShell({
               }
             }}
             idleCollapse={referenceIdleCollapse}
+            edgeDock={deviceSettings.referenceEdgeDock}
             onChangeOpacity={(next) => {
               const clamped = Math.min(100, Math.max(25, Math.round(next)));
               setReferenceOpacity(clamped);
@@ -4775,9 +4974,14 @@ export function AppShell({
             clickThrough={referenceClickThrough}
             hotkeyLabel={referenceHotkey}
             liveHitCode={referenceLiveHitCode}
-            onRequestResizeWindow={(w, h) => {
-              void referenceController?.resizeWindow?.(w, h);
+            onRequestResizeWindow={(w, h, anchorEdge) => {
+              void referenceController?.resizeWindow?.(w, h, anchorEdge);
             }}
+            onQueryEdgeDockSide={
+              referenceController?.getEdgeDockSide
+                ? () => referenceController.getEdgeDockSide!()
+                : undefined
+            }
             onRequestSetShadow={(enabled) => {
               void referenceController?.setShadow?.(enabled);
             }}
@@ -6082,6 +6286,24 @@ export function AppShell({
                     // ignore storage quota
                   }
                 }}
+                referenceLocked={referenceLocked}
+                onChangeReferenceLocked={(next) => setReferenceLocked(next)}
+                referenceAutoSwitch={referenceAutoSwitch}
+                onChangeReferenceAutoSwitch={(next) =>
+                  handleChangeReferenceAutoSwitch(next)
+                }
+                referenceClickThrough={referenceClickThrough}
+                onChangeReferenceClickThrough={(next) => {
+                  setReferenceClickThrough(next);
+                  void referenceController?.setClickThrough(next);
+                }}
+                canMinimizeToTray={Boolean(onHideToTray)}
+                autostartStatus={autostartStatus}
+                autostartBusy={autostartBusy}
+                autostartError={autostartError}
+                onChangeAutostart={
+                  autostartBridge ? handleChangeAutostart : undefined
+                }
                 onChangeDeviceSettings={handleUpdateDeviceSettings}
                 onResetDeviceSettings={handleResetDeviceSettings}
                 listSystemFonts={listSystemFonts}
@@ -6116,6 +6338,77 @@ export function AppShell({
           </div>
         )}
       </div>
+
+      {closeDialogOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "var(--qp-backdrop)" }}
+          onClick={() => setCloseDialogOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("关闭窗口", "Close Window")}
+            data-testid="close-behavior-modal"
+            className="qp-panel w-full max-w-sm space-y-4 p-5"
+            style={{ boxShadow: "var(--qp-shadow-overlay)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2 className="qp-section-title m-0">
+                  {t("关闭 MameKeyNote", "Close MameKeyNote")}
+                </h2>
+                <p className="qp-caption m-0">
+                  {t(
+                    "请选择关闭主窗口时的操作，后续可随时在「设置 → 界面」中更改。",
+                    "Choose what happens when closing the main window. You can change this anytime in Settings.",
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label={t("取消关闭", "Cancel")}
+                onClick={() => setCloseDialogOpen(false)}
+                className="qp-btn qp-btn-ghost qp-btn-sm -mt-1 -mr-1 h-7 w-7 shrink-0 p-0"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <QuietButton
+                variant="primary"
+                size="md"
+                onClick={() => handleConfirmCloseDialog("tray")}
+              >
+                {t("最小化到系统托盘（推荐）", "Minimize to system tray (Recommended)")}
+              </QuietButton>
+              <QuietButton
+                variant="secondary"
+                size="md"
+                onClick={() => handleConfirmCloseDialog("exit")}
+              >
+                {t("直接退出程序", "Exit application")}
+              </QuietButton>
+            </div>
+
+            <div
+              className="flex items-center justify-between gap-3 pt-2"
+              style={{ borderTop: "1px solid var(--qp-border-subtle)" }}
+            >
+              <span className="qp-caption m-0">
+                {t("不再询问（记住本次选择）", "Don't ask again (remember my choice)")}
+              </span>
+              <QuietSwitch
+                label={t("不再询问", "Don't ask again")}
+                checked={closeDialogDontAsk}
+                onChange={setCloseDialogDontAsk}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <OnboardingModal
         open={onboardingOpen}
