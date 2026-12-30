@@ -2,9 +2,10 @@
 
 ## 1. 原子化提交原则
 
-1. **一提交一意图（One Logical Change Per Commit）**：工程骨架、核心逻辑、UI 组件、桌面外壳、脚本工具与文档规划须拆分为独立原子提交，禁止把跨领域无关改动混包提交。
-2. **工作区干净可验证**：每次提交前必须通过 `git status` 与 `git diff --staged` 核查暂存区，确认未混入编译产物、临时脚本、大体积未压缩原始素材或敏感密钥；提交前须通过 `pnpm run check:all` 门禁验证。
-3. **联动更新 `TODO.md`**：若仓库存在 `TODO.md`，完成并验收明确任务编号（如 `T1.1`）后，同步勾选对应条目。
+1. **主分支直改与开工前净检**：直接在主分支上修改；开工前必须先运行 `git status --short`，若工作区不干净先停下向维护者汇报，不得在脏工作区上静默叠加改动。
+2. **一提交一意图（One Logical Change Per Commit）**：每项独立改动单独提交；工程骨架、核心逻辑、UI 组件、桌面外壳、脚本工具与文档规划须拆分为独立原子提交，禁止把跨领域无关改动混包提交。
+3. **工作区干净可验证**：每次提交前必须通过 `git status` 与 `git diff --staged` 核查暂存区，确认未混入编译产物、临时脚本、大体积未压缩原始素材或敏感密钥；提交前须通过 `pnpm run check:all` 门禁验证（涉及 Rust 改动须同步执行 `cargo check`）。
+4. **联动更新 `TODO.md`**：若仓库存在 `TODO.md`，完成并验收明确任务编号（如 `T1.1`）后，同步勾选对应条目。
 
 ---
 
@@ -64,7 +65,10 @@
    - 版本号、Obsidian 清单元数据、品牌与下载/赞助链接的唯一权威源为 `config/ssot.yaml`（契约：`config/ssot.schema.json`）；改元数据只改该文件，再运行 `pnpm run sync:ssot` 同步派生产物。
    - **严禁手改生成产物**：`packages/core/src/generated/appMeta.ts`、`apps/desktop/src-tauri/src/generated_meta.rs` 及同步的各端 `version` / `manifest.json` 均由生成器维护。
    - 叙述类文档只写流程与理由，不重复抄写版本号或地址表，直接指向 `config/ssot.yaml`。
-9. **质量门禁与提交钩子**：
+9. **设置页唯一入口铁律（严禁重复入口）**：
+   - 编辑态设置页（`SettingsView`）中，**任何配置项或功能重叠的控件只能存在唯一一个入口**，严禁在多个分区、或通过嵌入子面板（如 `ReferenceAppearancePanel`）重复暴露同一设置（例如全局主题/浅深色调/磨砂色调、键帽大小、按压显示等）。
+   - 查阅模式独立浮窗（`popover`）可按需保留快捷调节入口，但嵌入设置页时必须隐藏所有与全局设置重复的控件；新增或修改设置项前须核查全页避免重复。
+10. **质量门禁与提交钩子**：
    - 提交前必须运行 `pnpm run check:all`（串行执行 SSOT 漂移校验、Obsidian 审核检查、类型检查、架构边界扫描、Quiet Pro 样式债扫描与全量单元测试）；发版前另跑 `pnpm run check:ssot:release`。
    - 安装本地提交钩子：`cp scripts/hooks/pre-commit .git/hooks/pre-commit`（拦截 SSOT 覆盖文件未暂存改动并运行 `pnpm run check:all`）。
 
