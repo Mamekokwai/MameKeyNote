@@ -318,7 +318,20 @@ pub fn parse_hotkey_combo(combo: &str) -> Result<(u32, u32), String> {
         if b.is_ascii_uppercase() || b.is_ascii_digit() {
             b as u32
         } else {
-            return Err(format!("不支持的全局快捷键按键：{key}"));
+            match b {
+                b'`' => 0xC0,
+                b'-' => 0xBD,
+                b'=' => 0xBB,
+                b'[' => 0xDB,
+                b']' => 0xDD,
+                b'\\' => 0xDC,
+                b';' => 0xBA,
+                b'\'' => 0xDE,
+                b',' => 0xBC,
+                b'.' => 0xBE,
+                b'/' => 0xBF,
+                _ => return Err(format!("不支持的全局快捷键按键：{key}")),
+            }
         }
     } else if let Some(rest) = upper.strip_prefix('F') {
         let n: u32 = rest
@@ -342,6 +355,17 @@ pub fn parse_hotkey_combo(combo: &str) -> Result<(u32, u32), String> {
             "END" => 0x23,
             "PAGEUP" => 0x21,
             "PAGEDOWN" => 0x22,
+            "BACKQUOTE" => 0xC0,
+            "MINUS" => 0xBD,
+            "EQUAL" => 0xBB,
+            "BRACKETLEFT" => 0xDB,
+            "BRACKETRIGHT" => 0xDD,
+            "BACKSLASH" => 0xDC,
+            "SEMICOLON" => 0xBA,
+            "QUOTE" => 0xDE,
+            "COMMA" => 0xBC,
+            "PERIOD" => 0xBE,
+            "SLASH" => 0xBF,
             _ => return Err(format!("不支持的全局快捷键按键：{key}")),
         }
     };
@@ -1963,6 +1987,14 @@ mod tests {
         let (mods2, vk2) = parse_hotkey_combo("Ctrl+Alt+F9").unwrap();
         assert_eq!(mods2, 0x4000 | 0x0002 | 0x0001);
         assert_eq!(vk2, 0x78);
+
+        let (mods3, vk3) = parse_hotkey_combo("Ctrl+Alt+`").unwrap();
+        assert_eq!(mods3, 0x4000 | 0x0002 | 0x0001);
+        assert_eq!(vk3, 0xC0);
+
+        let (mods4, vk4) = parse_hotkey_combo("Alt+Shift+/").unwrap();
+        assert_eq!(mods4, 0x4000 | 0x0001 | 0x0004);
+        assert_eq!(vk4, 0xBF);
 
         assert!(parse_hotkey_combo("K").is_err());
         assert!(parse_hotkey_combo("Ctrl+Shift").is_err());

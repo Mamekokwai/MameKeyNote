@@ -300,4 +300,75 @@ describe("SettingsView redesign", () => {
     );
     expect(screen.queryByText(/自动历史快照|Automatic History Snapshots/)).toBeNull();
   });
+
+  it("records a custom global reference hotkey via keyboard capture and warns when modifier is missing", async () => {
+    const user = userEvent.setup();
+    const onChangeReferenceHotkey = vi.fn();
+    const { rerender } = render(
+      <SettingsView
+        themePrefs={{ variant: "light", scheme: "default" }}
+        onChangeVariant={vi.fn()}
+        onChangeScheme={vi.fn()}
+        dataDir={null}
+        canChooseDataDir={false}
+        canResetDataDir={false}
+        onChooseDataDir={vi.fn()}
+        onResetDataDir={vi.fn()}
+        deviceSettings={DEFAULT_DEVICE_SETTINGS}
+        onChangeDeviceSettings={vi.fn()}
+        referenceHotkey="Ctrl+Alt+Shift+Space"
+        onChangeReferenceHotkey={onChangeReferenceHotkey}
+        onChangeReferenceIdleCollapse={vi.fn()}
+      />,
+    );
+
+    const customBtn = screen.getByTestId("reference-hotkey-custom-btn");
+    await user.click(customBtn);
+    expect(customBtn).toHaveAttribute("aria-pressed", "true");
+
+    // 单键（无修饰键）提示错误且不提交
+    fireEvent.keyDown(window, { code: "KeyK", key: "k" });
+    expect(onChangeReferenceHotkey).not.toHaveBeenCalled();
+    expect(screen.getByText(/至少按住一个修饰键/)).toBeInTheDocument();
+
+    // 有效组合键立即提交并退出录制
+    fireEvent.keyDown(window, {
+      code: "Backquote",
+      key: "`",
+      ctrlKey: true,
+      altKey: true,
+    });
+    expect(onChangeReferenceHotkey).toHaveBeenCalledWith("Ctrl+Alt+`");
+    expect(customBtn).toHaveAttribute("aria-pressed", "false");
+
+    // 更新为自定义热键后按钮展示当前自定义组合
+    rerender(
+      <SettingsView
+        themePrefs={{ variant: "light", scheme: "default" }}
+        onChangeVariant={vi.fn()}
+        onChangeScheme={vi.fn()}
+        dataDir={null}
+        canChooseDataDir={false}
+        canResetDataDir={false}
+        onChooseDataDir={vi.fn()}
+        onResetDataDir={vi.fn()}
+        deviceSettings={DEFAULT_DEVICE_SETTINGS}
+        onChangeDeviceSettings={vi.fn()}
+        referenceHotkey="Ctrl+Alt+`"
+        onChangeReferenceHotkey={onChangeReferenceHotkey}
+        onChangeReferenceIdleCollapse={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("reference-hotkey-custom-btn")).toHaveTextContent(
+      "自定义: Ctrl+Alt+`",
+    );
+
+    // 再次进入录制后按 Esc 取消
+    await user.click(screen.getByTestId("reference-hotkey-custom-btn"));
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    expect(screen.getByTestId("reference-hotkey-custom-btn")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
 });

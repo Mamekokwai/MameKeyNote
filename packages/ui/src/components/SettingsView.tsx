@@ -28,6 +28,7 @@ import {
 import {
   DEFAULT_REFERENCE_HOTKEY,
   REFERENCE_HOTKEY_CANDIDATES,
+  formatKeyboardEventToReferenceHotkey,
 } from "@mamekeynote/core";
 import {
   COLOR_SCHEMES,
@@ -375,6 +376,62 @@ export function SettingsView({
   const [pendingResetScope, setPendingResetScope] = useState<ResetScope | null>(
     null,
   );
+  const [recordingReferenceHotkey, setRecordingReferenceHotkey] =
+    useState(false);
+  const [referenceHotkeyRecordHint, setReferenceHotkeyRecordHint] = useState<
+    string | null
+  >(null);
+
+  useEffect(() => {
+    if (!recordingReferenceHotkey || !onChangeReferenceHotkey) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (
+        e.code === "Escape" &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        !e.metaKey
+      ) {
+        setRecordingReferenceHotkey(false);
+        setReferenceHotkeyRecordHint(null);
+        return;
+      }
+      const res = formatKeyboardEventToReferenceHotkey({
+        code: e.code,
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        shiftKey: e.shiftKey,
+        metaKey: e.metaKey,
+      });
+      if (!res.ok) {
+        if (res.error === "modifier_only") return;
+        if (res.error === "missing_modifier") {
+          setReferenceHotkeyRecordHint(
+            t(
+              "请至少按住一个修饰键（Ctrl / Alt / Shift / Win）再按主键",
+              "Hold at least one modifier (Ctrl / Alt / Shift / Win) plus a key",
+            ),
+          );
+          return;
+        }
+        setReferenceHotkeyRecordHint(
+          t(
+            "该按键暂不支持作为全局热键，请改用字母、数字、F1–F12、空格或符号键",
+            "Unsupported key. Use A–Z, 0–9, F1–F12, Space, or punctuation keys",
+          ),
+        );
+        return;
+      }
+      setRecordingReferenceHotkey(false);
+      setReferenceHotkeyRecordHint(null);
+      onChangeReferenceHotkey(res.combo);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [recordingReferenceHotkey, onChangeReferenceHotkey, t]);
   const [undoSnapshot, setUndoSnapshot] = useState<ResetUndoSnapshot | null>(
     null,
   );
@@ -1442,13 +1499,19 @@ export function SettingsView({
                         <div className="flex w-full flex-col items-end gap-1.5">
                           <div className="flex flex-wrap items-center justify-end gap-1.5">
                             {REFERENCE_HOTKEY_CANDIDATES.map((cand) => {
-                              const isSelected = referenceHotkey === cand.combo;
+                              const isSelected =
+                                !recordingReferenceHotkey &&
+                                referenceHotkey === cand.combo;
                               return (
                                 <button
                                   key={cand.combo}
                                   type="button"
                                   title={t(cand.reasonZh, cand.reasonEn)}
-                                  onClick={() => onChangeReferenceHotkey(cand.combo)}
+                                  onClick={() => {
+                                    setRecordingReferenceHotkey(false);
+                                    setReferenceHotkeyRecordHint(null);
+                                    onChangeReferenceHotkey(cand.combo);
+                                  }}
                                   className={`qp-btn qp-btn-sm ${isSelected
                                     ? "qp-btn-primary"
                                     : "qp-btn-secondary"
@@ -1458,6 +1521,43 @@ export function SettingsView({
                                 </button>
                               );
                             })}
+                            {(() => {
+                              const isCustomActive =
+                                Boolean(referenceHotkey) &&
+                                !REFERENCE_HOTKEY_CANDIDATES.some(
+                                  (c) => c.combo === referenceHotkey,
+                                );
+                              return (
+                                <button
+                                  type="button"
+                                  data-testid="reference-hotkey-custom-btn"
+                                  aria-pressed={recordingReferenceHotkey}
+                                  title={t(
+                                    "点击后按下任意「修饰键 + 主键」自定义全局唤起热键，按 Esc 取消",
+                                    "Click then press any modifier + key to set a custom global hotkey (Esc to cancel)",
+                                  )}
+                                  onClick={() => {
+                                    setRecordingReferenceHotkey((prev) => !prev);
+                                    setReferenceHotkeyRecordHint(null);
+                                  }}
+                                  className={`qp-btn qp-btn-sm ${
+                                    recordingReferenceHotkey || isCustomActive
+                                      ? "qp-btn-primary"
+                                      : "qp-btn-secondary"
+                                  }`}
+                                >
+                                  <Keyboard size={12} aria-hidden="true" />
+                                  {recordingReferenceHotkey
+                                    ? t(
+                                        "请按下组合键（Esc 取消）",
+                                        "Press combo (Esc to cancel)",
+                                      )
+                                    : isCustomActive
+                                      ? `${t("自定义", "Custom")}: ${referenceHotkey}`
+                                      : t("自定义录制", "Custom")}
+                                </button>
+                              );
+                            })()}
                             {referenceHotkeyError ? (
                               <span
                                 role="alert"
@@ -1468,6 +1568,15 @@ export function SettingsView({
                               </span>
                             ) : null}
                           </div>
+                          {referenceHotkeyRecordHint ? (
+                            <span
+                              role="status"
+                              className="qp-caption text-right text-[11px] leading-snug"
+                              style={{ color: "var(--qp-status-warning)" }}
+                            >
+                              {referenceHotkeyRecordHint}
+                            </span>
+                          ) : null}
                           {referenceHotkeyConflict ? (
                             <span
                               role="status"

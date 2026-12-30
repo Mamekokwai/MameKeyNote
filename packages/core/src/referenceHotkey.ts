@@ -44,6 +44,132 @@ export interface ParsedHotkeyCombo {
   readonly code: string;
 }
 
+const HOTKEY_TOKEN_TO_DOM_CODE: Readonly<Record<string, string>> = {
+  SPACE: "Space",
+  TAB: "Tab",
+  ENTER: "Enter",
+  ESC: "Escape",
+  ESCAPE: "Escape",
+  BACKSPACE: "Backspace",
+  DELETE: "Delete",
+  INSERT: "Insert",
+  HOME: "Home",
+  END: "End",
+  PAGEUP: "PageUp",
+  PAGEDOWN: "PageDown",
+  "`": "Backquote",
+  BACKQUOTE: "Backquote",
+  "-": "Minus",
+  MINUS: "Minus",
+  "=": "Equal",
+  EQUAL: "Equal",
+  "[": "BracketLeft",
+  BRACKETLEFT: "BracketLeft",
+  "]": "BracketRight",
+  BRACKETRIGHT: "BracketRight",
+  "\\": "Backslash",
+  BACKSLASH: "Backslash",
+  ";": "Semicolon",
+  SEMICOLON: "Semicolon",
+  "'": "Quote",
+  QUOTE: "Quote",
+  ",": "Comma",
+  COMMA: "Comma",
+  ".": "Period",
+  PERIOD: "Period",
+  "/": "Slash",
+  SLASH: "Slash",
+};
+
+const DOM_CODE_TO_HOTKEY_TOKEN: Readonly<Record<string, string>> = {
+  Space: "Space",
+  Tab: "Tab",
+  Enter: "Enter",
+  Backspace: "Backspace",
+  Delete: "Delete",
+  Insert: "Insert",
+  Home: "Home",
+  End: "End",
+  PageUp: "PageUp",
+  PageDown: "PageDown",
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+};
+
+const MODIFIER_CODES = new Set([
+  "ControlLeft",
+  "ControlRight",
+  "AltLeft",
+  "AltRight",
+  "ShiftLeft",
+  "ShiftRight",
+  "MetaLeft",
+  "MetaRight",
+]);
+
+export interface ReferenceHotkeyKeyInput {
+  readonly code: string;
+  readonly key?: string;
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+  readonly metaKey: boolean;
+}
+
+export type FormatReferenceHotkeyResult =
+  | { readonly ok: true; readonly combo: string }
+  | {
+      readonly ok: false;
+      readonly error: "modifier_only" | "missing_modifier" | "unsupported_key";
+    };
+
+/**
+ * 将浏览器/WebView 键盘事件格式化为与 Win32 RegisterHotKey 对齐的全局热键字符串。
+ */
+export function formatKeyboardEventToReferenceHotkey(
+  input: ReferenceHotkeyKeyInput,
+): FormatReferenceHotkeyResult {
+  if (MODIFIER_CODES.has(input.code)) {
+    return { ok: false, error: "modifier_only" };
+  }
+
+  const mods: string[] = [];
+  if (input.ctrlKey) mods.push("Ctrl");
+  if (input.altKey) mods.push("Alt");
+  if (input.shiftKey) mods.push("Shift");
+  if (input.metaKey) mods.push("Win");
+
+  if (mods.length === 0) {
+    return { ok: false, error: "missing_modifier" };
+  }
+
+  let keyToken: string | null = null;
+  if (/^Key[A-Z]$/.test(input.code)) {
+    keyToken = input.code.slice(3);
+  } else if (/^Digit[0-9]$/.test(input.code)) {
+    keyToken = input.code.slice(5);
+  } else if (/^F([1-9]|1[0-2])$/.test(input.code)) {
+    keyToken = input.code;
+  } else if (DOM_CODE_TO_HOTKEY_TOKEN[input.code]) {
+    keyToken = DOM_CODE_TO_HOTKEY_TOKEN[input.code]!;
+  }
+
+  if (!keyToken) {
+    return { ok: false, error: "unsupported_key" };
+  }
+
+  return { ok: true, combo: [...mods, keyToken].join("+") };
+}
+
 export function parseHotkeyComboToLayerCode(
   combo: string,
 ): ParsedHotkeyCombo | null {
@@ -81,16 +207,8 @@ export function parseHotkeyComboToLayerCode(
     code = `Digit${keyToken}`;
   } else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(keyToken)) {
     code = keyToken;
-  } else if (keyToken === "SPACE") {
-    code = "Space";
-  } else if (keyToken === "TAB") {
-    code = "Tab";
-  } else if (keyToken === "ENTER") {
-    code = "Enter";
-  } else if (keyToken === "ESC" || keyToken === "ESCAPE") {
-    code = "Escape";
-  } else if (keyToken === "`" || keyToken === "BACKQUOTE") {
-    code = "Backquote";
+  } else if (HOTKEY_TOKEN_TO_DOM_CODE[keyToken]) {
+    code = HOTKEY_TOKEN_TO_DOM_CODE[keyToken]!;
   }
 
   if (!code) return null;

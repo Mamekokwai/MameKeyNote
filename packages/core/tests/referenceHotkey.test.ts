@@ -4,6 +4,7 @@ import {
   REFERENCE_HOTKEY_CANDIDATES,
   findHotkeyConflicts,
   formatHotkeyConflictMessage,
+  formatKeyboardEventToReferenceHotkey,
   parseHotkeyComboToLayerCode,
   type Keymap,
 } from "../src/index.js";
@@ -92,5 +93,76 @@ describe("referenceHotkey default, parsing, and conflict detection", () => {
       "zh",
     );
     expect(noConflict).toEqual([]);
+  });
+
+  it("formats keyboard events into normalized Win32-compatible global hotkeys and rejects invalid inputs", () => {
+    expect(
+      formatKeyboardEventToReferenceHotkey({
+        code: "KeyQ",
+        ctrlKey: true,
+        altKey: true,
+        shiftKey: false,
+        metaKey: false,
+      }),
+    ).toEqual({ ok: true, combo: "Ctrl+Alt+Q" });
+
+    expect(
+      formatKeyboardEventToReferenceHotkey({
+        code: "Backquote",
+        ctrlKey: true,
+        altKey: false,
+        shiftKey: true,
+        metaKey: false,
+      }),
+    ).toEqual({ ok: true, combo: "Ctrl+Shift+`" });
+
+    expect(
+      formatKeyboardEventToReferenceHotkey({
+        code: "F6",
+        ctrlKey: false,
+        altKey: true,
+        shiftKey: true,
+        metaKey: false,
+      }),
+    ).toEqual({ ok: true, combo: "Alt+Shift+F6" });
+
+    expect(
+      formatKeyboardEventToReferenceHotkey({
+        code: "ControlLeft",
+        ctrlKey: true,
+        altKey: false,
+        shiftKey: false,
+        metaKey: false,
+      }),
+    ).toEqual({ ok: false, error: "modifier_only" });
+
+    expect(
+      formatKeyboardEventToReferenceHotkey({
+        code: "KeyK",
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: false,
+        metaKey: false,
+      }),
+    ).toEqual({ ok: false, error: "missing_modifier" });
+
+    expect(
+      formatKeyboardEventToReferenceHotkey({
+        code: "ArrowUp",
+        ctrlKey: true,
+        altKey: false,
+        shiftKey: false,
+        metaKey: false,
+      }),
+    ).toEqual({ ok: false, error: "unsupported_key" });
+
+    expect(parseHotkeyComboToLayerCode("Ctrl+Shift+`")).toEqual({
+      mods: ["Ctrl", "Shift"],
+      code: "Backquote",
+    });
+    expect(parseHotkeyComboToLayerCode("Alt+Shift+/")).toEqual({
+      mods: ["Shift", "Alt"],
+      code: "Slash",
+    });
   });
 });
