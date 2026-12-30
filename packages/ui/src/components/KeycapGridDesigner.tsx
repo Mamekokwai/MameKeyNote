@@ -1293,8 +1293,18 @@ export function KeycapGridDesigner({
           </div>
           {!boxInspectorHost ? selectedBoxInspectorPanel : null}
         </div>
+      </section>
 
-        <div className="space-y-1.5 pt-1">
+      {/* ③ 样式（当前元素选择 + 字体、字号滑块、字重） */}
+      <section className="qp-kgrid-step-card">
+        <div className="qp-kgrid-step-title">
+          <span className="qp-kgrid-step-num" aria-hidden="true">3</span>
+          <span>
+            {t(`样式（${elementLabel(focusedKind)}）`, `Style (${elementLabel(focusedKind)})`)}
+          </span>
+        </div>
+
+        <div className="space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="qp-field-label">
               {t("当前元素", "Current element")}
@@ -1375,16 +1385,6 @@ export function KeycapGridDesigner({
               );
             })}
           </div>
-        </div>
-      </section>
-
-      {/* ③ 样式（字体、字号滑块、字重） */}
-      <section className="qp-kgrid-step-card">
-        <div className="qp-kgrid-step-title">
-          <span className="qp-kgrid-step-num" aria-hidden="true">3</span>
-          <span>
-            {t(`样式（${elementLabel(focusedKind)}）`, `Style (${elementLabel(focusedKind)})`)}
-          </span>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
