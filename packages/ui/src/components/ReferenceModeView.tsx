@@ -1962,11 +1962,7 @@ export function ReferenceModeView({
           ) : (
             <QuietTooltip
               placement="bottom"
-              label={
-                hotkeyLabel
-                  ? t(`搜索快捷键（${hotkeyLabel} 唤起，Esc 收回）`, `Search shortcuts (${hotkeyLabel}, Esc to close)`)
-                  : t("搜索快捷键（Esc 收回）", "Search shortcuts (Esc to close)")
-              }
+              label={t("搜索快捷键（Esc 收回）", "Search shortcuts (Esc to close)")}
             >
               <button
                 type="button"
@@ -2041,7 +2037,14 @@ export function ReferenceModeView({
 
             <QuietTooltip
               placement="bottom"
-              label={t("退出查阅模式，恢复编辑窗口", "Exit Reference Mode")}
+              label={
+                hotkeyLabel
+                  ? t(
+                      `退出查阅模式，恢复编辑窗口（${hotkeyLabel}）`,
+                      `Exit Reference Mode (${hotkeyLabel})`,
+                    )
+                  : t("退出查阅模式，恢复编辑窗口", "Exit Reference Mode")
+              }
             >
               <button
                 type="button"

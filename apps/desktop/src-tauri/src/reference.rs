@@ -1209,14 +1209,9 @@ mod win32 {
                 while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
                     if msg.message == WM_HOTKEY && msg.wparam == HOTKEY_ID as usize {
                         if let Some(win) = app.get_webview_window("main") {
-                            if is_reference_mode() {
-                                if CLICK_THROUGH_ACTIVE.load(Ordering::SeqCst) {
-                                    set_click_through(&win, false);
-                                    let _ = app.emit("reference://passthrough-disabled", ());
-                                } else {
-                                    focus_for_search_atomic(&win);
-                                    let _ = app.emit("reference://focus-search", ());
-                                }
+                            if is_reference_mode() && CLICK_THROUGH_ACTIVE.load(Ordering::SeqCst) {
+                                set_click_through(&win, false);
+                                let _ = app.emit("reference://passthrough-disabled", ());
                             } else {
                                 let _ = app.emit("reference://toggle-requested", ());
                             }
@@ -1443,6 +1438,7 @@ pub fn exit_reference_mode(window: WebviewWindow) -> Result<Option<ReferenceBoun
         }
     }
 
+    let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
     Ok(cur_bounds)
