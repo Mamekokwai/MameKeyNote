@@ -627,17 +627,23 @@ export function ReferenceModeView({
     }
   }, []);
 
-  // 全局热键唤起搜索：自动展开胶囊与搜索框并聚焦
+  const onRequestFocusRef = useRef(onRequestFocus);
+  onRequestFocusRef.current = onRequestFocus;
+  const lastHandledFocusSignalRef = useRef(focusSearchSignal);
+
+  // 全局热键唤起搜索：仅当 focusSearchSignal 实际递增时触发一次，
+  // 避免父组件重渲染传入新回调引用时循环抢占系统前台焦点。
   useEffect(() => {
-    if (focusSearchSignal <= 0) return;
+    if (focusSearchSignal <= lastHandledFocusSignalRef.current) return;
+    lastHandledFocusSignalRef.current = focusSearchSignal;
     setIdleCollapsed(false);
     setSearchExpanded(true);
-    onRequestFocus?.();
+    onRequestFocusRef.current?.();
     const id = setTimeout(() => {
       focusSearchInputWithRetry(true);
     }, 0);
     return () => clearTimeout(id);
-  }, [focusSearchSignal, onRequestFocus, focusSearchInputWithRetry]);
+  }, [focusSearchSignal, focusSearchInputWithRetry]);
 
   // 合并实体按住修饰键与点击锁定的修饰键；同步窗口失焦时回退到 lockedMods
   const lockedModsRef = useRef(lockedMods);

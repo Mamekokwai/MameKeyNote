@@ -375,7 +375,11 @@ mod win32 {
     const SWP_NOZORDER: u32 = 0x0004;
     const SWP_NOACTIVATE: u32 = 0x0010;
     const SWP_FRAMECHANGED: u32 = 0x0020;
+    const SWP_SHOWWINDOW: u32 = 0x0040;
     const SWP_NOOWNERZORDER: u32 = 0x0200;
+    const SW_SHOWNOACTIVATE: i32 = 4;
+    const SW_RESTORE: i32 = 9;
+    const HWND_TOPMOST: HWND = (-1isize) as HWND;
     const MONITOR_DEFAULTTONEAREST: u32 = 2;
     const SPI_GETWORKAREA: u32 = 0x0030;
     const FLASHW_ALL: u32 = 0x0000_0003;
@@ -447,6 +451,9 @@ mod win32 {
         fn SetForegroundWindow(hwnd: HWND) -> BOOL;
         fn AttachThreadInput(id_attach: u32, id_attach_to: u32, attach: BOOL) -> BOOL;
         fn BringWindowToTop(hwnd: HWND) -> BOOL;
+        fn ShowWindow(hwnd: HWND, cmd_show: i32) -> BOOL;
+        fn IsIconic(hwnd: HWND) -> BOOL;
+        fn IsWindowVisible(hwnd: HWND) -> BOOL;
         fn FlashWindowEx(pfwi: *const FLASHWINFO) -> BOOL;
         fn MonitorFromRect(lprc: *const RECT, dw_flags: u32) -> HMONITOR;
         fn GetMonitorInfoW(hmonitor: HMONITOR, lpmi: *mut MONITORINFO) -> BOOL;
@@ -516,6 +523,27 @@ mod win32 {
             };
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize);
         }
+    }
+
+    /// 以不抢占前台焦点的方式显示并置顶查阅窗口（兼容最小化与托盘隐藏态）。
+    pub fn show_no_activate(window: &WebviewWindow, bounds: ReferenceBounds) {
+        let win_clone = window.clone();
+        let _ = window.run_on_main_thread(move || unsafe {
+            let Some(hwnd) = window_hwnd(&win_clone) else { return };
+            set_no_activate(&win_clone, true);
+            if IsIconic(hwnd) != 0 || IsWindowVisible(hwnd) == 0 {
+                let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            }
+            let _ = SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                bounds.x,
+                bounds.y,
+                bounds.width as i32,
+                bounds.height as i32,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        });
     }
 
     /// 主窗已开启每像素透明（`transparent: true`），全局与细分透明度由前端 CSS
@@ -678,6 +706,9 @@ mod win32 {
                 PREV_FOREGROUND_HWND.store(cur_fg as isize, Ordering::SeqCst);
             }
             set_no_activate(&win_clone, false);
+            if IsIconic(hwnd) != 0 || IsWindowVisible(hwnd) == 0 {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+            }
 
             let target_tid = GetWindowThreadProcessId(hwnd, std::ptr::null_mut());
             let fg_tid = if !cur_fg.is_null() && cur_fg != hwnd {
@@ -735,29 +766,29 @@ mod win32 {
                 };
                 if prev != hwnd {
                     let cur_fg = GetForegroundWindow();
-                    let cur_tid = GetCurrentThreadId();
-                    let fg_tid = if !cur_fg.is_null() {
-                        GetWindowThreadProcessId(cur_fg, std::ptr::null_mut())
-                    } else {
-                        0
-                    };
-                    let prev_tid = GetWindowThreadProcessId(prev, std::ptr::null_mut());
-                    let attached_fg = fg_tid != 0
-                        && fg_tid != cur_tid
-                        && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
-                    let attached_prev = prev_tid != 0
-                        && prev_tid != cur_tid
-                        && prev_tid != fg_tid
-                        && AttachThreadInput(cur_tid, prev_tid, 1) != 0;
+                    // 仅当本窗口仍持有前台焦点时才归还给上一个窗口；
+                    // 若用户已主动点击切到其他软件，则不再把焦点拉回旧窗口。
+                    if cur_fg == hwnd {
+                        let cur_tid = GetCurrentThreadId();
+                        let fg_tid = GetWindowThreadProcessId(cur_fg, std::ptr::null_mut());
+                        let prev_tid = GetWindowThreadProcessId(prev, std::ptr::null_mut());
+                        let attached_fg = fg_tid != 0
+                            && fg_tid != cur_tid
+                            && AttachThreadInput(cur_tid, fg_tid, 1) != 0;
+                        let attached_prev = prev_tid != 0
+                            && prev_tid != cur_tid
+                            && prev_tid != fg_tid
+                            && AttachThreadInput(cur_tid, prev_tid, 1) != 0;
 
-                    let _ = SetForegroundWindow(prev);
-                    let _ = BringWindowToTop(prev);
+                        let _ = SetForegroundWindow(prev);
+                        let _ = BringWindowToTop(prev);
 
-                    if attached_prev {
-                        let _ = AttachThreadInput(cur_tid, prev_tid, 0);
-                    }
-                    if attached_fg {
-                        let _ = AttachThreadInput(cur_tid, fg_tid, 0);
+                        if attached_prev {
+                            let _ = AttachThreadInput(cur_tid, prev_tid, 0);
+                        }
+                        if attached_fg {
+                            let _ = AttachThreadInput(cur_tid, fg_tid, 0);
+                        }
                     }
                 }
             }
@@ -1213,23 +1244,28 @@ pub fn enter_reference_mode(
     opacity: Option<u8>,
     auto_switch: Option<bool>,
 ) -> Result<ReferenceBounds, String> {
+    crate::memory::cancel_scheduled_trim();
     if !is_reference_mode() {
         let maximized = window.is_maximized().unwrap_or(false);
-        let pos = window
-            .outer_position()
-            .unwrap_or(PhysicalPosition { x: 100, y: 100 });
-        let size = window
-            .outer_size()
-            .unwrap_or(PhysicalSize { width: 1280, height: 800 });
+        let minimized = window.is_minimized().unwrap_or(false);
+        let visible = window.is_visible().unwrap_or(true);
+        if !minimized && visible {
+            let pos = window
+                .outer_position()
+                .unwrap_or(PhysicalPosition { x: 100, y: 100 });
+            let size = window
+                .outer_size()
+                .unwrap_or(PhysicalSize { width: 1280, height: 800 });
 
-        if let Ok(mut guard) = editor_geometry_slot().lock() {
-            *guard = Some(SavedWindowGeometry {
-                x: pos.x,
-                y: pos.y,
-                width: size.width,
-                height: size.height,
-                maximized,
-            });
+            if let Ok(mut guard) = editor_geometry_slot().lock() {
+                *guard = Some(SavedWindowGeometry {
+                    x: pos.x,
+                    y: pos.y,
+                    width: size.width,
+                    height: size.height,
+                    maximized,
+                });
+            }
         }
 
         if maximized {
@@ -1239,6 +1275,8 @@ pub fn enter_reference_mode(
 
     WINDOW_MODE.store(MODE_REFERENCE, Ordering::SeqCst);
     LAST_SHADOW_STATE.store(0, Ordering::SeqCst);
+    #[cfg(target_os = "windows")]
+    win32::set_no_activate(&window, true);
     let _ = window.set_min_size(Some(PhysicalSize {
         width: 6,
         height: 24,
@@ -1276,7 +1314,7 @@ pub fn enter_reference_mode(
     #[cfg(target_os = "windows")]
     {
         win32::set_opacity(&window, opacity.unwrap_or(94));
-        win32::set_no_activate(&window, true);
+        win32::show_no_activate(&window, safe_bounds.clone());
         if auto_switch.unwrap_or(true) {
             win32::start_foreground_watcher(app.clone());
         }
@@ -1284,7 +1322,11 @@ pub fn enter_reference_mode(
         win32::start_key_tracking(app);
     }
     #[cfg(not(target_os = "windows"))]
-    let _ = (app, opacity, auto_switch);
+    {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = (app, opacity, auto_switch);
+    }
 
     Ok(safe_bounds)
 }

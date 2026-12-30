@@ -837,4 +837,50 @@ describe("Reference Mode Phase 1 MVP & First-Run Onboarding", () => {
       heightSpy.mockRestore();
     }
   });
+
+  it("does not repeatedly steal focus when parent re-renders after focusSearchSignal increments", () => {
+    const layout = getLayoutOrDefault("ansi-87");
+    const km = SAMPLE_KEYMAPS["vscode.json"]!;
+    const noop = () => {};
+    const requestFocusCalls: number[] = [];
+
+    const makeProps = (signal: number, callTag: number) => ({
+      keymap: km,
+      layout,
+      activeMods: [] as [],
+      liveMods: [] as [],
+      onChangeMods: noop,
+      themeVariant: "light" as const,
+      deviceSettings: DEFAULT_DEVICE_SETTINGS,
+      locked: false,
+      onToggleLock: noop,
+      opacity: 94,
+      onCycleOpacity: noop,
+      clickThrough: false,
+      onToggleClickThrough: noop,
+      autoSwitch: true,
+      onDisableAutoSwitch: noop,
+      unmatchedExe: null,
+      focusSearchSignal: signal,
+      // 故意每次渲染传新函数引用，模拟父组件高频重渲染
+      onRequestFocus: () => {
+        requestFocusCalls.push(callTag);
+      },
+      onReleaseFocus: noop,
+      onExitReferenceMode: noop,
+    });
+
+    // 1. 挂载时即便初始 focusSearchSignal > 0 也不应主动抢焦
+    const { rerender } = render(<ReferenceModeView {...makeProps(1, 1)} />);
+    expect(requestFocusCalls).toHaveLength(0);
+
+    // 2. 只有当 focusSearchSignal 实际递增时才触发一次聚焦
+    rerender(<ReferenceModeView {...makeProps(2, 2)} />);
+    expect(requestFocusCalls).toEqual([2]);
+
+    // 3. 父组件后续重渲染（传入新 onRequestFocus 引用、信号值未变）绝不能再次抢占焦点
+    rerender(<ReferenceModeView {...makeProps(2, 3)} />);
+    rerender(<ReferenceModeView {...makeProps(2, 4)} />);
+    expect(requestFocusCalls).toEqual([2]);
+  });
 });

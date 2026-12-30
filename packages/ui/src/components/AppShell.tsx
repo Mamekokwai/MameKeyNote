@@ -3738,6 +3738,7 @@ export function AppShell({
     const flushed = await flushPendingSave();
     if (!flushed) return;
     savedEditorRef.current = { fileName: currentAppFile, tab: activeTab };
+    setReferenceFocusSearchSignal(0);
     setReferenceClickThrough(false);
     setReferenceUnmatchedExe(null);
     setReferenceUnmatchedStatus(null);
@@ -3779,6 +3780,7 @@ export function AppShell({
 
   const handleExitReferenceMode = useCallback(async () => {
     if (windowMode !== "reference") return;
+    setReferenceFocusSearchSignal(0);
     setReferenceClickThrough(false);
     setReferenceUnmatchedExe(null);
     setReferenceUnmatchedStatus(null);
@@ -3805,6 +3807,14 @@ export function AppShell({
       await handleSelectApp(prevFile);
     }
   }, [currentAppFile, handleSelectApp, referenceController, windowMode]);
+
+  const handleReferenceRequestFocus = useCallback(() => {
+    void referenceController?.requestFocus?.();
+  }, [referenceController]);
+
+  const handleReferenceReleaseFocus = useCallback(() => {
+    void referenceController?.releaseFocus();
+  }, [referenceController]);
 
   const handleChangeReferenceHotkey = useCallback(
     async (nextCombo: string) => {
@@ -5078,8 +5088,8 @@ export function AppShell({
             lastForegroundExe={referenceLastFgExe}
             lastMatchReason={referenceLastMatchReason}
             focusSearchSignal={referenceFocusSearchSignal}
-            onRequestFocus={() => void referenceController?.requestFocus?.()}
-            onReleaseFocus={() => void referenceController?.releaseFocus()}
+            onRequestFocus={handleReferenceRequestFocus}
+            onReleaseFocus={handleReferenceReleaseFocus}
             onExitReferenceMode={() => void handleExitReferenceMode()}
           />
         </div>
