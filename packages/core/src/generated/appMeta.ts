@@ -1,7 +1,7 @@
 // AUTO-GENERATED FROM config/ssot.yaml — DO NOT EDIT MANUALLY.
 // 修改元数据请编辑 config/ssot.yaml，然后运行 `pnpm run sync:ssot`。
 
-export const APP_VERSION = "0.3.16" as const;
+export const APP_VERSION = "0.3.17" as const;
 export const APP_MIN_OBSIDIAN_VERSION = "1.8.7" as const;
 export const APP_BRAND_NAME = "MameKeyNote" as const;
 export const APP_SUBTITLE = "快捷键可视化记录工具" as const;
@@ -31,15 +31,15 @@ export const STORE_JSDELIVR_BASE_URL = "https://cdn.jsdelivr.net/gh/Mamekokwai/M
 export const STORE_GITHUB_RAW_BASE_URL = "https://raw.githubusercontent.com/Mamekokwai/MameKeyNote-Keymaps/main/dist" as const;
 
 export const DESKTOP_INSTALLER = {
-  version: "0.3.16",
-  windowsFileName: "MameKeyNote_0.3.16_x64-setup.exe",
-  sha256: "371c14aa2130069b92cfdd89f056cf0ac73938f1897f99427795af807a30c22c",
-  macosArmFileName: "MameKeyNote_0.3.16_aarch64.dmg",
-  macosArmSha256: "",
-  macosIntelFileName: "MameKeyNote_0.3.16_x64.dmg",
-  macosIntelSha256: "",
-  linuxAppImageFileName: "MameKeyNote_0.3.16_amd64.AppImage",
-  linuxAppImageSha256: "",
-  linuxDebFileName: "MameKeyNote_0.3.16_amd64.deb",
-  linuxDebSha256: "",
+  version: "0.3.17",
+  windowsFileName: "MameKeyNote_0.3.17_x64-setup.exe",
+  sha256: "b217e16d755a6f80e948ff6068824e5500d173379b8abb1fcf269af6764252cc",
+  macosArmFileName: "MameKeyNote_0.3.17_aarch64.dmg",
+  macosArmSha256: "2636a162df6c1a682d41ede653070fea8802c1df8e4cad91d94e9b31a9ac233d",
+  macosIntelFileName: "MameKeyNote_0.3.17_x64.dmg",
+  macosIntelSha256: "1a398f4d27d0d11a677e1f6ce3f718896303cd2b1e7b06c381535538023bf0bd",
+  linuxAppImageFileName: "MameKeyNote_0.3.17_amd64.AppImage",
+  linuxAppImageSha256: "25f215b014bf103d939dbbada93c73f5fcf03165ecc90ccba4304f30ceb842cc",
+  linuxDebFileName: "MameKeyNote_0.3.17_amd64.deb",
+  linuxDebSha256: "86ba58c81b6d3e0db3ccfd8e7bf84a17c0e41f28f8e6e7f96eda4f032bebc966",
 } as const;

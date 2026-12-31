@@ -6,7 +6,7 @@
 schemaVersion: 1
 
 # 全局发布版本与 Obsidian 最低兼容版本
-version: "0.3.16"
+version: "0.3.17"
 minAppVersion: "1.8.7"
 
 # 品牌信息
@@ -65,14 +65,14 @@ community:
 # 开发期升版尚未出包时 sha256 可留空 ""；正式发版前须回填 64 位 SHA256 并通过 --release 校验。
 desktopInstaller:
   filePattern: "MameKeyNote_{version}_x64-setup.exe"
-  version: "0.3.16"
-  windowsFileName: "MameKeyNote_0.3.16_x64-setup.exe"
-  sha256: "371c14aa2130069b92cfdd89f056cf0ac73938f1897f99427795af807a30c22c"
-  macosArmFileName: "MameKeyNote_0.3.16_aarch64.dmg"
-  macosArmSha256: ""
-  macosIntelFileName: "MameKeyNote_0.3.16_x64.dmg"
-  macosIntelSha256: ""
-  linuxAppImageFileName: "MameKeyNote_0.3.16_amd64.AppImage"
-  linuxAppImageSha256: ""
-  linuxDebFileName: "MameKeyNote_0.3.16_amd64.deb"
-  linuxDebSha256: ""
+  version: "0.3.17"
+  windowsFileName: "MameKeyNote_0.3.17_x64-setup.exe"
+  sha256: "b217e16d755a6f80e948ff6068824e5500d173379b8abb1fcf269af6764252cc"
+  macosArmFileName: "MameKeyNote_0.3.17_aarch64.dmg"
+  macosArmSha256: "2636a162df6c1a682d41ede653070fea8802c1df8e4cad91d94e9b31a9ac233d"
+  macosIntelFileName: "MameKeyNote_0.3.17_x64.dmg"
+  macosIntelSha256: "1a398f4d27d0d11a677e1f6ce3f718896303cd2b1e7b06c381535538023bf0bd"
+  linuxAppImageFileName: "MameKeyNote_0.3.17_amd64.AppImage"
+  linuxAppImageSha256: "25f215b014bf103d939dbbada93c73f5fcf03165ecc90ccba4304f30ceb842cc"
+  linuxDebFileName: "MameKeyNote_0.3.17_amd64.deb"
+  linuxDebSha256: "86ba58c81b6d3e0db3ccfd8e7bf84a17c0e41f28f8e6e7f96eda4f032bebc966"
