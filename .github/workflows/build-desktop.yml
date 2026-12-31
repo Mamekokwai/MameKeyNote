@@ -1,0 +1,191 @@
+name: Build Desktop (macOS & Linux)
+
+# 严格遵守 AGENTS.md §6（Obsidian 防下架铁律）：
+# 本工作流仅将 macOS / Linux 桌面安装包上传为 GitHub Actions Artifact，
+# 严禁上传至 GitHub Releases（GitHub Releases 仅允许包含 Obsidian 三件套）。
+# 正式分发时由 scripts/release.mjs 下载 Artifact 并上传至官网 /var/www/mamekeynote/downloads/。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_override:
+        description: "可选：覆盖构建版本号（留空则使用 config/ssot.yaml 中的 version）"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-macos:
+    name: Build macOS (${{ matrix.arch_label }})
+    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch_label: Apple Silicon (aarch64)
+            file_suffix: aarch64.dmg
+          - target: x86_64-apple-darwin
+            arch_label: Intel (x64)
+            file_suffix: x64.dmg
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          VER="${{ github.event.inputs.version_override }}"
+          if [ -z "$VER" ]; then
+            VER=$(node --input-type=module -e 'import fs from "node:fs"; import { parseStrictYaml } from "./scripts/sync-ssot.mjs"; console.log(parseStrictYaml(fs.readFileSync("config/ssot.yaml","utf8")).version);')
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "[build-macos] target=${{ matrix.target }} version=$VER"
+
+      - name: Build Tauri DMG
+        run: pnpm --filter @mamekeynote/desktop tauri build --target ${{ matrix.target }} --bundles dmg
+
+      - name: Normalize artifact name and generate SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT_DIR="dist/cross-desktop"
+          mkdir -p "$OUT_DIR"
+          SRC_DMG=$(find "apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg" -maxdepth 1 -name "*.dmg" | head -n 1)
+          if [ -z "$SRC_DMG" ]; then
+            echo "未找到 .dmg 构建产物" >&2
+            exit 1
+          fi
+          DEST_NAME="MameKeyNote_${{ steps.ver.outputs.version }}_${{ matrix.file_suffix }}"
+          cp "$SRC_DMG" "$OUT_DIR/$DEST_NAME"
+          (cd "$OUT_DIR" && shasum -a 256 "$DEST_NAME" > "${DEST_NAME}.sha256")
+          cat "$OUT_DIR/${DEST_NAME}.sha256"
+
+      - name: Upload macOS artifact (Actions only, never GitHub Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos-${{ matrix.target }}
+          path: dist/cross-desktop/*
+          retention-days: 14
+
+  build-linux:
+    name: Build Linux (AppImage & deb)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          VER="${{ github.event.inputs.version_override }}"
+          if [ -z "$VER" ]; then
+            VER=$(node --input-type=module -e 'import fs from "node:fs"; import { parseStrictYaml } from "./scripts/sync-ssot.mjs"; console.log(parseStrictYaml(fs.readFileSync("config/ssot.yaml","utf8")).version);')
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "[build-linux] version=$VER"
+
+      - name: Build Tauri AppImage & DEB
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: pnpm --filter @mamekeynote/desktop tauri build --bundles appimage,deb
+
+      - name: Normalize artifact names and generate SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT_DIR="dist/cross-desktop"
+          mkdir -p "$OUT_DIR"
+          VER="${{ steps.ver.outputs.version }}"
+
+          SRC_APPIMAGE=$(find "apps/desktop/src-tauri/target/release/bundle/appimage" -maxdepth 1 -name "*.AppImage" | head -n 1)
+          if [ -z "$SRC_APPIMAGE" ]; then
+            echo "未找到 .AppImage 构建产物" >&2
+            exit 1
+          fi
+          DEST_APPIMAGE="MameKeyNote_${VER}_amd64.AppImage"
+          cp "$SRC_APPIMAGE" "$OUT_DIR/$DEST_APPIMAGE"
+          (cd "$OUT_DIR" && sha256sum "$DEST_APPIMAGE" > "${DEST_APPIMAGE}.sha256")
+
+          SRC_DEB=$(find "apps/desktop/src-tauri/target/release/bundle/deb" -maxdepth 1 -name "*.deb" | head -n 1)
+          if [ -z "$SRC_DEB" ]; then
+            echo "未找到 .deb 构建产物" >&2
+            exit 1
+          fi
+          DEST_DEB="MameKeyNote_${VER}_amd64.deb"
+          cp "$SRC_DEB" "$OUT_DIR/$DEST_DEB"
+          (cd "$OUT_DIR" && sha256sum "$DEST_DEB" > "${DEST_DEB}.sha256")
+
+          cat "$OUT_DIR/${DEST_APPIMAGE}.sha256" "$OUT_DIR/${DEST_DEB}.sha256"
+
+      - name: Upload Linux artifacts (Actions only, never GitHub Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-x86_64
+          path: dist/cross-desktop/*
+          retention-days: 14

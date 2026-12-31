@@ -60,6 +60,7 @@ function printHelp() {
   --skip-push            跳过 git push 与 GitHub Release Notes 更新（仅本地发版）
   --skip-wait            推送后不轮询等待 GitHub Release，不自动执行 gh release edit
   --notes-file <path>    使用自定义更新摘要 Markdown（默认根据 git log 自动汇总）
+  --extra-artifacts-dir <dir> 可选：macOS/Linux 构建产物目录（默认自动扫描 dist/cross-desktop）
   --remote <remote>      指定 git push 目标（默认 git@github.com:<owner>/<repo>.git）
   --server <user@host>   指定官网部署服务器（默认 MKN_DEPLOY_HOST 或 admin@47.99.106.152）
   --git-name <name>      可选：单次提交的 Git user.name（不改全局配置）
@@ -76,6 +77,7 @@ function parseArgs(argv) {
     skipPush: false,
     skipWait: false,
     notesFile: null,
+    extraArtifactsDir: null,
     remote: null,
     server: process.env.MKN_DEPLOY_HOST || "admin@47.99.106.152",
     gitName: null,
@@ -100,6 +102,8 @@ function parseArgs(argv) {
       opts.skipWait = true;
     } else if (arg === "--notes-file" && argv[i + 1]) {
       opts.notesFile = argv[++i];
+    } else if (arg === "--extra-artifacts-dir" && argv[i + 1]) {
+      opts.extraArtifactsDir = argv[++i];
     } else if (arg === "--remote" && argv[i + 1]) {
       opts.remote = argv[++i];
     } else if (arg === "--server" && argv[i + 1]) {
@@ -186,9 +190,14 @@ function sha256File(filePath) {
   return hash.digest("hex");
 }
 
-function updateSsotYaml(version, sha256) {
+function updateSsotYaml(version, sha256, extraShas = {}) {
   const raw = fs.readFileSync(SSOT_PATH, "utf8");
   const fileName = `MameKeyNote_${version}_x64-setup.exe`;
+  const macArmName = `MameKeyNote_${version}_aarch64.dmg`;
+  const macIntelName = `MameKeyNote_${version}_x64.dmg`;
+  const linuxAppImageName = `MameKeyNote_${version}_amd64.AppImage`;
+  const linuxDebName = `MameKeyNote_${version}_amd64.deb`;
+
   let next = raw.replace(
     /^version:\s*"[^"]*"/m,
     `version: "${version}"`,
@@ -205,10 +214,89 @@ function updateSsotYaml(version, sha256) {
     /(desktopInstaller:[\s\S]*?^\s*sha256:\s*)"[^"]*"/m,
     `$1"${sha256}"`,
   );
+  next = next.replace(
+    /(desktopInstaller:[\s\S]*?^\s*macosArmFileName:\s*)"[^"]*"/m,
+    `$1"${macArmName}"`,
+  );
+  next = next.replace(
+    /(desktopInstaller:[\s\S]*?^\s*macosArmSha256:\s*)"[^"]*"/m,
+    `$1"${extraShas.macosArmSha256 ?? ""}"`,
+  );
+  next = next.replace(
+    /(desktopInstaller:[\s\S]*?^\s*macosIntelFileName:\s*)"[^"]*"/m,
+    `$1"${macIntelName}"`,
+  );
+  next = next.replace(
+    /(desktopInstaller:[\s\S]*?^\s*macosIntelSha256:\s*)"[^"]*"/m,
+    `$1"${extraShas.macosIntelSha256 ?? ""}"`,
+  );
+  next = next.replace(
+    /(desktopInstaller:[\s\S]*?^\s*linuxAppImageFileName:\s*)"[^"]*"/m,
+    `$1"${linuxAppImageName}"`,
+  );
+  next = next.replace(
+    /(desktopInstaller:[\s\S]*?^\s*linuxAppImageSha256:\s*)"[^"]*"/m,
+    `$1"${extraShas.linuxAppImageSha256 ?? ""}"`,
+  );
+  next = next.replace(
+    /(desktopInstaller:[\s\S]*?^\s*linuxDebFileName:\s*)"[^"]*"/m,
+    `$1"${linuxDebName}"`,
+  );
+  next = next.replace(
+    /(desktopInstaller:[\s\S]*?^\s*linuxDebSha256:\s*)"[^"]*"/m,
+    `$1"${extraShas.linuxDebSha256 ?? ""}"`,
+  );
   if (next === raw) {
     throw new Error("更新 config/ssot.yaml 未产生任何变更，请检查文件格式");
   }
   fs.writeFileSync(SSOT_PATH, next, "utf8");
+}
+
+function discoverExtraDesktopArtifacts(dir, version) {
+  if (!dir || !fs.existsSync(dir)) return [];
+  const specs = [
+    {
+      shaKey: "macosArmSha256",
+      platformKey: "macosArm",
+      label: "macOS Apple Silicon (M 系列 · DMG)",
+      fileName: `MameKeyNote_${version}_aarch64.dmg`,
+    },
+    {
+      shaKey: "macosIntelSha256",
+      platformKey: "macosIntel",
+      label: "macOS Intel (x64 · DMG)",
+      fileName: `MameKeyNote_${version}_x64.dmg`,
+    },
+    {
+      shaKey: "linuxAppImageSha256",
+      platformKey: "linuxAppImage",
+      label: "Linux AppImage (x86_64)",
+      fileName: `MameKeyNote_${version}_amd64.AppImage`,
+    },
+    {
+      shaKey: "linuxDebSha256",
+      platformKey: "linuxDeb",
+      label: "Linux Debian / Ubuntu (DEB)",
+      fileName: `MameKeyNote_${version}_amd64.deb`,
+    },
+  ];
+  const found = [];
+  for (const spec of specs) {
+    const filePath = path.join(dir, spec.fileName);
+    if (!fs.existsSync(filePath)) continue;
+    const sha256 = sha256File(filePath);
+    const shaPath = `${filePath}.sha256`;
+    fs.writeFileSync(shaPath, `${sha256}  ${spec.fileName}\n`, "utf8");
+    const sizeMiB = (fs.statSync(filePath).size / (1024 * 1024)).toFixed(2);
+    found.push({
+      ...spec,
+      filePath,
+      shaPath,
+      sha256,
+      sizeMiB,
+    });
+  }
+  return found;
 }
 
 function buildAutoChangelogSection(prevVersion) {
@@ -258,6 +346,7 @@ function generateReleaseNotes({
   setupSha,
   portablePath,
   portableSha,
+  extraArtifacts = [],
   customNotesFile,
 }) {
   const siteUrl = `${ssot.website.url.replace(/\/$/, "")}/`;
@@ -271,15 +360,23 @@ function generateReleaseNotes({
     ? fs.readFileSync(path.resolve(ROOT, customNotesFile), "utf8").trim()
     : buildAutoChangelogSection(prevVersion).trim();
 
+  const extraLinks = extraArtifacts.map(
+    (a) => `- **${a.label}（${a.sizeMiB} MiB）**：${dlBase}/${a.fileName}`,
+  );
+  const extraShaRows = extraArtifacts.map(
+    (a) => `| \`${a.fileName}\` | \`${a.sha256}\` |`,
+  );
+
   return [
     "## 下载与安装",
     "",
     `- **官网主页**：${siteUrl}`,
     `- **Windows 安装包（NSIS，x64，${setupMiB} MiB）**：${dlBase}/${setupName}`,
     `- **Windows 便携免安装版（ZIP，x64，${portableMiB} MiB）**：${dlBase}/${portableName}`,
+    ...extraLinks,
     `- **Obsidian 社区插件市场**：${ssot.obsidian.communityUrl}`,
     "",
-    "> 说明：为符合 Obsidian 社区插件审核规范，本 GitHub Release 附件**仅包含** Obsidian 插件三件套（`main.js`、`manifest.json`、`styles.css`）。Windows 桌面端安装包与便携版统一由官网稳定源分发。",
+    "> 说明：为符合 Obsidian 社区插件审核规范，本 GitHub Release 附件**仅包含** Obsidian 插件三件套（`main.js`、`manifest.json`、`styles.css`）。Windows / macOS / Linux 桌面端安装包统一由官网稳定源分发。",
     "",
     "### SHA-256 校验值",
     "",
@@ -287,6 +384,7 @@ function generateReleaseNotes({
     "| --- | --- |",
     `| \`${setupName}\` | \`${setupSha}\` |`,
     `| \`${portableName}\` | \`${portableSha}\` |`,
+    ...extraShaRows,
     "",
     "核对命令示例：",
     "",
@@ -296,7 +394,7 @@ function generateReleaseNotes({
     "```",
     "",
     "```sh",
-    `sha256sum ${setupName} ${portableName}`,
+    `sha256sum ${[setupName, portableName, ...extraArtifacts.map((a) => a.fileName)].join(" ")}`,
     "```",
     "",
     changelogBody,
@@ -313,6 +411,7 @@ function deployToServer({
   setupShaPath,
   portablePath,
   portableShaPath,
+  extraArtifacts = [],
   latestManifest,
 }) {
   const now = new Date();
@@ -333,35 +432,47 @@ function deployToServer({
     "utf8",
   );
   runCmd("tar", ["-czf", tmpTar, "-C", webDist, "."]);
+  const allDownloadPaths = [
+    setupPath,
+    setupShaPath,
+    portablePath,
+    portableShaPath,
+    ...extraArtifacts.flatMap((a) => [a.filePath, a.shaPath]),
+  ];
+  const allDownloadNames = allDownloadPaths.map((p) => path.basename(p));
+  const allShaNames = [
+    path.basename(setupShaPath),
+    path.basename(portableShaPath),
+    ...extraArtifacts.map((a) => path.basename(a.shaPath)),
+  ];
+  const quotedTmpFiles = allDownloadNames.map((n) => `"/tmp/${n}"`).join(" ");
+  const quotedDestFiles = allDownloadNames
+    .map((n) => `"/var/www/mamekeynote/downloads/${n}"`)
+    .join(" ");
+  const quotedShaNames = allShaNames.map((n) => `"${n}"`).join(" ");
+
   try {
     runCmd("scp", [
       "-o",
       "BatchMode=yes",
       "-o",
       "ConnectTimeout=15",
-      setupPath,
-      setupShaPath,
-      portablePath,
-      portableShaPath,
+      ...allDownloadPaths,
       tmpLatestJson,
       tmpTar,
       `${server}:/tmp/`,
     ]);
 
-    const setupName = path.basename(setupPath);
-    const setupShaName = path.basename(setupShaPath);
-    const portableName = path.basename(portablePath);
-    const portableShaName = path.basename(portableShaPath);
     const latestJsonTmpName = path.basename(tmpLatestJson);
 
     const remoteScript = [
       "set -e",
-      `sudo mv "/tmp/${setupName}" "/tmp/${setupShaName}" "/tmp/${portableName}" "/tmp/${portableShaName}" /var/www/mamekeynote/downloads/`,
+      `sudo mv ${quotedTmpFiles} /var/www/mamekeynote/downloads/`,
       `sudo mv "/tmp/${latestJsonTmpName}" /var/www/mamekeynote/downloads/latest.json`,
-      `sudo chown root:root "/var/www/mamekeynote/downloads/${setupName}" "/var/www/mamekeynote/downloads/${setupShaName}" "/var/www/mamekeynote/downloads/${portableName}" "/var/www/mamekeynote/downloads/${portableShaName}" /var/www/mamekeynote/downloads/latest.json`,
-      `sudo chmod 644 "/var/www/mamekeynote/downloads/${setupName}" "/var/www/mamekeynote/downloads/${setupShaName}" "/var/www/mamekeynote/downloads/${portableName}" "/var/www/mamekeynote/downloads/${portableShaName}" /var/www/mamekeynote/downloads/latest.json`,
+      `sudo chown root:root ${quotedDestFiles} /var/www/mamekeynote/downloads/latest.json`,
+      `sudo chmod 644 ${quotedDestFiles} /var/www/mamekeynote/downloads/latest.json`,
       "cd /var/www/mamekeynote/downloads",
-      `sha256sum -c "${setupShaName}" "${portableShaName}"`,
+      `sha256sum -c ${quotedShaNames}`,
       `REL_DIR="/var/www/mamekeynote/releases/${ts}"`,
       'sudo mkdir -p "$REL_DIR"',
       `sudo tar -xzf "/tmp/${tarName}" -C "$REL_DIR"`,
@@ -546,9 +657,22 @@ function main() {
   fs.writeFileSync(setupShaPath, `${setupSha}  ${setupName}\n`, "utf8");
   fs.writeFileSync(portableShaPath, `${portableSha}  ${portableName}\n`, "utf8");
 
+  const extraDir = opts.extraArtifactsDir
+    ? path.resolve(ROOT, opts.extraArtifactsDir)
+    : path.join(ROOT, "dist", "cross-desktop");
+  const extraArtifacts = discoverExtraDesktopArtifacts(extraDir, targetVersion);
+  const extraShas = Object.fromEntries(
+    extraArtifacts.map((a) => [a.shaKey, a.sha256]),
+  );
+  if (extraArtifacts.length > 0) {
+    console.log(
+      `[release] 检测到 ${extraArtifacts.length} 个 macOS/Linux 产物：${extraArtifacts.map((a) => a.fileName).join(", ")}`,
+    );
+  }
+
   // 3. 回填 SHA-256 并运行发版门禁 + 构建官网
   step(`3/7 回填 SHA-256 并通过发版门禁、打包 Obsidian 与官网`);
-  updateSsotYaml(targetVersion, setupSha);
+  updateSsotYaml(targetVersion, setupSha, extraShas);
   runPnpm(["run", "sync:ssot"]);
   runPnpm(["run", "check:desktop:bundle"]);
   runPnpm(["run", "check:ssot:release"]);
@@ -565,9 +689,20 @@ function main() {
     setupSha,
     portablePath,
     portableSha,
+    extraArtifacts,
     customNotesFile: opts.notesFile,
   });
   const dlBase = refreshedSsot.website.officialDownloadBaseUrl.replace(/\/$/, "");
+  const platformsManifest = Object.fromEntries(
+    extraArtifacts.map((a) => [
+      a.platformKey,
+      {
+        fileName: a.fileName,
+        downloadUrl: `${dlBase}/${a.fileName}`,
+        sha256: a.sha256,
+      },
+    ]),
+  );
   const latestManifest = {
     schemaVersion: 1,
     version: targetVersion,
@@ -578,6 +713,7 @@ function main() {
     portableFileName: portableName,
     portableUrl: `${dlBase}/${portableName}`,
     portableSha256: portableSha,
+    platforms: platformsManifest,
     fallbackUrl: `${refreshedSsot.repository.url}/releases/tag/${targetVersion}`,
     releaseNotes,
   };
@@ -592,6 +728,7 @@ function main() {
       setupShaPath,
       portablePath,
       portableShaPath,
+      extraArtifacts,
       latestManifest,
     });
   } else {
