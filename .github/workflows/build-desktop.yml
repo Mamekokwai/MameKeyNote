@@ -70,6 +70,21 @@ jobs:
           VER="${{ github.event.inputs.version_override }}"
           if [ -z "$VER" ]; then
             VER=$(node --input-type=module -e 'import fs from "node:fs"; import { parseStrictYaml } from "./scripts/sync-ssot.mjs"; console.log(parseStrictYaml(fs.readFileSync("config/ssot.yaml","utf8")).version);')
+          else
+            node --input-type=module -e '
+              import fs from "node:fs";
+              const v = process.argv[1];
+              let s = fs.readFileSync("config/ssot.yaml", "utf8");
+              s = s.replace(/^version:\s*"[^"]*"/m, `version: "${v}"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*version:\s*)"[^"]*"/m, `$1"${v}"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*windowsFileName:\s*)"[^"]*"/m, `$1"MameKeyNote_${v}_x64-setup.exe"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*macosArmFileName:\s*)"[^"]*"/m, `$1"MameKeyNote_${v}_aarch64.dmg"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*macosIntelFileName:\s*)"[^"]*"/m, `$1"MameKeyNote_${v}_x64.dmg"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*linuxAppImageFileName:\s*)"[^"]*"/m, `$1"MameKeyNote_${v}_amd64.AppImage"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*linuxDebFileName:\s*)"[^"]*"/m, `$1"MameKeyNote_${v}_amd64.deb"`);
+              fs.writeFileSync("config/ssot.yaml", s, "utf8");
+            ' "$VER"
+            pnpm run sync:ssot
           fi
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "[build-macos] target=${{ matrix.target }} version=$VER"
@@ -145,6 +160,21 @@ jobs:
           VER="${{ github.event.inputs.version_override }}"
           if [ -z "$VER" ]; then
             VER=$(node --input-type=module -e 'import fs from "node:fs"; import { parseStrictYaml } from "./scripts/sync-ssot.mjs"; console.log(parseStrictYaml(fs.readFileSync("config/ssot.yaml","utf8")).version);')
+          else
+            node --input-type=module -e '
+              import fs from "node:fs";
+              const v = process.argv[1];
+              let s = fs.readFileSync("config/ssot.yaml", "utf8");
+              s = s.replace(/^version:\s*"[^"]*"/m, `version: "${v}"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*version:\s*)"[^"]*"/m, `$1"${v}"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*windowsFileName:\s*)"[^"]*"/m, `$1"MameKeyNote_${v}_x64-setup.exe"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*macosArmFileName:\s*)"[^"]*"/m, `$1"MameKeyNote_${v}_aarch64.dmg"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*macosIntelFileName:\s*)"[^"]*"/m, `$1"MameKeyNote_${v}_x64.dmg"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*linuxAppImageFileName:\s*)"[^"]*"/m, `$1"MameKeyNote_${v}_amd64.AppImage"`);
+              s = s.replace(/(desktopInstaller:[\s\S]*?^\s*linuxDebFileName:\s*)"[^"]*"/m, `$1"MameKeyNote_${v}_amd64.deb"`);
+              fs.writeFileSync("config/ssot.yaml", s, "utf8");
+            ' "$VER"
+            pnpm run sync:ssot
           fi
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "[build-linux] version=$VER"
