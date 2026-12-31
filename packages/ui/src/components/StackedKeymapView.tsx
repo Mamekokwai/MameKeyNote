@@ -218,8 +218,6 @@ export interface StackedKeymapViewProps {
   readonly hostThemeVariant?: ExportSvgTheme;
   /** 是否在工具栏隐藏「按键反查」与「练习」（仅 Obsidian 等易受宿主快捷键拦截的环境） */
   readonly hideRadarAndPractice?: boolean;
-  /** 是否按容器宽度自动缩放键盘以避免横向滚动条（用于商店预览等受限容器） */
-  readonly fitContainerWidth?: boolean;
   /** 右上角纯图标设置按钮回调（阶段 4） */
   readonly onOpenSettings?: () => void;
   /** 剪贴板写入 PNG 不可用时的降级保存回调（如 Obsidian 写入仓库文件） */
@@ -283,7 +281,6 @@ export function StackedKeymapView({
   showLayerCounts = true,
   hostThemeVariant,
   hideRadarAndPractice = false,
-  fitContainerWidth = false,
   onOpenSettings,
   onSaveImageFallback,
   onExportPrefsChange,
@@ -390,89 +387,6 @@ export function StackedKeymapView({
   }, []);
 
   const unitPx = resolveKeyboardUnitPx(keyboardScale);
-  const [fitContainerPx, setFitContainerPx] = useState(0);
-
-  useEffect(() => {
-    if (!fitContainerWidth) {
-      setFitContainerPx(0);
-      return;
-    }
-    const el = rootRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-
-    // 防止外层 overflow-y: auto 滚动条出现/消失导致容器宽度在 [W-14, W] 之间来回乒乓振荡：
-    // 1. 通过 rAF 合并同一帧内多次 ResizeObserver 回调；
-    // 2. 若短时间内检测到小幅（<=24px）A -> B -> A 往复，则锁定在较窄且安全的一侧，
-    //    直到出现 >24px 的真实窗口缩放再解锁。
-    const OSCILLATION_MAX_DELTA_PX = 24;
-    const OSCILLATION_WINDOW_MS = 500;
-    let lastWidth = 0;
-    let prevWidth = 0;
-    let lastChangeAt = 0;
-    let lockedWidth: number | null = null;
-    let rafId: number | null = null;
-
-    const commitWidth = (rawWidth: number) => {
-      const next = Math.floor(rawWidth);
-      if (next <= 0 || next === lastWidth) return;
-
-      if (lockedWidth !== null) {
-        if (Math.abs(next - lockedWidth) <= OSCILLATION_MAX_DELTA_PX) {
-          return;
-        }
-        lockedWidth = null;
-      }
-
-      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-      const delta = Math.abs(next - lastWidth);
-      if (
-        prevWidth > 0 &&
-        next === prevWidth &&
-        delta <= OSCILLATION_MAX_DELTA_PX &&
-        now - lastChangeAt <= OSCILLATION_WINDOW_MS
-      ) {
-        const stableNarrow = Math.min(lastWidth, next);
-        lockedWidth = stableNarrow;
-        prevWidth = lastWidth;
-        lastWidth = stableNarrow;
-        lastChangeAt = now;
-        setFitContainerPx(stableNarrow);
-        return;
-      }
-
-      prevWidth = lastWidth;
-      lastWidth = next;
-      lastChangeAt = now;
-      setFitContainerPx(next);
-    };
-
-    const scheduleMeasure = (width: number) => {
-      if (typeof requestAnimationFrame !== "function") {
-        commitWidth(width);
-        return;
-      }
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        commitWidth(width);
-      });
-    };
-
-    commitWidth(el.clientWidth);
-    const observer = new ResizeObserver((entries) => {
-      const width = entries[0]?.contentRect.width;
-      if (typeof width === "number" && width > 0) {
-        scheduleMeasure(width);
-      }
-    });
-    observer.observe(el);
-    return () => {
-      if (rafId !== null && typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(rafId);
-      }
-      observer.disconnect();
-    };
-  }, [fitContainerWidth]);
 
   const effectiveGrid = useMemo<KeycapGridConfig>(() => {
     if (keycapGrid) {
@@ -1815,19 +1729,8 @@ export function StackedKeymapView({
                       </div>
                     </div>
                   ) : (() => {
-                    const stageUnitPx =
-                      fitContainerWidth && fitContainerPx > 0
-                        ? Math.min(
-                            unitPx,
-                            Math.max(
-                              22,
-                              Math.floor(
-                                (fitContainerPx - 36) /
-                                  Math.max(1, plan.widthUnits),
-                              ),
-                            ),
-                          )
-                        : unitPx;
+                    // 铁律：任何键盘一律按用户基准键帽尺寸固定渲染，禁止随容器宽度自适应缩放
+                    const stageUnitPx = unitPx;
                     return (
                     <div
                       className="mkn-embed-stage"

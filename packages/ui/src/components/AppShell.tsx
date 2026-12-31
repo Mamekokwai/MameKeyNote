@@ -5976,7 +5976,6 @@ export function AppShell({
                                   : "keyboard-only"
                               }
                               defaultMaxExpandedLayers={99}
-                              fitContainerWidth
                               onKeyClick={(ctx) => {
                                 setActiveMods(normalizeModifiers(ctx.layer));
                                 setSelectedCode(ctx.keyDef.code);

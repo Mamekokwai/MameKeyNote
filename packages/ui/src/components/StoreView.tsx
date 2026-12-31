@@ -1495,7 +1495,7 @@ export function StoreView({
         </div>
       ) : null}
 
-      {/* 可滚动的自适应零横滚键盘预览 */}
+      {/* 固定键帽基准尺寸的键盘预览（窄宽时横向滚动，不随窗口缩放） */}
       <div className="qp-store-preview min-h-0 flex-1 overflow-y-auto px-3 py-2">
         <StackedKeymapView
           keymap={previewKeymap}
@@ -1503,7 +1503,6 @@ export function StoreView({
           mode="inline"
           locale={locale}
           filterLayer={expandAllLayers ? undefined : activePreviewLayer}
-          fitContainerWidth
           hideRadarAndPractice
           fourCharMode={deviceSettings?.fourCharMode}
           defaultCompactMode={deviceSettings?.compactMode}
