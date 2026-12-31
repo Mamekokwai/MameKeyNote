@@ -3618,6 +3618,10 @@
 }
 
 /* 商店预览区：零横向滚动条，键盘自动缩放适配容器宽度 */
+.qp-store-preview {
+  scrollbar-gutter: stable;
+}
+
 .qp-store-preview .mkn-embed-stage {
   overflow-x: hidden;
 }

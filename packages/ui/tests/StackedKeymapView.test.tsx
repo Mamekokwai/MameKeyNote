@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_KEYCAP_GRID_CONFIG, type KeyboardLayout, ANSI_87_LAYOUT, type Keymap } from "@mamekeynote/core";
@@ -465,5 +465,74 @@ describe("KeyBindingPopover (Obsidian reference editor)", () => {
     rerender(<StackedKeymapView keymap={km} customLayouts={{ "mini-l1": ly }} mode="inline" defaultCompactMode={false} showTransparentBindings={false} showMouseIcons={false} />);
     expect(container.querySelector('[data-testid="embed-mouse-icon-MouseRight"]')).toBeNull();
     expect(container.querySelector('button[data-key-code="KeyD"]')).toHaveAttribute("data-has-binding", "false");
+  });
+
+  it("breaks scrollbar-induced A->B->A ResizeObserver oscillation in fitContainerWidth mode and unlocks on genuine resize", () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    const PrevRO = globalThis.ResizeObserver;
+    const prevRaf = globalThis.requestAnimationFrame;
+    const prevCancelRaf = globalThis.cancelAnimationFrame;
+
+    class MockResizeObserver implements ResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+
+    globalThis.ResizeObserver = MockResizeObserver;
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    }) as typeof requestAnimationFrame;
+    globalThis.cancelAnimationFrame = (() => {}) as typeof cancelAnimationFrame;
+
+    const triggerWidth = (w: number) => {
+      for (const cb of callbacks) {
+        cb(
+          [{ contentRect: { width: w } } as ResizeObserverEntry],
+          {} as ResizeObserver,
+        );
+      }
+    };
+
+    try {
+      const { container } = render(
+        <StackedKeymapView
+          keymap={MULTI_LAYER_KEYMAP}
+          mode="inline"
+          defaultCompactMode={false}
+          sparseLayerCompact={false}
+          fitContainerWidth
+        />,
+      );
+
+      const getCanvasWidth = () =>
+        (container.querySelector(".mkn-embed-canvas") as HTMLElement | null)
+          ?.style.width;
+
+      // 模拟外层垂直滚动条出现/消失导致容器在 804 <-> 790（14px 滚动条宽度）之间跨 1px/u 阈值来回抖动
+      act(() => triggerWidth(804));
+      const w804 = getCanvasWidth();
+      act(() => triggerWidth(790));
+      const w790 = getCanvasWidth();
+      expect(w790).not.toBe(w804);
+
+      // 回到 804 触发乒乓检测：应锁定在较窄安全宽度 790，不再跳回 804
+      act(() => triggerWidth(804));
+      expect(getCanvasWidth()).toBe(w790);
+      act(() => triggerWidth(804));
+      expect(getCanvasWidth()).toBe(w790);
+
+      // 真实窗口拉宽（>24px 变化）后应立即解锁并重新适配
+      act(() => triggerWidth(960));
+      expect(getCanvasWidth()).not.toBe(w790);
+    } finally {
+      globalThis.ResizeObserver = PrevRO;
+      globalThis.requestAnimationFrame = prevRaf;
+      globalThis.cancelAnimationFrame = prevCancelRaf;
+    }
   });
 });
