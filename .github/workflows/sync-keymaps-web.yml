@@ -39,7 +39,7 @@ jobs:
 
       - name: Sync web keymaps data
         env:
-          MAMEKEYNOTE_KEYMAPS_REF: ${{ github.event.inputs.keymaps_ref || '' }}
+          MAMEKEYNOTE_KEYMAPS_REF: ${{ github.event.inputs.keymaps_ref || github.event.client_payload.keymaps_ref || '' }}
         run: pnpm --filter @mamekeynote/web sync:keymaps
 
       - name: Verify local manifest
@@ -50,7 +50,7 @@ jobs:
 
       - name: Build website
         env:
-          MAMEKEYNOTE_KEYMAPS_REF: ${{ github.event.inputs.keymaps_ref || '' }}
+          MAMEKEYNOTE_KEYMAPS_REF: ${{ github.event.inputs.keymaps_ref || github.event.client_payload.keymaps_ref || '' }}
         run: pnpm run build:site
 
       - name: Deploy website via SSH (atomic release)
@@ -60,7 +60,7 @@ jobs:
           DEPLOY_RELEASES_DIR: ${{ vars.MKN_WEB_RELEASES_DIR || '/opt/mamekeynote/web/releases' }}
           DEPLOY_CURRENT_LINK: ${{ vars.MKN_WEB_CURRENT_LINK || '/opt/mamekeynote/web/current' }}
         run: |
-          set -e
+          set -euo pipefail
           if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
             echo "::notice::未配置 MKN_DEPLOY_HOST / MKN_DEPLOY_SSH_KEY，跳过远端原子部署（同步与构建校验已完成）。"
             exit 0
@@ -72,6 +72,30 @@ jobs:
 
           REL_ID="$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA::7}"
           REMOTE_DIR="${DEPLOY_RELEASES_DIR}/${REL_ID}"
-          ssh -i ~/.ssh/id_ed25519 "$DEPLOY_HOST" "mkdir -p '$REMOTE_DIR'"
-          scp -i ~/.ssh/id_ed25519 -r apps/web/dist/. "$DEPLOY_HOST:$REMOTE_DIR/"
-          ssh -i ~/.ssh/id_ed25519 "$DEPLOY_HOST" "ln -sfn '$REMOTE_DIR' '$DEPLOY_CURRENT_LINK' && ls -la '$DEPLOY_CURRENT_LINK'"
+          REMOTE_TAR="/tmp/mkn-web-${REL_ID}.tar.gz"
+          tar -czf /tmp/mkn-web-dist.tar.gz -C apps/web/dist .
+          scp -i ~/.ssh/id_ed25519 /tmp/mkn-web-dist.tar.gz "$DEPLOY_HOST:$REMOTE_TAR"
+          ssh -i ~/.ssh/id_ed25519 "$DEPLOY_HOST" bash -s -- "$DEPLOY_RELEASES_DIR" "$DEPLOY_CURRENT_LINK" "$REMOTE_DIR" "$REMOTE_TAR" <<'REMOTE'
+          set -euo pipefail
+          RELEASES_DIR="$1"
+          CURRENT_LINK="$2"
+          REL_DIR="$3"
+          TAR_PATH="$4"
+          mkdir -p "$REL_DIR"
+          tar -xzf "$TAR_PATH" -C "$REL_DIR"
+          chmod -R a+rX "$REL_DIR"
+          test -s "$REL_DIR/index.html"
+          ln -sfn "$REL_DIR" "$CURRENT_LINK"
+          rm -f "$TAR_PATH"
+          CURRENT_REAL="$(readlink -f "$CURRENT_LINK")"
+          KEEP=5
+          COUNT=0
+          for dir in $(ls -1dt "$RELEASES_DIR"/*/ 2>/dev/null || true); do
+            dir_real="$(readlink -f "${dir%/}")"
+            COUNT=$((COUNT + 1))
+            if [ "$COUNT" -gt "$KEEP" ] && [ "$dir_real" != "$CURRENT_REAL" ]; then
+              rm -rf "$dir_real"
+            fi
+          done
+          ls -la "$CURRENT_LINK"
+          REMOTE
