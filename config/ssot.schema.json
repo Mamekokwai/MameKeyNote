@@ -132,7 +132,15 @@
         "filePattern": { "type": "string", "minLength": 1 },
         "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
         "windowsFileName": { "type": "string", "minLength": 1 },
-        "sha256": { "type": "string", "pattern": "^(|[0-9a-fA-F]{64})$" }
+        "sha256": { "type": "string", "pattern": "^(|[0-9a-fA-F]{64})$" },
+        "macosArmFileName": { "type": "string", "minLength": 1 },
+        "macosArmSha256": { "type": "string", "pattern": "^(|[0-9a-fA-F]{64})$" },
+        "macosIntelFileName": { "type": "string", "minLength": 1 },
+        "macosIntelSha256": { "type": "string", "pattern": "^(|[0-9a-fA-F]{64})$" },
+        "linuxAppImageFileName": { "type": "string", "minLength": 1 },
+        "linuxAppImageSha256": { "type": "string", "pattern": "^(|[0-9a-fA-F]{64})$" },
+        "linuxDebFileName": { "type": "string", "minLength": 1 },
+        "linuxDebSha256": { "type": "string", "pattern": "^(|[0-9a-fA-F]{64})$" }
       }
     }
   }

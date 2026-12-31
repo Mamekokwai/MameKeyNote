@@ -61,10 +61,18 @@ community:
   discordQrLightUrl: "https://pic.nywerya.xyz/pic/MameKeyNote/discord-7s6Ed8WF59-card-light.png"
   discordQrDarkUrl: "https://pic.nywerya.xyz/pic/MameKeyNote/discord-7s6Ed8WF59-card-dark.png"
 
-# Windows 桌面端安装包元信息
+# 桌面端安装包元信息（Windows / macOS / Linux）
 # 开发期升版尚未出包时 sha256 可留空 ""；正式发版前须回填 64 位 SHA256 并通过 --release 校验。
 desktopInstaller:
   filePattern: "MameKeyNote_{version}_x64-setup.exe"
   version: "0.3.16"
   windowsFileName: "MameKeyNote_0.3.16_x64-setup.exe"
   sha256: "371c14aa2130069b92cfdd89f056cf0ac73938f1897f99427795af807a30c22c"
+  macosArmFileName: "MameKeyNote_0.3.16_aarch64.dmg"
+  macosArmSha256: ""
+  macosIntelFileName: "MameKeyNote_0.3.16_x64.dmg"
+  macosIntelSha256: ""
+  linuxAppImageFileName: "MameKeyNote_0.3.16_amd64.AppImage"
+  linuxAppImageSha256: ""
+  linuxDebFileName: "MameKeyNote_0.3.16_amd64.deb"
+  linuxDebSha256: ""

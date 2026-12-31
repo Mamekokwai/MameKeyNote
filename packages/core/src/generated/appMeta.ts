@@ -34,4 +34,12 @@ export const DESKTOP_INSTALLER = {
   version: "0.3.16",
   windowsFileName: "MameKeyNote_0.3.16_x64-setup.exe",
   sha256: "371c14aa2130069b92cfdd89f056cf0ac73938f1897f99427795af807a30c22c",
+  macosArmFileName: "MameKeyNote_0.3.16_aarch64.dmg",
+  macosArmSha256: "",
+  macosIntelFileName: "MameKeyNote_0.3.16_x64.dmg",
+  macosIntelSha256: "",
+  linuxAppImageFileName: "MameKeyNote_0.3.16_amd64.AppImage",
+  linuxAppImageSha256: "",
+  linuxDebFileName: "MameKeyNote_0.3.16_amd64.deb",
+  linuxDebSha256: "",
 } as const;

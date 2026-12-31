@@ -257,6 +257,19 @@ export function validateSemantics(ssot, { release = false } = {}) {
       `语义校验失败：desktopInstaller.windowsFileName (${ssot.desktopInstaller.windowsFileName}) != 模板推导值 (${expectedFile})`,
     );
   }
+  for (const field of [
+    "macosArmFileName",
+    "macosIntelFileName",
+    "linuxAppImageFileName",
+    "linuxDebFileName",
+  ]) {
+    const val = ssot.desktopInstaller[field];
+    if (typeof val === "string" && val.length > 0 && !val.includes(ssot.version)) {
+      throw new Error(
+        `语义校验失败：desktopInstaller.${field} (${val}) 必须包含当前版本号 (${ssot.version})`,
+      );
+    }
+  }
   if (!ssot.repository.url.endsWith(`/${ssot.repository.owner}/${ssot.repository.repo}`)) {
     throw new Error(
       `语义校验失败：repository.url (${ssot.repository.url}) 与 owner/repo (${ssot.repository.owner}/${ssot.repository.repo}) 不一致`,
@@ -324,6 +337,14 @@ export function renderTsMeta(ssot) {
     `  version: ${JSON.stringify(ssot.desktopInstaller.version)},`,
     `  windowsFileName: ${JSON.stringify(ssot.desktopInstaller.windowsFileName)},`,
     `  sha256: ${JSON.stringify(ssot.desktopInstaller.sha256)},`,
+    `  macosArmFileName: ${JSON.stringify(ssot.desktopInstaller.macosArmFileName ?? `MameKeyNote_${ssot.desktopInstaller.version}_aarch64.dmg`)},`,
+    `  macosArmSha256: ${JSON.stringify(ssot.desktopInstaller.macosArmSha256 ?? "")},`,
+    `  macosIntelFileName: ${JSON.stringify(ssot.desktopInstaller.macosIntelFileName ?? `MameKeyNote_${ssot.desktopInstaller.version}_x64.dmg`)},`,
+    `  macosIntelSha256: ${JSON.stringify(ssot.desktopInstaller.macosIntelSha256 ?? "")},`,
+    `  linuxAppImageFileName: ${JSON.stringify(ssot.desktopInstaller.linuxAppImageFileName ?? `MameKeyNote_${ssot.desktopInstaller.version}_amd64.AppImage`)},`,
+    `  linuxAppImageSha256: ${JSON.stringify(ssot.desktopInstaller.linuxAppImageSha256 ?? "")},`,
+    `  linuxDebFileName: ${JSON.stringify(ssot.desktopInstaller.linuxDebFileName ?? `MameKeyNote_${ssot.desktopInstaller.version}_amd64.deb`)},`,
+    `  linuxDebSha256: ${JSON.stringify(ssot.desktopInstaller.linuxDebSha256 ?? "")},`,
     "} as const;",
     "",
   ].join("\n");
